@@ -1,147 +1,343 @@
 {
  "cube-mosaic|n=2 · same on all faces|200": {
-  "ms": 224.5,
+  "ms": 41.8,
+  "p90": 53,
   "calls": 3,
-  "triangles": 2400
+  "triangles": 2400,
+  "points": 1720,
+  "textures": 1,
+  "geometries": 3,
+  "width": 1280,
+  "height": 720,
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cube-mosaic|n=2 · same on all faces|2000": {
-  "ms": 358.7,
+  "ms": 46.6,
+  "p90": 59.4,
   "calls": 3,
-  "triangles": 24000
+  "triangles": 24000,
+  "points": 1720,
+  "textures": 1,
+  "geometries": 3,
+  "width": 1280,
+  "height": 720,
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cube-mosaic|n=4 · same on all faces|200": {
-  "ms": 244.4,
+  "ms": 41.1,
+  "p90": 54.8,
   "calls": 3,
-  "triangles": 2400
+  "triangles": 2400,
+  "points": 1720,
+  "textures": 1,
+  "geometries": 3,
+  "width": 1280,
+  "height": 720,
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cube-mosaic|n=4 · same on all faces|2000": {
-  "ms": 302.1,
+  "ms": 44.9,
+  "p90": 56.5,
   "calls": 3,
-  "triangles": 24000
+  "triangles": 24000,
+  "points": 1720,
+  "textures": 1,
+  "geometries": 3,
+  "width": 1280,
+  "height": 720,
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cube-mosaic|n=8 · same on all faces|200": {
-  "ms": 259.7,
+  "ms": 41.6,
+  "p90": 52.4,
   "calls": 3,
-  "triangles": 2400
+  "triangles": 2400,
+  "points": 1720,
+  "textures": 1,
+  "geometries": 3,
+  "width": 1280,
+  "height": 720,
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cube-mosaic|n=8 · same on all faces|2000": {
-  "ms": 355.8,
+  "ms": 47.7,
+  "p90": 63.6,
   "calls": 3,
-  "triangles": 24000
+  "triangles": 24000,
+  "points": 1720,
+  "textures": 1,
+  "geometries": 3,
+  "width": 1280,
+  "height": 720,
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cube-mosaic|n=16 · same on all faces|200": {
-  "ms": 282,
+  "ms": 65.3,
+  "p90": 79.4,
   "calls": 3,
-  "triangles": 2400
+  "triangles": 2400,
+  "points": 1720,
+  "textures": 1,
+  "geometries": 3,
+  "width": 1280,
+  "height": 720,
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cube-mosaic|n=16 · same on all faces|2000": {
-  "ms": 349.4,
+  "ms": 65.1,
+  "p90": 88.6,
   "calls": 3,
-  "triangles": 24000
+  "triangles": 24000,
+  "points": 1720,
+  "textures": 1,
+  "geometries": 3,
+  "width": 1280,
+  "height": 720,
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cube-mosaic|n=4 · six different samples|200": {
-  "ms": 274.1,
+  "ms": 41.8,
+  "p90": 53.5,
   "calls": 3,
-  "triangles": 2400
+  "triangles": 2400,
+  "points": 1720,
+  "textures": 1,
+  "geometries": 3,
+  "width": 1280,
+  "height": 720,
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cube-mosaic|n=4 · six different samples|2000": {
-  "ms": 308.8,
+  "ms": 47.2,
+  "p90": 55.7,
   "calls": 3,
-  "triangles": 24000
+  "triangles": 24000,
+  "points": 1720,
+  "textures": 1,
+  "geometries": 3,
+  "width": 1280,
+  "height": 720,
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cube-mosaic|n=4 · each face shows its side|200": {
-  "ms": 272.5,
+  "ms": 43.4,
+  "p90": 53.4,
   "calls": 3,
-  "triangles": 2400
+  "triangles": 2400,
+  "points": 1720,
+  "textures": 1,
+  "geometries": 3,
+  "width": 1280,
+  "height": 720,
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cube-mosaic|n=4 · each face shows its side|2000": {
-  "ms": 252.7,
+  "ms": 47.5,
+  "p90": 56.7,
   "calls": 3,
-  "triangles": 24000
+  "triangles": 24000,
+  "points": 1720,
+  "textures": 1,
+  "geometries": 3,
+  "width": 1280,
+  "height": 720,
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cube-mosaic|budget 2048² · n=4 at 32 px|200": {
-  "ms": 175.5,
+  "ms": 41.4,
+  "p90": 52.4,
   "calls": 3,
-  "triangles": 2400
+  "triangles": 2400,
+  "points": 1720,
+  "textures": 1,
+  "geometries": 3,
+  "width": 1280,
+  "height": 720,
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cube-mosaic|budget 2048² · n=4 at 32 px|2000": {
-  "ms": 227.1,
+  "ms": 45.4,
+  "p90": 58.9,
   "calls": 3,
-  "triangles": 24000
+  "triangles": 24000,
+  "points": 1720,
+  "textures": 1,
+  "geometries": 3,
+  "width": 1280,
+  "height": 720,
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cube-mosaic|budget 2048² · six faces, n=4 at 16 px|200": {
-  "ms": 177.2,
+  "ms": 41.2,
+  "p90": 52.8,
   "calls": 3,
-  "triangles": 2400
+  "triangles": 2400,
+  "points": 1720,
+  "textures": 1,
+  "geometries": 3,
+  "width": 1280,
+  "height": 720,
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cube-mosaic|budget 2048² · six faces, n=4 at 16 px|2000": {
-  "ms": 234.9,
+  "ms": 47.1,
+  "p90": 56.5,
   "calls": 3,
-  "triangles": 24000
+  "triangles": 24000,
+  "points": 1720,
+  "textures": 1,
+  "geometries": 3,
+  "width": 1280,
+  "height": 720,
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cube-mosaic|budget 2048² · six faces, n=2 at 32 px|200": {
-  "ms": 155,
+  "ms": 41.2,
+  "p90": 55.6,
   "calls": 3,
-  "triangles": 2400
+  "triangles": 2400,
+  "points": 1720,
+  "textures": 1,
+  "geometries": 3,
+  "width": 1280,
+  "height": 720,
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cube-mosaic|budget 2048² · six faces, n=2 at 32 px|2000": {
-  "ms": 214.2,
+  "ms": 47.6,
+  "p90": 58.9,
   "calls": 3,
-  "triangles": 24000
+  "triangles": 24000,
+  "points": 1720,
+  "textures": 1,
+  "geometries": 3,
+  "width": 1280,
+  "height": 720,
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cube-glass|8 billboards per block|200": {
-  "ms": 263.9,
+  "ms": 106.5,
+  "p90": 125,
   "calls": 5,
-  "triangles": 5600
+  "triangles": 5600,
+  "points": 4684,
+  "textures": 1,
+  "geometries": 5,
+  "width": 1280,
+  "height": 720,
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cube-glass|8 billboards per block|2000": {
-  "ms": 654.6,
+  "ms": 269.8,
+  "p90": 294.9,
   "calls": 5,
-  "triangles": 56000
+  "triangles": 56000,
+  "points": 32385,
+  "textures": 1,
+  "geometries": 5,
+  "width": 1280,
+  "height": 720,
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cube-glass|20 billboards per block|200": {
-  "ms": 416.9,
+  "ms": 130.9,
+  "p90": 146,
   "calls": 5,
-  "triangles": 10400
+  "triangles": 10400,
+  "points": 4684,
+  "textures": 1,
+  "geometries": 5,
+  "width": 1280,
+  "height": 720,
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cube-glass|20 billboards per block|2000": {
-  "ms": 927,
+  "ms": 525.7,
+  "p90": 555.2,
   "calls": 5,
-  "triangles": 104000
+  "triangles": 104000,
+  "points": 32385,
+  "textures": 1,
+  "geometries": 5,
+  "width": 1280,
+  "height": 720,
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cube-interior|one tile per block|200": {
-  "ms": 178.1,
+  "ms": 76,
+  "p90": 89.8,
   "calls": 3,
-  "triangles": 2400
+  "triangles": 2400,
+  "points": 1720,
+  "textures": 1,
+  "geometries": 3,
+  "width": 1280,
+  "height": 720,
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cube-interior|one tile per block|2000": {
-  "ms": 231,
+  "ms": 72.6,
+  "p90": 92.8,
   "calls": 3,
-  "triangles": 24000
+  "triangles": 24000,
+  "points": 1720,
+  "textures": 1,
+  "geometries": 3,
+  "width": 1280,
+  "height": 720,
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cube-interior|six tiles (walls differ)|200": {
-  "ms": 179.5,
+  "ms": 78.5,
+  "p90": 96.2,
   "calls": 3,
-  "triangles": 2400
+  "triangles": 2400,
+  "points": 1720,
+  "textures": 1,
+  "geometries": 3,
+  "width": 1280,
+  "height": 720,
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cube-interior|six tiles (walls differ)|2000": {
-  "ms": 239.5,
+  "ms": 71.4,
+  "p90": 86.2,
   "calls": 3,
-  "triangles": 24000
+  "triangles": 24000,
+  "points": 1720,
+  "textures": 1,
+  "geometries": 3,
+  "width": 1280,
+  "height": 720,
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cube-interior|budget 2048² tile|200": {
-  "ms": 176.4,
+  "ms": 70.1,
+  "p90": 87.3,
   "calls": 3,
-  "triangles": 2400
+  "triangles": 2400,
+  "points": 1720,
+  "textures": 1,
+  "geometries": 3,
+  "width": 1280,
+  "height": 720,
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cube-interior|budget 2048² tile|2000": {
-  "ms": 233.3,
+  "ms": 69.9,
+  "p90": 84.9,
   "calls": 3,
-  "triangles": 24000
+  "triangles": 24000,
+  "points": 1720,
+  "textures": 1,
+  "geometries": 3,
+  "width": 1280,
+  "height": 720,
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cluster-shapes|sphere · cubemap mosaic|200": {
-  "ms": 279.6,
-  "p90": 319.7,
+  "ms": 58.7,
+  "p90": 75,
   "calls": 3,
   "triangles": 86400,
   "points": 1720,
@@ -152,8 +348,8 @@
   "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cluster-shapes|sphere · cubemap mosaic|2000": {
-  "ms": 953.5,
-  "p90": 1124.6,
+  "ms": 234,
+  "p90": 241.5,
   "calls": 3,
   "triangles": 864000,
   "points": 1720,
@@ -164,8 +360,8 @@
   "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cluster-shapes|sphere · six-face mosaic|200": {
-  "ms": 320.3,
-  "p90": 384,
+  "ms": 52,
+  "p90": 54.7,
   "calls": 3,
   "triangles": 86400,
   "points": 1720,
@@ -176,8 +372,8 @@
   "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cluster-shapes|sphere · six-face mosaic|2000": {
-  "ms": 757.1,
-  "p90": 1082.6,
+  "ms": 221.1,
+  "p90": 229.5,
   "calls": 3,
   "triangles": 864000,
   "points": 1720,
@@ -188,8 +384,8 @@
   "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cluster-shapes|sphere · triplanar|200": {
-  "ms": 304.2,
-  "p90": 467.4,
+  "ms": 128.5,
+  "p90": 136.3,
   "calls": 3,
   "triangles": 86400,
   "points": 1720,
@@ -200,8 +396,8 @@
   "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cluster-shapes|sphere · triplanar|2000": {
-  "ms": 1492.9,
-  "p90": 1789.2,
+  "ms": 481.7,
+  "p90": 503.8,
   "calls": 3,
   "triangles": 864000,
   "points": 1720,
@@ -212,8 +408,8 @@
   "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cluster-shapes|ellipsoid · cubemap mosaic|200": {
-  "ms": 129.6,
-  "p90": 221.5,
+  "ms": 49.3,
+  "p90": 53,
   "calls": 3,
   "triangles": 86400,
   "points": 1720,
@@ -224,8 +420,8 @@
   "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cluster-shapes|ellipsoid · cubemap mosaic|2000": {
-  "ms": 895.2,
-  "p90": 1077.9,
+  "ms": 227.7,
+  "p90": 323.1,
   "calls": 3,
   "triangles": 864000,
   "points": 1720,
@@ -236,8 +432,8 @@
   "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cluster-shapes|rounded cube|200": {
-  "ms": 303.1,
-  "p90": 357.1,
+  "ms": 96,
+  "p90": 102.8,
   "calls": 3,
   "triangles": 86400,
   "points": 1720,
@@ -248,8 +444,8 @@
   "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cluster-shapes|rounded cube|2000": {
-  "ms": 1023.2,
-  "p90": 1225.5,
+  "ms": 349.2,
+  "p90": 381.3,
   "calls": 3,
   "triangles": 864000,
   "points": 1720,
@@ -260,8 +456,8 @@
   "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cluster-shapes|low-poly blob|200": {
-  "ms": 140.5,
-  "p90": 178.4,
+  "ms": 45,
+  "p90": 57.2,
   "calls": 3,
   "triangles": 21600,
   "points": 1720,
@@ -272,8 +468,8 @@
   "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cluster-shapes|low-poly blob|2000": {
-  "ms": 260.7,
-  "p90": 358.7,
+  "ms": 103.5,
+  "p90": 115.5,
   "calls": 3,
   "triangles": 216000,
   "points": 1720,
@@ -284,8 +480,8 @@
   "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cluster-shapes|impostor disc|200": {
-  "ms": 68,
-  "p90": 81.7,
+  "ms": 27,
+  "p90": 31.8,
   "calls": 3,
   "triangles": 400,
   "points": 1720,
@@ -296,8 +492,8 @@
   "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cluster-shapes|impostor disc|2000": {
-  "ms": 87.7,
-  "p90": 120.3,
+  "ms": 31.4,
+  "p90": 40.8,
   "calls": 3,
   "triangles": 4000,
   "points": 1720,
@@ -308,8 +504,8 @@
   "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cluster-shapes|cell · membrane, motes, nucleus|200": {
-  "ms": 738.2,
-  "p90": 857.8,
+  "ms": 192.3,
+  "p90": 207.2,
   "calls": 5,
   "triangles": 172800,
   "points": 6697,
@@ -320,8 +516,8 @@
   "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "cluster-shapes|cell · membrane, motes, nucleus|2000": {
-  "ms": 2412.4,
-  "p90": 2776.3,
+  "ms": 884.8,
+  "p90": 923,
   "calls": 5,
   "triangles": 1728000,
   "points": 51817,
@@ -332,8 +528,8 @@
   "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "lod|grid blocks|200": {
-  "ms": 209.9,
-  "p90": 251.7,
+  "ms": 81.1,
+  "p90": 94.2,
   "calls": 6,
   "triangles": 8800,
   "points": 4539,
@@ -344,8 +540,8 @@
   "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "lod|grid blocks|2000": {
-  "ms": 893.8,
-  "p90": 1006.7,
+  "ms": 427.1,
+  "p90": 468.4,
   "calls": 6,
   "triangles": 88000,
   "points": 30942,
@@ -356,8 +552,8 @@
   "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "lod|cluster cells|200": {
-  "ms": 348.4,
-  "p90": 432.5,
+  "ms": 144.3,
+  "p90": 159.5,
   "calls": 6,
   "triangles": 176800,
   "points": 4586,
@@ -368,8 +564,8 @@
   "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
  },
  "lod|cluster cells|2000": {
-  "ms": 1548.6,
-  "p90": 2222.1,
+  "ms": 1000.3,
+  "p90": 1086.7,
   "calls": 6,
   "triangles": 1768000,
   "points": 30578,

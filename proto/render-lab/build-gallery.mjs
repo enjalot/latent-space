@@ -19,21 +19,23 @@ if (mode === 'all' || mode === 'shots') {
     const jobs = []; for (let vi = 0; vi < n; vi++) jobs.push({ url: `${B}/study.html?s=${s}&vi=${vi}&near&clean`, width: 640, height: 400, wait: 3500, steps: [{ eval: 'window.lab.info()' }, { out: `${tmp}/${s}-${vi}.png` }] });
     shot(jobs).forEach((r, vi) => { data.variants.push({ study: s, vi, ...r.value, img: `${s}-${vi}` }); if (r.errors.length) console.error(r.url, r.errors); });
   }
-  // LOD strips: far / mid / near / opening
-  for (const vi of [0, 1]) shot([{ url: `${B}/study.html?s=lod&vi=${vi}&clean&d=0`, width: 480, height: 300, wait: 3500,
-    steps: [0.0, 0.42, 0.72, 0.9, 1].flatMap((d, i) => [{ eval: `window.setLod(${d})` }, { wait: 500 }, { out: `${tmp}/lod-${vi}-${i}.png` }]) }]);
-  shot(['cluster · 4×4', 'cluster · 8×8', 'grid block · 4×4', 'grid block · 8×8'].map((v, i) => ({ url: `${B}/sampling.html?v=${encodeURIComponent(v)}&i=${i < 2 ? 3 : 8}`, width: 900, height: 420, wait: 3500, out: `${tmp}/sampling-${i}.png` })));
-  // transitions: 5-frame strips + loop frames
+  shot(['cluster · 4×4', 'cluster · 8×8', 'grid block · 4×4', 'grid block · 8×8'].map((v, i) => ({ url: `${B}/sampling.html?v=${encodeURIComponent(v)}&i=${i < 2 ? 3 : 8}&clean`, width: 900, height: 380, wait: 3500, out: `${tmp}/sampling-${i}.png` })));
+  // transitions: frame strips (t = 0, .25, .38, .5, .75, 1; .38 is mid-tear) + loop frames
   const loopT = [...Array.from({ length: 22 }, (_, i) => i / 21), 1, 1, 1, 1, ...Array.from({ length: 12 }, (_, i) => 1 - (i + 1) / 12), 0, 0];
   for (const track of TRACKS) for (const tr of TREATMENTS) {
     shot([{ url: `${B}/enter.html?clean&track=${track}&treatment=${tr}`, width: 640, height: 360, wait: 4500,
-      steps: [0, 0.25, 0.5, 0.75, 1].flatMap((t, i) => [{ eval: `window.scrub(${t})` }, { wait: 50 }, { out: `${tmp}/strip-${track}-${tr}-${i}.png` }]) }]);
-    shot([{ url: `${B}/enter.html?clean&track=${track}&treatment=${tr}`, width: 400, height: 225, wait: 4500,
+      steps: [0, 0.25, 0.38, 0.5, 0.75, 1].flatMap((t, i) => [{ eval: `window.scrub(${t})` }, { wait: 50 }, { out: `${tmp}/strip-${track}-${tr}-${i}.png` }]) }]);
+    if (!process.env.ONLY_STUDIES) shot([{ url: `${B}/enter.html?clean&track=${track}&treatment=${tr}`, width: 400, height: 225, wait: 4500,
       steps: loopT.flatMap((t, i) => [{ eval: `window.scrub(${t})` }, { out: `${tmp}/loop-${track}-${tr}-${String(i).padStart(2, '0')}.png` }]) }]);
     console.error('transition', track, tr);
   }
+  if (!process.env.ONLY_STUDIES) {
+  // LOD strips: far / mid / near / opening
+  for (const vi of [0, 1]) shot([{ url: `${B}/study.html?s=lod&vi=${vi}&clean&d=0`, width: 480, height: 300, wait: 3500,
+    steps: [0.0, 0.42, 0.72, 0.9, 1].flatMap((d, i) => [{ eval: `window.setLod(${d})` }, { wait: 500 }, { out: `${tmp}/lod-${vi}-${i}.png` }]) }]);
   shot([{ url: `${B}/minimal.html?track=cluster`, width: 900, height: 420, wait: 4000, out: `${tmp}/minimal.png` }]);
-  execFileSync('uv', ['run', '--with', 'pillow', 'python', here + 'gallery-images.py', tmp, img], { stdio: 'inherit' });
+  }
+  execFileSync('uv', ['run', '--with', 'pillow', 'python', here + 'gallery-images.py', tmp, img], { stdio: 'inherit', env: { ...process.env, UV_CACHE_DIR: '/data/cache/uv' } });   // uv cache must stay off /
   writeFileSync(dataPath, JSON.stringify(data, null, 1));
 }
 
@@ -58,9 +60,9 @@ if (mode === 'all' || mode === 'html') {
     tunnel: ['Tunnel', 'if loading is slow', 'A streaked passage closes around you between the two spaces and can hold as long as it must.', 'Single pass. +4 draws (the tube is drawn over the scene, no render target). Hides any load time, and also hides the breakthrough.', 'Comfort: radial streaks plus a 26° FOV kick are the most provoking thing here. Never under reduced motion.'],
   };
   const tcard = (track, tr) => `<a class="card wide${tr === 'breach' ? ' pick' : ''}" href="render-lab/enter.html?track=${track}&treatment=${tr}">
-      <div class="duo"><img loading="lazy" src="img/loop-${track}-${tr}.webp" alt=""><img loading="lazy" class="strip" src="img/strip-${track}-${tr}.webp" alt="frames at t = 0, .25, .5, .75, 1"></div>
+      <div class="duo"><img loading="lazy" src="img/loop-${track}-${tr}.webp" alt=""><img loading="lazy" class="strip" src="img/strip-${track}-${tr}.webp" alt="frames at t = 0, .25, .38, .5, .75, 1"></div>
       <div class="body"><span class="tag">${T[tr][1]}</span><h3><small>${track === 'cube' ? 'grid block' : 'cluster cell'}</small>${T[tr][0]}</h3>
-      <p>${T[tr][2]}</p><p class="cost">${T[tr][3]}<br>${T[tr][4]}</p></div></a>`;
+      <p>${T[tr][2]} <i>Frames: t = 0, .25, .38, .5, .75, 1.</i></p><p class="cost">${T[tr][3]}<br>${T[tr][4]}</p></div></a>`;
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Getting small — render studies</title>
 <style>
@@ -84,12 +86,12 @@ a{color:var(--amber)}
 .cost b{color:#f6dcae;font-weight:600}.cost i{opacity:.7}
 .tag{float:right;font:11px/1 ui-monospace,Menlo,monospace;color:#1b1408;background:var(--amber);border-radius:999px;padding:4px 8px;margin-left:8px}
 .card:not(.pick) .tag{background:#ffffff1c;color:var(--dim)}
-.wide{grid-column:span 2}.duo{display:grid;grid-template-columns:320px 1fr;align-items:center;background:#0a1220}
-.duo .strip{width:100%;object-fit:cover;height:100%;max-height:180px;object-position:left}
+.wide{grid-column:span 2}.duo{display:block;background:#0a1220}.duo img:first-child{width:50%;margin:0 auto}
+.duo .strip{width:100%}
 .band{display:block;margin-top:16px;border-radius:10px;overflow:hidden;border:1px solid #ffffff12;background:var(--card);color:inherit;text-decoration:none}
 .band img{display:block;width:100%}.band .body{padding:10px 13px 13px}.band h3{margin:0;font-size:17px}.band p{margin:4px 0;font-size:14px;color:#d6cfbd;max-width:900px}
 .note{border-left:2px solid var(--amber);padding:2px 0 2px 14px;margin:18px 0;max-width:820px;color:#d6cfbd;font-size:15px}
-@media(max-width:700px){.wide{grid-column:span 1}.duo{grid-template-columns:1fr}.duo .strip{max-height:none}}
+@media(max-width:700px){.wide{grid-column:span 1}.duo img:first-child{width:100%}}
 </style></head><body>
 <h1>Getting small</h1>
 <p class="lede">Rendering studies for the two-level Latent Hunt world: what a big container of images looks like from outside, and what it feels like to shrink and go in. Everything here is real British Library data (1,080,814 images; 165 grid blocks and 150 clusters cut for testing) drawn with the game’s posture: one pass, instanced draws, no post-processing. Every card opens a live demo you can fly around in.</p>

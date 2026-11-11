@@ -2,6 +2,7 @@
 thumbnail samples under three policies, mosaic atlases, and a small interior (fresh 3D UMAP +
 thumbnail atlas) per container. CPU only. Output: /data2/hunt-lab/render/bl-test (see its README).
 
+  export UV_CACHE_DIR=/data/cache/uv   # / is nearly full: keep the uv cache off it
   OMP_NUM_THREADS=12 uv run --with numpy --with pillow --with faiss-cpu --with umap-learn --with scikit-learn \
       python pipeline/render/build_bl_test.py [stage ...]     stages: pca clusters containers samples interiors atlases
 """

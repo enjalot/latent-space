@@ -1,0 +1,506 @@
+{
+ "variants": [
+  {
+   "study": "cube-mosaic",
+   "vi": 0,
+   "name": "n=2 · same on all faces",
+   "calls": 3,
+   "triangles": 1980,
+   "atlas": {
+    "width": 4096,
+    "height": 4096,
+    "bytes": {
+     "webp": 1826398
+    },
+    "gpuBytes": {
+     "rgba8_mips": 89478485,
+     "etc2_mips": 11184810
+    },
+    "n": 2,
+    "faces": 1,
+    "blockPx": 256
+   },
+   "img": "cube-mosaic-0"
+  },
+  {
+   "study": "cube-mosaic",
+   "vi": 1,
+   "name": "n=4 · same on all faces",
+   "calls": 3,
+   "triangles": 1980,
+   "atlas": {
+    "width": 4096,
+    "height": 4096,
+    "bytes": {
+     "webp": 2246290,
+     "ktx2": 1706890
+    },
+    "gpuBytes": {
+     "rgba8_mips": 89478485,
+     "etc2_mips": 11184810
+    },
+    "n": 4,
+    "faces": 1,
+    "blockPx": 256
+   },
+   "img": "cube-mosaic-1"
+  },
+  {
+   "study": "cube-mosaic",
+   "vi": 2,
+   "name": "n=8 · same on all faces",
+   "calls": 3,
+   "triangles": 1980,
+   "atlas": {
+    "width": 4096,
+    "height": 4096,
+    "bytes": {
+     "webp": 2548160
+    },
+    "gpuBytes": {
+     "rgba8_mips": 89478485,
+     "etc2_mips": 11184810
+    },
+    "n": 8,
+    "faces": 1,
+    "blockPx": 256
+   },
+   "img": "cube-mosaic-2"
+  },
+  {
+   "study": "cube-mosaic",
+   "vi": 3,
+   "name": "n=16 · same on all faces",
+   "calls": 3,
+   "triangles": 1980,
+   "atlas": {
+    "width": 4096,
+    "height": 4096,
+    "bytes": {
+     "webp": 2796756
+    },
+    "gpuBytes": {
+     "rgba8_mips": 89478485,
+     "etc2_mips": 11184810
+    },
+    "n": 16,
+    "faces": 1,
+    "blockPx": 256
+   },
+   "img": "cube-mosaic-3"
+  },
+  {
+   "study": "cube-mosaic",
+   "vi": 4,
+   "name": "n=4 · six different samples",
+   "calls": 3,
+   "triangles": 1980,
+   "atlas": {
+    "width": 4096,
+    "height": 4096,
+    "bytes": {
+     "webp": 3996152
+    },
+    "gpuBytes": {
+     "rgba8_mips": 89478485,
+     "etc2_mips": 11184810
+    },
+    "n": 4,
+    "faces": 6,
+    "blockPx": 128
+   },
+   "img": "cube-mosaic-4"
+  },
+  {
+   "study": "cube-mosaic",
+   "vi": 5,
+   "name": "n=4 · each face shows its side",
+   "calls": 3,
+   "triangles": 1980,
+   "atlas": {
+    "width": 4096,
+    "height": 4096,
+    "bytes": {
+     "webp": 4010650,
+     "ktx2": 2579596
+    },
+    "gpuBytes": {
+     "rgba8_mips": 89478485,
+     "etc2_mips": 11184810
+    },
+    "n": 4,
+    "faces": 6,
+    "blockPx": 128
+   },
+   "img": "cube-mosaic-5"
+  },
+  {
+   "study": "cube-mosaic",
+   "vi": 6,
+   "name": "budget 2048² · n=4 at 32 px",
+   "calls": 3,
+   "triangles": 1980,
+   "atlas": {
+    "width": 2048,
+    "height": 2048,
+    "bytes": {
+     "webp": 640504,
+     "ktx2": 464305
+    },
+    "gpuBytes": {
+     "rgba8_mips": 22369621,
+     "etc2_mips": 2796202
+    },
+    "n": 4,
+    "faces": 1,
+    "blockPx": 128
+   },
+   "img": "cube-mosaic-6"
+  },
+  {
+   "study": "cube-mosaic",
+   "vi": 7,
+   "name": "budget 2048² · six faces, n=4 at 16 px",
+   "calls": 3,
+   "triangles": 1980,
+   "atlas": {
+    "width": 2048,
+    "height": 2048,
+    "bytes": {
+     "webp": 1131842,
+     "ktx2": 670907
+    },
+    "gpuBytes": {
+     "rgba8_mips": 22369621,
+     "etc2_mips": 2796202
+    },
+    "n": 4,
+    "faces": 6,
+    "blockPx": 64
+   },
+   "img": "cube-mosaic-7"
+  },
+  {
+   "study": "cube-mosaic",
+   "vi": 8,
+   "name": "budget 2048² · six faces, n=2 at 32 px",
+   "calls": 3,
+   "triangles": 1980,
+   "atlas": {
+    "width": 2048,
+    "height": 2048,
+    "bytes": {
+     "webp": 1004252,
+     "ktx2": 672941
+    },
+    "gpuBytes": {
+     "rgba8_mips": 22369621,
+     "etc2_mips": 2796202
+    },
+    "n": 2,
+    "faces": 6,
+    "blockPx": 64
+   },
+   "img": "cube-mosaic-8"
+  },
+  {
+   "study": "cube-glass",
+   "vi": 0,
+   "name": "8 billboards per block",
+   "calls": 5,
+   "triangles": 4620,
+   "atlas": {
+    "width": 4096,
+    "height": 4096,
+    "bytes": {
+     "webp": 2266402,
+     "ktx2": 1712592
+    },
+    "gpuBytes": {
+     "rgba8_mips": 89478485,
+     "etc2_mips": 11184810
+    },
+    "n": 4,
+    "faces": 1,
+    "blockPx": 256
+   },
+   "img": "cube-glass-0"
+  },
+  {
+   "study": "cube-glass",
+   "vi": 1,
+   "name": "20 billboards per block",
+   "calls": 5,
+   "triangles": 8580,
+   "atlas": {
+    "width": 4096,
+    "height": 4096,
+    "bytes": {
+     "webp": 2266402,
+     "ktx2": 1712592
+    },
+    "gpuBytes": {
+     "rgba8_mips": 89478485,
+     "etc2_mips": 11184810
+    },
+    "n": 4,
+    "faces": 1,
+    "blockPx": 256
+   },
+   "img": "cube-glass-1"
+  },
+  {
+   "study": "cube-interior",
+   "vi": 0,
+   "name": "one tile per block",
+   "calls": 3,
+   "triangles": 1980,
+   "atlas": {
+    "width": 4096,
+    "height": 4096,
+    "bytes": {
+     "webp": 2266402,
+     "ktx2": 1712592
+    },
+    "gpuBytes": {
+     "rgba8_mips": 89478485,
+     "etc2_mips": 11184810
+    },
+    "n": 4,
+    "faces": 1,
+    "blockPx": 256
+   },
+   "img": "cube-interior-0"
+  },
+  {
+   "study": "cube-interior",
+   "vi": 1,
+   "name": "six tiles (walls differ)",
+   "calls": 3,
+   "triangles": 1980,
+   "atlas": {
+    "width": 4096,
+    "height": 4096,
+    "bytes": {
+     "webp": 4010650,
+     "ktx2": 2579596
+    },
+    "gpuBytes": {
+     "rgba8_mips": 89478485,
+     "etc2_mips": 11184810
+    },
+    "n": 4,
+    "faces": 6,
+    "blockPx": 128
+   },
+   "img": "cube-interior-1"
+  },
+  {
+   "study": "cube-interior",
+   "vi": 2,
+   "name": "budget 2048² tile",
+   "calls": 3,
+   "triangles": 1980,
+   "atlas": {
+    "width": 2048,
+    "height": 2048,
+    "bytes": {
+     "webp": 640504,
+     "ktx2": 464305
+    },
+    "gpuBytes": {
+     "rgba8_mips": 22369621,
+     "etc2_mips": 2796202
+    },
+    "n": 4,
+    "faces": 1,
+    "blockPx": 128
+   },
+   "img": "cube-interior-2"
+  },
+  {
+   "study": "cluster-shapes",
+   "vi": 0,
+   "name": "sphere · cubemap mosaic",
+   "calls": 3,
+   "triangles": 64800,
+   "atlas": {
+    "width": 4096,
+    "height": 4096,
+    "bytes": {
+     "webp": 2033442,
+     "ktx2": 1605618
+    },
+    "gpuBytes": {
+     "rgba8_mips": 89478485,
+     "etc2_mips": 11184810
+    },
+    "n": 4,
+    "faces": 1,
+    "blockPx": 256
+   },
+   "img": "cluster-shapes-0"
+  },
+  {
+   "study": "cluster-shapes",
+   "vi": 1,
+   "name": "sphere · six-face mosaic",
+   "calls": 3,
+   "triangles": 64800,
+   "atlas": {
+    "width": 4096,
+    "height": 4096,
+    "bytes": {
+     "webp": 3586576,
+     "ktx2": 2536115
+    },
+    "gpuBytes": {
+     "rgba8_mips": 89478485,
+     "etc2_mips": 11184810
+    },
+    "n": 4,
+    "faces": 6,
+    "blockPx": 128
+   },
+   "img": "cluster-shapes-1"
+  },
+  {
+   "study": "cluster-shapes",
+   "vi": 2,
+   "name": "sphere · triplanar",
+   "calls": 3,
+   "triangles": 64800,
+   "atlas": {
+    "width": 4096,
+    "height": 4096,
+    "bytes": {
+     "webp": 2033442,
+     "ktx2": 1605618
+    },
+    "gpuBytes": {
+     "rgba8_mips": 89478485,
+     "etc2_mips": 11184810
+    },
+    "n": 4,
+    "faces": 1,
+    "blockPx": 256
+   },
+   "img": "cluster-shapes-2"
+  },
+  {
+   "study": "cluster-shapes",
+   "vi": 3,
+   "name": "ellipsoid · cubemap mosaic",
+   "calls": 3,
+   "triangles": 64800,
+   "atlas": {
+    "width": 4096,
+    "height": 4096,
+    "bytes": {
+     "webp": 2033442,
+     "ktx2": 1605618
+    },
+    "gpuBytes": {
+     "rgba8_mips": 89478485,
+     "etc2_mips": 11184810
+    },
+    "n": 4,
+    "faces": 1,
+    "blockPx": 256
+   },
+   "img": "cluster-shapes-3"
+  },
+  {
+   "study": "cluster-shapes",
+   "vi": 4,
+   "name": "rounded cube",
+   "calls": 3,
+   "triangles": 64800,
+   "atlas": {
+    "width": 4096,
+    "height": 4096,
+    "bytes": {
+     "webp": 3586576,
+     "ktx2": 2536115
+    },
+    "gpuBytes": {
+     "rgba8_mips": 89478485,
+     "etc2_mips": 11184810
+    },
+    "n": 4,
+    "faces": 6,
+    "blockPx": 128
+   },
+   "img": "cluster-shapes-4"
+  },
+  {
+   "study": "cluster-shapes",
+   "vi": 5,
+   "name": "low-poly blob",
+   "calls": 3,
+   "triangles": 16200,
+   "atlas": {
+    "width": 4096,
+    "height": 4096,
+    "bytes": {
+     "webp": 2033442,
+     "ktx2": 1605618
+    },
+    "gpuBytes": {
+     "rgba8_mips": 89478485,
+     "etc2_mips": 11184810
+    },
+    "n": 4,
+    "faces": 1,
+    "blockPx": 256
+   },
+   "img": "cluster-shapes-5"
+  },
+  {
+   "study": "cluster-shapes",
+   "vi": 6,
+   "name": "impostor disc",
+   "calls": 3,
+   "triangles": 300,
+   "atlas": {
+    "width": 4096,
+    "height": 4096,
+    "bytes": {
+     "webp": 2033442,
+     "ktx2": 1605618
+    },
+    "gpuBytes": {
+     "rgba8_mips": 89478485,
+     "etc2_mips": 11184810
+    },
+    "n": 4,
+    "faces": 1,
+    "blockPx": 256
+   },
+   "img": "cluster-shapes-6"
+  },
+  {
+   "study": "cluster-shapes",
+   "vi": 7,
+   "name": "cell · membrane, motes, nucleus",
+   "calls": 5,
+   "triangles": 129600,
+   "atlas": {
+    "width": 4096,
+    "height": 4096,
+    "bytes": {
+     "webp": 2033442,
+     "ktx2": 1605618
+    },
+    "gpuBytes": {
+     "rgba8_mips": 89478485,
+     "etc2_mips": 11184810
+    },
+    "n": 4,
+    "faces": 1,
+    "blockPx": 256
+   },
+   "img": "cluster-shapes-7"
+  }
+ ]
+}

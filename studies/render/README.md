@@ -14,9 +14,10 @@ fresh 3-D UMAP and a 64 px thumbnail atlas (mean 340 KB WebP).
 `proto/render-lab/measure.mjs`: headless Chromium (chrome-headless-shell 1234), **SwiftShader software GL on the
 desktop CPU**, 1280×720, DPR 1, median of 40 frames of `render + glFinish`, all containers in view. 2,000 containers
 = the same world repeated on a lattice and viewed from further away. **This is not a phone and not a GPU.** The
-machine was also heavily loaded by other agents (load average ≈ 70 on 32 cores) during the run, so absolute
-milliseconds are inflated several-fold and noisy (±20%); read them as a ranking of fill cost, nothing more.
-Draw calls, triangles and bytes are exact. Not measured: a real phone, real GPU memory, KTX2 transcode time.
+table is one pass on 2026-11-11 18:50–18:59 UTC with other agents' jobs running (load average 13–30 on 32 cores),
+so read the milliseconds as a ranking of fill and vertex cost; an earlier pass at load ≈ 70 gave 3–5× larger numbers
+with the same ordering. Draw calls, triangles and bytes are exact. Not measured: a real phone, real GPU memory,
+KTX2 transcode time.
 
 ## Comparison table
 
@@ -24,22 +25,49 @@ Draws exclude the two sky draws (stars, fireflies). GPU memory is the atlas with
 transcodes to on a phone) / uncompressed RGBA8 (what a WebP becomes).
 
 <!-- table:start -->
+| study | variant | atlas | WebP | KTX2 | GPU (ETC2 / RGBA8, with mips) | draws | tris @200 | ms @200 | tris @2,000 | ms @2,000 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Cube mosaic | n=2 · same on all faces | 4096² | 1.7 MB | – | 10.7 MB / 85.3 MB | 1 | 2,400 | 41.8 | 24,000 | 46.6 |
+| Cube mosaic | n=4 · same on all faces | 4096² | 2.1 MB | 1.6 MB | 10.7 MB / 85.3 MB | 1 | 2,400 | 41.1 | 24,000 | 44.9 |
+| Cube mosaic | n=8 · same on all faces | 4096² | 2.4 MB | – | 10.7 MB / 85.3 MB | 1 | 2,400 | 41.6 | 24,000 | 47.7 |
+| Cube mosaic | n=16 · same on all faces | 4096² | 2.7 MB | – | 10.7 MB / 85.3 MB | 1 | 2,400 | 65.3 | 24,000 | 65.1 |
+| Cube mosaic | n=4 · six different samples | 4096² | 3.8 MB | – | 10.7 MB / 85.3 MB | 1 | 2,400 | 41.8 | 24,000 | 47.2 |
+| Cube mosaic | n=4 · each face shows its side | 4096² | 3.8 MB | 2.5 MB | 10.7 MB / 85.3 MB | 1 | 2,400 | 43.4 | 24,000 | 47.5 |
+| Cube mosaic | budget 2048² · n=4 at 32 px | 2048² | 625 KB | 453 KB | 2.7 MB / 21.3 MB | 1 | 2,400 | 41.4 | 24,000 | 45.4 |
+| Cube mosaic | budget 2048² · six faces, n=4 at 16 px | 2048² | 1.1 MB | 655 KB | 2.7 MB / 21.3 MB | 1 | 2,400 | 41.2 | 24,000 | 47.1 |
+| Cube mosaic | budget 2048² · six faces, n=2 at 32 px | 2048² | 981 KB | 657 KB | 2.7 MB / 21.3 MB | 1 | 2,400 | 41.2 | 24,000 | 47.6 |
+| Glass block | 8 billboards per block | 4096² | 2.2 MB | 1.6 MB | 10.7 MB / 85.3 MB | 3 | 5,600 | 106.5 | 56,000 | 269.8 |
+| Glass block | 20 billboards per block | 4096² | 2.2 MB | 1.6 MB | 10.7 MB / 85.3 MB | 3 | 10,400 | 130.9 | 104,000 | 525.7 |
+| Interior mapping | one tile per block | 4096² | 2.2 MB | 1.6 MB | 10.7 MB / 85.3 MB | 1 | 2,400 | 76 | 24,000 | 72.6 |
+| Interior mapping | six tiles (walls differ) | 4096² | 3.8 MB | 2.5 MB | 10.7 MB / 85.3 MB | 1 | 2,400 | 78.5 | 24,000 | 71.4 |
+| Interior mapping | budget 2048² tile | 2048² | 625 KB | 453 KB | 2.7 MB / 21.3 MB | 1 | 2,400 | 70.1 | 24,000 | 69.9 |
+| Cluster shape | sphere · cubemap mosaic | 4096² | 1.9 MB | 1.5 MB | 10.7 MB / 85.3 MB | 1 | 86,400 | 58.7 | 864,000 | 234 |
+| Cluster shape | sphere · six-face mosaic | 4096² | 3.4 MB | 2.4 MB | 10.7 MB / 85.3 MB | 1 | 86,400 | 52 | 864,000 | 221.1 |
+| Cluster shape | sphere · triplanar | 4096² | 1.9 MB | 1.5 MB | 10.7 MB / 85.3 MB | 1 | 86,400 | 128.5 | 864,000 | 481.7 |
+| Cluster shape | ellipsoid · cubemap mosaic | 4096² | 1.9 MB | 1.5 MB | 10.7 MB / 85.3 MB | 1 | 86,400 | 49.3 | 864,000 | 227.7 |
+| Cluster shape | rounded cube | 4096² | 3.4 MB | 2.4 MB | 10.7 MB / 85.3 MB | 1 | 86,400 | 96 | 864,000 | 349.2 |
+| Cluster shape | low-poly blob | 4096² | 1.9 MB | 1.5 MB | 10.7 MB / 85.3 MB | 1 | 21,600 | 45 | 216,000 | 103.5 |
+| Cluster shape | impostor disc | 4096² | 1.9 MB | 1.5 MB | 10.7 MB / 85.3 MB | 1 | 400 | 27 | 4,000 | 31.4 |
+| Cluster shape | cell · membrane, motes, nucleus | 4096² | 1.9 MB | 1.5 MB | 10.7 MB / 85.3 MB | 3 | 172,800 | 192.3 | 1,728,000 | 884.8 |
+| LOD stack | grid blocks | 4096² | (same atlas) | | | 4 | 8,800 | 81.1 | 88,000 | 427.1 |
+| LOD stack | cluster cells | 4096² | (same atlas) | | | 4 | 176,800 | 144.3 | 1,768,000 | 1000.3 |
 <!-- table:end -->
 
 ## Findings
 
-1. **Geometry is free; the atlas is the whole cost.** Every opaque look is one draw call and 12 triangles per cube
-   (768 per sphere). Software-GL frame time barely moves between 200 and 2,000 containers and tracks screen coverage
-   and texture size instead: the 2048² atlases are consistently cheaper per frame than the 4096² ones. Uncompressed,
-   a 4096² atlas is 85 MB of GPU memory with mips, a 2048² one 21 MB; as KTX2 they are 10.7 MB and 2.7 MB. On a phone
-   only the KTX2 path is acceptable for 4096².
+1. **For cubes, geometry and container count are free; the atlas is the whole cost.** Every opaque look is one
+   draw call and 12 triangles per cube. The flat mosaic costs the same at 200 and 2,000 blocks (41–47 ms in software
+   GL) and the same from a 2048² or a 4096² atlas; what differs is memory. Uncompressed, a 4096² atlas is 85 MB of GPU
+   memory with mips and a 2048² one 21 MB; as KTX2 they are 10.7 MB and 2.7 MB. On a phone only the KTX2 path is
+   acceptable for 4096².
 2. **Interior mapping is the best value for the grid.** Same 12 triangles, same atlas tile, no extra texture, and the
-   block reads as a room of pictures with real parallax as you fly past. In software GL it cost the same as the flat
-   mosaic within noise. Its weakness is distance: once a face is small on screen the depth is invisible, so the shader
-   hands over to the flat mosaic there (blend between ~60 and ~30 px per face; thresholds chosen by eye).
-3. **Glass + real billboards is the expensive way to get the same idea**: 2–3× the frame time of interior mapping at
-   2,000 containers (overdraw from 16–40 k alpha-tested quads plus a blended shell), and the pictures are smaller.
-   Keep real billboards for the *near* LOD only.
+   block reads as a room of pictures with real parallax as you fly past. It costs about 1.7× the flat mosaic per
+   frame in software GL (70–78 ms vs 41–47 ms) and, like it, does not grow with count. Its weakness is distance: once
+   a face is small on screen the depth is invisible, so the shader hands over to the flat mosaic there (blend between
+   ~60 and ~30 px per face; thresholds chosen by eye).
+3. **Glass + real billboards is the expensive way to get the same idea**: 107–131 ms at 200 and 270–526 ms at 2,000
+   (4–7× interior mapping there) from alpha-tested quads plus a blended shell, and the pictures are smaller. Keep
+   real billboards for the *near* LOD only.
 4. **n = 4 is the sweet spot.** At a 256 px tile, n = 2 shows too little, n = 8 is already texture rather than
    pictures at flying distance, n = 16 is noise that only reads as average colour. Coverage (below) says the same:
    16 well-chosen images already stand for most of a container.
@@ -62,19 +90,21 @@ transcodes to on a phone) / uncompressed RGBA8 (what a WebP becomes).
 6. **Six-face “nearest side” mosaics are worth it for cubes, less so for spheres.** They make the block a literal
    preview of what you meet entering from that side, and they double as interior-mapping walls. Cost: six tiles per
    container, so 128 px tiles in a 4096² atlas (170 containers max) or 64 px tiles in a 2048² one.
-7. **Cluster shapes:** the six-face mosaic on a sphere is clean and cheap. Triplanar blurs at the blend seams and
-   costs three texture reads. Ellipsoids from map covariance add little and make picking and entering fussier. The
-   low-poly blob looks like a rock, wrong for this world. The impostor disc is 2 triangles and good past ~100 m but
-   it is blended, so it sorts badly up close. The **cell** look (membrane rim, motes, mosaic nucleus) is the one
-   that matches the story; it is 3 draws and blended overdraw, so use it as the near/mid look, not for 2,000.
+7. **Cluster shapes:** a mosaic sphere is clean and cheap at 150–200 (52–59 ms, one draw, 432 triangles each), but
+   2,000 of them is 864 k triangles and 4× the frame time in software GL (221–234 ms): past a few hundred, far ones
+   should be impostor discs (2 triangles, 27–31 ms at any count; blended, so they sort badly up close). Triplanar
+   costs 2.2× the cubemap mapping and blurs at the blend seams. Ellipsoids from map covariance cost nothing extra
+   but add little and make entering fussier. The low-poly blob looks like a rock, wrong for this world. The **cell**
+   look (membrane rim, motes, mosaic nucleus) is the one that matches the story; it is 3 draws and 3.5–4× the plain
+   sphere (192 ms at 200, 885 ms at 2,000), so use it as the near/mid look, not for everything.
 8. **Density cues that read:** size (clusters), rim glow and mote count, all ∝ log(count). Rim glow alone is too
    subtle on bright BL paper; motes inside an opening shell are the clearest “there is a lot in here” signal.
 
 ## Recommendation per track
 
-**Grid:** cubes with the six-face nearest-side atlas, `look: 'interior'` when a block is larger than ~40 px on
-screen and `look: 'mosaic'` beyond; sampling = density for the far tile. Near LOD: shell dithers open
-(`uNearFade`) onto warm inner walls. One draw call far, three near.
+**Grid:** cubes with the six-face nearest-side atlas and `look: 'interior'` (it falls back to the flat mosaic by
+itself when a face is small on screen); density sampling if a single tile per block is used instead. Near LOD: the
+shell dithers open (`uNearFade`) onto warm inner walls, billboards and motes. One draw call far, four near.
 
 **Cluster:** spheres (`shape: 'sphere'`, radius ∝ count^⅓) with a density-sampled n = 4 mosaic; inside ~3 radii add
 the cell layers (membrane shell + motes). Impostor discs if the count ever goes past a few thousand.
@@ -105,7 +135,7 @@ through ordinary depth testing.
 | **dive** (fallback) | no surface effect; shell dithers away as you pass | 1 pass; +3 | no | gentlest; the right 0.6 s “quick re-entry” |
 | peel | tiles let go from the touch point, thumbnails fly to their map positions | 1 pass; +3 | only before the first tile lifts | busy; needs 1.5–3 s |
 | tunnel | streaked passage between the spaces | 1 pass; +4 (tube drawn over the scene) | yes, indefinitely | radial streaks + 26° FOV kick: the most provoking; never with reduced motion |
-| fade | 0.3 s warm dip, no travel | 1 pass; +1 | no | the reduced-motion path |
+| fade | short warm dip, no travel | 1 pass; +1 | no | the reduced-motion path |
 
 - **No treatment needs a stencil buffer or render target.** A true portal (stencil or render-to-texture) would only
   be needed if the interior were *not* placed inside the shell (for example a sub-world much larger than the
@@ -126,7 +156,8 @@ through ordinary depth testing.
 ## Not done / not verified
 
 - No phone or real-GPU measurement; no measurement of KTX2 transcode time or memory on device.
-- The KTX2 loader path exists in `thumb-atlas.js` but the demos run on WebP.
+- The KTX2 path was checked once (`study.html?…&format=ktx2`: loads as a compressed texture with 13 mip levels and
+  renders); the demos and benchmarks run on WebP, and thumbnail orientation under KTX2 was not inspected up close.
 - Interiors are a 512-image sample with a quick UMAP; the real sub-worlds come from the grid / cluster agents.
 - Transitions were judged from scrubbed frames and loops in headless Chromium, not felt at 60 fps on a device.
 - The game’s wand, HUD and kernel are not involved; these are standalone prototypes.

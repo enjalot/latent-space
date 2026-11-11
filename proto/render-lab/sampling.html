@@ -43,7 +43,7 @@ let drag = null, yaw = 0.5, pitch = 0.25;
 const cv = stage.renderer.domElement;
 cv.onpointerdown = e => { drag = [e.clientX, e.clientY]; }; addEventListener('pointerup', () => { drag = null; });
 cv.onpointermove = e => { if (!drag) return; yaw += (e.clientX - drag[0]) * 0.008; pitch += (e.clientY - drag[1]) * 0.008; drag = [e.clientX, e.clientY]; };
-stage.onFrame((dt, t) => { if (!drag && !q.has('clean')) yaw += dt * 0.15; objects.forEach((o, k) => { o.position.set((k - 1) * 2.7, 0.15, 0); o.rotation.set(pitch, yaw, 0); }); });
+stage.onFrame((dt, t) => { if (!drag && !q.has('clean')) yaw += dt * 0.15; const cube = VARIANTS[variant][0] === 'cube', gap = cube ? 3.5 : 2.7; stage.camera.position.set(0, 0.9, cube ? 7.4 : 5.2); stage.camera.lookAt(0, q.has('clean') ? 0.1 : -0.9, 0); objects.forEach((o, k) => { o.position.set((k - 1) * gap, 0, 0); o.rotation.set(pitch, yaw, 0); }); });
 document.getElementById('prev').onclick = () => { idx--; show(); }; document.getElementById('next').onclick = () => { idx++; show(); };
 await show();
 // the per-object spin needs items centred on the group: rebuild positions at origin

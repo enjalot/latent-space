@@ -75,7 +75,7 @@ blocks (1 = same mosaic on every face; 6 = +x,−x,+y,−y,+z,−z), in the orde
 - Python: `build_atlas(reader, containers, out_stem, n=4, block_px=256, faces=1, ktx2=False)` where
   `containers = [{'id': str, 'rows': [[row,…n*n] × faces]}]` and `reader.square(row, px)` returns a PIL RGB image
   (`pipeline/render/bl_data.ThumbReader` for BL). Writes `<stem>.webp`, `<stem>.json`, optionally `<stem>.ktx2`
-  (ETC1S + mips via `basisu`; put `~/.local/bin` on PATH). CLI: `python thumb_atlas.py spec.json out_stem`.
+  (ETC1S + mips via `basisu`; put `~/.local/bin` on PATH). Run with `export UV_CACHE_DIR=/data/cache/uv` first. CLI: `python thumb_atlas.py spec.json out_stem`.
   A 4096² atlas holds 256 blocks of 256 px or 1,024 of 128 px (170 six-face containers); 2048² holds a quarter of that.
 - JSON index: `{ image, ktx2?, width, height, blockPx, cols, n, cellPx, faces, ids[], colors[][3], bytes, gpuBytes }`.
 - JS: `loadAtlas(url, { renderer?, format: 'webp'|'ktx2' })` →

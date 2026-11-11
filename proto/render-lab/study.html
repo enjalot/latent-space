@@ -26,10 +26,17 @@ const names = Object.keys(study.variants);
 let current = null, variant = q.get('v') && names.includes(q.get('v')) ? q.get('v') : names[+(q.get('vi') || 0)] || names[0];
 const itemsFor = async track => { const w = await world(track); return count ? replicate(w.containers, count) : w.containers.map((it, i) => ({ ...it, _ai: i })); };
 const fly = createFlyControls({ camera: stage.camera, domElement: stage.renderer.domElement, speed: 18 });
-function home() {
+function home(items) {
   const far = count > 400;
-  stage.camera.position.set(...(far ? [0, 60, 1500] : q.has('near') ? (study.track === 'cube' ? [205, 85, 250] : [40, 12, 150]) : [0, 30, 335]));
-  stage.camera.lookAt(...(q.has('near') && study.track === 'cube' ? [70, 10, 60] : [0, 0, 0])); fly.sync();
+  stage.camera.position.set(...(far ? [0, 60, 1500] : q.has('near') ? [40, 12, 150] : [0, 30, 335]));
+  stage.camera.lookAt(0, 0, 0);
+  if (q.has('near') && study.track === 'cube' && items) {       // close on a well-filled block at the edge of the cloud, from open sky
+    let best = -Infinity, target = items[0];
+    for (const it of items) { const p = new THREE.Vector3(...it.position), s = p.length() + 40 * Math.log10(it.count) + 0.4 * p.y; if (s > best) { best = s; target = it; } }
+    const c = new THREE.Vector3(...target.position), dir = c.clone().normalize().add(new THREE.Vector3(0.35, 0.3, 0.2)).normalize();
+    stage.camera.position.copy(c).addScaledVector(dir, target.size * 3.3); stage.camera.lookAt(c);
+  }
+  fly.sync();
   if (far) { stage.scene.fog.far = 9000; stage.scene.fog.near = 3000; }
 }
 home();
@@ -39,6 +46,7 @@ async function show(name) {
   chips(document.getElementById('variants'), names, name, show);
   if (current) for (const o of current.objects) stage.worldRoot.remove(o);
   const items = await itemsFor(study.track);
+  if (!current) home(items);
   current = await study.variants[name]({ stage, track: study.track, items, itemsFor, format: q.get('format') || 'webp' });
   for (const o of current.objects) stage.worldRoot.add(o);
   if (id === 'lod') setupLod(current.lodTrack);
