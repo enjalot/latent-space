@@ -52,7 +52,7 @@ let roomSpan = 0;                       // diameter of the cell being entered, i
 stage.setMood = m => {
   baseMood(m);
   // outside, the fog is sized to the constellation: the near side reads as pictures, the far side as lanterns
-  const near0 = state.spread * 0.22, far0 = state.spread * 2.5;
+  const near0 = state.spread * 0.3, far0 = state.spread * 3.4;
   scene.fog.near = near0; scene.fog.far = far0;
   if (roomSpan) { scene.fog.near = near0 + (roomSpan * 0.12 - near0) * m; scene.fog.far = far0 + (roomSpan * 1.3 - far0) * m; }
   scene.fog.near *= state.draw; scene.fog.far *= state.draw;
@@ -104,7 +104,7 @@ function enter(hit) {
   if (transition || glide) return;
   const c = hit.cluster, g = c.interior.grid, round = hit.containers.round >= 0.5;
   // leaf spacing knob: the world grows until one leaf cell is `spacing` metres, so every cell has the same grain
-  const half = Math.max(16, state.spacing * g / 2), scale = Math.max(1.5, half / (hit.item.size * 0.86));
+  const half = Math.max(state.spacing * 3.5, state.spacing * g / 2), scale = Math.max(1.5, half / (hit.item.size * 0.86));
   roomSpan = 2 * scale * hit.item.size * 0.86;
   savedPose = { position: camera.position.clone(), quaternion: camera.quaternion.clone() };
   entryBytes = net.data; exitViaWall = false; top.setAim(-1);
@@ -131,11 +131,7 @@ function enter(hit) {
         // Esc / button exit through the side you came in by: carry on back to where you were standing
         const d = c0.distanceTo(savedPose.position);
         if (d > 0.5) glide = { t: 0, time: Math.min(1.1, 0.35 + d / 160), p0: c0, q0: camera.quaternion.clone(), ...savedPose };
-      } else if (!failed) {
-        // The shared exit stops 2.6 radii out, which in a packed constellation can be inside a neighbour.
-        // Settle closer, just off the membrane you left by, still facing the cell.
-        glide = { t: 0, time: 0.45, p0: c0, q0: camera.quaternion.clone(), position: centre.clone().addScaledVector(out, hit.item.reach * 1.55), quaternion: camera.quaternion.clone() };
-      }
+      }       // otherwise stay where the shared exit put you: just off the membrane you left by, clear of any neighbour
       fly.sync(); if (topDirty) buildTop(); hover.dirty = true;
     }
     refreshPlace();
@@ -190,7 +186,7 @@ knobs.onChange((key) => {
   if (key === 'speed') fly.speed = isInside() ? state.speed / 2 : state.speed;
   if (key === 'stats') $('stats').hidden = !state.stats;
   if (key === 'hunt' || key === 'target') syncHunt();
-  if (['spacing', 'inside', 'treatment', 'duration'].includes(key) && transition) toast('applies the next time you go in');
+  if (['spacing', 'inside', 'ease', 'treatment', 'duration'].includes(key) && transition) toast('applies the next time you go in');
 });
 $('stats').hidden = !state.stats;
 
@@ -276,6 +272,8 @@ function updateTags(pxPerUnit) {
       for (const k of cell.kin) {
         proj.copy(k.at).applyMatrix4(cell.object.matrixWorld);
         const d = proj.distanceTo(camera.position);
+        raycaster.set(camera.position, fwd.copy(proj).sub(camera.position).normalize());
+        const block = cell.pick(raycaster.ray); if (block && block.distance < d) continue;      // a picture is in the way
         place('k' + k.global, proj, k.radius * scale / Math.max(1, d) * pxPerUnit, k.cluster.label, k === hover.kin || k.uniforms.uWarm.value > 0 ? 'kin' : '');
       }
     }
@@ -357,8 +355,9 @@ window.proto = {
   /** Stand `radii` cluster-radii from cluster `id`, on the side given by `from` (a direction), looking at it. */
   approach(id, radii = 4, from = [0.3, 0.2, 1]) {
     const it = top.items[top.indexOf(id)], c = new THREE.Vector3(...it.position);
+    glide = null;
     camera.position.copy(c).addScaledVector(new THREE.Vector3(...from).normalize(), it.reach * radii); camera.lookAt(c); fly.sync();
   },
-  lookFrom(pos, at) { camera.position.set(...pos); camera.lookAt(...at); fly.sync(); },
+  lookFrom(pos, at) { glide = null; camera.position.set(...pos); camera.lookAt(...at); fly.sync(); },
   leave, openLeaf,
 };

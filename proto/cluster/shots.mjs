@@ -1,4 +1,6 @@
 // Scripted flights for the cluster prototype: node shots.mjs '<json list of jobs>'  (or a path to a .json file)
+// Prints one JSON line per job: { url, values: [result of each step's eval], errors: [console errors / warnings] }.
+// A step runs eval first, then key / click / tap, then waitFor, wait, and finally the screenshot (out).
 // job = { url, width?, height?, touch?, dpr?, ready?, steps: [{ eval?, wait?, waitFor?, out?, key?, click?: [x,y], tap?: [x,y] }] }
 // Headless chrome-headless-shell with SwiftShader (software GL on the CPU): not a phone, not a GPU.
 import { createRequire } from 'node:module';
@@ -35,7 +37,7 @@ for (const job of jobs) {
     if (step.out) await page.screenshot({ path: step.out });
   }
   results.push({ url: job.url, values, errors: errors.slice(0, 12) });
+  console.log(JSON.stringify(results[results.length - 1]));        // one line per job, as it finishes
   await context.close();
 }
 await browser.close();
-console.log(JSON.stringify(results, null, 1));

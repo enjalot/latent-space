@@ -120,18 +120,20 @@ body.inside #bundles, body.travelling #bundles { opacity: .0; pointer-events: no
 #knobs .knob.off { opacity: .4; }
 
 @media (max-width: 900px) {
-  #bundles { left: auto; right: 12px; top: 54px; transform: none; font-size: 12px; }
-  #bundles button { padding: 6px 9px; } #bundles button small { display: none; }
-  #hunt { top: 96px; }
+  #bundles { top: 8px; font-size: 12.5px; }
+  #bundles button { padding: 6px 11px; } #bundles button small { display: none; }
+  #place { top: 46px; } #buttons { top: 50px; } #hunt { top: 98px; } #knobs { top: 96px; }
+  body.inside #place, body.travelling #place { top: 8px; } body.inside #buttons, body.travelling #buttons { top: 10px; } body.inside #hunt, body.travelling #hunt { top: 58px; }
   .tag { font-size: 12px; }
 }
 @media (max-width: 700px) {
   #place { max-width: 56vw; }
   #place-detail { font-size: 12px; }
+  body.touch #help { max-width: 40vw; }
 }
 
 /* phone: rise / descend (the shared fly controls have keys for it but no touch control) */
-#lift { position: fixed; right: 14px; bottom: 70px; display: none; flex-direction: column; gap: 8px; z-index: 3; }
+#lift { position: fixed; right: 14px; bottom: 76px; display: none; flex-direction: column; gap: 8px; z-index: 3; }
 body.touch #lift { display: flex; }
 #lift button { width: 46px; height: 46px; border-radius: 50%; border: 1px dashed #f6c98b66; background: #1a142066; color: #f6c98bcc; font-size: 15px; touch-action: none; user-select: none; -webkit-user-select: none; }
 #lift button.down { background: #5a3418cc; }

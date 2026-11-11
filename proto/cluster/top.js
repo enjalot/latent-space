@@ -9,7 +9,6 @@
  *  Owns picking and the facades the transition needs. Does not own the camera, the HUD or any DOM. */
 import * as THREE from 'three';
 import { createContainers, createSprites, createMotes } from 'shared/containers.js';
-import { patchSharedMaterial } from './shared-fixes.js';
 import { loadMosaic, mosaicNow } from './world.js';
 
 const ROUNDED_HALF = 0.887;          // rounded cube half-extent ÷ sphere radius at roughly equal volume
@@ -43,7 +42,6 @@ export function createTop({ world, atlas, state, onError }) {
   // ---- mid: mosaic shapes ---------------------------------------------------------------------------------
   const segments = shapeArg === 'blob' ? 3 : 8;      // rounder silhouettes than the shared default of 6: these are seen close
   const solid = createContainers({ items: solidItems, atlas, shape: shapeArg, look: state.look === 'triplanar' ? 'triplanar' : 'mosaic', tileOf, segments });
-  patchSharedMaterial(solid.mesh.material);
   object.add(solid.object);
 
   // ---- near: the cell look. A membrane that sits on the surface when far and lifts off it as you approach ---
@@ -51,7 +49,7 @@ export function createTop({ world, atlas, state, onError }) {
   let membrane = null;
   if (state.look === 'cell') {
     membrane = createContainers({ items: solidItems, atlas, shape: shapeArg, look: 'membrane', tileOf, segments, uniforms: cellUniforms });
-    const m = membrane.mesh.material; patchSharedMaterial(m);
+    const m = membrane.mesh.material;
     m.vertexShader = m.vertexShader.replace('uniform float uRound,', 'uniform float uCellNear, uCellFar, uCellLift, uRound,')
       .replace('p *= 1. - aHidden;', `p *= 1. - aHidden;
       { mat4 mc = modelMatrix * instanceMatrix; float rw = length(mc[0].xyz);
@@ -107,7 +105,6 @@ export function createTop({ world, atlas, state, onError }) {
   let moteShell = null, moteSprites = null, moteLights = null;
   if (moteItems.length) {
     moteShell = createContainers({ items: moteItems, atlas, shape: 'sphere', look: 'membrane', tileOf, segments: 8 });
-    patchSharedMaterial(moteShell.mesh.material);
     moteShell.uniforms.uShellAlpha.value = 0.0; moteShell.uniforms.uShellMosaic.value = 0; moteShell.uniforms.uRimColor.value.setRGB(0.5, 0.66, 1.0);
     // the shared membrane rim is tuned for one hero cell; two hundred of them need to whisper
     const mm = moteShell.mesh.material;
@@ -115,7 +112,6 @@ export function createTop({ world, atlas, state, onError }) {
     mm.needsUpdate = true;
     moteShell.mesh.renderOrder = 2; object.add(moteShell.object);
     moteSprites = createSprites({ items: moteItems, atlas, perItem: MOTE_SPRITES, size: 0.27, spread: 0.6, tileOf });
-    patchSharedMaterial(moteSprites.object.material);
     object.add(moteSprites.object);
     moteLights = createMotes({ items: moteItems, min: 5, max: 12, spread: 1.05, color: [0.62, 0.78, 1.0] });
     moteLights.object.renderOrder = 3; object.add(moteLights.object);
@@ -200,24 +196,24 @@ export function createTop({ world, atlas, state, onError }) {
   })();
 
   // ---- near, on demand: the closest shapes wear their own 8×8 mosaic -----------------------------------------
-  const sharp = new Map();           // solid index -> hero containers
-  let entered = -1, nextScan = 0;
-  function dropSharp(i) { const h = sharp.get(i); if (!h) return; object.remove(h.object); h.dispose(); sharp.delete(i); if (i !== entered) solid.setHidden(i, false); }
+  const sharp = new Map();           // solid index -> one-shape containers drawn a hair outside the atlas-skinned shape
+  let entered = -1, nextScan = 0;      // (the instance underneath stays, so picking and the transition are untouched)
+  function dropSharp(i) { const h = sharp.get(i); if (!h) return; object.remove(h.object); h.dispose(); sharp.delete(i); }
   function scanSharp(camLocal) {
     const near = [];
     solidItems.forEach((it, i) => {
       const k = Math.hypot(it.position[0] - camLocal.x, it.position[1] - camLocal.y, it.position[2] - camLocal.z) / it.reach;
-      if (k < 5 && i !== entered) near.push([k, i]); else if (k > 6) dropSharp(i);
+      if (k < 5 && i !== entered) near.push([k, i]); else if (k > 6 || i === entered) dropSharp(i);
     });
     near.sort((a, b) => a[0] - b[0]);
     near.slice(SHARP_MAX).forEach(([k, i]) => { if (k > 4) dropSharp(i); });
     for (const [, i] of near.slice(0, SHARP_MAX)) {
       if (sharp.has(i)) continue;
-      const c = solidItems[i].cluster, m = mosaicNow(c);
+      const it = solidItems[i], c = it.cluster, m = mosaicNow(c);
       if (!m) { loadMosaic(world, c).catch(err => onError?.(`surface of ${c.label}`, err)); continue; }
-      const h = solid.hero(i, { segments: 12, atlas: m }); patchSharedMaterial(h.mesh.material);
+      const h = createContainers({ items: [{ ...it, size: it.size * 1.004 }], atlas: m, shape: shapeArg, look: solid.look, segments: 12, tileOf: () => 0 });
       h.uniforms.uRim.value = solid.uniforms.uRim.value; h.uniforms.uTintLod.value = 99;
-      object.add(h.object); sharp.set(i, h); solid.setHidden(i, true);
+      object.add(h.object); sharp.set(i, h);
     }
   }
 
@@ -230,10 +226,15 @@ export function createTop({ world, atlas, state, onError }) {
         const c = base.items[i].cluster, m = layer === 'mote' ? null : mosaicNow(c);
         const outer = opts.side !== THREE.BackSide;
         const h = base.hero(i, { ...opts, atlas: m || atlas, look: layer === 'mote' && outer ? 'membrane' : opts.look });
-        patchSharedMaterial(h.mesh.material);
-        if (layer === 'mote' && outer) { h.uniforms.uShellAlpha.value = 0.05; h.uniforms.uShellMosaic.value = 0.35; h.uniforms.uRimColor.value.setRGB(0.6, 0.74, 1.0); }
+          if (layer === 'mote' && outer) { h.uniforms.uShellAlpha.value = 0.05; h.uniforms.uShellMosaic.value = 0.35; h.uniforms.uRimColor.value.setRGB(0.6, 0.74, 1.0); }
         else if (outer) h.uniforms.uRim.value = solid.uniforms.uRim.value;
         return h;
+      },
+      /** shape (of either layer) containing a root-local point, or -1: lets the shared exit stop short of a neighbour */
+      containerAt(point, margin = 1, skip = -1) {
+        const a = solid.containerAt(point, margin, layer === 'mote' ? -1 : skip); if (a >= 0) return a;
+        const b = moteShell ? moteShell.containerAt(point, margin, layer === 'mote' ? skip : -1) : -1;
+        return b >= 0 ? b + solidItems.length : -1;
       },
       setHidden(i, v) {
         entered = v ? (layer === 'mote' ? -1 : i) : -1;
@@ -291,6 +292,7 @@ export function createTop({ world, atlas, state, onError }) {
     update(dt, time, camera, pxPerUnit, root) {
       solid.uniforms.uTime.value = time; lantern.mat.uniforms.uTime.value = time; lantern.mat.uniforms.uPx.value = pxPerUnit; aim.ringMat.uniforms.uTime.value = time;
       if (membrane) membrane.uniforms.uTime.value = time;
+      for (const h of sharp.values()) h.uniforms.uTime.value = time;
       if (sparks) { sparks.mat.uniforms.uTime.value = time; sparks.mat.uniforms.uPx.value = pxPerUnit; }
       if (moteShell) { moteShell.uniforms.uTime.value = time; moteSprites.uniforms.uTime.value = time; moteLights.uniforms.uTime.value = time; moteLights.uniforms.uPx.value = pxPerUnit * 0.75; }
       if (state.surface === 'sharp' && time >= nextScan && object.visible) { nextScan = time + 0.25; scanSharp(root.worldToLocal(tmp.copy(camera.position))); }

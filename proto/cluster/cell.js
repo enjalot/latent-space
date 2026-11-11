@@ -11,7 +11,6 @@ import * as THREE from 'three';
 import { createInterior } from 'shared/interior.js';
 import { itemMatrix } from 'shared/containers.js';
 import { ATLAS_GLSL } from 'shared/thumb-atlas.js';
-import { patchSharedMaterial } from './shared-fixes.js';
 import { loadInterior, loadRefs, fetchThumb, thumbRef } from './world.js';
 
 const INNER = 0.86;                      // interior radius as a fraction of the container (shared default)
@@ -50,7 +49,38 @@ export async function createCell({ world, cluster, item, top, topAtlas, round, k
   });
   const n = itemBin.length, positions = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) placeBin(itemBin[i], positions, i * 3);
-  const baseSize = () => cellSize * knobs.pointSize * (faces ? 1.7 : 1);
+  // picture size follows the leaf cell, but coarse grids (small clusters, motes: 3³–6³) would give posters: cap the cell at 1/7 of the map
+  // Pictures of one leaf sit almost on top of each other in the UMAP (a pile, not a place). Ease them apart until
+  // neighbours are about a picture-width from each other; nothing moves further than 1.5 widths from its true spot.
+  function easeApart(minDist) {
+    const home = positions.slice(), cellOf = v => Math.floor((v + 2) / minDist), grid = new Map();
+    for (let pass = 0; pass < 6; pass++) {
+      grid.clear();
+      for (let i = 0; i < n; i++) { const k = `${cellOf(positions[i * 3])},${cellOf(positions[i * 3 + 1])},${cellOf(positions[i * 3 + 2])}`; (grid.get(k) || grid.set(k, []).get(k)).push(i); }
+      for (let i = 0; i < n; i++) {
+        const cx = cellOf(positions[i * 3]), cy = cellOf(positions[i * 3 + 1]), cz = cellOf(positions[i * 3 + 2]);
+        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) {
+          const list = grid.get(`${cx + a},${cy + b},${cz + c}`); if (!list) continue;
+          for (const j of list) {
+            if (j <= i) continue;
+            let dx = positions[j * 3] - positions[i * 3], dy = positions[j * 3 + 1] - positions[i * 3 + 1], dz = positions[j * 3 + 2] - positions[i * 3 + 2];
+            let d = Math.hypot(dx, dy, dz); if (d >= minDist) continue;
+            if (d < 1e-5) { dx = ((i * 7 + j) % 13) - 6; dy = ((i * 5 + j * 3) % 11) - 5; dz = ((i + j * 7) % 7) - 3; d = Math.hypot(dx, dy, dz) || 1; dx /= d; dy /= d; dz /= d; d = 1e-5; } else { dx /= d; dy /= d; dz /= d; }
+            const push = (minDist - d) * 0.5;
+            positions[i * 3] -= dx * push; positions[i * 3 + 1] -= dy * push; positions[i * 3 + 2] -= dz * push;
+            positions[j * 3] += dx * push; positions[j * 3 + 1] += dy * push; positions[j * 3 + 2] += dz * push;
+          }
+        }
+      }
+      for (let i = 0; i < n; i++) {                       // leash
+        const dx = positions[i * 3] - home[i * 3], dy = positions[i * 3 + 1] - home[i * 3 + 1], dz = positions[i * 3 + 2] - home[i * 3 + 2], d = Math.hypot(dx, dy, dz), max = minDist * 1.5;
+        if (d > max) { const k = max / d; positions[i * 3] = home[i * 3] + dx * k; positions[i * 3 + 1] = home[i * 3 + 1] + dy * k; positions[i * 3 + 2] = home[i * 3 + 2] + dz * k; }
+      }
+    }
+  }
+  const baseSize = () => Math.min(cellSize, 2 / 7) * knobs.pointSize * (faces ? 1.7 : 1);
+
+  if (!faces && knobs.ease) easeApart(baseSize() * 0.92);
 
   const object = new THREE.Group();
   const parts = [];                          // one shared interior per atlas page
@@ -60,7 +90,6 @@ export async function createCell({ world, cluster, item, top, topAtlas, round, k
     const pos = new Float32Array(idx.length * 3), tiles = new Float32Array(idx.length);
     idx.forEach((i, k) => { pos.set(positions.subarray(i * 3, i * 3 + 3), k * 3); tiles[k] = itemTile[i] % D.perPage; });
     const interior = createInterior({ positions: pos, atlas: D.pages[p], tiles, size: baseSize(), inner: INNER, motes: parts.length ? 0 : 160 + Math.min(240, L) });
-    patchSharedMaterial(interior.object.children[0].material);
     object.add(interior.object); parts.push({ interior, idx });
   }
   const lead = parts[0].interior, U = lead.uniforms;
@@ -277,7 +306,11 @@ export async function createCell({ world, cluster, item, top, topAtlas, round, k
     setPointSize() { const s = baseSize(); for (const p of parts) { p.interior.uniforms.uSize.value = s; p.interior.uniforms.uSizeStart.value = s * 1.6; } },
     leafPosition: (l, out = new THREE.Vector3()) => out.set(leafCentre[l * 3], leafCentre[l * 3 + 1], leafCentre[l * 3 + 2]),
     /** where image i (index into the cluster's points) sits, in interior units */
-    pointPosition(i, out = new THREE.Vector3()) { const a = placeBin(i, [0, 0, 0]); return out.set(a[0], a[1], a[2]); },
+    pointPosition(i, out = new THREE.Vector3()) {
+      const shown = itemBin.indexOf(i);                     // a pictured image is where its picture was eased to
+      if (shown >= 0) return out.set(positions[shown * 3], positions[shown * 3 + 1], positions[shown * 3 + 2]);
+      const a = placeBin(i, [0, 0, 0]); return out.set(a[0], a[1], a[2]);
+    },
     /** Chebyshev distance between two leaves' grid cells */
     leafCells: (a, b) => Math.max(Math.abs(leaves[a].cell[0] - leaves[b].cell[0]), Math.abs(leaves[a].cell[1] - leaves[b].cell[1]), Math.abs(leaves[a].cell[2] - leaves[b].cell[2])),
   };

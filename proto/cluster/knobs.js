@@ -25,6 +25,7 @@ export const SCHEMA = [
   { key: 'spacing', label: 'leaf spacing', type: 'range', min: 3, max: 16, step: 0.5, def: 8, hint: 'metres per leaf cell (next entry)' },
   { key: 'pointSize', label: 'picture size', type: 'range', min: 0.2, max: 1, step: 0.01, def: 0.45, hint: 'picture ÷ leaf cell' },
   { key: 'inside', label: 'shows', type: 'select', options: ['pictures', 'leaves'], names: { pictures: 'up to 8 pictures per leaf, on the map', leaves: 'one face per leaf' }, def: 'pictures', hint: 'next entry' },
+  { key: 'ease', label: 'ease piles apart', type: 'toggle', def: true, hint: 'a leaf’s pictures stop overlapping (next entry)' },
   { key: 'sharp', label: 'sharp near thumbs', type: 'toggle', def: true },
   { key: 'kin', label: 'kin windows', type: 'toggle', def: true },
   { section: 'Air' },
