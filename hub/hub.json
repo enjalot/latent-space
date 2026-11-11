@@ -15,7 +15,7 @@
           "name": "Cluster prototype",
           "desc": "100–200 clusters as simple shapes. Enter one to see its sub-world.",
           "url": "cluster-proto/",
-          "status": "running"
+          "status": "ready"
         },
         {
           "name": "Current game",
@@ -81,7 +81,7 @@
           "name": "Data directory",
           "desc": "World bundles, substrates and figure data under /data2/hunt-lab.",
           "url": "data/",
-          "status": "running"
+          "status": "ready"
         }
       ]
     }
