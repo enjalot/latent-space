@@ -31,6 +31,8 @@ vs 1,395,664 / 77,597 in the release audit (frame recomputed, 0.006% apart).
 | monet-104m | 103.8M | 141 | 333 | 657 | 1,654 | 3,139 | 13,625 | 56,443 |
 | openalex-2m (std frame) | 2M | 42 | 79 | 131 | 284 | 510 | 2,000 | 8,435 |
 | openalex-2m (tight frame) | 2M | 183 | 450 | 833 | 1,809 | 3,056 | 8,624 | 29,500 |
+| openalex-24m (std frame) | 24.26M | 49 | 95 | 158 | 351 | 675 | 3,349 | 24,417 |
+| openalex-24m (tight frame) | 24.26M | 224 | 579 | 1,147 | 2,982 | 5,925 | 25,239 | 102,043 |
 
 Largest single cell (points):
 
@@ -40,12 +42,15 @@ Largest single cell (points):
 | monet-2m | 122,664 (6.1%) | 48,199 | 34,572 | 13,921 | 4,012 |
 | monet-104m | 6,363,077 (6.1%) | 2,474,984 | 1,802,417 | 738,871 | 210,290 |
 | openalex-2m (tight) | 73,923 (3.7%) | 27,785 | 14,590 | 7,222 | 7,097 |
+| openalex-24m (tight) | 898,190 (3.7%) | 336,513 | 178,504 | 88,604 | 84,774 |
+
+(OpenAlex tight-frame maxima at G≥64 are the pile of clipped points on the cube faces, not a real dense region.)
 
 ## Findings
 
 1. **The number of surviving top-level blocks is set by G, not by N.** From 1M (BL) to 104M
-   (MONET) the count of ≥10-point cells at G=8 stays between 96 and 183, and at G=16 between
-   364 and 833. A coarse top level of G≈8–12 gives a 100–450 block world on every dataset;
+   (MONET), and on OpenAlex in its tight frame, the count of ≥10-point cells at G=8 stays between 96 and 224, and at G=16 between
+   364 and 1,147. A coarse top level of G≈8–12 gives a 100–450 block world on every dataset;
    what grows with N is what is *inside* a block.
 2. **Block contents are extremely unequal, and get more unequal with scale.** Gini of
    occupied-cell counts at G=16: BL 0.86, MONET-2M 0.78, MONET-19M 0.84, MONET-104M 0.87; at
@@ -80,5 +85,4 @@ Largest single cell (points):
   structure. MONET's layout was not re-scored here (release receipt: 88–90% reception).
 - Gini is over occupied cells only. Statistics use axis-aligned cells in one fixed frame; no
   rotation or offset sensitivity was measured beyond the percentile sweep.
-- `openalex-24m` rows appear in `occupancy.json` / `occupancy_table.md` once unit
-  `huntlab-scale-oa24m-post` finishes.
+- `openalex-24m` is the whole candidate pool through the same head (trained on 12M of those rows); no PCA copy was made for it.
