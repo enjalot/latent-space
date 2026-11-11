@@ -38,8 +38,8 @@
         {
           "name": "A world of a hundred clusters",
           "desc": "e-means, EVoC and its noise points, cluster count, placing and shaping clusters.",
-          "url": "",
-          "status": "running"
+          "url": "http://{host}:5201/",
+          "status": "ready"
         }
       ]
     },
