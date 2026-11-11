@@ -1,0 +1,199 @@
+"""Study 5 + bundle interiors: a fresh 3D UMAP per cluster, leaf grid, landmarks, atlases.
+
+  python interior.py <labels-name> --world /data2/hunt-lab/cluster/world-v1 [--workers 10] [--no-atlas]
+
+Per cluster c it writes
+  <world>/clusters/<c>.bin    u32 rows[n] | i16 xyz[n*3] (x,y,z interleaved; value/32767 in [-1,1])
+                              rows are ordered by leaf, so a leaf is a contiguous range
+  <world>/clusters/<c>.json   grid size, leaves (cell, start, count, atlas tiles), landmarks, stats
+  <world>/atlas/<c>-<page>.webp   64px tiles, 32x32 per 2048px page, <=8 images per leaf
+and a study JSON with interior neighbour preservation + leaf-size distributions.
+"""
+import os
+os.environ['NUMBA_NUM_THREADS'] = '1'
+os.environ['OMP_NUM_THREADS'] = '1'
+import argparse
+import time
+import warnings
+from multiprocessing import get_context
+import numpy as np
+from common import *
+
+warnings.filterwarnings('ignore')
+TARGET_LEAF = 74          # mean images per occupied leaf (the current game's mean block)
+PER_LEAF = 8              # images offered per leaf (the current game's fan)
+TILE = 64
+PAGE = 32                 # tiles per atlas side
+GRIDS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 20, 24, 28, 32, 40, 48, 64]
+
+
+def cubify(y, lo=0.5, hi=99.5, pad=0.04):
+    a, b = np.percentile(y, lo, axis=0), np.percentile(y, hi, axis=0)
+    c = (a + b) / 2
+    half = (b - a).max() / 2 * (1 + pad)
+    return np.clip((y - c) / max(half, 1e-9), -1, 1)
+
+
+def cells(y, g):
+    idx = np.minimum(((y + 1) / 2 * g).astype(np.int64), g - 1)
+    return idx[:, 0] + g * (idx[:, 1] + g * idx[:, 2])
+
+
+def leaf_stats(y, g):
+    cid = cells(y, g)
+    cnt = np.bincount(cid, minlength=g ** 3)
+    occ = cnt[cnt > 0]
+    return {'g': g, 'occupied': int(len(occ)), 'mean': round(float(occ.mean()), 1), 'median': int(np.median(occ)),
+            'p90': int(np.percentile(occ, 90)), 'max': int(occ.max()),
+            'under8': int((occ < 8).sum()), 'shareInLeavesOver300': round(float(occ[occ > 300].sum() / len(y)), 4)}
+
+
+def work(job):
+    c, rows, world, make_atlas, seed = job
+    import faiss
+    faiss.omp_set_num_threads(1)
+    t0 = time.time()
+    n = len(rows)
+    xc = load_full()
+    x = np.asarray(xc[rows], dtype=np.float32)
+    x = unit(x - x.mean(0))
+    d = min(50, n - 1, x.shape[1])
+    if n >= 8:
+        from sklearn.decomposition import PCA
+        p = unit(PCA(n_components=d, svd_solver='randomized', random_state=seed).fit_transform(x)).astype(np.float32)
+    else:
+        p = x
+    if n >= 16:
+        import umap
+        y = umap.UMAP(n_components=3, n_neighbors=min(15, n - 1), min_dist=0.1, metric='cosine',
+                      random_state=seed, n_jobs=1).fit_transform(p)
+    else:
+        y = np.random.default_rng(seed).normal(size=(n, 3))
+    y = cubify(y.astype(np.float64))
+    t_umap = time.time() - t0
+
+    sweep = [leaf_stats(y, g) for g in GRIDS]
+    g = next((s['g'] for s in sweep if s['mean'] <= TARGET_LEAF), GRIDS[-1])
+    cid = cells(y, g)
+    order = np.argsort(cid, kind='stable')
+    rows, y, p, cid = rows[order], y[order], p[order], cid[order]
+    uniq, start, count = np.unique(cid, return_index=True, return_counts=True)
+
+    # interior neighbour preservation
+    rng = np.random.default_rng(seed)
+    q = rng.choice(n, min(n, 1000), replace=False)
+    kk = min(15, n - 1)
+    pres = {}
+    if n > 20:
+        ix = faiss.IndexFlatIP(p.shape[1]); ix.add(p)
+        _, te = ix.search(p[q], kk + 1)
+        iy = faiss.IndexFlatL2(3); iy.add(y.astype(np.float32))
+        _, t3 = iy.search(y[q].astype(np.float32), kk + 1)
+        te, t3 = te[:, 1:], t3[:, 1:]
+        pres['knn3d'] = float(np.mean([len(set(a) & set(b)) / kk for a, b in zip(te, t3)]))
+        pres['sameLeaf'] = float((cid[te] == cid[q][:, None]).mean())
+        cq = np.stack([cid[q] % g, cid[q] // g % g, cid[q] // (g * g)], 1)
+        cn = np.stack([cid[te] % g, cid[te] // g % g, cid[te] // (g * g)], 2)
+        pres['sameOrAdjacentLeaf'] = float((np.abs(cn - cq[:, None]).max(2) <= 1).mean())
+        pres['randomSameLeaf'] = float(((count / n) ** 2).sum())
+
+    # sub-cluster landmarks
+    landmarks = []
+    ks = int(np.clip(round(n / 1500), 3, 12)) if n >= 300 else 0
+    if ks:
+        km = faiss.Kmeans(p.shape[1], ks, niter=20, spherical=True, seed=seed, verbose=False)
+        km.train(p)
+        sims, sub = km.index.search(p, 1)
+        sub = sub.reshape(-1)
+        if n > 20:
+            _, n8 = iy.search(y[q].astype(np.float32), 9)
+            pres['landmarkCoherence3d'] = float((sub[n8[:, 1:]] == sub[q][:, None]).mean())
+        for s in range(ks):
+            m = np.flatnonzero(sub == s)
+            if len(m) == 0:
+                continue
+            rep = m[np.argmax(sims[m, 0])]
+            landmarks.append({'count': int(len(m)), 'pos': np.round(np.median(y[m], 0), 3).tolist(), 'row': int(rows[rep]),
+                              'spread': round(float(np.percentile(np.linalg.norm(y[m] - np.median(y[m], 0), axis=1), 75)), 3)})
+
+    # leaves + atlas tiles
+    leaves, tiles = [], []
+    for u, s, cnt in zip(uniq, start, count):
+        centre = y[s:s + cnt].mean(0)
+        o = np.argsort(np.linalg.norm(y[s:s + cnt] - centre, axis=1))
+        pick = o[np.unique(np.linspace(0, cnt - 1, min(PER_LEAF, cnt)).astype(int))]
+        leaves.append({'cell': [int(u % g), int(u // g % g), int(u // (g * g))], 'start': int(s), 'count': int(cnt),
+                       'tile': len(tiles), 'tiles': int(len(pick)), 'sample': [int(s + i) for i in pick]})
+        tiles.extend(int(rows[s + i]) for i in pick)
+    pages = 0
+    atlas_bytes = 0
+    if make_atlas:
+        from PIL import Image
+        th = Thumbs()
+        per = PAGE * PAGE
+        pages = (len(tiles) + per - 1) // per
+        for pg in range(pages):
+            chunk = tiles[pg * per:(pg + 1) * per]
+            rws = (len(chunk) + PAGE - 1) // PAGE
+            im = Image.new('RGB', (PAGE * TILE, max(rws, 1) * TILE), '#000000')
+            for i, r in enumerate(chunk):
+                im.paste(th.image(r, TILE), ((i % PAGE) * TILE, (i // PAGE) * TILE))
+            path = world / 'atlas' / f'{c}-{pg}.webp'
+            im.save(path, 'WEBP', quality=72, method=4)
+            atlas_bytes += path.stat().st_size
+
+    with open(world / 'clusters' / f'{c}.bin', 'wb') as f:
+        f.write(rows.astype('<u4').tobytes())
+        f.write(np.round(y * 32767).astype('<i2').tobytes())
+    meta = {'id': int(c), 'count': int(n), 'grid': int(g), 'leafCount': len(leaves), 'tileSize': TILE, 'tilesPerSide': PAGE,
+            'atlasPages': pages, 'atlasTiles': len(tiles), 'perLeaf': PER_LEAF, 'leaves': leaves, 'landmarks': landmarks}
+    (world / 'clusters' / f'{c}.json').write_text(json.dumps(meta, separators=(',', ':')))
+    chosen = next(s for s in sweep if s['g'] == g)
+    prev = rng.choice(n, min(n, 2500), replace=False)
+    preview = {'xyz': np.round(y[prev], 3).tolist(), 'sub': (sub[prev].tolist() if ks else None)}
+    return {'id': int(c), 'count': int(n), 'grid': int(g), 'leaf': chosen, 'gridSweep': sweep, 'preservation': {k_: round(v, 4) for k_, v in pres.items()},
+            'landmarks': len(landmarks), 'atlasPages': pages, 'atlasTiles': len(tiles), 'atlasBytes': atlas_bytes,
+            'umapSeconds': round(t_umap, 1), 'seconds': round(time.time() - t0, 1), 'preview': preview}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('name')
+    ap.add_argument('--world', required=True)
+    ap.add_argument('--workers', type=int, default=10)
+    ap.add_argument('--no-atlas', action='store_true')
+    ap.add_argument('--only', default=None, help='comma list of cluster ids')
+    a = ap.parse_args()
+    world = Path(a.world)
+    (world / 'clusters').mkdir(parents=True, exist_ok=True)
+    (world / 'atlas').mkdir(parents=True, exist_ok=True)
+    labels = np.load(WORK / 'labels' / f'{a.name}.i32.npy')
+    k = int(labels.max()) + 1
+    order = np.argsort(labels, kind='stable')
+    bounds = np.searchsorted(labels[order], np.arange(k + 1))
+    ids = range(k) if not a.only else [int(x) for x in a.only.split(',')]
+    jobs = [(c, order[bounds[c]:bounds[c + 1]].astype(np.int64), world, not a.no_atlas, SEED + c) for c in ids]
+    jobs.sort(key=lambda j: -len(j[1]))
+    t0 = time.time()
+    out = []
+    with get_context('spawn').Pool(a.workers) as pool:
+        for r in pool.imap_unordered(work, jobs):
+            out.append(r)
+            print(len(out), '/', len(jobs), 'cluster', r['id'], 'n', r['count'], 'g', r['grid'], 'leaves', r['leaf']['occupied'],
+                  r['preservation'], r['seconds'], 's', flush=True)
+    out.sort(key=lambda r: r['id'])
+    total = round(time.time() - t0, 1)
+    previews = {r['id']: r.pop('preview') for r in out}
+    FIG.mkdir(parents=True, exist_ok=True)
+    dump(FIG / f'interior-previews-{a.name}.json', previews)
+    summary = {'labels': a.name, 'k': k, 'targetLeaf': TARGET_LEAF, 'perLeaf': PER_LEAF, 'wallSeconds': total, 'workers': a.workers,
+               'cpuSeconds': round(sum(r['seconds'] for r in out), 1),
+               'atlasBytes': int(sum(r['atlasBytes'] for r in out)), 'atlasPages': int(sum(r['atlasPages'] for r in out)),
+               'atlasTiles': int(sum(r['atlasTiles'] for r in out)), 'leaves': int(sum(r['leaf']['occupied'] for r in out)),
+               'clusters': out}
+    if not a.only:
+        dump(STUDY / f'interiors-{a.name}.json', summary)
+
+
+if __name__ == '__main__':
+    main()
