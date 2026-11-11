@@ -62,8 +62,15 @@ owner can play with in figures, including previews at MONET / OpenAlex scale.
   `proto/<name>/` browser prototypes, `hub/` the landing site.
 - Data and anything > 2 MB: `gsv:/data2/hunt-lab/<track>/…`. It is served at
   `http://gsv.local:8800/hunt-lab/data/<track>/…` (range requests work).
-  **`/` has only ~6 GB free: no datasets, caches or model downloads under
-  `~` or `/tmp`.** `HF_HOME=/data/hf`.
+  **`/` has only ~5 GB free and filled up once already on 2026-11-11: no
+  datasets, caches or model downloads under `~` or `/tmp`.** `HF_HOME=/data/hf`.
+  The default uv cache (`~/.cache/uv`) is on `/`: **always
+  `export UV_CACHE_DIR=/data/cache/uv`** before any `uv` command, and never
+  pull torch/CUDA wheels unless you truly need them (use `faiss-cpu`,
+  CPU-only torch index). npm: `export npm_config_cache=/data2/hunt-lab/cache/npm`.
+  Projects that need `node_modules` live under `/data2/hunt-lab/…` with a
+  symlink from where they are expected. Check `df -h /` before and after
+  installs; stop if it drops under 3 GB.
 - Served static pages: `gsv:~/.agent/hunt-lab/<name>/` →
   `http://gsv.local:8800/hunt-lab/<name>/`. Prefer plain static builds (no
   dev server to keep alive). Galleries are static pages there.
