@@ -1,0 +1,180 @@
+# proto/cluster — playable Track CLUSTER prototype
+
+**Play:** http://gsv.local:8800/hunt-lab/cluster-proto/ (LAN). Sibling for comparison: `/hunt-lab/grid-proto/`.
+
+The top level is 150–326 clusters of the British Library set (N = 1,080,814) drawn as picture-covered cells, all
+there from the first frame. Aim at one, shrink through its membrane, and arrive in that cluster's own map; grow
+back out. Standalone static page on `proto/shared` (three.js vendored, no build step); it does not touch the game.
+
+| file | owns |
+| --- | --- |
+| `main.js` | the journey: stage, flight, aim, enter / exit, HUD, name tags, knob reactions, test handles (`window.proto`) |
+| `world.js` | every byte fetched: `top.json`, top atlas, per-cluster mosaic, interior (json + bin + atlas pages), thumbnail refs, range-fetched 256 px thumbnails |
+| `top.js` | the top level: shapes, far lanterns, near cell look, constellation lines, wilderness, picking, facades for the shared transition |
+| `cell.js` | a cluster's inside: pictures on its map, sharp cards, landmarks, kin windows, hover |
+| `hunt.js`, `sheet.js`, `knobs.js`, `style.css` | same mechanics and look as the grid prototype's files of the same name |
+| `build_aux.py` | sidecar data: thumbnail byte ranges per cluster (`gsv:/data2/hunt-lab/cluster/proto-aux/`, README there) and `targets.json` |
+| `shots.mjs` | scripted flights in headless Chromium (screenshots + measurements) |
+| `SHARED-NOTES.md` | what I would change in `proto/shared`, with the local wrap for each |
+
+## Run / deploy
+
+```
+./deploy.sh        # rsync to ~/.agent/hunt-lab/cluster-proto/ (shared modules copied in; no build)
+/data2/hunt-lab/cluster/venv/bin/python build_aux.py     # only if a bundle or the grid's hunt targets change
+source ~/.nvm/nvm.sh && node shots.mjs jobs.json          # job format in the file header
+```
+
+Data comes from `/hunt-lab/data/cluster/world-v1{,-leiden,-alt}/` and `/hunt-lab/data/cluster/proto-aux/`.
+
+## Controls (same as the grid prototype unless marked)
+
+- Desktop: drag to look, WASD / arrows fly, Space / E up, Shift / Q down, Ctrl fast. Click a cluster (or aim and
+  press Enter) to go in; click a picture inside to open its leaf; click an image to hold it up. Esc backs out
+  (leaf, then cluster). Flying out through the membrane also exits.
+- Phone: drag to look, lower-left stick to move, tap a cluster / picture. **New here:** ▲ ▼ buttons to rise and
+  descend. The dot at screen centre is the aim.
+- Keys: `H` hunt, `K` knobs, `P` FPS / bytes readout, `L` constellation lines, **`1` `2` `3` switch clustering**
+  (also the three-way switch at the top of the screen; it reloads and keeps the other settings).
+- Every knob is in the URL hash, e.g. `#world=world-v1-alt&wild=cells&duration=3`.
+
+## Knobs
+
+| group | knob | notes |
+| --- | --- | --- |
+| World | clustering | e-means k=150 · balanced Leiden 171 · EVoC 126 clusters + 200 motes |
+| | wilderness | EVoC only: `dust` (bubbles of drifting pictures) · `cells` (motes drawn like clusters) · `hidden` |
+| Clusters | shape | sphere · ellipsoid (bundle axes) · rounded cube · blob (shared low-poly noise, **not** the bundle's 42 blob radii) |
+| | surface look | `cell` (membrane + sparks on the nearest 8) · plain mosaic · triplanar |
+| | near surface | `atlas` = the 4×4 top atlas only, nothing on demand (default) · `sharp` = nearest four also get their 8×8 mosaic (≈50 KB each) |
+| | world spacing, cluster size | metres per layout unit (260); radius multiplier (1 = bundle radii, zero overlap) |
+| | constellation lines, name tags, far lanterns, rim glow, far tint | |
+| Going in | treatment, duration | breach · peel · dive · tunnel · fade; 0.6 / 1.5 / 3 s |
+| Inside | leaf spacing | metres per leaf cell; sets how much you shrink (next entry) |
+| | picture size, shows | pictures (≤ 8 per leaf at their map position) or one face per leaf |
+| | ease piles apart | pushes overlapping pictures to about one picture-width apart (≤ 1.5 widths from true position) |
+| | sharp near thumbs, kin windows | 16 nearest pictures swap to 256 px; windows on the membrane toward the 5 most similar clusters |
+| Air / Readouts | fog, fly speed, FPS / bytes, hunt, hunt target | |
+
+## What is built
+
+1. **Top level.** Position = bundle layout × spacing; radius = bundle radius; surface = the cluster's cell of the
+   single top atlas. Far: the shape fogs out and a halo in the cluster's colour (hue = district) takes over, so
+   the whole constellation stays countable. Near (within ~6 radii): a membrane lifts off the surface with sparks
+   under it. Lines join each cluster to its two most similar clusters; aiming at one lights its five kin in amber
+   and names them. Up to seven quiet name tags label what is near.
+2. **Enter.** Shared transition, all five treatments, three durations. The interior loads while it plays and the
+   shared timeline holds at the bulge if it is late. A failed load says so and backs out.
+3. **Interior.** The cluster's fresh UMAP mapped from the bundle's cube onto a ball (so nothing pokes through a
+   round membrane), up to 2,238 pictures (the largest e-means cluster). The 16 nearest become real 256 px thumbnails. Click a picture →
+   a sheet of every image in its leaf (range-fetched as they scroll in). Landmarks glow where sub-groups live.
+   Exit by Esc, button, breadcrumb or flying out; Esc returns you to where you stood.
+4. **Sense of place.** Breadcrumb `Meadow › label`, `Cluster x of N · images · leaves`; kin windows on the
+   membrane show and name the nearest clusters in their true direction.
+5. **Wilderness.** Motes are faint blue bubbles holding nine drifting pictures and stray lights; they can be
+   aimed at, entered (the bubble tears) and browsed like a cluster.
+6. **Hunt.** The grid prototype's twelve target images, located in each bundle. Ember + word: outside it warms
+   with distance to the target's cluster (in layout steps); aiming at a cluster says hot / warm / cool / cold
+   (hot = the cluster, its kin, or within 1.3 steps: coarse on purpose). Inside the right cluster it warms toward
+   the image's place and aiming at a leaf probes it; inside a wrong one it says `not in here · n steps away` and
+   the kin window nearest the target's direction glows amber.
+
+## Measured (2026-11-11)
+
+Headless Chromium, **SwiftShader software GL on a CPU that other agents kept at load ≈ 27**, 1280×720, DPR 1,
+median of 20–24 frames of render + `readPixels`. **This is not a phone and not a GPU**; the milliseconds rank
+fill cost and swing 2× between runs. Draw calls, triangles and bytes are exact.
+
+| | e-means | Leiden | EVoC + wilderness |
+| --- | ---: | ---: | ---: |
+| things at the top level | 150 | 171 | 326 |
+| **top-level data before flight** (`top.json` + atlas) | **740 KB** | 852 KB | 1,634 KB |
+| … as a share of the bundle | 0.62% of 118.8 MB | 0.70% of 121.7 MB | 1.26% of 129.9 MB |
+| page code on top of that (three.js + modules, uncompressed) | ≈ 0.9 MB | same | same |
+| frame, whole constellation from outside | 77 ms · 6 draws · 116K tris | 100 ms · 7 · 132K | 242 ms · 9 · 255K |
+| frame, inside the layout | 56 ms | 151 ms | 279 ms |
+| frame, 3 radii from the largest cluster (screen full of surface) | 165 ms | 311 ms | 527 ms |
+| frame, inside a cluster (largest / mid-sized) | 81 / 183 ms · 32 draws · 5K tris | 62 / 122 ms | 238 / 115 ms; mote 107 ms |
+| **bytes to enter a cluster**, min / median / max | 188 / **725** / 2,717 KB | 35 / 687 / 1,600 KB | clusters 29 / 251 / 2,017 KB; motes 135 / 325 / 947 KB |
+| … of which thumbnail atlas pages (median) | 595 KB | 564 KB | 201 / 271 KB |
+| … of which the prototype's thumbnail refs (median) | 54 KB | 50 KB | 18 / 23 KB |
+
+- Entry bytes are exact file sizes (interior json + bin + all atlas pages + refs); the browser measured the same
+  (largest e-means cluster 2.53 MB, a mid-sized one 0.83 MB including 16 sharp thumbnails).
+- After entry: 16 sharp thumbnails ≈ 140–170 KB; opening a leaf loads what scrolls into view (30 images ≈ 290 KB).
+- The always-on membrane layer over all clusters cost 170 of 250 ms from outside; it is now built only for the
+  nearest eight (77 ms). In the EVoC world the 200 blended bubbles and 1,800 sprites are the cost.
+- All scripted flights (three bundles, five treatments, four shapes, three wilderness modes, hunt found, wall exit,
+  phone 390×844 touch) finished with no console errors on the deployed URL.
+
+Screenshots: `gsv:/data2/hunt-lab/cluster/shots/proto/` (`01` top from outside ×3 bundles, `02` from inside the
+layout, `03` near look, `04` breach at t = 0 … 1 and exit, `05` interiors, `06` leaf open, `07` wilderness,
+`08` phone portrait, `minimal-*` the shared example's cluster track).
+
+## How it feels (from scripted flights and screenshots, not from hands on a device)
+
+**Works**
+- From outside, one glance gives the shape of the collection: lobes in district colours, pictures legible on the
+  near side, lanterns on the far side. Inside the layout, 10–20 picture planets fill the view and the amber kin
+  lines answer "what is like this one".
+- The breach is the Magic School Bus beat: the hole shows the interior small and dense before you cross, and the
+  inner wall keeps the cluster's surface pictures, so you know where you are.
+- Interiors are places, not walls. The grid prototype found big interiors read as a wall from most angles; here
+  the map is a cloud of islands inside a ball and you arrive at its edge looking across it. The largest (312
+  leaves, 2,238 pictures) has a dense core you cannot see through, but it is an island with sky around it.
+- Kin windows make the two levels feel connected: from inside "fossil" you can see which way "shell" lies.
+
+**Confusing or weak**
+- **The 4×4 atlas is not enough up close.** Within ~4 radii the 32 px thumbnails are blur. `near surface: sharp`
+  fixes it for 50 KB per approached cluster; it is off by default only to honour "nothing loaded on demand".
+  I would turn it on.
+- Names repeat (several "decorated initial letter", "portrait of a man"), so tags do not identify a cluster;
+  position and pictures do.
+- Small interiors (motes and small clusters, 3³–6³ grids) are a few big overlapping pictures at arrival; one leaf
+  can hold 100–350 images, so the sheet does the work the map should.
+- Piles: before easing, a leaf's eight pictures sat on top of each other. Easing fixes the look but moves
+  pictures up to 1.5 widths off their map position.
+- Occlusion at the top is real, as the study predicted: from inside, the near planets hide most of the rest.
+  Lowering `cluster size` to 0.7 opens sightlines a lot; worth trying.
+
+**The hunt, two levels**
+- Mechanically it works end to end (scripted: target cluster → leaf → image → "found").
+- A wrong guess costs about the same time as in the grid prototype (1.5 s in + 0.9 s out + up to 1.1 s glide
+  back) and a median 0.73 MB (e-means); the grid measured ~2.5 s per wrong container.
+- What differs: clusters are far apart and individually aimable, so the aim probe can be trusted before paying to
+  enter; and a wrong cluster points at the right one through a kin window. The hot zone is deliberately 6–10
+  clusters wide (the target, its kin, anything within 1.3 steps), so one or two wrong entries are still likely.
+- Inside, distance to the image works as a cue because the map is continuous; the leaf probe is coarse (grid
+  cells in the unwarped map).
+
+**The three methods as places**
+- **e-means**: even-sized planets, nothing empty, nothing surprising; many neighbours look and are named alike.
+  Median interior 109 leaves: a comfortable room.
+- **Leiden**: same scale, but more of the planets are *about* something (marbled paper, adverts, sheet music,
+  people in traditional dress); the layout is wider and flatter. The most appealing top level of the three.
+- **EVoC + wilderness**: fewer, tighter planets (small interiors, median 251 KB) in a haze of 200 bubbles that
+  hold 57% of the images. The haze is pretty and reads as "between places", but it doubles the things at the top
+  level, makes the heaviest frame, and a bubble's nine drifting pictures say less about its contents than a
+  planet's mosaic. Switch `wilderness` between `dust`, `cells` and `hidden` to feel the question directly; with
+  `hidden`, three of twelve hunt targets cannot be reached at all, which is the argument against hiding it.
+
+**Watch for when judging against the grid prototype**
+- Does "which cluster?" feel like a decision (pictures + colour + kin) or like guessing among lookalikes?
+- Is the empty space between planets restful or just travel time? (`world spacing`, `fly speed`)
+- Arrival: is landing at the edge of a cloud better than landing in a lattice room?
+- Does a real GPU / phone hold frame rate with the screen full of surface (the near view is the worst case)?
+
+## Rough edges / not done
+
+- Not felt on a device: no phone, no real GPU, no 60 fps judgement of transitions or touch controls. The ▲ ▼
+  buttons were rendered and wired, not thumb-tested.
+- Clicks during the ≤ 1.1 s return glide after an exit are ignored.
+- Ellipsoids and rounded cubes overlap their neighbours (the layout was relaxed for spheres); the ellipsoid
+  membrane looks washed out edge-on. The bundle's blob radii are unused.
+- Tapping a mote: the bubble gains a solid inner wall the moment the transition starts (visible pop).
+- The interior's ambient motes fill a cube, so a few float outside a round membrane during the breach.
+- Leaf membership is the bundle's grid cell in cube space; after the ball mapping and easing, a leaf is a loose
+  clump, and its halo is only an approximate outline.
+- Kin are the bundle's 5 nearest in embedding space; a spatially adjacent non-kin cluster gets no window.
+- Interiors wait for every atlas page (up to 3, 2.4 MB) before the reveal; page-by-page reveal is not built.
+- Hot/cold thresholds were set by reasoning, not tuned by play.

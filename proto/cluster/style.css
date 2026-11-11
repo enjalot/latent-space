@@ -130,6 +130,7 @@ body.inside #bundles, body.travelling #bundles { opacity: .0; pointer-events: no
   #place { max-width: 56vw; }
   #place-detail { font-size: 12px; }
   body.touch #help { max-width: 40vw; }
+  #knobs { top: auto; }
 }
 
 /* phone: rise / descend (the shared fly controls have keys for it but no touch control) */

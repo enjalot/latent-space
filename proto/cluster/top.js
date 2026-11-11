@@ -13,7 +13,7 @@ import { loadMosaic, mosaicNow } from './world.js';
 
 const ROUNDED_HALF = 0.887;          // rounded cube half-extent ÷ sphere radius at roughly equal volume
 const MOTE_SPRITES = 9;
-const SHARP_MAX = 4;
+const SHARP_MAX = 4, NEAR_MAX = 8;
 
 export function createTop({ world, atlas, state, onError }) {
   const object = new THREE.Group();
@@ -45,10 +45,14 @@ export function createTop({ world, atlas, state, onError }) {
   object.add(solid.object);
 
   // ---- near: the cell look. A membrane that sits on the surface when far and lifts off it as you approach ---
+  let entered = -1;                    // solid index of the shape being entered, or -1
   const cellUniforms = { uCellNear: { value: 2.6 }, uCellFar: { value: 6.5 }, uCellLift: { value: 0.11 } };
-  let membrane = null;
-  if (state.look === 'cell') {
-    membrane = createContainers({ items: solidItems, atlas, shape: shapeArg, look: 'membrane', tileOf, segments, uniforms: cellUniforms });
+  // Built only for the few nearest shapes (rebuilt when that set changes): as an always-on layer over every cluster it
+  // tripled the frame time in software GL even with the far ones collapsed.
+  function makeNear(list) {
+    let membrane = null, sparks = null;
+    const items = list.map(i => solidItems[i]);
+    membrane = createContainers({ items, atlas, shape: shapeArg, look: 'membrane', tileOf, segments, uniforms: cellUniforms });
     const m = membrane.mesh.material;
     m.vertexShader = m.vertexShader.replace('uniform float uRound,', 'uniform float uCellNear, uCellFar, uCellLift, uRound,')
       .replace('p *= 1. - aHidden;', `p *= 1. - aHidden;
@@ -58,15 +62,13 @@ export function createTop({ world, atlas, state, onError }) {
     m.needsUpdate = true;
     membrane.uniforms.uShellAlpha.value = 0.015; membrane.uniforms.uShellMosaic.value = 0;
     membrane.mesh.renderOrder = 2; object.add(membrane.object);
-  }
-  // sparks drifting between surface and membrane (one Points draw; collapsed off-screen unless near)
-  let sparks = null;
-  if (state.look === 'cell') {
-    const per = 26, n = solidItems.length * per;
+  // sparks drifting between surface and membrane (one Points draw)
+  {
+    const per = 26, n = items.length * per;
     const center = new Float32Array(n * 3), offset = new Float32Array(n * 3), rad = new Float32Array(n), phase = new Float32Array(n), hid = new Float32Array(n);
     let s = 9001; const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
     const v = new THREE.Vector3();
-    solidItems.forEach((it, i) => {
+    items.forEach((it, i) => {
       const a = it.axes || [1, 1, 1], b = it.basis;
       for (let k = 0; k < per; k++) {
         const j = i * per + k, z = rnd() * 2 - 1, t = rnd() * 6.2832, q = Math.sqrt(1 - z * z);
@@ -98,7 +100,22 @@ export function createTop({ world, atlas, state, onError }) {
         }`,
     });
     const points = new THREE.Points(g, mat); points.frustumCulled = false; points.renderOrder = 3; object.add(points);
-    sparks = { points, mat, per, hid, setHidden(i, v) { hid.fill(v ? 1 : 0, i * per, (i + 1) * per); g.attributes.aHidden.needsUpdate = true; }, dispose() { g.dispose(); mat.dispose(); } };
+    sparks = { points, mat, dispose() { object.remove(points); g.dispose(); mat.dispose(); } };
+  }
+    return { list, membrane, sparks, dispose() { object.remove(membrane.object); membrane.dispose(); sparks.dispose(); } };
+  }
+  let near = null, nearKey = '', nextNear = 0;
+  function scanNear(camLocal) {
+    const found = [];
+    solidItems.forEach((it, i) => {
+      if (i === entered) return;
+      const k = Math.hypot(it.position[0] - camLocal.x, it.position[1] - camLocal.y, it.position[2] - camLocal.z) / it.reach;
+      if (k < cellUniforms.uCellFar.value + 0.5) found.push([k, i]);
+    });
+    found.sort((a, b) => a[0] - b[0]);
+    const list = found.slice(0, NEAR_MAX).map(f => f[1]).sort((a, b) => a - b), key = list.join(',');
+    if (key === nearKey) return;
+    nearKey = key; near?.dispose(); near = list.length ? makeNear(list) : null;
   }
 
   // ---- wilderness: motes as bubbles of drifting pictures ---------------------------------------------------
@@ -197,7 +214,7 @@ export function createTop({ world, atlas, state, onError }) {
 
   // ---- near, on demand: the closest shapes wear their own 8×8 mosaic -----------------------------------------
   const sharp = new Map();           // solid index -> one-shape containers drawn a hair outside the atlas-skinned shape
-  let entered = -1, nextScan = 0;      // (the instance underneath stays, so picking and the transition are untouched)
+  let nextScan = 0;                    // (the instance underneath stays, so picking and the transition are untouched)
   function dropSharp(i) { const h = sharp.get(i); if (!h) return; object.remove(h.object); h.dispose(); sharp.delete(i); }
   function scanSharp(camLocal) {
     const near = [];
@@ -238,7 +255,7 @@ export function createTop({ world, atlas, state, onError }) {
       },
       setHidden(i, v) {
         entered = v ? (layer === 'mote' ? -1 : i) : -1;
-        if (layer !== 'mote') { dropSharp(i); membrane?.setHidden(i, v); sparks?.setHidden(i, v); }
+        if (layer !== 'mote') { dropSharp(i); nextNear = 0; }
         else if (spriteSize) {
           for (let k = i * MOTE_SPRITES; k < (i + 1) * MOTE_SPRITES; k++) spriteSize.array[k] = v ? 0 : spriteSize0[k];
           spriteSize.needsUpdate = true;
@@ -291,15 +308,15 @@ export function createTop({ world, atlas, state, onError }) {
     },
     update(dt, time, camera, pxPerUnit, root) {
       solid.uniforms.uTime.value = time; lantern.mat.uniforms.uTime.value = time; lantern.mat.uniforms.uPx.value = pxPerUnit; aim.ringMat.uniforms.uTime.value = time;
-      if (membrane) membrane.uniforms.uTime.value = time;
+      if (state.look === 'cell' && object.visible && time >= nextNear) { nextNear = time + 0.25; scanNear(root.worldToLocal(tmp.copy(camera.position))); }
+      if (near) { near.membrane.uniforms.uTime.value = time; near.sparks.mat.uniforms.uTime.value = time; near.sparks.mat.uniforms.uPx.value = pxPerUnit; }
       for (const h of sharp.values()) h.uniforms.uTime.value = time;
-      if (sparks) { sparks.mat.uniforms.uTime.value = time; sparks.mat.uniforms.uPx.value = pxPerUnit; }
       if (moteShell) { moteShell.uniforms.uTime.value = time; moteSprites.uniforms.uTime.value = time; moteLights.uniforms.uTime.value = time; moteLights.uniforms.uPx.value = pxPerUnit * 0.75; }
       if (state.surface === 'sharp' && time >= nextScan && object.visible) { nextScan = time + 0.25; scanSharp(root.worldToLocal(tmp.copy(camera.position))); }
     },
     dispose() {
       for (const i of [...sharp.keys()]) dropSharp(i);
-      solid.dispose(); membrane?.dispose(); sparks?.dispose(); moteShell?.dispose(); moteSprites?.dispose(); moteLights?.dispose(); lantern.dispose(); links.dispose(); aim.dispose();
+      solid.dispose(); near?.dispose(); moteShell?.dispose(); moteSprites?.dispose(); moteLights?.dispose(); lantern.dispose(); links.dispose(); aim.dispose();
     },
   };
   api.applyKnobs();
