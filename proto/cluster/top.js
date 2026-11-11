@@ -1,0 +1,305 @@
+/** top: the whole top level of the CLUSTER track, present from the first frame (top.json + one atlas).
+ *  Layers, all inside one Group so the shared enter-transition can scale / hide them together:
+ *    solid      every cluster as a mosaic shape (shared createContainers, one draw)            mid look
+ *    lanterns   a coloured glow per cluster that takes over as fog swallows the shape          far look
+ *    membrane   a rim-lit shell that lifts off the surface + drifting sparks when you are near  near "cell" look
+ *    sharp      (knob) the nearest few shapes re-skinned with their own 8×8 mosaic              near, on demand
+ *    links      constellation lines to each cluster's most similar clusters; the aimed one's kin light up
+ *    wilderness (EVoC bundle) motes as bubbles of drifting pictures and stray lights instead of solid cells
+ *  Owns picking and the facades the transition needs. Does not own the camera, the HUD or any DOM. */
+import * as THREE from 'three';
+import { createContainers, createSprites, createMotes } from 'shared/containers.js';
+import { patchSharedMaterial } from './shared-fixes.js';
+import { loadMosaic, mosaicNow } from './world.js';
+
+const ROUNDED_HALF = 0.887;          // rounded cube half-extent ÷ sphere radius at roughly equal volume
+const MOTE_SPRITES = 9;
+const SHARP_MAX = 4;
+
+export function createTop({ world, atlas, state, onError }) {
+  const object = new THREE.Group();
+  const S = state.spread, ellipsoid = state.shape === 'ellipsoid';
+  const shapeArg = state.shape === 'rounded' ? 'rounded' : state.shape === 'blob' ? 'blob' : 'sphere';
+  const dust = state.wild === 'dust';
+
+  function itemOf(c, asMote) {
+    const r = c.radius * S * state.size;
+    const item = { id: String(c.id), position: [c.pos[0] * S, c.pos[1] * S, c.pos[2] * S], size: r, count: c.count, color: c.linear, cluster: c, reach: r };
+    if (asMote) return item;
+    if (ellipsoid && c.axes) {
+      item.axes = c.axes.map(a => a / c.radius); item.reach = r * Math.max(...item.axes);
+      item.basis = [c.rot[0][0], c.rot[1][0], c.rot[2][0], c.rot[0][1], c.rot[1][1], c.rot[2][1], c.rot[0][2], c.rot[1][2], c.rot[2][2]];
+    }
+    if (state.shape === 'rounded') { item.size = r * ROUNDED_HALF; item.reach = item.size * 1.4; }
+    return item;
+  }
+  const solidItems = [], moteItems = [];
+  for (const c of world.clusters) {
+    if (c.kind !== 'mote' || state.wild === 'cells') solidItems.push(itemOf(c, false));
+    else if (dust) moteItems.push(itemOf(c, true));
+  }
+  const tileOf = it => it.cluster.id;
+
+  // ---- mid: mosaic shapes ---------------------------------------------------------------------------------
+  const segments = shapeArg === 'blob' ? 3 : 8;      // rounder silhouettes than the shared default of 6: these are seen close
+  const solid = createContainers({ items: solidItems, atlas, shape: shapeArg, look: state.look === 'triplanar' ? 'triplanar' : 'mosaic', tileOf, segments });
+  patchSharedMaterial(solid.mesh.material);
+  object.add(solid.object);
+
+  // ---- near: the cell look. A membrane that sits on the surface when far and lifts off it as you approach ---
+  const cellUniforms = { uCellNear: { value: 2.6 }, uCellFar: { value: 6.5 }, uCellLift: { value: 0.11 } };
+  let membrane = null;
+  if (state.look === 'cell') {
+    membrane = createContainers({ items: solidItems, atlas, shape: shapeArg, look: 'membrane', tileOf, segments, uniforms: cellUniforms });
+    const m = membrane.mesh.material; patchSharedMaterial(m);
+    m.vertexShader = m.vertexShader.replace('uniform float uRound,', 'uniform float uCellNear, uCellFar, uCellLift, uRound,')
+      .replace('p *= 1. - aHidden;', `p *= 1. - aHidden;
+      { mat4 mc = modelMatrix * instanceMatrix; float rw = length(mc[0].xyz);
+        float lift = 1. - smoothstep(uCellNear, uCellFar, distance(mc[3].xyz, cameraPosition) / rw);
+        p *= step(.001, lift) * (1.004 + uCellLift * lift); }`);
+    m.needsUpdate = true;
+    membrane.uniforms.uShellAlpha.value = 0.015; membrane.uniforms.uShellMosaic.value = 0;
+    membrane.mesh.renderOrder = 2; object.add(membrane.object);
+  }
+  // sparks drifting between surface and membrane (one Points draw; collapsed off-screen unless near)
+  let sparks = null;
+  if (state.look === 'cell') {
+    const per = 26, n = solidItems.length * per;
+    const center = new Float32Array(n * 3), offset = new Float32Array(n * 3), rad = new Float32Array(n), phase = new Float32Array(n), hid = new Float32Array(n);
+    let s = 9001; const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+    const v = new THREE.Vector3();
+    solidItems.forEach((it, i) => {
+      const a = it.axes || [1, 1, 1], b = it.basis;
+      for (let k = 0; k < per; k++) {
+        const j = i * per + k, z = rnd() * 2 - 1, t = rnd() * 6.2832, q = Math.sqrt(1 - z * z);
+        v.set(q * Math.cos(t) * a[0], z * a[1], q * Math.sin(t) * a[2]);
+        if (b) v.set(b[0] * v.x + b[3] * v.y + b[6] * v.z, b[1] * v.x + b[4] * v.y + b[7] * v.z, b[2] * v.x + b[5] * v.y + b[8] * v.z);
+        center.set(it.position, j * 3); offset.set([v.x * it.size, v.y * it.size, v.z * it.size], j * 3); rad[j] = it.size; phase[j] = rnd();
+      }
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(center, 3)); g.setAttribute('aOffset', new THREE.BufferAttribute(offset, 3));
+    g.setAttribute('aRadius', new THREE.BufferAttribute(rad, 1)); g.setAttribute('aPhase', new THREE.BufferAttribute(phase, 1)); g.setAttribute('aHidden', new THREE.BufferAttribute(hid, 1));
+    const mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { ...cellUniforms, uTime: { value: 0 }, uPx: { value: 800 }, uSpin: { value: shapeArg === 'sphere' && !ellipsoid ? 1 : 0 } },
+      vertexShader: /* glsl */`attribute vec3 aOffset; attribute float aRadius, aPhase, aHidden; uniform float uTime, uPx, uSpin, uCellNear, uCellFar, uCellLift; varying float vGlow;
+        void main(){ float scale = length(modelMatrix[0].xyz), rw = aRadius * scale;
+          vec3 cw = (modelMatrix * vec4(position, 1.)).xyz;
+          float lift = (1. - smoothstep(uCellNear, uCellFar, distance(cw, cameraPosition) / rw)) * (1. - aHidden);
+          float a = uTime * (.08 + .22 * aPhase) * uSpin, c = cos(a), s = sin(a);
+          vec3 o = vec3(c * aOffset.x + s * aOffset.z, aOffset.y, -s * aOffset.x + c * aOffset.z);
+          o *= 1.01 + uCellLift * lift * (.15 + .8 * fract(aPhase * 7.31)) + .012 * sin(uTime * .9 + aPhase * 40.);
+          vec4 view = modelViewMatrix * vec4(position + o, 1.);
+          gl_Position = lift > .001 ? projectionMatrix * view : vec4(2., 2., 2., 1.);
+          gl_PointSize = clamp(rw * (.012 + .02 * fract(aPhase * 3.7)) * uPx / max(.1, -view.z), 1., 14.);
+          vGlow = lift * (.5 + .5 * sin(uTime * 1.4 + aPhase * 50.)); }`,
+      fragmentShader: `varying float vGlow; void main(){ float r = length(gl_PointCoord - .5) * 2.; if (r > 1.) discard;
+          float a = pow(1. - r, 2.) * vGlow; gl_FragColor = vec4(vec3(1., .78, .46) * a, a);
+          #include <colorspace_fragment>
+        }`,
+    });
+    const points = new THREE.Points(g, mat); points.frustumCulled = false; points.renderOrder = 3; object.add(points);
+    sparks = { points, mat, per, hid, setHidden(i, v) { hid.fill(v ? 1 : 0, i * per, (i + 1) * per); g.attributes.aHidden.needsUpdate = true; }, dispose() { g.dispose(); mat.dispose(); } };
+  }
+
+  // ---- wilderness: motes as bubbles of drifting pictures ---------------------------------------------------
+  let moteShell = null, moteSprites = null, moteLights = null;
+  if (moteItems.length) {
+    moteShell = createContainers({ items: moteItems, atlas, shape: 'sphere', look: 'membrane', tileOf, segments: 8 });
+    patchSharedMaterial(moteShell.mesh.material);
+    moteShell.uniforms.uShellAlpha.value = 0.0; moteShell.uniforms.uShellMosaic.value = 0; moteShell.uniforms.uRimColor.value.setRGB(0.5, 0.66, 1.0);
+    // the shared membrane rim is tuned for one hero cell; two hundred of them need to whisper
+    const mm = moteShell.mesh.material;
+    mm.fragmentShader = mm.fragmentShader.replace('alpha = clamp(uShellAlpha + fres * (.3 + .35 * vGlow) + glowEdge, 0., 1.);', 'alpha = clamp(uShellAlpha + fres * fres * .34 + glowEdge, 0., 1.);');
+    mm.needsUpdate = true;
+    moteShell.mesh.renderOrder = 2; object.add(moteShell.object);
+    moteSprites = createSprites({ items: moteItems, atlas, perItem: MOTE_SPRITES, size: 0.27, spread: 0.6, tileOf });
+    patchSharedMaterial(moteSprites.object.material);
+    object.add(moteSprites.object);
+    moteLights = createMotes({ items: moteItems, min: 5, max: 12, spread: 1.05, color: [0.62, 0.78, 1.0] });
+    moteLights.object.renderOrder = 3; object.add(moteLights.object);
+  }
+  const spriteSize = moteSprites ? moteSprites.object.geometry.attributes.aSize : null;
+  const spriteSize0 = spriteSize ? spriteSize.array.slice() : null;
+
+  // ---- far: lanterns ---------------------------------------------------------------------------------------
+  const all = [...solidItems, ...moteItems], nAll = all.length;
+  const lantern = (() => {
+    const center = new Float32Array(nAll * 3), rad = new Float32Array(nAll), col = new Float32Array(nAll * 3), kind = new Float32Array(nAll), hid = new Float32Array(nAll);
+    all.forEach((it, i) => { center.set(it.position, i * 3); rad[i] = it.reach; col.set(it.color, i * 3); kind[i] = i >= solidItems.length ? 1 : 0; });
+    const g = new THREE.InstancedBufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+    g.setAttribute('aCenter', new THREE.InstancedBufferAttribute(center, 3)); g.setAttribute('aRadius', new THREE.InstancedBufferAttribute(rad, 1));
+    g.setAttribute('aColor', new THREE.InstancedBufferAttribute(col, 3)); g.setAttribute('aKind', new THREE.InstancedBufferAttribute(kind, 1));
+    g.setAttribute('aHidden', new THREE.InstancedBufferAttribute(hid, 1)); g.instanceCount = nAll;
+    const mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { uNear: { value: 4 }, uFar: { value: 22 }, uStrength: { value: 1 }, uMinPx: { value: 4 }, uPx: { value: 800 }, uTime: { value: 0 }, uHot: { value: -1 } },
+      // A halo behind the shape (its own body hides the middle) that swells as distance and fog take the pictures away,
+      // plus a small ember in front of it once it is too far to read: the constellation stays countable from anywhere.
+      vertexShader: /* glsl */`attribute vec3 aCenter, aColor; attribute float aRadius, aKind, aHidden; uniform float uNear, uFar, uStrength, uMinPx, uPx, uTime;
+        varying vec2 vP; varying vec3 vColor; varying float vA, vCore;
+        void main(){ vec4 view = modelViewMatrix * vec4(aCenter, 1.); float rw = aRadius * length(modelMatrix[0].xyz), dist = length(view.xyz);
+          float far = smoothstep(uNear, uFar, dist / rw);
+          float s = max(rw * mix(1.3, 1.75, far) * mix(1., .8, aKind), uMinPx * max(.1, -view.z) / uPx);
+          view.xy += position.xy * s; vP = position.xy; vColor = aColor; vCore = rw / s;
+          vA = (.18 + .82 * far) * uStrength * (1. - aHidden) * mix(1., .55, aKind) * (.9 + .1 * sin(uTime * .8 + aRadius * 37.));
+          gl_Position = vA > .002 ? projectionMatrix * view : vec4(2., 2., 2., 1.); }`,
+      fragmentShader: `varying vec2 vP; varying vec3 vColor; varying float vA, vCore; void main(){ float r = length(vP); if (r > 1.) discard;
+          float edge = clamp((r - vCore * .8) / max(1e-3, 1. - vCore * .8), 0., 1.);
+          float a = pow(1. - edge, 1.7) * .62 * vA;
+          float lum = dot(vColor, vec3(.3, .55, .15)); vec3 c = max(vec3(0.), lum + (vColor - lum) * 2.1);
+          gl_FragColor = vec4(c * a, a);
+          #include <colorspace_fragment>
+        }`,
+    });
+    const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = 1; object.add(mesh);
+    return { mesh, mat, hid, setHidden(i, v) { hid[i] = v ? 1 : 0; g.attributes.aHidden.needsUpdate = true; }, dispose() { g.dispose(); mat.dispose(); } };
+  })();
+
+  // ---- constellation lines ------------------------------------------------------------------------------------
+  const indexOfCluster = new Map(all.map((it, i) => [it.cluster.id, i]));
+  const P = i => new THREE.Vector3(...all[i].position);
+  function segment(i, j, out) {
+    const a = P(i), b = P(j), d = b.clone().sub(a), len = d.length(); d.divideScalar(len || 1);
+    out.push(a.addScaledVector(d, Math.min(len / 2, all[i].reach * 1.02)).toArray(), b.addScaledVector(d, -Math.min(len / 2, all[j].reach * 1.02)).toArray());
+  }
+  const links = (() => {
+    const pos = [], col = [], seen = new Set();
+    all.forEach((it, i) => {
+      for (const id of it.cluster.neighbours.slice(0, 2)) {
+        const j = indexOfCluster.get(id); if (j === undefined) continue;
+        const key = i < j ? i * 4096 + j : j * 4096 + i; if (seen.has(key)) continue; seen.add(key);
+        const pts = []; segment(i, j, pts); pos.push(...pts[0], ...pts[1]); col.push(...all[i].color, ...all[j].color);
+      }
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    const mat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.5, depthWrite: false, fog: true });
+    const lines = new THREE.LineSegments(g, mat); lines.frustumCulled = false; lines.visible = state.lines; object.add(lines);
+    return { lines, count: pos.length / 6, dispose() { g.dispose(); mat.dispose(); } };
+  })();
+  const aim = (() => {
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(5 * 6), 3)); g.setDrawRange(0, 0);
+    const mat = new THREE.LineBasicMaterial({ color: 0xffcf8a, transparent: true, opacity: 0.85, depthWrite: false, fog: false });
+    const lines = new THREE.LineSegments(g, mat); lines.frustumCulled = false; lines.renderOrder = 4; object.add(lines);
+    // ring around the aimed shape: follows its silhouette, drawn over everything
+    const ringMat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, depthTest: false, uniforms: { uRadius: { value: 1 }, uTime: { value: 0 }, uColor: { value: new THREE.Color(1, 0.8, 0.5) } },
+      vertexShader: `uniform float uRadius; varying vec2 vP; void main(){ vec4 view = modelViewMatrix * vec4(0., 0., 0., 1.);
+        float rw = uRadius * length(modelMatrix[0].xyz), d = max(length(view.xyz), rw * 1.02);
+        view.xy += position.xy * rw * d / sqrt(d * d - rw * rw) * 1.16; vP = position.xy * 1.16; gl_Position = projectionMatrix * view; }`,
+      fragmentShader: `uniform float uTime; uniform vec3 uColor; varying vec2 vP; void main(){ float r = length(vP);
+        float a = smoothstep(1.0, 1.035, r) * (1. - smoothstep(1.05, 1.15, r)) * (.75 + .25 * sin(uTime * 4.)); if (a < .01) discard; gl_FragColor = vec4(uColor, a);
+        #include <colorspace_fragment>
+      }`,
+    });
+    const ring = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), ringMat); ring.frustumCulled = false; ring.visible = false; ring.renderOrder = 6; object.add(ring);
+    return { g, lines, ring, ringMat, dispose() { g.dispose(); mat.dispose(); ring.geometry.dispose(); ringMat.dispose(); } };
+  })();
+
+  // ---- near, on demand: the closest shapes wear their own 8×8 mosaic -----------------------------------------
+  const sharp = new Map();           // solid index -> hero containers
+  let entered = -1, nextScan = 0;
+  function dropSharp(i) { const h = sharp.get(i); if (!h) return; object.remove(h.object); h.dispose(); sharp.delete(i); if (i !== entered) solid.setHidden(i, false); }
+  function scanSharp(camLocal) {
+    const near = [];
+    solidItems.forEach((it, i) => {
+      const k = Math.hypot(it.position[0] - camLocal.x, it.position[1] - camLocal.y, it.position[2] - camLocal.z) / it.reach;
+      if (k < 5 && i !== entered) near.push([k, i]); else if (k > 6) dropSharp(i);
+    });
+    near.sort((a, b) => a[0] - b[0]);
+    near.slice(SHARP_MAX).forEach(([k, i]) => { if (k > 4) dropSharp(i); });
+    for (const [, i] of near.slice(0, SHARP_MAX)) {
+      if (sharp.has(i)) continue;
+      const c = solidItems[i].cluster, m = mosaicNow(c);
+      if (!m) { loadMosaic(world, c).catch(err => onError?.(`surface of ${c.label}`, err)); continue; }
+      const h = solid.hero(i, { segments: 12, atlas: m }); patchSharedMaterial(h.mesh.material);
+      h.uniforms.uRim.value = solid.uniforms.uRim.value; h.uniforms.uTintLod.value = 99;
+      object.add(h.object); sharp.set(i, h); solid.setHidden(i, true);
+    }
+  }
+
+  // ---- facades for the shared enter-transition -----------------------------------------------------------------
+  function facade(layer) {
+    const base = layer === 'mote' ? moteShell : solid, shift = layer === 'mote' ? solidItems.length : 0;
+    return {
+      items: base.items, round: base.round, look: layer === 'mote' ? 'mosaic' : solid.look, atlas, object,
+      hero(i, opts = {}) {
+        const c = base.items[i].cluster, m = layer === 'mote' ? null : mosaicNow(c);
+        const outer = opts.side !== THREE.BackSide;
+        const h = base.hero(i, { ...opts, atlas: m || atlas, look: layer === 'mote' && outer ? 'membrane' : opts.look });
+        patchSharedMaterial(h.mesh.material);
+        if (layer === 'mote' && outer) { h.uniforms.uShellAlpha.value = 0.05; h.uniforms.uShellMosaic.value = 0.35; h.uniforms.uRimColor.value.setRGB(0.6, 0.74, 1.0); }
+        else if (outer) h.uniforms.uRim.value = solid.uniforms.uRim.value;
+        return h;
+      },
+      setHidden(i, v) {
+        entered = v ? (layer === 'mote' ? -1 : i) : -1;
+        if (layer !== 'mote') { dropSharp(i); membrane?.setHidden(i, v); sparks?.setHidden(i, v); }
+        else if (spriteSize) {
+          for (let k = i * MOTE_SPRITES; k < (i + 1) * MOTE_SPRITES; k++) spriteSize.array[k] = v ? 0 : spriteSize0[k];
+          spriteSize.needsUpdate = true;
+        }
+        base.setHidden(i, v); lantern.setHidden(i + shift, v);
+      },
+    };
+  }
+  const facades = { solid: facade('solid'), mote: moteShell ? facade('mote') : null };
+
+  const tmp = new THREE.Vector3();
+  const api = {
+    object, items: all, solidItems, moteItems, solid, moteShell, lantern, links, uniforms: solid.uniforms,
+    get sharpCount() { return sharp.size; },
+    indexOf: id => indexOfCluster.get(id),
+    /** World ray -> nearest shape: { index (into items), item, cluster, layer, containers (for the transition), ...shared hit } */
+    pick(ray, maxDistance = Infinity) {
+      const a = solid.pick(ray, maxDistance), b = moteShell ? moteShell.pick(ray, maxDistance) : null;
+      const hit = !b || (a && a.distance <= b.distance) ? a : b; if (!hit) return null;
+      const layer = hit === a ? 'solid' : 'mote';
+      return Object.assign(hit, { layer, containers: facades[layer], cluster: hit.item.cluster, global: hit.index + (layer === 'mote' ? solidItems.length : 0) });
+    },
+    /** A hit on shape `global` on the side facing `fromLocal` (a root-local point), for scripted or keyboard entry. */
+    hitFor(global, fromLocal, root) {
+      const item = all[global], layer = global >= solidItems.length ? 'mote' : 'solid', index = layer === 'mote' ? global - solidItems.length : global;
+      const base = layer === 'mote' ? moteShell : solid, M = base.matrixOf(index);
+      const o = fromLocal.clone().applyMatrix4(M.clone().invert());
+      const local = base.round >= 0.5 ? o.normalize() : o.multiplyScalar(1 / Math.max(Math.abs(o.x), Math.abs(o.y), Math.abs(o.z)));
+      root.updateWorldMatrix(true, false);
+      const point = local.clone().applyMatrix4(M).applyMatrix4(root.matrixWorld);
+      return { index, id: item.id, item, local, point, distance: 0, layer, containers: facades[layer], cluster: item.cluster, global };
+    },
+    setAim(global) {
+      aim.ring.visible = global >= 0;
+      if (global < 0) { aim.g.setDrawRange(0, 0); return; }
+      const it = all[global]; aim.ring.position.fromArray(it.position); aim.ringMat.uniforms.uRadius.value = it.reach;
+      const arr = aim.g.attributes.position.array; let n = 0;
+      if (state.lines) for (const id of it.cluster.neighbours) {
+        const j = indexOfCluster.get(id); if (j === undefined) continue;
+        const pts = []; segment(global, j, pts); arr.set(pts[0], n * 6); arr.set(pts[1], n * 6 + 3); n++;
+      }
+      aim.g.attributes.position.needsUpdate = true; aim.g.setDrawRange(0, n * 2);
+    },
+    applyKnobs() {
+      solid.uniforms.uRim.value = state.rim;
+      solid.uniforms.uTintLod.value = Math.log2(atlas.blockPx) + 0.5 - state.tint * 6;
+      lantern.mat.uniforms.uStrength.value = state.glow;
+      links.lines.visible = state.lines;
+      if (state.surface !== 'sharp') for (const i of [...sharp.keys()]) dropSharp(i);
+    },
+    update(dt, time, camera, pxPerUnit, root) {
+      solid.uniforms.uTime.value = time; lantern.mat.uniforms.uTime.value = time; lantern.mat.uniforms.uPx.value = pxPerUnit; aim.ringMat.uniforms.uTime.value = time;
+      if (membrane) membrane.uniforms.uTime.value = time;
+      if (sparks) { sparks.mat.uniforms.uTime.value = time; sparks.mat.uniforms.uPx.value = pxPerUnit; }
+      if (moteShell) { moteShell.uniforms.uTime.value = time; moteSprites.uniforms.uTime.value = time; moteLights.uniforms.uTime.value = time; moteLights.uniforms.uPx.value = pxPerUnit * 0.75; }
+      if (state.surface === 'sharp' && time >= nextScan && object.visible) { nextScan = time + 0.25; scanSharp(root.worldToLocal(tmp.copy(camera.position))); }
+    },
+    dispose() {
+      for (const i of [...sharp.keys()]) dropSharp(i);
+      solid.dispose(); membrane?.dispose(); sparks?.dispose(); moteShell?.dispose(); moteSprites?.dispose(); moteLights?.dispose(); lantern.dispose(); links.dispose(); aim.dispose();
+    },
+  };
+  api.applyKnobs();
+  return api;
+}

@@ -1,0 +1,103 @@
+/** world: loads a Track CLUSTER bundle (schema: /data2/hunt-lab/cluster/world-v1/README.md) and the prototype's
+ *  sidecar (proto-aux: byte ranges of the full 256 px BL thumbnails). Owns every byte the prototype fetches:
+ *  top.json, the top atlas, per-cluster mosaics, interiors (json + bin + atlas pages), thumbnail refs and single
+ *  thumbnails by HTTP range. Does not own rendering. */
+import * as THREE from 'three';
+import { wrapAtlas } from 'shared/thumb-atlas.js';
+
+export const DATA_ROOT = '/hunt-lab/data/cluster/';
+export const AUX_ROOT = '/hunt-lab/data/cluster/proto-aux/';
+export const BUNDLES = {
+  'world-v1': 'e-means · 150 clusters',
+  'world-v1-leiden': 'balanced Leiden · 171 clusters',
+  'world-v1-alt': 'EVoC · 126 clusters + 200 wilderness motes',
+};
+export const BUNDLE_SHORT = { 'world-v1': 'e-means', 'world-v1-leiden': 'Leiden', 'world-v1-alt': 'EVoC + wilderness' };
+const SUBSETS = ['covers', 'medium', 'embellishments', 'plates'];
+
+async function texture(url, anisotropy = 4) {
+  const t = await new THREE.TextureLoader().loadAsync(url);
+  t.flipY = false; t.generateMipmaps = true; t.colorSpace = THREE.SRGBColorSpace;
+  t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = anisotropy; t.needsUpdate = true;
+  return t;
+}
+
+export async function loadWorld(name) {
+  const base = `${DATA_ROOT}${name}/`;
+  const res = await fetch(base + 'top.json');
+  if (!res.ok) throw new Error(`top.json: HTTP ${res.status}`);
+  const top = await res.json();
+  const clusters = top.clusters;
+  const byId = new Map(clusters.map((c, i) => [c.id, i]));
+  let lo = Infinity, hi = -Infinity;
+  for (const c of clusters) { const l = Math.log10(Math.max(1, c.count)); lo = Math.min(lo, l); hi = Math.max(hi, l); }
+  clusters.forEach((c, i) => {
+    c.index = i; c.linear = new THREE.Color(c.color).toArray();
+    c.fullness = (Math.log10(Math.max(1, c.count)) - lo) / Math.max(1e-6, hi - lo);
+    c.p = new THREE.Vector3(...c.pos);
+  });
+  // spacing of the layout: median distance to the nearest other cluster (scene units); the hunt's unit of "far"
+  const nn = clusters.map(c => { let d = Infinity; for (const o of clusters) if (o !== c) d = Math.min(d, c.p.distanceTo(o.p)); return d; }).sort((a, b) => a - b);
+  const kinds = { cluster: clusters.filter(c => c.kind !== 'mote').length, mote: clusters.filter(c => c.kind === 'mote').length };
+  return {
+    name, base, top, clusters, kinds, count: clusters.length, step: nn[nn.length >> 1],
+    byId: id => clusters[byId.get(id)],
+    /** are a and b each other's kin (nearest clusters in embedding space, from the bundle)? */
+    kin: (a, b) => a.neighbours.includes(b.id) || b.neighbours.includes(a.id),
+  };
+}
+
+/** The one texture of the top level: a 128 px cell per cluster holding a 4×4 mosaic. Block index = cluster id. */
+export async function loadTopAtlas(world) {
+  const a = world.top.topAtlas, tex = await texture(world.base + a.file);
+  return wrapAtlas(tex, { width: tex.image.width, height: tex.image.height, blockPx: a.cellPx, cols: a.cellsPerSide, n: a.tilesPerCell, faces: 1,
+    ids: world.clusters.map(c => String(c.id)), colors: world.clusters.map(c => c.linear) });
+}
+
+/** A cluster's own 512 px surface (8×8 thumbnails). Wrapped as a one-block atlas: every lookup lands on block 0. */
+const mosaics = new Map();
+export function loadMosaic(world, c) {
+  if (!mosaics.has(c.id)) mosaics.set(c.id, texture(world.base + c.mosaic).then(tex => {
+    const atlas = wrapAtlas(tex, { width: tex.image.width, height: tex.image.height, blockPx: tex.image.width, cols: 1, n: world.top.mosaic.tilesPerSide, faces: 1 });
+    atlas.firstBlock = () => 0; atlas.ready = true; mosaics.get(c.id).atlas = atlas;
+    return atlas;
+  }, err => { mosaics.delete(c.id); throw err; }));
+  return mosaics.get(c.id);
+}
+export const mosaicNow = c => mosaics.get(c.id)?.atlas || null;
+
+/** Interior of a cluster: metadata, points and its thumbnail atlas pages (64 px tiles, 1,024 per page). */
+export async function loadInterior(world, c) {
+  const bytes = { meta: 0, bin: 0 };
+  const [meta, buf, pages] = await Promise.all([
+    fetch(world.base + c.interior.meta).then(r => { if (!r.ok) throw new Error(`interior json: HTTP ${r.status}`); return r.text(); }).then(t => { bytes.meta = t.length; return JSON.parse(t); }),
+    fetch(world.base + c.interior.bin).then(r => { if (!r.ok) throw new Error(`interior bin: HTTP ${r.status}`); return r.arrayBuffer(); }),
+    Promise.all(Array.from({ length: c.interior.atlasPages }, (_, p) => texture(`${world.base}atlas/${c.id}-${p}.webp`, 2))),
+  ]);
+  bytes.bin = buf.byteLength;
+  const n = meta.count, ia = world.top.interiorAtlas;
+  return {
+    meta, n, bytes, rows: new Uint32Array(buf, 0, n), xyz: new Int16Array(buf, n * 4, n * 3),
+    pages: pages.map(tex => wrapAtlas(tex, { width: tex.image.width, height: tex.image.height, blockPx: ia.tilePx, cols: ia.tilesPerSide, n: 1, faces: 1 })),
+    perPage: ia.tilesPerSide * ia.tilesPerSide,
+  };
+}
+
+/** Sidecar: where each image's full thumbnail lives (same order as the interior's points). */
+export async function loadRefs(world, c, n) {
+  const res = await fetch(`${AUX_ROOT}${world.name}/refs/${c.id}.bin`);
+  if (!res.ok) throw new Error(`thumbnail refs: HTTP ${res.status}`);
+  const buf = await res.arrayBuffer();
+  if (buf.byteLength !== n * 8) throw new Error(`thumbnail refs: ${buf.byteLength} bytes for ${n} images`);
+  return { off: new Uint32Array(buf, 0, n), len: new Uint16Array(buf, n * 4, n), shard: new Uint8Array(buf, n * 6, n), subset: new Uint8Array(buf, n * 7, n), bytes: buf.byteLength };
+}
+export const thumbRef = (refs, i) => ({ subset: refs.subset[i], shard: refs.shard[i], off: refs.off[i], len: refs.len[i] });
+
+/** One 256 px WebP by HTTP range. */
+export async function fetchThumb(ref, signal) {
+  const url = `${AUX_ROOT}thumbs/bl/${SUBSETS[ref.subset]}/${String(ref.shard).padStart(5, '0')}.blob`;
+  const res = await fetch(url, { headers: { Range: `bytes=${ref.off}-${ref.off + ref.len - 1}` }, signal });
+  if (res.status !== 206) throw new Error(`thumb range: HTTP ${res.status}`);     // a 200 would be the whole 2,048-image shard
+  return new Blob([await res.arrayBuffer()], { type: 'image/webp' });
+}

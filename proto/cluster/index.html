@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Latent Hunt — cluster world prototype</title>
+<link rel="stylesheet" href="./style.css">
+<script type="importmap">{"imports":{
+  "three":"./shared/vendor/three/three.module.min.js",
+  "three/addons/":"./shared/vendor/three/addons/",
+  "shared/":"./shared/"}}</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="tags" aria-hidden="true"></div>
+<div id="reticle" aria-hidden="true"></div>
+
+<nav id="place" aria-label="Where you are">
+  <div class="crumbs">
+    <button id="crumb-top" type="button" class="crumb">✦ <span id="crumb-top-name">Meadow</span></button>
+    <span id="crumb-block" class="crumb here" hidden></span>
+  </div>
+  <div id="place-detail"></div>
+  <div id="aim"></div>
+</nav>
+
+<div id="buttons">
+  <button id="hunt-toggle" type="button" class="pill" aria-pressed="false">hunt</button>
+  <button id="knob-toggle" type="button" class="pill" aria-controls="knobs" aria-expanded="false">knobs</button>
+</div>
+<div id="bundles" role="radiogroup" aria-label="Clustering method"></div>
+
+<aside id="hunt" aria-live="polite">
+  <div class="target"><img id="hunt-img" alt="The image to find"><span id="hunt-timer"></span></div>
+  <div id="hunt-note"></div>
+  <button id="hunt-next" type="button" class="pill" hidden>next image</button>
+</aside>
+<div id="ember-wrap" aria-hidden="true"><div id="ember-word"></div><div id="ember"></div></div>
+
+<aside id="knobs" aria-label="Design knobs"></aside>
+
+<pre id="stats" hidden></pre>
+<div id="help"></div>
+<div id="stick" aria-hidden="true"></div>
+<div id="lift" aria-label="Rise and descend"><button type="button" data-code="KeyE" aria-label="rise">▲</button><button type="button" data-code="KeyQ" aria-label="descend">▼</button></div>
+<button id="exit" type="button" class="pill">grow back out <kbd>Esc</kbd></button>
+<div id="sheet" role="dialog" aria-label="Images in this leaf"></div>
+<div id="toast" role="status"></div>
+<div id="loading">gathering the meadow…</div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
