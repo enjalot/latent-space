@@ -50,7 +50,7 @@ Largest single cell (points):
 
 1. **The number of surviving top-level blocks is set by G, not by N.** From 1M (BL) to 104M
    (MONET), and on OpenAlex in its tight frame, the count of ≥10-point cells at G=8 stays between 96 and 224, and at G=16 between
-   364 and 1,147. A coarse top level of G≈8–12 gives a 100–450 block world on every dataset;
+   364 and 1,147. A coarse top level of G≈8–12 gives a 100–600 block world on every dataset;
    what grows with N is what is *inside* a block.
 2. **Block contents are extremely unequal, and get more unequal with scale.** Gini of
    occupied-cell counts at G=16: BL 0.86, MONET-2M 0.78, MONET-19M 0.84, MONET-104M 0.87; at
