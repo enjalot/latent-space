@@ -283,3 +283,5 @@ All are copied to `gsv:/data2/hunt-lab/cluster/figures/json/` (served at
 `/hunt-lab/data/cluster/figures/json/`) by `pipeline/cluster/publish.py`, with `index.json` listing what exists.
 Contact-sheet images: `/data2/hunt-lab/cluster/figures/sheets/<labels>/<id>-<strategy>.webp`;
 noise sheets: `figures/noise/evoc_s1_L4/`.
+
+Gallery source (served copy lives at `~/.agent/hunt-lab/cluster-gallery/`): `gallery-src/`.

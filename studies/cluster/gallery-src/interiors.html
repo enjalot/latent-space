@@ -1,0 +1,59 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Interiors — cluster gallery</title><link rel="stylesheet" href="style.css"></head><body>
+<main>
+<h1>Interior worlds</h1>
+<p id="lead"></p>
+<div class="controls"><label>Clustering <select id="cfg"></select></label><span class="key">drag to rotate</span></div>
+<div class="row" id="stats"></div>
+<h2>Interior maps for a spread of cluster sizes</h2>
+<p>Each panel is a fresh 3D UMAP of one cluster's members only (cluster mean removed, local PCA to 50-d, cosine, 15 neighbours), up to 2,500 points drawn. Colour = interior sub-cluster (the landmarks a player would see inside).</p>
+<div class="row" id="views"></div>
+<h2>How the leaf grid adapts to cluster size</h2>
+<p>A leaf is one cell of the interior grid; it is the thing a player opens. The grid side is the smallest value whose mean occupied leaf holds no more than <b id="target"></b> images (the mean block in today's game), and each leaf offers <b id="perleaf"></b> images in its fan.</p>
+<div class="row" id="charts"></div>
+<h2>Every cluster</h2>
+<div class="panel" id="table" style="max-height:520px;overflow:auto"></div>
+</main>
+<script src="common.js"></script>
+<script>
+header();
+const SUB = ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#9085e9', '#e66767', '#6da7ec', '#008300', '#c3c2b7', '#86b6ef', '#ec835a'];
+function scatter(parent, { title, pts, xl, yl, w = 330, h = 230, logx = true, logy = false, yfmt = fmt }) {
+  const box = el('div', { class: 'sm' }, `<div class="t">${title}</div>`); const [c, g] = canvas(w, h); box.append(c); parent.append(box); const m = { l: 48, r: 10, t: 8, b: 28 };
+  const fx = v => logx ? Math.log10(v) : v, fy = v => logy ? Math.log10(v) : v; const xs = pts.map(p => fx(p.x)), ys = pts.map(p => fy(p.y)); const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(0 > Math.min(...ys) ? Math.min(...ys) : logy ? Math.min(...ys) : 0, Math.min(...ys)), y1 = Math.max(...ys) * 1.05;
+  const X = v => m.l + (fx(v) - x0) / (x1 - x0 || 1) * (w - m.l - m.r), Y = v => h - m.b - (fy(v) - y0) / (y1 - y0 || 1) * (h - m.t - m.b);
+  function draw(hi) { g.clearRect(0, 0, w, h); g.font = '11px system-ui'; g.fillStyle = '#898781'; g.strokeStyle = '#2c2c2a';
+    for (let i = 0; i <= 4; i++) { const v = y0 + (y1 - y0) * i / 4; const yy = h - m.b - i / 4 * (h - m.t - m.b); g.beginPath(); g.moveTo(m.l, yy); g.lineTo(w - m.r, yy); g.stroke(); g.textAlign = 'right'; g.fillText(yfmt(logy ? 10 ** v : v), m.l - 5, yy + 4); }
+    g.textAlign = 'center'; for (let i = 0; i <= 3; i++) { const v = x0 + (x1 - x0) * i / 3; g.fillText(fmt(Math.round(logx ? 10 ** v : v)), m.l + i / 3 * (w - m.l - m.r), h - 10); } g.fillText(xl, w - 40, h - 0.5);
+    pts.forEach((p, i) => { g.fillStyle = '#3987e5'; g.globalAlpha = .8; g.beginPath(); g.arc(X(p.x), Y(p.y), i === hi ? 5 : 3, 0, 7); g.fill(); g.globalAlpha = 1; }); }
+  draw();
+  c.onmousemove = ev => { const r = c.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top; let b = -1, bd = 144; pts.forEach((p, i) => { const dd = (X(p.x) - mx) ** 2 + (Y(p.y) - my) ** 2; if (dd < bd) { bd = dd; b = i; } }); draw(b); tip(ev, b >= 0 ? pts[b].label : null); };
+  c.onmouseleave = () => { draw(); tip(); };
+  box.append(el('div', { class: 's' }, yl));
+}
+(async () => {
+  const idx = await getJSON('index.json'); const sel = document.getElementById('cfg'); idx.interiors.forEach(s => sel.append(el('option', { value: s.name }, s.title)));
+  async function show() {
+    const d = await getJSON(`interiors-${sel.value}.json`); const prev = await getJSON(`interior-previews-${sel.value}.json`); const C = d.clusters;
+    document.getElementById('target').textContent = d.targetLeaf; document.getElementById('perleaf').textContent = d.perLeaf;
+    const med = a => a.slice().sort((x, y) => x - y)[a.length >> 1]; const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+    const P = k => C.filter(c => c.preservation[k] != null).map(c => c.preservation[k]);
+    document.getElementById('lead').innerHTML = `${d.k} clusters, each with its own 3D map and leaf grid. All ${d.k} interiors took <b>${fmt(Math.round(d.wallSeconds))} s</b> wall on ${d.workers} single-thread workers (${fmt(Math.round(d.cpuSeconds))} CPU-seconds).`;
+    document.getElementById('stats').innerHTML = [[fmt(d.leaves), 'leaves in total (today\'s game: 14,688 blocks)'], [fmt(med(C.map(c => c.leaf.occupied))), 'median leaves per cluster'], [fmt(Math.max(...C.map(c => c.leaf.occupied))), 'most leaves in one cluster'],
+      [pct(mean(P('knn3d')), 0), 'of 15 true neighbours kept among 15 nearest in the 3D interior'], [pct(mean(P('sameOrAdjacentLeaf')), 0), 'of true neighbours in the same or a touching leaf'], [(d.atlasBytes / 1e6).toFixed(0) + ' MB', `interior atlases (${fmt(d.atlasTiles)} thumbnails, ${fmt(d.atlasPages)} pages)`]]
+      .map(([v, l]) => `<div class="stat"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('');
+    const views = document.getElementById('views'); views.innerHTML = ''; const order = C.slice().sort((a, b) => b.count - a.count); const picks = order.filter(c => prev[c.id]);
+    picks.forEach(c => { const p = prev[c.id]; if (!p) return; viewer3d(views, { w: 270, h: 270, dot: true, scale: .36, title: `cluster ${c.id} · ${fmt(c.count)} images`, sub: `grid ${c.grid}³ · ${fmt(c.leaf.occupied)} leaves · mean ${c.leaf.mean}, max ${fmt(c.leaf.max)} per leaf<br>neighbours kept ${pct(c.preservation.knn3d ?? 0, 0)} · ${c.landmarks} landmarks · UMAP ${c.umapSeconds}s`,
+      items: p.xyz.map((q, i) => ({ p: q, r: 0, color: p.sub ? SUB[p.sub[i] % 12] : '#3987e5' })) }); });
+    const ch = document.getElementById('charts'); ch.innerHTML = ''; const L = c => `cluster ${c.id}<br>${fmt(c.count)} images · grid ${c.grid}³ · ${fmt(c.leaf.occupied)} leaves`;
+    scatter(ch, { title: 'Grid side vs cluster size', pts: C.map(c => ({ x: c.count, y: c.grid, label: L(c) })), xl: 'images', yl: 'y: chosen grid side G (interior is G³ cells)' });
+    scatter(ch, { title: 'Leaves vs cluster size', pts: C.map(c => ({ x: c.count, y: c.leaf.occupied, label: L(c) })), xl: 'images', yl: 'y: occupied leaves (things to open inside)', logy: true });
+    scatter(ch, { title: 'Largest leaf vs cluster size', pts: C.map(c => ({ x: c.count, y: c.leaf.max, label: L(c) + `<br>largest leaf ${fmt(c.leaf.max)}` })), xl: 'images', yl: 'y: images in the fullest leaf', logy: true });
+    scatter(ch, { title: 'Interior neighbour preservation vs size', pts: C.filter(c => c.preservation.knn3d != null).map(c => ({ x: c.count, y: c.preservation.knn3d, label: L(c) + `<br>kept ${pct(c.preservation.knn3d, 0)}` })), xl: 'images', yl: 'y: share of 15 true neighbours among the 15 nearest in 3D', yfmt: v => pct(v, 0) });
+    scatter(ch, { title: 'UMAP seconds vs size', pts: C.map(c => ({ x: c.count, y: c.umapSeconds, label: L(c) + `<br>${c.umapSeconds} s` })), xl: 'images', yl: 'y: seconds for one interior (1 thread, loaded machine)', logy: true });
+    document.getElementById('table').innerHTML = table([['cluster', c => c.id], ['images', c => fmt(c.count)], ['grid', c => c.grid + '³'], ['leaves', c => fmt(c.leaf.occupied)], ['mean / leaf', c => c.leaf.mean], ['median', c => c.leaf.median], ['p90', c => c.leaf.p90], ['max', c => fmt(c.leaf.max)], ['leaves < 8', c => c.leaf.under8],
+      ['in leaves > 300', c => pct(c.leaf.shareInLeavesOver300, 0)], ['nbr kept 3D', c => pct(c.preservation.knn3d, 0)], ['same leaf', c => pct(c.preservation.sameLeaf, 0)], ['same/adjacent leaf', c => pct(c.preservation.sameOrAdjacentLeaf, 0)], ['landmarks', c => c.landmarks], ['landmark coherence', c => pct(c.preservation.landmarkCoherence3d, 0)], ['atlas pages', c => c.atlasPages], ['s', c => c.seconds]], order);
+  }
+  sel.onchange = show; show();
+})().catch(e => { document.querySelector('main').append(el('pre', {}, String(e.stack || e))); });
+</script></body></html>

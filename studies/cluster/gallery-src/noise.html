@@ -1,0 +1,54 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EVoC noise — cluster gallery</title><link rel="stylesheet" href="style.css"></head><body>
+<main>
+<h1>The EVoC noise problem</h1>
+<p id="lead"></p>
+<div class="row" id="stats"></div>
+<h2>Noise share at every EVoC layer</h2>
+<div class="panel" id="layers"></div>
+<h2>Five ways to handle it</h2>
+<p><b>keep</b>: noise stays out (a wilderness). <b>nearest</b>: every noise image goes to the nearest cluster centroid. <b>knn-vote</b>: labels spread over the 15-nearest-neighbour graph until nothing changes. <b>confident</b>: an image joins a cluster only if it is as close to the centroid as that cluster's 25th-percentile member and at least half of its labelled neighbours agree. <b>motes</b>: confident, then the leftover is cut into stray groups that sit between clusters and can still be opened.</p>
+<div class="panel" id="handlings"></div>
+<div class="row" id="bars"></div>
+<h2>What do noise images look like?</h2>
+<p>Local density = mean cosine to an image's 15 nearest neighbours. Noise is not a different kind of image; it is the same kinds, in the thinner parts of the space.</p>
+<div class="row"><div class="sm" id="dens"></div><div class="panel" id="mix" style="margin:0"></div></div>
+<div id="sheets"></div>
+<h2>Stray groups cut from the leftover wilderness</h2>
+<p id="motetext"></p>
+<div id="motes"></div>
+</main>
+<script src="common.js"></script>
+<script>
+header();
+(async () => {
+  const idx = await getJSON('index.json'); const name = idx.noise;
+  const d = await getJSON(`noise-${name}.json`); const D = d.describe;
+  document.getElementById('lead').innerHTML = `EVoC finds dense groups and labels everything else as noise. On BL (N = ${fmt(d.n)}), at the layer nearest the 100–200 target (<b>${D.k} clusters</b>, <code>${name}</code>), <b>${pct(D.noiseShare)}</b> of images are noise. A top level built only from EVoC's clusters would hide two thirds of the collection, so the handling is the design.`;
+  document.getElementById('stats').innerHTML = [[pct(D.noiseShare), 'of images are noise at this layer'], [pct(D.noiseWithNoLabelledNeighbour), 'of noise images have no labelled neighbour at all'], [pct(D.nearestVsVoteAgreement), 'nearest-centroid and kNN-vote pick the same cluster'], [D.meanKnnSim.noise + ' vs ' + D.meanKnnSim.assigned, 'mean neighbour cosine: noise vs clustered']]
+    .map(([v, l]) => `<div class="stat"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('');
+  document.getElementById('layers').innerHTML = table([['EVoC run', r => r.run], ['layer', r => r.layer], ['clusters', r => fmt(r.k)], ['noise share', r => pct(r.noiseShare)], ['median size', r => fmt(r.median)], ['max size', r => fmt(r.max)]], idx.evocLayers, r => r.name === name) +
+    `<div class="cap">${idx.evocNote || ''}</div>`;
+  const H = d.handlings;
+  document.getElementById('handlings').innerHTML = table([['handling', h => h.handling], ['noise images moved into clusters', h => fmt(h.pointsMoved)], ['share of noise moved', h => pct(h.movedShareOfNoise)], ['left outside clusters', h => pct(h.leftoverShare)],
+    ['cluster cohesion', h => h.cohesionClusters.toFixed(3)], ['cohesion of moved images', h => h.cohesionMovedPoints == null ? '–' : h.cohesionMovedPoints.toFixed(3)], ['nbr. preserved (all images)', h => pct(h.nbrPreservationAll)], ['nbr. preserved (original members)', h => pct(h.nbrPreservationOriginalMembers)],
+    ['cluster sizes min / med / max', h => `${fmt(h.clusterSizes.min)} / ${fmt(h.clusterSizes.median)} / ${fmt(h.clusterSizes.max)}`], ['Gini', h => h.clusterSizes.gini.toFixed(2)]], H) +
+    '<div class="cap">"Neighbour preserved (original members)" asks whether receiving noise dilutes the clusters EVoC found: for images that were clustered to begin with, the share of their exact 15 nearest neighbours that now carry the same label.</div>';
+  const bars = document.getElementById('bars');
+  const bar = (title, f, fm) => { const box = el('div', { class: 'sm' }, `<div class="t">${title}</div>`); const W = 300, [c, g] = canvas(W, H.length * 24 + 6); box.append(c); const mx = Math.max(...H.map(f));
+    H.forEach((h, i) => { g.fillStyle = '#c3c2b7'; g.font = '12px system-ui'; g.textAlign = 'left'; g.fillText(h.handling, 2, i * 24 + 17); g.fillStyle = '#199e70'; const w = f(h) / mx * 150; g.beginPath(); g.roundRect(84, i * 24 + 5, Math.max(1, w), 15, [0, 4, 4, 0]); g.fill(); g.fillStyle = '#f0efec'; g.fillText(fm(f(h)), 90 + w, i * 24 + 17); }); bars.append(box); };
+  bar('Images left outside clusters', h => h.leftoverShare, v => pct(v)); bar('Neighbour preservation, all images', h => h.nbrPreservationAll, v => pct(v)); bar('Cluster cohesion', h => h.cohesionClusters, v => v.toFixed(3));
+  // density histogram
+  const dh = D.densityHistogram; const box = document.getElementById('dens'); box.innerHTML = '<div class="t">Local density: noise vs clustered images (share of each group)</div>'; const W = 420, Hh = 200, [c, g] = canvas(W, Hh); box.append(c);
+  const tn = dh.noise.reduce((a, b) => a + b, 0), ta = dh.assigned.reduce((a, b) => a + b, 0); const mx = Math.max(...dh.noise.map(v => v / tn), ...dh.assigned.map(v => v / ta));
+  [['assigned', ta, '#3987e5'], ['noise', tn, '#898781']].forEach(([k, t, col]) => { g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); dh[k].forEach((v, i) => { const x = 30 + i / (dh[k].length - 1) * (W - 40), y = Hh - 24 - v / t / mx * (Hh - 40); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); });
+  g.fillStyle = '#898781'; g.font = '11px system-ui'; g.textAlign = 'center'; [0, 7, 14, 21, 28, 35].forEach(i => g.fillText(dh.edges[i].toFixed(2), 30 + i / (dh.noise.length - 1) * (W - 40), Hh - 8)); g.textAlign = 'left'; g.fillStyle = '#3987e5'; g.fillText('clustered', 40, 16); g.fillStyle = '#c3c2b7'; g.fillText('noise', 40, 30);
+  box.append(el('div', { class: 's' }, 'x: mean cosine to the 15 nearest neighbours'));
+  document.getElementById('mix').innerHTML = '<h3 style="margin-top:0">Collection mix</h3>' + table([['BL subset', r => r[0]], ['share of noise', r => pct(r[1].noise)], ['share of clustered', r => pct(r[1].assigned)]], Object.entries(D.subsetMix)) +
+    `<div class="cap">Cosine to nearest centroid: noise ${D.simToNearestCentroid.noise}, clustered ${D.simToNearestCentroid.assigned}.<br>Margin to the second centroid: noise ${D.centroidMargin.noise}, clustered ${D.centroidMargin.assigned}.</div>`;
+  const titles = { 'noise-random': 'Noise, uniform random', 'assigned-random': 'Clustered images, uniform random', 'noise-sparsest': 'Noise, sparsest 2% (the rarest images)', 'noise-densest': 'Noise, densest 2% (sit inside thick regions)', 'noise-rescued-confident': 'Noise that the confident rule assigns', 'wilderness-leftover': 'Leftover wilderness after the confident rule' };
+  const sh = document.getElementById('sheets'); d.sheets.forEach(s => sh.append(el('div', { class: 'panel' }, `<h3 style="margin-top:0">${titles[s] || s}</h3><img class="sheet" loading="lazy" src="${d.imageBase}${s}.webp">`)));
+  const M = D.motes; document.getElementById('motetext').innerHTML = `The leftover is cut into <b>${M.count}</b> stray groups (median ${fmt(M.sizeMedian)} images, ${fmt(M.sizeMin)}–${fmt(M.sizeMax)}). Their cohesion is ${M.cohesion} against ${M.clusterCohesionForReference} for EVoC's own clusters. Eight are shown, from tightest to loosest.`;
+  const mo = document.getElementById('motes'); D.moteSheets.forEach(m => mo.append(el('div', { class: 'panel' }, `<h3 style="margin-top:0">stray group ${m.id} · ${fmt(m.count)} images · cohesion ${m.cohesion}</h3><img class="sheet" loading="lazy" src="${d.imageBase}mote-${m.id}.webp">`)));
+})().catch(e => { document.querySelector('main').append(el('pre', {}, String(e))); });
+</script></body></html>

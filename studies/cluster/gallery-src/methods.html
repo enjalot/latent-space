@@ -1,0 +1,79 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Methods × k — cluster gallery</title><link rel="stylesheet" href="style.css"></head><body>
+<main>
+<h1>Methods × k</h1>
+<p>British Library, <b>N = 1,080,814</b> SigLIP2 images. Every method sees the same input: unit vectors, global mean removed, renormalised, PCA to 128 dimensions, renormalised. Each small panel is one top level: a dot per cluster, area proportional to image count, placed at the mean of its members in the existing BL 3D map (top view). The strip under it is the cluster sizes, largest first, on a shared log scale.</p>
+<div class="legend" id="legend"></div>
+<h2>Top levels, method × k</h2>
+<div class="cap">Grey ring = unassigned (noise) share for EVoC; nothing else leaves points out.</div>
+<div id="multiples"></div>
+<h2>How the methods trade off as k changes</h2>
+<p><b>Neighbour preservation</b>: of an image's 15 exact nearest neighbours in the full 1,152-d space, the share that sit in the same cluster (20,000 queries; noise counts as a miss). <b>Cohesion</b>: mean cosine of an image to its cluster centroid. <b>Gini</b>: 0 = all clusters equal. <b>Seed stability</b>: adjusted Rand index between runs that differ only in seed.</p>
+<div class="row" id="charts"></div>
+<h2>All arms</h2>
+<div class="panel" id="table"></div>
+<h2>Does the PCA dimension matter?</h2>
+<div class="panel" id="pca"></div>
+</main>
+<script src="common.js"></script>
+<script>
+header();
+(async () => {
+  const d = await getJSON('methods.json');
+  const arms = d.arms;
+  document.getElementById('legend').innerHTML = Object.entries(METHOD).filter(([m]) => arms.some(a => a.method === m)).map(([m, v]) => `<span><span class="sw" style="background:${v.color}"></span>${v.name}</span>`).join('');
+  // headline arm per (method, target k): seed 1, default dims
+  const base = arms.filter(a => !/_d\d+/.test(a.name) && !/__/.test(a.name));
+  const pickArm = (m, k) => base.filter(a => a.method === m && (m === 'emeans' ? a.meta.epochs === 2 : true) && (a.seed === 1 || a.seed == null)).sort((a, b) => Math.abs(a.k - k) - Math.abs(b.k - k))[0];
+  const ks = [50, 100, 150, 200, 300];
+  const mult = document.getElementById('multiples');
+  const maxSize = Math.max(...base.filter(a => a.k <= 400).flatMap(a => a.sizeList || []));
+  for (const m of Object.keys(METHOD)) {
+    if (!base.some(a => a.method === m)) continue;
+    const row = el('div', { class: 'row', style: 'margin:8px 0' });
+    const seen = new Set();
+    for (const k of ks) {
+      const a = pickArm(m, k); if (!a || seen.has(a.name) || !a.pos || Math.abs(a.k - k) > k * 0.45) continue; seen.add(a.name);
+      const box = el('div', { class: 'sm' }, `<div class="t"><span class="sw" style="background:${METHOD[m].color}"></span>${METHOD[m].name.split(' (')[0]} · k = ${a.k}</div>`);
+      const W = 250, H = 250, [c, g] = canvas(W, H + 46); box.append(c);
+      const total = a.sizeList.reduce((x, y) => x + y, 0);
+      const pts = a.pos.map((p, i) => ({ x: 14 + p[0] * (W - 28), y: 14 + p[2] * (H - 28), r: Math.sqrt(a.sizeList[i] / total) * 62, n: a.sizeList[i], i }));
+      function draw(hi) {
+        g.clearRect(0, 0, W, H + 46);
+        if (a.sizes.noiseShare > 0) { g.strokeStyle = '#898781'; g.lineWidth = 6; g.beginPath(); g.arc(W - 26, 26, 14, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * a.sizes.noiseShare); g.stroke(); g.fillStyle = '#c3c2b7'; g.font = '10px system-ui'; g.textAlign = 'center'; g.fillText(pct(a.sizes.noiseShare, 0), W - 26, 29); }
+        pts.slice().sort((p, q) => q.r - p.r).forEach(p => { g.globalAlpha = .78; g.fillStyle = METHOD[m].color; g.beginPath(); g.arc(p.x, p.y, Math.max(1.2, p.r), 0, 7); g.fill(); g.globalAlpha = 1; g.strokeStyle = p.i === hi ? '#fff' : '#1a1a19'; g.lineWidth = p.i === hi ? 2 : 1; g.stroke(); });
+        // size strip, log scale
+        const bw = (W - 8) / a.sizeList.length; const sorted = a.sizeList.slice().sort((x, y) => y - x);
+        sorted.forEach((n, j) => { const hh = Math.max(1, Math.log10(n / 50) / Math.log10(maxSize / 50) * 40); g.fillStyle = METHOD[m].color; g.fillRect(4 + j * bw, H + 44 - hh, Math.max(.6, bw - (bw > 3 ? 1 : 0)), hh); });
+      }
+      draw();
+      c.onmousemove = ev => { const r = c.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top; let hit = null; for (const p of pts) if ((p.x - mx) ** 2 + (p.y - my) ** 2 <= Math.max(p.r, 3) ** 2 && (!hit || p.r < hit.r)) hit = p; draw(hit && hit.i); tip(ev, hit ? `cluster ${hit.i}<br>${fmt(hit.n)} images (${pct(hit.n / d.n)})` : null); };
+      c.onmouseleave = () => { draw(); tip(); };
+      box.append(el('div', { class: 's' }, `sizes ${fmt(a.sizes.min)} / ${fmt(a.sizes.median)} / ${fmt(a.sizes.max)} (min / median / max) · Gini ${a.sizes.gini}<br>nbr. preserved ${pct(a.nbrPreservation)} · cohesion ${a.cohesion.toFixed(3)}${a.sizes.noiseShare > 0 ? ' · noise ' + pct(a.sizes.noiseShare) : ''}`));
+      row.append(box);
+    }
+    mult.append(row);
+  }
+  // charts
+  const ch = document.getElementById('charts');
+  const series = (f, filt = () => true) => Object.keys(METHOD).map(m => { const pts = {}; base.filter(a => a.method === m && filt(a) && (m !== 'emeans' || a.meta.epochs === 2)).forEach(a => { (pts[a.k] ||= []).push(f(a)); });
+    return { name: METHOD[m].name, color: METHOD[m].color, points: Object.entries(pts).map(([k, v]) => [+k, v.reduce((x, y) => x + y, 0) / v.length]).filter(p => p[0] >= 40 && p[0] <= 400).sort((a, b) => a[0] - b[0]) }; }).filter(s => s.points.length);
+  lineChart(ch, { title: 'Neighbour preservation (all points)', series: series(a => a.nbrPreservation), yfmt: v => pct(v, 0) });
+  lineChart(ch, { title: 'Cohesion (mean cosine to centroid)', series: series(a => a.cohesion), yfmt: v => v.toFixed(2) });
+  lineChart(ch, { title: 'Size inequality (Gini)', series: series(a => a.sizes.gini), yfmt: v => v.toFixed(2), ymin: 0 });
+  lineChart(ch, { title: 'Largest cluster ÷ median cluster', series: series(a => a.sizes.maxOverMedian), yfmt: v => v.toFixed(1) + '×', ymin: 1 });
+  lineChart(ch, { title: 'Fit time, seconds (machine was loaded)', series: series(a => a.seconds || 0), yfmt: v => fmt(Math.round(v)), ymin: 0 });
+  const st = {}; d.stability.forEach(s => { const m = s.config.split('_')[0]; const mk = s.config.match(/_k(\d+)/); if (mk && !/_d\d+/.test(s.config)) ((st[m] ||= []).push([+mk[1], s.ari])); });
+  lineChart(ch, { title: 'Seed stability (ARI, 3 seeds)', series: Object.entries(st).map(([m, p]) => ({ name: METHOD[m].name, color: METHOD[m].color, points: p.sort((a, b) => a[0] - b[0]) })), yfmt: v => v.toFixed(2) });
+  // table
+  const cols = [['arm', a => `<span class="sw" style="background:${(METHOD[a.method] || {}).color}"></span>${a.name}`], ['k', a => a.k], ['noise', a => pct(a.sizes.noiseShare)],
+    ['min', a => fmt(a.sizes.min)], ['median', a => fmt(a.sizes.median)], ['max', a => fmt(a.sizes.max)], ['Gini', a => a.sizes.gini.toFixed(3)], ['max÷med', a => a.sizes.maxOverMedian],
+    ['cohesion', a => a.cohesion.toFixed(3)], ['nbr. pres. (all)', a => pct(a.nbrPreservation)], ['nbr. pres. (assigned)', a => pct(a.nbrPreservationAssigned)], ['BL-map coherence', a => pct(a.layoutCoherence)], ['fit s', a => a.seconds ?? '–']];
+  document.getElementById('table').innerHTML = table(cols, arms.filter(a => a.k <= 1000), a => a.name === (d.recommended || '')) +
+    '<div class="cap">Stability (ARI / AMI across seeds): ' + d.stability.map(s => `${s.config} ${s.ari} / ${s.ami}${s.jointCoverage < 1 ? ' on ' + pct(s.jointCoverage, 0) + ' jointly assigned' : ''}`).join(' · ') + '</div>';
+  const p = d.prep;
+  document.getElementById('pca').innerHTML = `<p>Cone norm of the raw vectors: <b>${p.coneNorm}</b> (so de-coning is required). Variance kept by PCA: ` + Object.entries(p.explainedVariance).map(([k, v]) => `${k}-d ${pct(v, 0)}`).join(', ') +
+    `. Recall of the exact 15 nearest neighbours against the full 1,152-d space: ` + Object.entries(p.knnRecallVsFull).map(([k, v]) => `${k}-d ${pct(v, 0)}`).join(', ') + '.</p>' +
+    table(cols.slice(0, 2).concat(cols.slice(3)), arms.filter(a => /k150/.test(a.name) && (/_d\d+/.test(a.name) || a.name === 'emeans_k150_e2_s1' || a.name === 'lloyd_k150_i25_s1'))) + (d.pcaNote ? `<p>${d.pcaNote}</p>` : '');
+})().catch(e => { document.querySelector('main').append(el('pre', {}, String(e))); });
+</script></body></html>

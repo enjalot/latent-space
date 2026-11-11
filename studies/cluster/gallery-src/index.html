@@ -1,0 +1,36 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cluster track gallery</title><link rel="stylesheet" href="style.css"></head><body>
+<main>
+<h1>A world of a hundred clusters</h1>
+<p id="lead"></p>
+<div class="row" id="stats"></div>
+<h2>The recommended top level</h2>
+<div class="row"><div id="view"></div><div style="flex:1;min-width:300px"><div id="rec"></div></div></div>
+<h2>What the studies found</h2>
+<div id="findings"></div>
+<h2>Alternatives that are real choices</h2>
+<div class="panel" id="alts"></div>
+<h2>Pages</h2>
+<div class="wall" id="pages"></div>
+<h2>Bundles and data</h2>
+<div id="data"></div>
+</main>
+<script src="common.js"></script>
+<script>
+header();
+(async () => {
+  const idx = await getJSON('index.json'); const o = idx.overview;
+  document.getElementById('lead').innerHTML = o.lead;
+  document.getElementById('stats').innerHTML = o.stats.map(([v, l]) => `<div class="stat"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('');
+  document.getElementById('rec').innerHTML = o.recommended.map(t => `<p>${t}</p>`).join('');
+  document.getElementById('findings').innerHTML = o.findings.map(f => `<div class="panel"><h3 style="margin-top:0;color:var(--ink)">${f[0]}</h3><p>${f[1]}</p></div>`).join('');
+  document.getElementById('alts').innerHTML = table([['alternative', r => r[0]], ['what the player gets', r => r[1]], ['cost', r => r[2]]], o.alternatives).replaceAll('<td>', '<td style="white-space:normal;text-align:left;vertical-align:top">');
+  const desc = { 'methods.html': 'Top levels as sized dots for every method and k; size strips; metric curves; the PCA check.', 'wall.html': 'One tile per cluster with 16 sampled thumbnails and a suggested name. The page to stare at.', 'noise.html': 'EVoC labels two thirds of BL as noise. Five handlings, before and after, and what noise looks like.',
+    'layout.html': 'Five placements and four shapes: overlap, emptiness, neighbour agreement, sightlines.', 'interiors.html': 'A fresh 3D map inside each cluster, leaf grids, landmarks, neighbour preservation.', 'scale.html': 'MONET and OpenAlex at 2M, with extrapolations to 19M and 104M.' };
+  document.getElementById('pages').innerHTML = PAGES.slice(1).map(([u, n]) => `<a class="tile" style="width:230px;text-decoration:none" href="${u}"><div class="t" style="font-size:14px">${n}</div><div class="s" style="white-space:normal">${desc[u]}</div></a>`).join('');
+  document.getElementById('data').innerHTML = '<ul>' + o.data.map(d => `<li>${d}</li>`).join('') + '</ul>';
+  const top = await getJSON('/hunt-lab/data/cluster/world-v1/top.json');
+  viewer3d(document.getElementById('view'), { w: 420, h: 420, scale: .46, title: `world-v1 · ${top.k} clusters · ${fmt(top.n)} images`, sub: 'drag to rotate · hover for a cluster\'s suggested name and size',
+    items: top.clusters.map(c => ({ p: c.pos, r: c.radius, color: c.color, label: `<b>${c.label || 'cluster ' + c.id}</b><br>#${c.id} · ${fmt(c.count)} images<br><img src="/hunt-lab/data/cluster/world-v1/${c.mosaic}" width="192" height="192" style="margin-top:4px;border-radius:4px">` })) });
+})().catch(e => { document.querySelector('main').append(el('pre', {}, String(e.stack || e))); });
+</script></body></html>

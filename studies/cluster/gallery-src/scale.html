@@ -1,0 +1,34 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scale preview — cluster gallery</title><link rel="stylesheet" href="style.css"></head><body>
+<main>
+<h1>Scale preview: MONET and OpenAlex</h1>
+<p>The same methods on 2,000,000-row samples prepared by the scale agent (128-d PCA of de-coned vectors), then explicit extrapolations to 19M and 104M. Timings were taken on a machine shared with other jobs, so CPU-seconds are the steadier number.</p>
+<div id="sets"></div>
+<h2>Extrapolation to 19M and 104M</h2>
+<div class="panel" id="extra"></div>
+<h2>What a cluster holds as N grows</h2>
+<div class="panel" id="interior"></div>
+</main>
+<script src="common.js"></script>
+<script>
+header();
+(async () => {
+  const idx = await getJSON('index.json'); const sets = document.getElementById('sets');
+  for (const ds of idx.scale) {
+    const d = await getJSON(`scale-${ds}.json`); const sec = el('div'); sets.append(sec);
+    sec.append(el('h2', {}, `${ds} · N = ${fmt(d.n)}`));
+    const hasTruth = d.arms.some(a => a.truth);
+    const cols = [['arm', a => `<span class="sw" style="background:${(METHOD[a.method.split('+')[0]] || {}).color}"></span>${a.name}`], ['k', a => a.k], ['noise', a => pct(a.sizes.noiseShare)], ['min', a => fmt(a.sizes.min)], ['median', a => fmt(a.sizes.median)], ['max', a => fmt(a.sizes.max)], ['Gini', a => a.sizes.gini.toFixed(2)],
+      ['cohesion', a => a.cohesion.toFixed(3)], ['nbr. pres.', a => pct(a.nbrPreservation)], ['wall s', a => a.trainSeconds ?? a.fitSeconds ?? '–'], ['CPU s', a => a.trainCpuSeconds ?? a.fitCpuSeconds ?? '–']];
+    if (hasTruth) ['field', 'subfield', 'topic'].forEach(t => { cols.push([`${t} purity`, a => a.truth ? pct(a.truth[t].purity) : '–']); cols.push([`${t} AMI`, a => a.truth ? a.truth[t].ami.toFixed(3) : '–']); });
+    sec.append(el('div', { class: 'panel' }, table(cols, d.arms.filter(a => a.k <= 2000)) + `<div class="cap">${d.note}${d.stability ? ' · e-means k=150 seed-to-seed ARI ' + d.stability.emeans_k150_ari : ''}${hasTruth ? ' · purity = share of images whose cluster\'s majority label is their own label; AMI on a 300K sample' : ''}</div>`));
+    const row = el('div', { class: 'row' }); sec.append(row);
+    d.arms.filter(a => a.sizeList && a.k >= 100 && a.k <= 200).forEach(a => { const box = el('div', { class: 'sm' }, `<div class="t">${a.name} · sizes, largest first (log)</div>`); const W = 300, H = 70, [c, g] = canvas(W, H); box.append(c);
+      const s = a.sizeList.slice().sort((x, y) => y - x), mx = Math.log10(s[0] / 100); s.forEach((n, j) => { const hh = Math.max(1, Math.log10(Math.max(n, 101) / 100) / mx * (H - 4)); g.fillStyle = (METHOD[a.method.split('+')[0]] || {}).color; g.fillRect(2 + j * (W - 4) / s.length, H - hh, Math.max(.6, (W - 4) / s.length - 1), hh); });
+      box.append(el('div', { class: 's' }, `${fmt(a.sizes.min)} / ${fmt(a.sizes.median)} / ${fmt(a.sizes.max)} · max ÷ median ${a.sizes.maxOverMedian}×`)); row.append(box); });
+  }
+  const x = await getJSON('scale-extrapolation.json');
+  document.getElementById('extra').innerHTML = table([['dataset', r => r.dataset], ['N', r => fmt(r.n)], ['method', r => r.method], ['k', r => r.k], ['est. CPU-hours', r => r.cpuHours], ['est. wall (12 threads)', r => r.wall], ['memory', r => r.memory], ['mean images / cluster', r => fmt(r.perCluster)], ['basis', r => r.basis]], x.rows) + `<div class="cap">${x.note}</div>`;
+  document.getElementById('interior').innerHTML = table([['N', r => fmt(r.n)], ['k', r => r.k], ['images / cluster', r => fmt(r.perCluster)], ['leaves / cluster at 74 per leaf', r => fmt(r.leaves)], ['interior UMAP', r => r.umap], ['what the player meets', r => r.verdict]], x.interior) + `<div class="cap">${x.interiorNote}</div>`;
+})().catch(e => { document.querySelector('main').append(el('pre', {}, String(e.stack || e))); });
+</script></body></html>

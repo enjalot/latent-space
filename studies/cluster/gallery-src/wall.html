@@ -1,0 +1,43 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Contact-sheet wall — cluster gallery</title><link rel="stylesheet" href="style.css"></head><body>
+<main>
+<h1>Contact-sheet wall</h1>
+<p>One tile per cluster with 16 thumbnails. <b>density</b> (default, and what the world bundle shows): the cluster is cut into 16 modes and the image nearest each mode is shown, biggest mode first. <b>diverse</b>: the image nearest the centroid, then farthest-point samples over the cluster's core. The question for each tile: <b>can you say what this cluster is?</b> Labels are zero-shot suggestions from the SigLIP2 text tower (172-phrase vocabulary), not ground truth.</p>
+<div class="controls"><label>Clustering <select id="cfg"></select></label>
+<label>Sort <select id="sort"><option value="id">by size (largest first)</option><option value="cohesion">by cohesion (loosest first)</option><option value="nbr">by neighbour preservation (weakest first)</option><option value="label">by label</option></select></label>
+<label>Sampling <select id="strat"><option value="density">density (16 modes)</option><option value="diverse">diverse (farthest-point)</option></select></label>
+<label>Tile <select id="sz"><option value="210">small</option><option value="300">large</option></select></label>
+<span class="key" id="summary"></span></div>
+<div class="wall" id="wall"></div>
+<h2>Does the sampling strategy change what you see?</h2>
+<p>Same clusters, four ways to pick 16 thumbnails: <b>density</b>, <b>diverse</b>, <b>nearest</b> the centroid, and uniform <b>random</b>. <b>Coverage</b> = for every image in the cluster, the best cosine to any of the 16 shown, averaged: how well the 16 stand for the inside. Clusters are spread from largest to smallest.</p><div class="panel" id="cov"></div>
+<div id="strategies"></div>
+</main>
+<script src="common.js"></script>
+<script>
+header();
+(async () => {
+  const idx = await getJSON('index.json');
+  const sel = document.getElementById('cfg');
+  idx.sheets.forEach(s => sel.append(el('option', { value: s.name }, s.title)));
+  const q = new URLSearchParams(location.search).get('c'); if (q) sel.value = q;
+  async function show() {
+    const d = await getJSON(`sheets-${sel.value}.json`); const sort = document.getElementById('sort').value; const sz = document.getElementById('sz').value; const hasDensity = !!(d.clusters[0].rows.density); const strat = hasDensity ? document.getElementById('strat').value : 'diverse';
+    const cs = d.clusters.slice();
+    if (sort === 'cohesion') cs.sort((a, b) => a.cohesion - b.cohesion); if (sort === 'nbr') cs.sort((a, b) => (a.nbrPreservation ?? 1) - (b.nbrPreservation ?? 1));
+    if (sort === 'label') cs.sort((a, b) => ((a.zeroShot || [{}])[0].text || '').localeCompare((b.zeroShot || [{}])[0].text || ''));
+    const n = cs.reduce((x, c) => x + c.count, 0);
+    document.getElementById('summary').textContent = `${d.k} clusters · ${fmt(n)} images · median ${fmt(cs.map(c => c.count).sort((a, b) => a - b)[cs.length >> 1])} per cluster`;
+    const wall = document.getElementById('wall'); wall.innerHTML = '';
+    cs.forEach(c => { const z = c.zeroShot || []; const t = el('div', { class: 'tile', style: `width:${sz}px` },
+      `<img loading="lazy" src="${d.imageBase}${c.id}-${strat}.webp" alt="cluster ${c.id}"><div class="t" title="${z.map(x => x.text).join(' · ')}">${z[0] ? z[0].text : 'cluster ' + c.id}</div><div class="s">#${c.id} · ${fmt(c.count)} images · cohesion ${c.cohesion.toFixed(2)} · nbr ${c.nbrPreservation == null ? '–' : pct(c.nbrPreservation, 0)}</div><div class="s">${z.slice(1).map(x => x.text).join(' · ')}</div>`); wall.append(t); });
+    const st = document.getElementById('strategies'); st.innerHTML = '';
+    const strs = ['density', 'diverse', 'nearest', 'random'].filter(x => d.clusters[0].rows[x]);
+    if (d.clusters[0].coverage) { const mean = k => d.clusters.reduce((x, c) => x + c.coverage[k], 0) / d.clusters.length; document.getElementById('cov').innerHTML = table([['sampling', k => k], ['mean coverage over all clusters', k => mean(k).toFixed(3)], ['clusters where it is the best of the four', k => d.clusters.filter(c => strs.every(o => c.coverage[k] >= c.coverage[o])).length]], strs); } else document.getElementById('cov').innerHTML = '<span class="cap">coverage not computed for this clustering</span>';
+    d.clusters.filter(c => c.allStrategies).forEach(c => { const row = el('div', { class: 'row', style: 'margin:8px 0' });
+      strs.forEach(s => row.append(el('div', { class: 'tile', style: 'width:230px' }, `<img loading="lazy" src="${d.imageBase}${c.id}-${s}.webp"><div class="t">${s}</div><div class="s">#${c.id} · ${fmt(c.count)} images${c.coverage ? ' · coverage ' + c.coverage[s].toFixed(3) : ''}</div>`)));
+      st.append(row); });
+  }
+  sel.onchange = show; document.getElementById('strat').onchange = show; document.getElementById('sort').onchange = show; document.getElementById('sz').onchange = show; show();
+})().catch(e => { document.querySelector('main').append(el('pre', {}, String(e))); });
+</script></body></html>

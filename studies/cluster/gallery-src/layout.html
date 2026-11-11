@@ -1,0 +1,69 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Layout & shape — cluster gallery</title><link rel="stylesheet" href="style.css"></head><body>
+<main>
+<h1>Placing and shaping clusters in 3D</h1>
+<p id="lead"></p>
+<div class="controls"><label>Clustering <select id="cfg"></select></label><label>Sphere size (for the tables) <select id="fill"></select></label><span class="key">drag any panel to rotate · hover a cluster for its size</span></div>
+<h2>Five placements, same clusters</h2>
+<p><b>umap-mean</b>: mean of each cluster's members in the existing BL 3D map. <b>umap-relaxed</b>: the same, pushed apart until spheres stop colliding. <b>centroid-umap</b> / <b>centroid-mds</b>: a fresh 3D layout of only the k centroids, then relaxed. <b>force</b>: starts at umap-mean, springs pull each cluster toward its six nearest clusters in embedding space, collisions push apart. Sphere volume is proportional to image count. Colour is hue by angle around the vertical axis of the centroid-umap layout (the bundle's colours), so a cluster keeps its colour in every panel. The three panels drawn here use the medium sphere size.</p>
+<div class="row" id="views"></div>
+<h2>Numbers</h2>
+<p><b>Overlap</b>: share of the filled volume that is inside two or more shapes. <b>Empty</b>: share of the scene's bounding cube inside no shape. <b>Neighbour agreement</b>: of a cluster's five nearest clusters in embedding space, the share that are also among its five nearest in the layout. <b>Sightlines</b>: clusters at least half visible from 40 viewpoints outside the scene and 40 inside it (first-hit ray casting; "hidden" = in the view cone but completely covered).</p>
+<div class="controls"><label>Shape <select id="shape"><option>sphere</option><option>ellipsoid</option><option>cube</option><option>blob</option></select></label></div>
+<div class="panel" id="table"></div>
+<div class="row" id="charts"></div>
+<h2>Shapes</h2>
+<p>All four shapes have the same volume per cluster. <b>ellipsoid</b>: axes from the covariance of the cluster's members in the BL map (elongation capped at about 3:1). <b>blob</b>: 42 support radii (the 90th-percentile extent of members along each icosphere direction), a low-poly star shape. <b>cube</b>: stands in for a rounded cube. Top view of the centroid-umap layout.</p>
+<div class="row" id="shapes"></div>
+</main>
+<script src="common.js"></script>
+<script>
+header();
+const hue = (p) => { const a = Math.atan2(p[2], p[0]) * 180 / Math.PI; return `oklch(${0.6 + 0.2 * (p[1] + 1) / 2} 0.12 ${a})`; };
+(async () => {
+  const idx = await getJSON('index.json'); const sel = document.getElementById('cfg'); idx.layouts.forEach(s => sel.append(el('option', { value: s.name }, s.title)));
+  async function show() {
+    const d = await getJSON(`layout-${sel.value}.json`); const fills = [...new Set(d.results.map(r => r.fill))]; const fs = document.getElementById('fill');
+    if (!fs.options.length) { fills.forEach((f, i) => { const r = d.results.find(r => r.layout === 'centroid-umap' && r.shape === 'sphere' && r.fill === f); fs.append(el('option', { value: f }, `${['small', 'medium', 'large'][fills.length === 1 ? 1 : i]} spheres (${pct(r.filledShare)} of the scene cube filled)`)); }); fs.value = d.geometryFill; }
+    document.getElementById('lead').innerHTML = `${d.k} clusters, ${fmt(d.n)} images. In the existing BL map the clusters are not separate objects: <b>${pct(d.memberMixingInBlLayout)}</b> of an image's eight nearest map neighbours belong to a different cluster, and cluster means sit close enough that equal-volume spheres collide. The top level needs its own placement.`;
+    const base = d.geometry['centroid-umap'].pos; const cols = base.map(hue);
+    const views = document.getElementById('views'); views.innerHTML = '';
+    for (const [name, gm] of Object.entries(d.geometry)) {
+      const r = d.results.find(r => r.layout === name && r.shape === 'sphere' && r.fill === d.geometryFill);
+      viewer3d(views, { w: 280, h: 280, title: name, sub: `overlap ${pct(r.overlapShareOfFilled)} · ${r.overlappingPairs} colliding pairs<br>nbr. agreement ${pct(r.nbrAgreement5, 0)} · visible from outside ${r.sightlines.outside.mostlyVisible} of ${r.sightlines.outside.inFrustum}`,
+        items: gm.pos.map((p, i) => ({ p, r: gm.radius[i], color: cols[i], label: `cluster ${i}<br>${fmt(d.counts[i])} images` })) });
+    }
+    function tab() {
+      const shape = document.getElementById('shape').value, fill = +fs.value; const rows = d.results.filter(r => r.shape === shape && r.fill === fill);
+      const sl = (r, k, f) => r.sightlines ? r.sightlines[k][f] : '–';
+      document.getElementById('table').innerHTML = table([['layout', r => r.layout], ['overlap', r => pct(r.overlapShareOfFilled)], ['colliding pairs', r => r.overlappingPairs], ['clusters touching another', r => r.clustersTouchingAnother], ['empty', r => pct(r.emptyShare)],
+        ['nbr. agreement (5)', r => pct(r.nbrAgreement5, 0)], ['nearest cluster adjacent', r => pct(r.nearestNbrAdjacent, 0)], ['distance rank corr.', r => r.distanceSpearman.toFixed(2)], ['moved from umap-mean', r => r.meanDisplacementFromUmapMean.toFixed(2)],
+        ['outside: in view', r => sl(r, 'outside', 'inFrustum')], ['outside: ≥half visible', r => sl(r, 'outside', 'mostlyVisible')], ['outside: hidden', r => sl(r, 'outside', 'fullyHidden')], ['inside: in view', r => sl(r, 'inside', 'inFrustum')], ['inside: ≥half visible', r => sl(r, 'inside', 'mostlyVisible')], ['inside: hidden', r => sl(r, 'inside', 'fullyHidden')], ['inside: screen covered', r => r.sightlines ? pct(r.sightlines.inside.screenCoverage, 0) : '–']], rows, r => r.layout === (idx.recommendedLayout || 'centroid-umap')) +
+        '<div class="cap">Sightlines are computed for spheres and ellipsoids only.</div>';
+    }
+    document.getElementById('shape').onchange = tab; fs.onchange = tab; tab();
+    const ch = document.getElementById('charts'); ch.innerHTML = ''; const lc = { 'umap-mean': '#898781', 'umap-relaxed': '#3987e5', 'centroid-umap': '#d95926', 'centroid-mds': '#199e70', 'force': '#c98500' };
+    const ser = f => Object.keys(d.geometry).map(l => ({ name: l, color: lc[l], points: d.results.filter(r => r.layout === l && r.shape === 'sphere').map(r => [Math.round(r.fill * 100), f(r)]) }));
+    lineChart(ch, { title: 'Overlap vs sphere size', series: ser(r => r.overlapShareOfFilled), xlabel: 'size setting', yfmt: v => pct(v, 0), ymin: 0 });
+    lineChart(ch, { title: 'Clusters ≥half visible from outside', series: ser(r => r.sightlines.outside.mostlyVisible), xlabel: 'size setting', ymin: 0 });
+    lineChart(ch, { title: 'Clusters ≥half visible from inside', series: ser(r => r.sightlines.inside.mostlyVisible), xlabel: 'size setting', ymin: 0 });
+    lineChart(ch, { title: 'Neighbour agreement', series: ser(r => r.nbrAgreement5), xlabel: 'size setting', yfmt: v => pct(v, 0), ymin: 0 });
+    ch.append(el('div', { class: 'legend', style: 'width:100%' }, Object.entries(lc).map(([k, v]) => `<span><span class="sw" style="background:${v}"></span>${k}</span>`).join('')));
+    // shapes: top view outlines
+    const sh = document.getElementById('shapes'); sh.innerHTML = ''; const gm = d.geometry['centroid-umap'];
+    for (const shape of ['sphere', 'ellipsoid', 'blob', 'cube']) {
+      const r = d.results.find(r => r.layout === 'centroid-umap' && r.shape === shape && r.fill === d.geometryFill);
+      const box = el('div', { class: 'sm' }, `<div class="t">${shape}</div>`); const W = 300, [c, g] = canvas(W, W); box.append(c); const S = W * .46, X = x => W / 2 + x * S, Y = z => W / 2 + z * S;
+      gm.pos.forEach((p, i) => { g.fillStyle = cols[i]; g.globalAlpha = .55; g.beginPath();
+        if (shape === 'sphere') g.arc(X(p[0]), Y(p[2]), gm.radius[i] * S, 0, 7);
+        else if (shape === 'cube') { const h = gm.radius[i] * Math.cbrt(4 / 3 * Math.PI) / 2 * S; g.roundRect(X(p[0]) - h, Y(p[2]) - h, 2 * h, 2 * h, h * .25); }
+        else if (shape === 'ellipsoid') { const R = gm.rot[i], a = gm.axes[i]; for (let t = 0; t <= 40; t++) { const th = t / 40 * 2 * Math.PI; let bx = 0, bz = 0; // silhouette approx: project the ellipse spanned by the two axes most aligned with the view plane
+            const u = [Math.cos(th), Math.sin(th)]; let ex = 0, ez = 0; for (let j = 0; j < 3; j++) { const w = (R[0][j] * u[0] + R[2][j] * u[1]) * a[j]; ex += R[0][j] * a[j] * w; ez += R[2][j] * a[j] * w; } const nrm = Math.hypot(...[0, 1, 2].map(j => (R[0][j] * u[0] + R[2][j] * u[1]) * a[j])) || 1; bx = ex / nrm; bz = ez / nrm; t ? g.lineTo(X(p[0] + bx), Y(p[2] + bz)) : g.moveTo(X(p[0] + bx), Y(p[2] + bz)); } }
+        else { const dirs = d.blobDirections; for (let t = 0; t <= 40; t++) { const th = t / 40 * 2 * Math.PI, ux = Math.cos(th), uz = Math.sin(th); let best = 0, bd = -2; dirs.forEach((dd, j) => { const dot = dd[0] * ux + dd[2] * uz; if (dot > bd) { bd = dot; best = j; } }); const rr = gm.blob[i][best]; t ? g.lineTo(X(p[0] + ux * rr), Y(p[2] + uz * rr)) : g.moveTo(X(p[0] + ux * rr), Y(p[2] + uz * rr)); } }
+        g.closePath(); g.fill(); g.globalAlpha = 1; g.strokeStyle = '#0d0d0d'; g.lineWidth = 1; g.stroke(); });
+      box.append(el('div', { class: 's' }, `overlap ${pct(r.overlapShareOfFilled)} · ${r.overlappingPairs} colliding pairs · empty ${pct(r.emptyShare, 0)}`)); sh.append(box);
+    }
+  }
+  sel.onchange = () => { document.getElementById('fill').innerHTML = ''; show(); }; show();
+})().catch(e => { document.querySelector('main').append(el('pre', {}, String(e.stack || e))); });
+</script></body></html>
