@@ -303,7 +303,7 @@ requestAnimationFrame(() => requestAnimationFrame(() => { net.top = bytesNow(); 
 
 // ---- handles for scripted flights / measurements (proto/grid/shots.mjs) ---------------------------------------------
 window.proto = {
-  stage, state, knobs, world, net, fly, hunt, sheet, get transition() { return transition; }, get room() { return room; }, get containers() { return containers; }, get fps() { return fps; },
+  stage, state, knobs, world, net, fly, hunt, sheet, get transition() { return transition; }, get room() { return room; }, get containers() { return containers; }, get fps() { return fps; }, get idle() { return !transition && !glide; },
   /** Enter block `id` from the side facing the camera. */
   enterBlock(id) {
     const index = world.blocks.findIndex(b => b.id === id), item = items[index], c = new THREE.Vector3(...item.position);

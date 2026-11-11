@@ -1,0 +1,625 @@
+{
+ "when": "2026-11-11T19:17:08.516Z",
+ "renderer": "chrome-headless-shell + SwiftShader (software GL), not a phone, not a GPU",
+ "load1": 30.16,
+ "worlds": {
+  "world-v1": {
+   "readyMs": 463,
+   "top": {
+    "bytes": 2508218,
+    "requests": 19,
+    "blocks": 375,
+    "resources": [
+     [
+      "grid-proto/style.css",
+      9720
+     ],
+     [
+      "grid-proto/main.js",
+      21241
+     ],
+     [
+      "shared/stage.js",
+      6320
+     ],
+     [
+      "three/three.module.min.js",
+      365852
+     ],
+     [
+      "shared/fly-controls.js",
+      4206
+     ],
+     [
+      "shared/enter-transition.js",
+      14162
+     ],
+     [
+      "shared/containers.js",
+      25042
+     ],
+     [
+      "grid-proto/world.js",
+      6006
+     ],
+     [
+      "grid-proto/sheet.js",
+      3609
+     ],
+     [
+      "grid-proto/knobs.js",
+      7562
+     ],
+     [
+      "grid-proto/hunt.js",
+      5843
+     ],
+     [
+      "grid-proto/room.js",
+      14227
+     ],
+     [
+      "grid-proto/shared-fixes.js",
+      2043
+     ],
+     [
+      "shared/thumb-atlas.js",
+      3890
+     ],
+     [
+      "three/three.core.min.js",
+      385686
+     ],
+     [
+      "shared/interior.js",
+      9049
+     ],
+     [
+      "world-v1/top.json",
+      340862
+     ],
+     [
+      "world-v1/top-mosaic-4x4-32.webp",
+      1278092
+     ],
+     [
+      "grid-proto/targets.json",
+      4806
+     ]
+    ]
+   },
+   "frame": {
+    "startView": {
+     "median": 45.7,
+     "p90": 60.7,
+     "calls": 5,
+     "triangles": 4548
+    },
+    "fill 1": {
+     "median": 81.8,
+     "p90": 117.9,
+     "calls": 5,
+     "triangles": 4548
+    },
+    "fill 0.62": {
+     "median": 48.4,
+     "p90": 60.4,
+     "calls": 5,
+     "triangles": 4548
+    },
+    "fill 0.4": {
+     "median": 26.2,
+     "p90": 35.6,
+     "calls": 5,
+     "triangles": 4548
+    },
+    "roomLook": {
+     "median": 65.2,
+     "p90": 71.8,
+     "calls": 5,
+     "triangles": 4548
+    }
+   },
+   "blocks": [
+    {
+     "id": 89,
+     "count": 10,
+     "leaves": 1,
+     "g": 1,
+     "enterMs": 2143,
+     "heldMs": 0,
+     "bytesAtArrival": 10254,
+     "bytesAfterDwell": 10254,
+     "sharp": 1,
+     "sharpBytes": 8206,
+     "frame": {
+      "median": 54.9,
+      "p90": 60.3,
+      "calls": 11,
+      "triangles": 828
+     }
+    },
+    {
+     "id": 120,
+     "count": 46,
+     "leaves": 8,
+     "g": 2,
+     "enterMs": 2127,
+     "heldMs": 0,
+     "bytesAtArrival": 37486,
+     "bytesAfterDwell": 64426,
+     "sharp": 8,
+     "sharpBytes": 56254,
+     "frame": {
+      "median": 55.6,
+      "p90": 82.5,
+      "calls": 17,
+      "triangles": 854
+     }
+    },
+    {
+     "id": 363,
+     "count": 332,
+     "leaves": 32,
+     "g": 5,
+     "enterMs": 2283,
+     "heldMs": 0,
+     "bytesAtArrival": 55644,
+     "bytesAfterDwell": 98554,
+     "sharp": 14,
+     "sharpBytes": 53544,
+     "frame": {
+      "median": 64.2,
+      "p90": 82,
+      "calls": 23,
+      "triangles": 914
+     }
+    },
+    {
+     "id": 247,
+     "count": 734,
+     "leaves": 67,
+     "g": 8,
+     "enterMs": 2611,
+     "heldMs": 0,
+     "bytesAtArrival": 75826,
+     "bytesAfterDwell": 131662,
+     "sharp": 14,
+     "sharpBytes": 68290,
+     "frame": {
+      "median": 94.1,
+      "p90": 104.1,
+      "calls": 25,
+      "triangles": 988
+     }
+    },
+    {
+     "id": 306,
+     "count": 1228,
+     "leaves": 101,
+     "g": 17,
+     "enterMs": 3711,
+     "heldMs": 0,
+     "bytesAtArrival": 123248,
+     "bytesAfterDwell": 123248,
+     "sharp": 0,
+     "sharpBytes": 0,
+     "frame": {
+      "median": 61.5,
+      "p90": 86.5,
+      "calls": 12,
+      "triangles": 1030
+     }
+    },
+    {
+     "id": 145,
+     "count": 1930,
+     "leaves": 150,
+     "g": 11,
+     "enterMs": 5949,
+     "heldMs": 0,
+     "bytesAtArrival": 235324,
+     "bytesAfterDwell": 335624,
+     "sharp": 14,
+     "sharpBytes": 151144,
+     "frame": {
+      "median": 70.4,
+      "p90": 92,
+      "calls": 26,
+      "triangles": 1156
+     }
+    },
+    {
+     "id": 133,
+     "count": 3363,
+     "leaves": 283,
+     "g": 10,
+     "enterMs": 4900,
+     "heldMs": 0,
+     "bytesAtArrival": 218301,
+     "bytesAfterDwell": 267153,
+     "sharp": 14,
+     "sharpBytes": 66172,
+     "frame": {
+      "median": 91,
+      "p90": 112.2,
+      "calls": 26,
+      "triangles": 1422
+     }
+    },
+    {
+     "id": 274,
+     "count": 7327,
+     "leaves": 585,
+     "g": 16,
+     "enterMs": 4845,
+     "heldMs": 0,
+     "bytesAtArrival": 809447,
+     "bytesAfterDwell": 809447,
+     "sharp": 0,
+     "sharpBytes": 0,
+     "frame": {
+      "median": 116.7,
+      "p90": 150.9,
+      "calls": 13,
+      "triangles": 2000
+     }
+    },
+    {
+     "id": 27,
+     "count": 15938,
+     "leaves": 1375,
+     "g": 17,
+     "enterMs": 8964,
+     "heldMs": 0,
+     "bytesAtArrival": 1371918,
+     "bytesAfterDwell": 1402626,
+     "sharp": 5,
+     "sharpBytes": 35404,
+     "frame": {
+      "median": 131.3,
+      "p90": 151,
+      "calls": 18,
+      "triangles": 3590
+     }
+    },
+    {
+     "id": 62,
+     "count": 25476,
+     "leaves": 1948,
+     "g": 15,
+     "enterMs": 6278,
+     "heldMs": 0,
+     "bytesAtArrival": 2281474,
+     "bytesAfterDwell": 2357072,
+     "sharp": 12,
+     "sharpBytes": 112570,
+     "frame": {
+      "median": 133,
+      "p90": 197.5,
+      "calls": 21,
+      "triangles": 4742
+     }
+    }
+   ],
+   "errors": []
+  },
+  "world-v1-alt": {
+   "readyMs": 517,
+   "top": {
+    "bytes": 3064774,
+    "requests": 19,
+    "blocks": 500,
+    "resources": [
+     [
+      "grid-proto/style.css",
+      9720
+     ],
+     [
+      "grid-proto/main.js",
+      21241
+     ],
+     [
+      "three/three.module.min.js",
+      365852
+     ],
+     [
+      "shared/stage.js",
+      6320
+     ],
+     [
+      "shared/enter-transition.js",
+      14162
+     ],
+     [
+      "shared/containers.js",
+      25042
+     ],
+     [
+      "shared/fly-controls.js",
+      4206
+     ],
+     [
+      "grid-proto/world.js",
+      6006
+     ],
+     [
+      "grid-proto/room.js",
+      14227
+     ],
+     [
+      "grid-proto/sheet.js",
+      3609
+     ],
+     [
+      "grid-proto/hunt.js",
+      5843
+     ],
+     [
+      "grid-proto/knobs.js",
+      7562
+     ],
+     [
+      "grid-proto/shared-fixes.js",
+      2043
+     ],
+     [
+      "shared/thumb-atlas.js",
+      3890
+     ],
+     [
+      "three/three.core.min.js",
+      385686
+     ],
+     [
+      "shared/interior.js",
+      9049
+     ],
+     [
+      "world-v1-alt/top.json",
+      446702
+     ],
+     [
+      "world-v1-alt/top-mosaic-4x4-32.webp",
+      1728808
+     ],
+     [
+      "grid-proto/targets.json",
+      4806
+     ]
+    ]
+   },
+   "frame": {
+    "startView": {
+     "median": 42.1,
+     "p90": 49.9,
+     "calls": 5,
+     "triangles": 6048
+    },
+    "fill 1": {
+     "median": 79.7,
+     "p90": 109,
+     "calls": 5,
+     "triangles": 6048
+    },
+    "fill 0.62": {
+     "median": 48.4,
+     "p90": 68.8,
+     "calls": 5,
+     "triangles": 6048
+    },
+    "fill 0.4": {
+     "median": 27.9,
+     "p90": 34.9,
+     "calls": 5,
+     "triangles": 6048
+    },
+    "roomLook": {
+     "median": 66.7,
+     "p90": 105.1,
+     "calls": 5,
+     "triangles": 6048
+    }
+   },
+   "blocks": [
+    {
+     "id": 2,
+     "count": 10,
+     "leaves": 1,
+     "g": 1,
+     "enterMs": 2709,
+     "heldMs": 0,
+     "bytesAtArrival": 1712,
+     "bytesAfterDwell": 9556,
+     "sharp": 1,
+     "sharpBytes": 7544,
+     "frame": {
+      "median": 64.6,
+      "p90": 85.4,
+      "calls": 10,
+      "triangles": 826
+     }
+    },
+    {
+     "id": 328,
+     "count": 28,
+     "leaves": 1,
+     "g": 1,
+     "enterMs": 3506,
+     "heldMs": 0,
+     "bytesAtArrival": 2470,
+     "bytesAfterDwell": 6946,
+     "sharp": 1,
+     "sharpBytes": 4176,
+     "frame": {
+      "median": 89.3,
+      "p90": 110.5,
+      "calls": 12,
+      "triangles": 830
+     }
+    },
+    {
+     "id": 126,
+     "count": 114,
+     "leaves": 18,
+     "g": 3,
+     "enterMs": 5247,
+     "heldMs": 0,
+     "bytesAtArrival": 41088,
+     "bytesAfterDwell": 138022,
+     "sharp": 14,
+     "sharpBytes": 116768,
+     "frame": {
+      "median": 87.4,
+      "p90": 112.4,
+      "calls": 22,
+      "triangles": 884
+     }
+    },
+    {
+     "id": 124,
+     "count": 295,
+     "leaves": 21,
+     "g": 3,
+     "enterMs": 2935,
+     "heldMs": 0,
+     "bytesAtArrival": 42071,
+     "bytesAfterDwell": 99765,
+     "sharp": 14,
+     "sharpBytes": 78642,
+     "frame": {
+      "median": 75.6,
+      "p90": 101.4,
+      "calls": 23,
+      "triangles": 892
+     }
+    },
+    {
+     "id": 322,
+     "count": 613,
+     "leaves": 48,
+     "g": 5,
+     "enterMs": 3080,
+     "heldMs": 0,
+     "bytesAtArrival": 40379,
+     "bytesAfterDwell": 71765,
+     "sharp": 14,
+     "sharpBytes": 45308,
+     "frame": {
+      "median": 99.2,
+      "p90": 122.4,
+      "calls": 23,
+      "triangles": 946
+     }
+    },
+    {
+     "id": 364,
+     "count": 1085,
+     "leaves": 99,
+     "g": 9,
+     "enterMs": 3962,
+     "heldMs": 0,
+     "bytesAtArrival": 177227,
+     "bytesAfterDwell": 235017,
+     "sharp": 9,
+     "sharpBytes": 103294,
+     "frame": {
+      "median": 93.7,
+      "p90": 166.3,
+      "calls": 21,
+      "triangles": 1044
+     }
+    },
+    {
+     "id": 183,
+     "count": 2506,
+     "leaves": 200,
+     "g": 8,
+     "enterMs": 6951,
+     "heldMs": 0,
+     "bytesAtArrival": 234960,
+     "bytesAfterDwell": 347120,
+     "sharp": 14,
+     "sharpBytes": 147040,
+     "frame": {
+      "median": 102,
+      "p90": 164.8,
+      "calls": 26,
+      "triangles": 1256
+     }
+    },
+    {
+     "id": 250,
+     "count": 6611,
+     "leaves": 593,
+     "g": 13,
+     "enterMs": 4832,
+     "heldMs": 0,
+     "bytesAtArrival": 468585,
+     "bytesAfterDwell": 517027,
+     "sharp": 14,
+     "sharpBytes": 62968,
+     "frame": {
+      "median": 159.7,
+      "p90": 195.7,
+      "calls": 24,
+      "triangles": 2038
+     }
+    },
+    {
+     "id": 222,
+     "count": 12503,
+     "leaves": 1047,
+     "g": 17,
+     "enterMs": 5508,
+     "heldMs": 0,
+     "bytesAtArrival": 908613,
+     "bytesAfterDwell": 977591,
+     "sharp": 14,
+     "sharpBytes": 92020,
+     "frame": {
+      "median": 164.3,
+      "p90": 256,
+      "calls": 23,
+      "triangles": 2944
+     }
+    },
+    {
+     "id": 12,
+     "count": 24462,
+     "leaves": 1951,
+     "g": 15,
+     "enterMs": 4982,
+     "heldMs": 0,
+     "bytesAtArrival": 1861352,
+     "bytesAfterDwell": 1929002,
+     "sharp": 14,
+     "sharpBytes": 98708,
+     "frame": {
+      "median": 138.9,
+      "p90": 252,
+      "calls": 25,
+      "triangles": 4756
+     }
+    }
+   ],
+   "errors": []
+  }
+ },
+ "phoneViewport": {
+  "viewport": "390x844 @2x",
+  "top": {
+   "median": 128.8,
+   "p90": 189.9,
+   "calls": 5,
+   "triangles": 4548
+  },
+  "errors": [],
+  "inside": {
+   "median": 181,
+   "p90": 216.4,
+   "calls": 16,
+   "triangles": 2006
+  }
+ }
+}

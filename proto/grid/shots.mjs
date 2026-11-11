@@ -1,5 +1,5 @@
 // Scripted flights for the grid prototype: node shots.mjs '<json list of jobs>'
-// job = { url, width?, height?, touch?, steps: [{ eval?, wait?, waitFor?, out?, key?, click?: [x,y] }] }
+// job = { url, width?, height?, touch?, slow?, fail?, steps: [{ eval?, wait?, waitFor?, out?, key?, click?: [x,y] }] }
 // Headless chrome-headless-shell with SwiftShader (software GL on the CPU): not a phone, not a GPU.
 import { createRequire } from 'node:module';
 import { readdirSync } from 'node:fs';
@@ -18,6 +18,9 @@ for (const job of jobs) {
   page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text().slice(0, 300)); });
   page.on('pageerror', e => errors.push('PAGEERROR ' + String(e).slice(0, 300)));
   page.on('requestfailed', r => errors.push('REQUESTFAILED ' + r.url().slice(-80) + ' ' + (r.failure()?.errorText || '')));
+  // job.slow = { match: 'blocks/', ms: 4000 } delays matching requests; job.fail = 'blocks/' aborts them
+  if (job.slow) await page.route(u => u.href.includes(job.slow.match), async r => { await new Promise(res => setTimeout(res, job.slow.ms)); await r.continue(); });
+  if (job.fail) await page.route(u => u.href.includes(job.fail), r => r.abort());
   await page.goto(job.url, { waitUntil: 'load' });
   await page.waitForFunction('window.proto && document.getElementById("loading").classList.contains("gone")', null, { timeout: 60000 }).catch(e => errors.push('never ready: ' + e.message.slice(0, 80)));
   for (const step of job.steps || []) {

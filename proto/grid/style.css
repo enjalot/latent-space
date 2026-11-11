@@ -97,5 +97,6 @@ body.touch #exit kbd { display: none; }
   body.knobs-open #hunt { right: 12px; }
   #hunt { width: 120px; } #hunt img { max-width: 84px; max-height: 84px; }
   #stats { bottom: auto; top: 96px; left: 10px; font-size: 10px; }
-  #ember-wrap { bottom: 74px; }
+  #ember-wrap { bottom: 132px; }
+  body.touch #help { left: 124px; bottom: 30px; max-width: 58vw; font-size: 12px; }
 }
