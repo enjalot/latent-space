@@ -13,13 +13,13 @@
         },
         {
           "name": "Cluster prototype",
-          "desc": "100\u2013200 clusters as simple shapes. Enter one to see its sub-world.",
-          "url": "",
-          "status": "pending"
+          "desc": "100–200 clusters as simple shapes. Enter one to see its sub-world.",
+          "url": "cluster-proto/",
+          "status": "running"
         },
         {
           "name": "Current game",
-          "desc": "Latent Hunt as it stands: 14,688 voxels on a 160\u00b3 grid.",
+          "desc": "Latent Hunt as it stands: 14,688 voxels on a 160³ grid.",
           "url": "https://play-dev.gymclass.com/play/g_latent-hunt__6528a050c54e",
           "status": "ready"
         }
@@ -39,7 +39,7 @@
           "name": "A world of a hundred clusters",
           "desc": "e-means, EVoC and its noise points, cluster count, placing and shaping clusters.",
           "url": "",
-          "status": "pending"
+          "status": "running"
         }
       ]
     },
@@ -55,9 +55,9 @@
         },
         {
           "name": "Cluster gallery",
-          "desc": "Method \u00d7 k, contact sheets per cluster, noise handling, layouts and shapes.",
+          "desc": "Method × k, contact sheets per cluster, noise handling, layouts and shapes.",
           "url": "cluster-gallery/",
-          "status": "running"
+          "status": "ready"
         },
         {
           "name": "Rendering gallery",
