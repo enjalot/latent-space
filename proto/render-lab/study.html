@@ -74,6 +74,6 @@ stage.onFrame((dt, time) => { fly.update(dt); current?.update?.(time); });
 await show(variant);
 if (BENCH) { window.bench = () => runBench(stage); window.ready = true; }
 else stage.start();
-window.lab = { stage, show, names };
+window.lab = { stage, show, names, info: () => ({ name: variant, calls: stage.renderer.info.render.calls, triangles: stage.renderer.info.render.triangles, atlas: { width: current.atlas.index.width, height: current.atlas.index.height, bytes: current.atlas.index.bytes, gpuBytes: current.atlas.index.gpuBytes, n: current.atlas.index.n, faces: current.atlas.index.faces, blockPx: current.atlas.index.blockPx } }) };
 window.ready = true;
 </script></body></html>

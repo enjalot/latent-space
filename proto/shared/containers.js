@@ -181,14 +181,14 @@ export function itemMatrix(item, out = new THREE.Matrix4()) {
  * @param {Atlas} o.atlas                 from loadAtlas()
  * @param {'cube'|'rounded'|'sphere'|'blob'|number} [o.shape='cube']
  * @param {'mosaic'|'triplanar'|'interior'|'membrane'} [o.look='mosaic']
- * @param {number} [o.segments]           box subdivisions per edge (cube 1, sphere 8, blob 3)
+ * @param {number} [o.segments]           box subdivisions per edge (cube 1, sphere 6, blob 3)
  * @param {(item, i) => number} [o.tileOf] atlas container index for an item (default: atlas.indexOf(id), else i)
  * @returns {{object, mesh, uniforms, items, pick(ray), setHidden(i, hidden), matrixOf(i), hero(i, opts), dispose()}}
  */
 export function createContainers({ items, atlas, shape = 'cube', look = 'mosaic', segments, tileOf, side, uniforms: extra = {} }) {
   const round = typeof shape === 'number' ? shape : SHAPES[shape] ?? 0;
   const blob = shape === 'blob';
-  segments = segments || (blob ? 3 : round > 0 ? 8 : 1);
+  segments = segments || (blob ? 3 : round > 0 ? 6 : 1);
   const geometry = shapeGeometry(segments);
   const n = items.length;
   const tile = new Float32Array(n), glow = new Float32Array(n), seed = new Float32Array(n), hidden = new Float32Array(n), color = new Float32Array(n * 3);

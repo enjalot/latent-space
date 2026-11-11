@@ -96,7 +96,7 @@ blocks (1 = same mosaic on every face; 6 = +x,−x,+y,−y,+z,−z), in the orde
 - Returns `{ object, mesh, uniforms, items, atlas, round, pick(ray, maxDistance?), setHidden(i, bool), matrixOf(i), hero(i, opts), dispose() }`.
   `pick` takes a **world-space** `THREE.Ray` and returns the nearest hit
   `{ index, id, item, distance, point (world), local (unit-space point on the shell) }` or `null`; it respects
-  `worldRoot` transforms and hidden instances. One draw call for all containers (12 triangles per cube, 768 per sphere).
+  `worldRoot` transforms and hidden instances. One draw call for all containers (12 triangles per cube, 432 per sphere).
 - Useful uniforms: `uRim` (rim strength), `uRimColor`, `uTintLod` (mip level at which the mosaic gives way to flat
   colour), `uNearFade` (metres: shell dithers away this close to the camera), `uShellAlpha` (membrane), `uTime`.
 - Extras (each one draw call): `createSprites({ items, atlas, perItem, size, spread })` thumbnail billboards inside
