@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>container study</title>
+<link rel="stylesheet" href="lab.css">
+<script type="importmap">{"imports":{"three":"../shared/vendor/three/three.module.min.js","three/addons/":"../shared/vendor/three/addons/"}}</script>
+</head><body>
+<canvas id="c"></canvas>
+<div class="top"><a href="../index.html">← gallery</a></div>
+<div class="panel"><h1 id="title"></h1><p id="blurb"></p><div class="chips" id="variants"></div>
+<div id="extra"></div><div class="cost" id="cost"></div></div>
+<script type="module">
+import * as THREE from 'three';
+import { createStage } from '../shared/stage.js';
+import { createFlyControls } from '../shared/fly-controls.js';
+import { STUDIES } from './studies.js';
+import { q, BENCH, world, replicate, chips, measured, fmtBytes, runBench } from './lab.js';
+
+const id = q.get('s') || 'cube-mosaic', study = STUDIES[id];
+const count = +(q.get('count') || 0);
+const stage = createStage({ canvas: document.getElementById('c'), pixelRatio: BENCH ? 1 : undefined });
+document.getElementById('title').textContent = study.title; document.title = study.title;
+document.getElementById('blurb').textContent = study.blurb;
+if (q.has('clean')) document.querySelector('.panel').style.display = document.querySelector('.top').style.display = 'none';
+const names = Object.keys(study.variants);
+let current = null, variant = q.get('v') && names.includes(q.get('v')) ? q.get('v') : names[+(q.get('vi') || 0)] || names[0];
+const itemsFor = async track => { const w = await world(track); return count ? replicate(w.containers, count) : w.containers.map((it, i) => ({ ...it, _ai: i })); };
+const fly = createFlyControls({ camera: stage.camera, domElement: stage.renderer.domElement, speed: 18 });
+function home() {
+  const far = count > 400;
+  stage.camera.position.set(...(far ? [0, 60, 1500] : q.has('near') ? (study.track === 'cube' ? [205, 85, 250] : [40, 12, 150]) : [0, 30, 335]));
+  stage.camera.lookAt(...(q.has('near') && study.track === 'cube' ? [70, 10, 60] : [0, 0, 0])); fly.sync();
+  if (far) { stage.scene.fog.far = 9000; stage.scene.fog.near = 3000; }
+}
+home();
+let lod = null;
+async function show(name) {
+  variant = name;
+  chips(document.getElementById('variants'), names, name, show);
+  if (current) for (const o of current.objects) stage.worldRoot.remove(o);
+  const items = await itemsFor(study.track);
+  current = await study.variants[name]({ stage, track: study.track, items, itemsFor, format: q.get('format') || 'webp' });
+  for (const o of current.objects) stage.worldRoot.add(o);
+  if (id === 'lod') setupLod(current.lodTrack);
+  cost(name);
+}
+async function cost(name) {
+  const a = current.atlas.index, info = stage.renderer.info.render;
+  const m200 = await measured(`${id}|${name}|200`), m2k = await measured(`${id}|${name}|2000`);
+  await new Promise(r => setTimeout(r, 400));
+  document.getElementById('cost').innerHTML =
+    `<b>${stage.stats.calls}</b> draw calls (incl. 2 for sky) · <b>${stage.stats.triangles.toLocaleString()}</b> triangles · atlas ${a.width}×${a.height}: ` +
+    `<b>${fmtBytes(a.bytes.webp)}</b> WebP${a.bytes.ktx2 ? ` / <b>${fmtBytes(a.bytes.ktx2)}</b> KTX2` : ''} on the wire, ` +
+    `${fmtBytes(a.gpuBytes.rgba8_mips)} RGBA or <b>${fmtBytes(a.gpuBytes.etc2_mips)}</b> compressed on the GPU` +
+    (m200 ? `<br>measured (headless Chromium, SwiftShader software GL, 1280×720, not a phone): <b>${m200.ms} ms</b>/frame at 200 containers` + (m2k ? `, <b>${m2k.ms} ms</b> at 2,000` : '') : '');
+}
+function setupLod(track) {
+  const extra = document.getElementById('extra');
+  extra.innerHTML = `<label>far <input id="dist" type="range" min="0" max="1" step="0.001" value="${q.get('d') || 0.35}"> touching</label> <span id="regime" class="cost"></span>`;
+  const w = current.containers.items;
+  // a big container on the outside of the cloud, approached from open sky
+  let target = w[0], dir = new THREE.Vector3(0, 0, 1), best = -Infinity;
+  for (const it of w) { const p = new THREE.Vector3(...it.position), s = p.length() + 25 * Math.log10(it.count); if (s > best) { best = s; target = it; dir = track === 'cube' ? new THREE.Vector3(Math.abs(p.x) > Math.abs(p.z) ? Math.sign(p.x) : 0.3, 0.25, Math.abs(p.x) > Math.abs(p.z) ? 0.3 : Math.sign(p.z)).normalize() : p.clone().normalize().add(new THREE.Vector3(0, 0.2, 0)).normalize(); } }
+  const c = new THREE.Vector3(...target.position);
+  const set = v => {
+    const d = target.size * (1.32 + 60 * Math.pow(1 - v, 2.4));
+    stage.camera.position.copy(c).addScaledVector(dir, d); stage.camera.lookAt(c); fly.sync();
+    document.getElementById('regime').textContent = `${Math.round(d)} m from a ${target.count.toLocaleString()}-image container · ` + (d > target.size * 22 ? 'flat tint' : d > target.size * 7 ? 'low-res mosaic' : d > target.size * 2.2 ? 'sharp thumbnails' : 'shell opening');
+  };
+  extra.querySelector('#dist').oninput = e => set(+e.target.value); set(+(q.get('d') || 0.35));
+  window.setLod = set;
+}
+stage.onFrame((dt, time) => { fly.update(dt); current?.update?.(time); });
+await show(variant);
+if (BENCH) { window.bench = () => runBench(stage); window.ready = true; }
+else stage.start();
+window.lab = { stage, show, names };
+window.ready = true;
+</script></body></html>

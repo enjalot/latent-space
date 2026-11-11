@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>which thumbnails?</title>
+<link rel="stylesheet" href="lab.css">
+<script type="importmap">{"imports":{"three":"../shared/vendor/three/three.module.min.js","three/addons/":"../shared/vendor/three/addons/"}}</script>
+</head><body>
+<canvas id="c"></canvas>
+<div class="top"><a href="../index.html">← gallery</a></div>
+<div class="labels" id="labels"></div>
+<div class="panel"><h1>Which thumbnails stand for a container?</h1>
+<p>The same container under three sampling policies. Random is honest about proportions but repeats the majority. Farthest-point “diverse” picks the oddities, which look interesting and mislead. Density picks the medoid of each of n² k-means modes, biggest mode first: every picture stands for a real crowd inside. The number under each name is the mean best cosine between everything inside and the pictures shown (higher is more guessable), averaged over all containers of this track.</p>
+<div class="chips" id="variants"></div>
+<div class="chips"><button class="chip" id="prev">← container</button><button class="chip" id="next">container →</button><span class="cost" id="which"></span></div>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { createStage } from '../shared/stage.js';
+import { createContainers } from '../shared/containers.js';
+import { q, world, atlas, chips } from './lab.js';
+const stage = createStage({ canvas: document.getElementById('c'), pixelRatio: q.has('clean') ? 1 : undefined });
+if (q.has('clean')) document.querySelector('.panel').style.display = document.querySelector('.top').style.display = 'none';
+const VARIANTS = { 'grid block · 4×4': ['cube', 4], 'grid block · 8×8': ['cube', 8], 'cluster · 4×4': ['cluster', 4], 'cluster · 8×8': ['cluster', 8] };
+let variant = q.get('v') || 'cluster · 4×4', idx = +(q.get('i') || 3), objects = [];
+const POL = ['random', 'diverse', 'density'], NAMES = { random: 'random', diverse: 'medoid + farthest-point', density: 'density (mode medoids)' };
+async function show() {
+  const [track, n] = VARIANTS[variant], w = await world(track);
+  chips(document.getElementById('variants'), Object.keys(VARIANTS), variant, k => { variant = k; show(); });
+  for (const o of objects) stage.worldRoot.remove(o); objects = [];
+  const order = w.containers.map((c, i) => i).sort((a, b) => w.containers[b].count - w.containers[a].count);
+  const i = order[((idx % order.length) + order.length) % order.length], it = w.containers[i];
+  for (let p = 0; p < 3; p++) {
+    const a = await atlas(track, `same-${POL[p]}-n${n}`);
+    const c = createContainers({ items: [{ id: it.id, position: [0, 0, 0], size: 1, count: it.count }], atlas: a, shape: track === 'cube' ? 'cube' : 'sphere', segments: 16, tileOf: () => i });
+    c.uniforms.uRim.value = 0.25; c.uniforms.uTintLod.value = 99;
+    c.object.rotation.set(0, 0, 0); stage.worldRoot.add(c.object); objects.push(c.object);
+  }
+  document.getElementById('labels').innerHTML = POL.map(p => `<div><b>${NAMES[p]}</b>coverage ${w.samplingCoverage[`${p}-${n * n}`].toFixed(3)}</div>`).join('');
+  document.getElementById('which').textContent = `${it.id} · ${it.count.toLocaleString()} images inside · ${n * n} shown`;
+}
+stage.camera.position.set(0, 0.9, 5.0); stage.camera.lookAt(0, 0, 0); stage.scene.fog.near = 50;
+let drag = null, yaw = 0.5, pitch = 0.25;
+const cv = stage.renderer.domElement;
+cv.onpointerdown = e => { drag = [e.clientX, e.clientY]; }; addEventListener('pointerup', () => { drag = null; });
+cv.onpointermove = e => { if (!drag) return; yaw += (e.clientX - drag[0]) * 0.008; pitch += (e.clientY - drag[1]) * 0.008; drag = [e.clientX, e.clientY]; };
+stage.onFrame((dt, t) => { if (!drag && !q.has('clean')) yaw += dt * 0.15; objects.forEach((o, k) => { o.position.set((k - 1) * 2.7, 0.15, 0); o.rotation.set(pitch, yaw, 0); }); });
+document.getElementById('prev').onclick = () => { idx--; show(); }; document.getElementById('next').onclick = () => { idx++; show(); };
+await show();
+// the per-object spin needs items centred on the group: rebuild positions at origin
+if (q.has('clean')) stage.renderOnce(); else stage.start();
+window.ready = true;
+</script></body></html>

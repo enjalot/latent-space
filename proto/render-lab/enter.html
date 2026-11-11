@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>going inside</title>
+<link rel="stylesheet" href="lab.css">
+<script type="importmap">{"imports":{"three":"../shared/vendor/three/three.module.min.js","three/addons/":"../shared/vendor/three/addons/"}}</script>
+</head><body>
+<canvas id="c"></canvas>
+<div class="top"><a href="../index.html">← gallery</a></div>
+<div class="panel"><h1 id="title"></h1><p id="blurb"></p>
+<div class="chips" id="treatments"></div>
+<div class="chips"><button class="chip on" id="go">enter</button><button class="chip" id="back">exit</button>
+<input id="t" type="range" min="0" max="1" step="0.001" value="0"><span class="cost" id="tv">t = 0.00</span></div>
+<div class="chips" id="durations"></div>
+<div><label><input type="checkbox" id="slow"> interior takes 2 s to load</label>
+<label><input type="checkbox" id="rm"> reduced motion</label>
+<span class="chips" id="shapes" style="display:inline-flex"></span></div>
+<div class="cost" id="cost"></div></div>
+<script type="module">
+import * as THREE from 'three';
+import { createStage } from '../shared/stage.js';
+import { loadTestWorld } from '../shared/test-world.js';
+import { createContainers } from '../shared/containers.js';
+import { loadInteriorBundle } from '../shared/interior.js';
+import { createEnterTransition } from '../shared/enter-transition.js';
+import { createFlyControls } from '../shared/fly-controls.js';
+import { q, chips, fmtBytes } from './lab.js';
+
+const INFO = {
+  breach: ['Membrane breach', 'The surface behaves like a cell wall: it bulges and ripples toward you, then tears open around the entry point with a hot rim. You see the inside through the hole before you pass, because the interior really is in there. While the interior loads, the membrane keeps rippling. No extra pass: one more draw for the warm inner wall.'],
+  peel: ['Tile peel', 'The mosaic tiles on the surface let go, starting where you touched it, and the thumbnails lift off the shell and fly to their places in the new map. The pictures on the outside are the things inside. No extra pass; the tiles are the interior’s own instanced quads.'],
+  dive: ['Scale dive', 'No surface effect at all: the world grows around you until the block is a landscape, then a sky, and its shell dithers away as you pass. The baseline every other treatment builds on.'],
+  tunnel: ['Tunnel', 'A streaked passage closes around you between the two spaces. It hides the swap completely and can hold for as long as loading needs, but it also hides the breakthrough, which is the part worth seeing.'],
+  fade: ['Reduced motion', 'No travel and no scale change on screen: a short warm dip, and you are inside. For the game’s reduced-motion mode.'],
+};
+const track = q.get('track') || 'cube';
+let treatment = q.get('treatment') || 'breach', duration = +(q.get('duration') || 1.5);
+const stage = createStage({ canvas: document.getElementById('c'), pixelRatio: q.has('clean') ? 1 : undefined });
+if (q.has('clean')) document.querySelector('.panel').style.display = document.querySelector('.top').style.display = 'none';
+const { items, atlas, interiorUrl, world } = await loadTestWorld(track, { variant: track === 'cube' ? 'faces-nearest-n4' : 'faces-nearest-n4' });
+const containers = createContainers({ items: items.map(it => ({ ...it, axes: undefined, basis: undefined })), atlas, shape: track === 'cube' ? 'cube' : 'sphere' });
+stage.worldRoot.add(containers.object);
+// stand in front of a well-filled container with open sky behind the camera
+const order = items.map((it, i) => i).sort((a, b) => items[b].count - items[a].count);
+// stand in front of a well-filled container with a clear line of sight and open sky around the camera
+let target = q.has('i') ? +q.get('i') : -1, homeDir = null;
+{
+  let best = -Infinity;
+  for (const i of (target >= 0 ? [target] : order.slice(0, 40))) for (let k = 0; k < 160; k++) {
+    const y = (k / 160) * 1.1 - 0.4, r = Math.sqrt(1 - y * y), d = new THREE.Vector3(Math.sin(k * 2.399) * r, y, Math.cos(k * 2.399) * r);
+    const c = new THREE.Vector3(...items[i].position), o = c.clone().addScaledVector(d, items[i].size * 4.6), hit = containers.pick(new THREE.Ray(o, d.clone().negate()));
+    if (!hit || hit.index !== i) continue;
+    let clear = Infinity; for (let j = 0; j < items.length; j++) if (j !== i) clear = Math.min(clear, o.distanceTo(new THREE.Vector3(...items[j].position)) - items[j].size * 1.5);
+    const u = hit.local, edge = Math.max(Math.abs(u.x), Math.abs(u.y), Math.abs(u.z)) > 0.99 ? [Math.abs(u.x), Math.abs(u.y), Math.abs(u.z)].sort()[1] : 0;
+    const score = Math.min(clear, 60) - edge * 25 + Math.log10(items[i].count) * 4 + (d.y > 0.1 ? 4 : 0);
+    if (score > best) { best = score; target = i; homeDir = d; }
+  }
+}
+const C = new THREE.Vector3(...items[target].position);
+function homePose() {
+  stage.worldRoot.position.set(0, 0, 0); stage.worldRoot.scale.setScalar(1); stage.worldRoot.updateMatrixWorld(true);
+  stage.camera.position.copy(C).addScaledVector(homeDir, items[target].size * 4.6); stage.camera.lookAt(C);
+}
+const fly = createFlyControls({ camera: stage.camera, domElement: stage.renderer.domElement, speed: 18 });
+let tr = null, interiorBytes = 0;
+const slider = document.getElementById('t'), tv = document.getElementById('tv');
+function make() {
+  if (tr) tr.dispose();
+  homePose(); fly.sync();
+  const o = stage.camera.position.clone(), hit = containers.pick(new THREE.Ray(o, C.clone().sub(o).normalize()));
+  const slow = document.getElementById('slow').checked, rm = document.getElementById('rm').checked;
+  tr = createEnterTransition({ stage, containers, hit, treatment: rm ? 'fade' : treatment, duration,
+    interior: async () => { const [it] = await Promise.all([loadInteriorBundle(interiorUrl(items[target])), new Promise(r => setTimeout(r, slow ? 2000 : 0))]); interiorBytes = it.data.atlas.bytes.webp; ui(); return it; } });
+  tr.onState(s => { if (s === 'inside' || s === 'outside') { fly.sync(); fly.speed = s === 'inside' ? 6 : 18; } ui(); });
+  ui();
+}
+function ui() {
+  const [title, blurb] = INFO[document.getElementById('rm').checked ? 'fade' : treatment];
+  document.getElementById('title').textContent = `${title} · ${track === 'cube' ? 'grid block' : 'cluster cell'}`; document.title = title;
+  document.getElementById('blurb').textContent = blurb;
+  chips(document.getElementById('treatments'), ['breach', 'peel', 'dive', 'tunnel'], treatment, k => { treatment = k; make(); });
+  chips(document.getElementById('durations'), ['0.6 s', '1.5 s', '3 s'], `${duration} s`, k => { duration = parseFloat(k); make(); });
+  chips(document.getElementById('shapes'), ['cube', 'cluster'], track, k => { const u = new URL(location.href); u.searchParams.set('track', k); u.searchParams.set('treatment', treatment); location.href = u; });
+  document.getElementById('cost').innerHTML = `passes: <b>1</b> (no stencil, no render target) · extra draws during the transition: <b>${treatment === 'tunnel' ? 4 : 3}</b> (outer shell, inner wall, interior${treatment === 'tunnel' ? ', tunnel' : ''}) + 1 for motes · interior for this container: <b>${interiorBytes ? fmtBytes(interiorBytes) : '…'}</b> WebP (${items[target].count.toLocaleString()} images inside, 512 shown) · state: <b>${tr?.state}</b>${tr?.held ? ' (holding for load)' : ''}`;
+}
+document.getElementById('go').onclick = () => { if (tr.state === 'outside') { make(); tr.play(); } };
+document.getElementById('back').onclick = () => tr.reverse();
+slider.oninput = () => tr.scrub(+slider.value);
+document.getElementById('slow').onchange = make; document.getElementById('rm').onchange = make;
+addEventListener('keydown', e => { if (e.code === 'Escape') tr.reverse(); if (e.code === 'Enter' && tr.state === 'outside') { make(); tr.play(); } });
+stage.onFrame((dt, time) => {
+  const busy = tr.update(dt, time); fly.enabled = !busy && tr.state === 'inside'; fly.update(dt);
+  if (document.activeElement !== slider) slider.value = tr.t; tv.textContent = `t = ${tr.t.toFixed(2)}`;
+});
+make();
+if (q.has('clean')) { window.scrub = async t => { tr.scrub(t); stage.renderOnce(1 / 30); stage.renderOnce(1 / 30); }; window.isReady = () => tr.ready; }
+else { stage.start(); if (q.has('autoplay')) setTimeout(() => tr.play(), 600); }
+window.lab = { stage, get tr() { return tr; }, make };
+window.ready = true;
+</script></body></html>

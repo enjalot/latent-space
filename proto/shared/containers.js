@@ -1,0 +1,387 @@
+/** containers: instanced cube / cluster-shape renderers over one shared mosaic atlas, with CPU picking.
+ *
+ *  One geometry family: a box whose vertices are blended toward the unit sphere by `roundness`
+ *  (0 cube, ~0.45 rounded cube, 1 sphere; 'blob' adds low-poly noise). Face uv always comes from the box,
+ *  so cube mosaics and cubemap-style sphere mosaics share atlases and shader.
+ *
+ *  Looks (fragment variants of one ShaderMaterial; one draw call per createContainers):
+ *    'mosaic'    opaque thumbnails; mips take it from sharp images to average colour, then to flat tint
+ *    'triplanar' the block projected along three axes (cluster shapes without face seams)
+ *    'interior'  interior mapping: fake depth inside the box from the same atlas (back walls + floating sprites)
+ *    'membrane'  translucent shell with fresnel rim (glass cube / cell wall); pair with createSprites / createMotes
+ */
+import * as THREE from 'three';
+import { ATLAS_GLSL } from './thumb-atlas.js';
+
+export const SHAPES = { cube: 0, rounded: 0.45, sphere: 1, blob: 1 };
+
+/** Face frames shared with pipeline/render/build_bl_test.py: right/down across each face seen from outside. */
+export const FACE_GLSL = /* glsl */`
+void faceFrame(vec3 n, out float face, out vec3 r, out vec3 d){
+  vec3 a = abs(n);
+  if (a.x > a.y && a.x > a.z) { face = n.x > 0. ? 0. : 1.; r = vec3(0., 0., n.x > 0. ? -1. : 1.); d = vec3(0., -1., 0.); }
+  else if (a.y > a.z) { face = n.y > 0. ? 2. : 3.; r = vec3(1., 0., 0.); d = vec3(0., 0., n.y > 0. ? 1. : -1.); }
+  else { face = n.z > 0. ? 4. : 5.; r = vec3(n.z > 0. ? 1. : -1., 0., 0.); d = vec3(0., -1., 0.); }
+}`;
+
+export const NOISE_GLSL = /* glsl */`
+float hash13(vec3 p){ p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+float hash12(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float vnoise(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  return mix(mix(mix(hash13(i), hash13(i + vec3(1,0,0)), f.x), mix(hash13(i + vec3(0,1,0)), hash13(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(hash13(i + vec3(0,0,1)), hash13(i + vec3(1,0,1)), f.x), mix(hash13(i + vec3(0,1,1)), hash13(i + vec3(1,1,1)), f.x), f.y), f.z); }
+float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }`;
+
+const VERT = /* glsl */`
+attribute float aTile, aGlow, aSeed, aHidden; attribute vec3 aColor;
+uniform float uRound, uTime, uBulge, uBlob; uniform vec3 uHit;
+varying vec3 vBox, vBoxN, vPos, vNormalW, vWorld, vColor, vDirObj; varying float vTile, vGlow, vSeed, vViewZ;
+${NOISE_GLSL}
+void main(){
+  vec3 sph = normalize(position);
+  vec3 p = mix(position, sph, uRound);
+  vec3 n = normalize(mix(normal, sph, uRound));
+  if (uBlob > 0.) p *= 1. + uBlob * (vnoise(sph * 1.9 + aSeed * 17.) - .5);
+  vPos = p;
+  if (uBulge > 0.) { float d = distance(p, uHit);
+    p += n * uBulge * (.22 * exp(-d * d * 2.2) + .035 * sin(d * 11. - uTime * 7.) * exp(-d * 1.1)); }
+  p *= 1. - aHidden;
+  mat4 m = modelMatrix * instanceMatrix;
+  vec4 world = m * vec4(p, 1.);
+  vWorld = world.xyz; vNormalW = normalize(mat3(m) * n);
+  vBox = position; vBoxN = normal; vTile = aTile; vGlow = aGlow; vColor = aColor; vSeed = aSeed;
+  #ifdef LOOK_INTERIOR
+  vDirObj = inverse(mat3(m)) * (world.xyz - cameraPosition);
+  #endif
+  vec4 view = viewMatrix * world; vViewZ = -view.z;
+  gl_Position = projectionMatrix * view;
+}`;
+
+const FRAG = /* glsl */`
+uniform float uRound, uTime, uOpen, uPeel, uNearFade, uTintLod, uRim, uShellAlpha, uShellMosaic, uInside, uTriScale, uLodBias;
+uniform vec3 uHit, uRimColor, fogColor; uniform float fogNear, fogFar;
+varying vec3 vBox, vBoxN, vPos, vNormalW, vWorld, vColor, vDirObj; varying float vTile, vGlow, vSeed, vViewZ;
+${ATLAS_GLSL}
+${FACE_GLSL}
+${NOISE_GLSL}
+vec3 shapePoint(vec3 box){ return mix(box, normalize(box), uRound); }
+#ifdef LOOK_INTERIOR
+vec3 interiorLook(vec3 ro, vec3 rd, vec3 nBox, vec3 fr, vec3 fd, float g){
+  vec3 inv = 1. / (rd + vec3(1e-5));
+  vec3 tf = (sign(rd) - ro) * inv; float tFar = min(min(tf.x, tf.y), tf.z);
+  vec3 pe = ro + rd * tFar;
+  vec3 nb = tf.x <= tFar + 1e-4 ? vec3(sign(rd.x), 0., 0.) : (tf.y <= tFar + 1e-4 ? vec3(0., sign(rd.y), 0.) : vec3(0., 0., sign(rd.z)));
+  float f2, lod; vec3 r2, d2; faceFrame(nb, f2, r2, d2);
+  vec2 wuv = vec2(-dot(pe, r2), dot(pe, d2)) * .5 + .5;                   // wall seen from inside: mirrored
+  vec3 wall = atlasBlock(vTile + (uFaces > 1.5 ? f2 : 0.), wuv, vec2(g, 0.), vec2(0., g), lod).rgb;
+  vec2 ed = min(wuv, 1. - wuv); float ao = smoothstep(0., .22, min(ed.x, ed.y));
+  vec3 col = wall * mix(.34, .8, ao) * mix(vec3(1.), vec3(1.25, .92, .7), .55) * mix(1., .55, tFar / 3.46);
+  float dn = dot(rd, nBox);
+  for (int k = 0; k < 3; k++) {                                          // floating thumbnails on three depth planes
+    float depth = .45 + float(k) * .55;
+    float t = -depth / min(dn, -1e-3);
+    if (t < tFar) {
+      vec3 q = ro + rd * t;
+      vec2 quv = vec2(dot(q, fr), dot(q, fd)) * .5 + .5 + vec2(hash12(vec2(float(k), vSeed * 91.)), hash12(vec2(vSeed * 57., float(k)))) ;
+      vec2 cell = floor(quv * 2.6), f = fract(quv * 2.6);
+      float h = hash13(vec3(cell, float(k) + vSeed * 13.));
+      vec2 s = (f - .5) / .66 + .5;
+      if (h < .46 && s.x > 0. && s.x < 1. && s.y > 0. && s.y < 1.) {
+        vec2 ij = floor(vec2(hash13(vec3(cell, 3. + float(k))), hash13(vec3(cell.yx, 7. + float(k)))) * uCells);
+        vec2 e2 = min(s, 1. - s); float edge = smoothstep(0., .05, min(e2.x, e2.y));
+        vec3 sp = atlasBlock(vTile + (uFaces > 1.5 ? float(k) : 0.), (ij + s) / uCells, vec2(g * 2.6 / .66 / uCells, 0.), vec2(0., g * 2.6 / .66 / uCells), lod).rgb;
+        col = mix(col * .5, sp * (1.08 - .14 * float(k)), edge); break;
+      }
+    }
+  }
+  return col;
+}
+#endif
+void main(){
+  vec3 N = normalize(vNormalW);
+  #ifdef FLAT_SHADE
+  N = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+  #endif
+  vec3 V = normalize(cameraPosition - vWorld);
+  if (!gl_FrontFacing) N = -N;
+  float face; vec3 fr, fd; faceFrame(vBoxN, face, fr, fd);
+  vec2 buv = vec2(dot(vBox, fr), dot(vBox, fd)) * .5 + .5;
+  vec2 dx = dFdx(buv), dy = dFdy(buv);
+  float block = vTile + (uFaces > 1.5 ? face : 0.);
+  float glowEdge = 0.;
+  if (uPeel > 0.) {                                                      // tiles shrink away from the hit point outward
+    vec2 cell = floor(buv * uCells), f = fract(buv * uCells);
+    vec2 cuv = (cell + .5) / uCells * 2. - 1.;
+    vec3 pc = shapePoint(vBoxN + fr * cuv.x + fd * cuv.y);
+    float delay = distance(pc, uHit) / 3.47 + (hash13(pc * 9.) - .5) * .08;
+    float s = clamp(uPeel * 2.2 - delay * 1.2, 0., 1.);
+    vec2 q = (f - .5) / max(1. - s, 1e-3);
+    if (max(abs(q.x), abs(q.y)) > .5) discard;
+    glowEdge = max(glowEdge, s * .8);
+  }
+  if (uOpen > 0.) {                                                      // membrane tear: radial dissolve, noisy edge, rim light
+    float d = distance(vPos, uHit);
+    float edge = d + (vnoise(vPos * 5.5) - .5) * .55 + (vnoise(vPos * 17.) - .5) * .12 - uOpen * 4.1;
+    if (edge < 0.) discard;
+    glowEdge = max(glowEdge, smoothstep(.34, 0., edge));
+  }
+  if (uNearFade > 0.) { if (smoothstep(uNearFade * .35, uNearFade, vViewZ) < ign(gl_FragCoord.xy) + .001) discard; }
+  float lod = 0.; vec3 col; float alpha = 1.;
+  #if defined(LOOK_TRIPLANAR)
+    vec3 w = pow(abs(normalize(vPos)), vec3(6.)); w /= w.x + w.y + w.z;
+    vec3 tp = vPos * uTriScale * .5 + .5;
+    vec3 cx = atlasBlock(vTile, fract(vec2(-tp.z * sign(vPos.x), -tp.y)), dFdx(tp.zy), dFdy(tp.zy), lod).rgb;
+    vec3 cy = atlasBlock(vTile, fract(vec2(tp.x, tp.z * sign(vPos.y))), dFdx(tp.xz), dFdy(tp.xz), lod).rgb;
+    vec3 cz = atlasBlock(vTile, fract(vec2(tp.x * sign(vPos.z), -tp.y)), dFdx(tp.xy), dFdy(tp.xy), lod).rgb;
+    col = cx * w.x + cy * w.y + cz * w.z;
+  #elif defined(LOOK_INTERIOR)
+    float g = max(length(dx), length(dy));
+    col = interiorLook(vPos, normalize(vDirObj), vBoxN, fr, fd, g);
+    lod = log2(max(g * uBlockPx, 1e-6));
+    vec2 eb = min(buv, 1. - buv); float frame = smoothstep(.0, .035, min(eb.x, eb.y));
+    col = mix(vColor * .35 + vec3(.05, .06, .09), col, frame);
+    col += pow(1. - max(dot(N, V), 0.), 3.) * vec3(.35, .45, .6) * .5;   // glass sheen
+  #else
+    col = atlasBlock(block, buv, dx * exp2(uLodBias), dy * exp2(uLodBias), lod).rgb;
+  #endif
+  float tint = smoothstep(uTintLod - 1.5, uTintLod, lod);                 // far: flat tint (the block's mean colour)
+  col = mix(col, vColor, tint);
+  float lambert = .58 + .42 * max(dot(N, normalize(vec3(-.45, .75, .35))), 0.);
+  float fres = pow(1. - max(dot(N, V), 0.), 2.5);
+  #ifdef LOOK_MEMBRANE
+    vec3 rimC = mix(uRimColor, vec3(1.), .25);
+    col = mix(mix(vColor * .35, col, uShellMosaic), rimC, fres * .7);
+    alpha = clamp(uShellAlpha + fres * (.3 + .35 * vGlow) + glowEdge, 0., 1.);
+  #else
+    col *= mix(lambert * vec3(.72, .8, 1.) * .8, vec3(1.), uInside);                 // moonlit outside
+    col += uRimColor * fres * uRim * (.15 + .85 * vGlow);                 // density cue: denser containers glow more
+  #endif
+  col = mix(col, vec3(1., .78, .5) * 1.5, clamp(glowEdge, 0., 1.));
+  if (uInside > 0.) { float lum = dot(col, vec3(.3, .5, .2));                                       // warm inner wall: dim, so thumbnails pop
+    col = mix(col, mix(vec3(.03, .008, .018), vec3(.17, .055, .045), lum) * (.7 + .8 * fres), uInside); }
+  float fog = smoothstep(fogNear, fogFar, vViewZ);
+  col = mix(col, fogColor, fog * (1. - uInside * .7));
+  gl_FragColor = vec4(col, alpha);
+  #include <colorspace_fragment>
+}`;
+
+function shapeGeometry(segments) { return new THREE.BoxGeometry(2, 2, 2, segments, segments, segments); }
+
+/** @returns matrix for an item: translate * basis * scale(size * axes). */
+export function itemMatrix(item, out = new THREE.Matrix4()) {
+  const s = item.size, a = item.axes || [1, 1, 1], b = item.basis;
+  if (b) out.set(b[0] * s * a[0], b[3] * s * a[1], b[6] * s * a[2], item.position[0], b[1] * s * a[0], b[4] * s * a[1], b[7] * s * a[2], item.position[1], b[2] * s * a[0], b[5] * s * a[1], b[8] * s * a[2], item.position[2], 0, 0, 0, 1);
+  else out.set(s * a[0], 0, 0, item.position[0], 0, s * a[1], 0, item.position[1], 0, 0, s * a[2], item.position[2], 0, 0, 0, 1);
+  return out;
+}
+
+/**
+ * @param {object} o
+ * @param {Array<{id:string, position:number[], size:number, count?:number, color?:number[], axes?:number[], basis?:number[]}>} o.items
+ * @param {Atlas} o.atlas                 from loadAtlas()
+ * @param {'cube'|'rounded'|'sphere'|'blob'|number} [o.shape='cube']
+ * @param {'mosaic'|'triplanar'|'interior'|'membrane'} [o.look='mosaic']
+ * @param {number} [o.segments]           box subdivisions per edge (cube 1, sphere 8, blob 3)
+ * @param {(item, i) => number} [o.tileOf] atlas container index for an item (default: atlas.indexOf(id), else i)
+ * @returns {{object, mesh, uniforms, items, pick(ray), setHidden(i, hidden), matrixOf(i), hero(i, opts), dispose()}}
+ */
+export function createContainers({ items, atlas, shape = 'cube', look = 'mosaic', segments, tileOf, side, uniforms: extra = {} }) {
+  const round = typeof shape === 'number' ? shape : SHAPES[shape] ?? 0;
+  const blob = shape === 'blob';
+  segments = segments || (blob ? 3 : round > 0 ? 8 : 1);
+  const geometry = shapeGeometry(segments);
+  const n = items.length;
+  const tile = new Float32Array(n), glow = new Float32Array(n), seed = new Float32Array(n), hidden = new Float32Array(n), color = new Float32Array(n * 3);
+  const counts = items.map(it => Math.log10(Math.max(1, it.count || 1)));
+  const lo = Math.min(...counts), hi = Math.max(...counts, lo + 1e-6);
+  items.forEach((it, i) => {
+    let ai = tileOf ? tileOf(it, i) : atlas.indexOf(it.id); if (ai < 0) ai = i % Math.max(1, atlas.count);
+    tile[i] = atlas.firstBlock(ai);
+    glow[i] = (counts[i] - lo) / (hi - lo);
+    seed[i] = ((i * 0.61803398875) % 1);
+    color.set(it.color || atlas.color(ai), i * 3);
+  });
+  geometry.setAttribute('aTile', new THREE.InstancedBufferAttribute(tile, 1));
+  geometry.setAttribute('aGlow', new THREE.InstancedBufferAttribute(glow, 1));
+  geometry.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 1));
+  geometry.setAttribute('aHidden', new THREE.InstancedBufferAttribute(hidden, 1));
+  geometry.setAttribute('aColor', new THREE.InstancedBufferAttribute(color, 3));
+  const membrane = look === 'membrane';
+  const uniforms = {
+    ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...atlas.uniforms,
+    uRound: { value: round }, uBlob: { value: blob ? 0.42 : 0 }, uTime: { value: 0 },
+    uHit: { value: new THREE.Vector3(0, 0, 1) }, uBulge: { value: 0 }, uOpen: { value: 0 }, uPeel: { value: 0 }, uNearFade: { value: 0 },
+    uTintLod: { value: Math.log2(atlas.blockPx) + 0.5 }, uLodBias: { value: 0 }, uRim: { value: 0.55 }, uRimColor: { value: new THREE.Color(1.0, 0.72, 0.36) },
+    uShellAlpha: { value: 0.1 }, uShellMosaic: { value: 0.5 }, uInside: { value: 0 }, uTriScale: { value: 1 }, ...extra,
+  };
+  const defines = {};
+  if (look === 'triplanar') defines.LOOK_TRIPLANAR = 1;
+  if (look === 'interior') defines.LOOK_INTERIOR = 1;
+  if (membrane) defines.LOOK_MEMBRANE = 1;
+  if (blob) defines.FLAT_SHADE = 1;
+  const material = new THREE.ShaderMaterial({
+    uniforms, defines, vertexShader: VERT, fragmentShader: FRAG, fog: true,
+    transparent: membrane, depthWrite: !membrane, side: side ?? (membrane ? THREE.DoubleSide : THREE.FrontSide),
+  });
+  const mesh = new THREE.InstancedMesh(geometry, material, n);
+  const m = new THREE.Matrix4(), inverses = [];
+  items.forEach((it, i) => { itemMatrix(it, m); mesh.setMatrixAt(i, m); inverses.push(m.clone().invert()); });
+  mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingSphere(); mesh.frustumCulled = false;
+  const object = new THREE.Group(); object.add(mesh);
+  const inv = new THREE.Matrix4(), o = new THREE.Vector3(), d = new THREE.Vector3();
+  const api = {
+    object, mesh, uniforms, items, atlas, shape, round,
+    /** Ray (world space) -> nearest container: { index, id, item, distance, point (world), local (unit-space point on the shell) } or null. */
+    pick(worldRay, maxDistance = Infinity) {
+      object.updateWorldMatrix(true, false);
+      inv.copy(object.matrixWorld).invert();
+      const lo = worldRay.origin.clone().applyMatrix4(inv);
+      const ld = worldRay.origin.clone().add(worldRay.direction).applyMatrix4(inv).sub(lo);   // unnormalised: t stays in world units
+      let best = null;
+      for (let i = 0; i < n; i++) {
+        if (hidden[i]) continue;
+        o.copy(lo).applyMatrix4(inverses[i]); d.copy(lo).add(ld).applyMatrix4(inverses[i]).sub(o);
+        const t = round >= 0.5 ? hitSphere(o, d) : hitBox(o, d);
+        if (t === null || t >= maxDistance || (best && t >= best.distance)) continue;
+        best = { index: i, id: items[i].id, item: items[i], distance: t, local: o.clone().addScaledVector(d, t) };
+      }
+      if (best) best.point = worldRay.origin.clone().addScaledVector(worldRay.direction, best.distance);
+      return best;
+    },
+    setHidden(i, value) { hidden[i] = value ? 1 : 0; geometry.attributes.aHidden.needsUpdate = true; },
+    matrixOf: (i, out = new THREE.Matrix4()) => itemMatrix(items[i], out),
+    /** A one-instance copy of container i at high tessellation, for transition effects (bulge / tear / peel). */
+    hero(i, { segments: seg = 20, look: heroLook = look, side: heroSide = THREE.FrontSide, atlas: heroAtlas = atlas } = {}) {
+      const ai = tileOf ? tileOf(items[i], i) : atlas.indexOf(items[i].id);
+      return createContainers({ items: [items[i]], atlas: heroAtlas, shape: blob ? 'blob' : round, look: heroLook, segments: seg, side: heroSide, tileOf: () => (ai < 0 ? i : ai) });
+    },
+    dispose() { geometry.dispose(); material.dispose(); },
+  };
+  return api;
+}
+
+function hitBox(o, d) {
+  let t0 = -Infinity, t1 = Infinity;
+  for (const k of ['x', 'y', 'z']) {
+    if (Math.abs(d[k]) < 1e-12) { if (Math.abs(o[k]) > 1) return null; continue; }
+    let a = (-1 - o[k]) / d[k], b = (1 - o[k]) / d[k]; if (a > b) [a, b] = [b, a];
+    t0 = Math.max(t0, a); t1 = Math.min(t1, b); if (t0 > t1) return null;
+  }
+  return t0 > 0 ? t0 : null;
+}
+function hitSphere(o, d) {
+  const a = d.dot(d), b = o.dot(d), c = o.dot(o) - 1, h = b * b - a * c;
+  if (h < 0) return null; const t = (-b - Math.sqrt(h)) / a;
+  return t > 0 ? t : null;
+}
+
+const BILLBOARD_VERT = /* glsl */`
+attribute vec3 aCenter; attribute float aSize, aTile, aPhase;
+uniform float uTime, uSizeScale; varying vec2 vUv; varying float vTile, vViewZ, vPhase;
+void main(){
+  vec3 c = aCenter; c.y += sin(uTime * .6 + aPhase * 6.283) * aSize * .12 * FLOAT_AMOUNT;
+  vec4 view = modelViewMatrix * vec4(c, 1.);
+  float s = aSize * uSizeScale * length(modelMatrix[0].xyz);
+  view.xy += position.xy * s; vViewZ = -view.z; vUv = position.xy + .5; vTile = aTile; vPhase = aPhase;
+  gl_Position = projectionMatrix * view;
+}`;
+
+function billboardMesh(n, attrs, material) {
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0]), 3));
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  for (const [name, arr, size] of attrs) g.setAttribute(name, new THREE.InstancedBufferAttribute(arr, size));
+  g.instanceCount = n;
+  const mesh = new THREE.Mesh(g, material); mesh.frustumCulled = false; return mesh;
+}
+
+/** Floating thumbnail billboards inside each container (glass-cube look). One draw call, 2 triangles per sprite. */
+export function createSprites({ items, atlas, perItem = 8, size = 0.3, spread = 0.62, tileOf }) {
+  const n = items.length * perItem, center = new Float32Array(n * 3), sz = new Float32Array(n), tile = new Float32Array(n), phase = new Float32Array(n);
+  let s = 12345; const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  const m = new THREE.Matrix4(), v = new THREE.Vector3(), cells = atlas.n * atlas.n;
+  items.forEach((it, i) => {
+    itemMatrix(it, m); let ai = tileOf ? tileOf(it, i) : atlas.indexOf(it.id); if (ai < 0) ai = i;
+    for (let k = 0; k < perItem; k++) {
+      const j = i * perItem + k;
+      v.set((rnd() * 2 - 1) * spread, (rnd() * 2 - 1) * spread, (rnd() * 2 - 1) * spread).applyMatrix4(m);
+      center.set([v.x, v.y, v.z], j * 3); sz[j] = it.size * size * (0.8 + rnd() * 0.5);
+      tile[j] = atlas.firstBlock(ai) * 4096 + ((k * 7 + i) % cells); phase[j] = rnd();
+    }
+  });
+  const material = new THREE.ShaderMaterial({
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...atlas.uniforms, uTime: { value: 0 }, uSizeScale: { value: 1 } },
+    defines: { FLOAT_AMOUNT: '1.' }, fog: true, vertexShader: BILLBOARD_VERT,
+    fragmentShader: /* glsl */`uniform vec3 fogColor; uniform float fogNear, fogFar; varying vec2 vUv; varying float vTile, vViewZ; ${ATLAS_GLSL}
+      void main(){ float block = floor(vTile / 4096. + 1e-4), cell = vTile - block * 4096.;
+        vec2 ij = vec2(mod(cell, uCells), floor(cell / uCells + 1e-4)); vec2 uv = vec2(vUv.x, 1. - vUv.y);
+        vec2 e = min(uv, 1. - uv); if (min(e.x, e.y) < .0) discard; float lod;
+        vec3 col = atlasBlock(block, (ij + uv) / uCells, dFdx(uv) / uCells, dFdy(uv) / uCells, lod).rgb;
+        col = mix(col, fogColor, smoothstep(fogNear, fogFar, vViewZ));
+        gl_FragColor = vec4(col, 1.);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mesh = billboardMesh(n, [['aCenter', center, 3], ['aSize', sz, 1], ['aTile', tile, 1], ['aPhase', phase, 1]], material);
+  return { object: mesh, uniforms: material.uniforms, dispose() { mesh.geometry.dispose(); material.dispose(); } };
+}
+
+/** Warm motes inside containers: count per container grows with log(count) (density cue). One Points draw. */
+export function createMotes({ items, min = 6, max = 60, spread = 0.8, color = [1.0, 0.74, 0.36], round = 1 }) {
+  const logs = items.map(it => Math.log10(Math.max(1, it.count || 1))), lo = Math.min(...logs), hi = Math.max(...logs, lo + 1e-6);
+  const per = logs.map(l => Math.round(min + (max - min) * ((l - lo) / (hi - lo)) ** 1.5));
+  const n = per.reduce((a, b) => a + b, 0), pos = new Float32Array(n * 3), phase = new Float32Array(n), sz = new Float32Array(n);
+  let s = 777, j = 0; const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  const m = new THREE.Matrix4(), v = new THREE.Vector3();
+  items.forEach((it, i) => {
+    itemMatrix(it, m);
+    for (let k = 0; k < per[i]; k++, j++) {
+      do v.set(rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1); while (round > 0.5 && v.lengthSq() > 1);
+      v.multiplyScalar(spread).applyMatrix4(m); pos.set([v.x, v.y, v.z], j * 3); phase[j] = rnd(); sz[j] = it.size * (0.05 + rnd() * 0.05);
+    }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aPhase', new THREE.BufferAttribute(phase, 1)); g.setAttribute('aSize', new THREE.BufferAttribute(sz, 1));
+  const material = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uTime: { value: 0 }, uColor: { value: new THREE.Color(...color) }, uPx: { value: 600 } },
+    vertexShader: `attribute float aPhase, aSize; uniform float uTime, uPx; varying float vGlow;
+      void main(){ vec3 p = position; p.y += sin(uTime * .5 + aPhase * 6.283) * aSize * 2.; p.x += cos(uTime * .37 + aPhase * 9.) * aSize * 2.;
+        vec4 view = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * view;
+        gl_PointSize = clamp(aSize * length(modelMatrix[0].xyz) * uPx / max(.1, -view.z), 1., 48.);
+        vGlow = .55 + .45 * sin(uTime * 1.3 + aPhase * 40.); }`,
+    fragmentShader: `uniform vec3 uColor; varying float vGlow; void main(){ float r = length(gl_PointCoord - .5) * 2.; if (r > 1.) discard;
+        float a = pow(1. - r, 2.) * vGlow; gl_FragColor = vec4(uColor * a, a);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const points = new THREE.Points(g, material); points.frustumCulled = false;
+  return { object: points, uniforms: material.uniforms, count: n, dispose() { g.dispose(); material.dispose(); } };
+}
+
+/** Camera-facing impostor discs: mosaic on a faked sphere with a soft edge. 2 triangles per container, one draw. */
+export function createImpostors({ items, atlas, tileOf }) {
+  const n = items.length, center = new Float32Array(n * 3), sz = new Float32Array(n), tile = new Float32Array(n), phase = new Float32Array(n);
+  const logs = items.map(it => Math.log10(Math.max(1, it.count || 1))), lo = Math.min(...logs), hi = Math.max(...logs, lo + 1e-6);
+  items.forEach((it, i) => { let ai = tileOf ? tileOf(it, i) : atlas.indexOf(it.id); if (ai < 0) ai = i;
+    center.set(it.position, i * 3); sz[i] = it.size * 2.5; tile[i] = atlas.firstBlock(ai); phase[i] = (logs[i] - lo) / (hi - lo); });
+  const material = new THREE.ShaderMaterial({
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...atlas.uniforms, uTime: { value: 0 }, uSizeScale: { value: 1 } },
+    defines: { FLOAT_AMOUNT: '0.' }, fog: true, transparent: true, depthWrite: false, vertexShader: BILLBOARD_VERT,
+    fragmentShader: /* glsl */`uniform vec3 fogColor; uniform float fogNear, fogFar; varying vec2 vUv; varying float vTile, vViewZ, vPhase; ${ATLAS_GLSL}
+      void main(){ vec2 p = (vUv - .5) * 2.5; float r = length(p); if (r > 1.25) discard;
+        float z = sqrt(max(0., 1. - min(r, 1.) * min(r, 1.)));
+        vec2 uv = p / (1. + z) * .92 + .5; uv.y = 1. - uv.y; float lod;       // stereographic-ish bulge reads as a ball
+        vec3 col = atlasBlock(vTile, clamp(uv, 0., 1.), dFdx(uv), dFdy(uv), lod).rgb;
+        col *= .55 + .45 * max(dot(normalize(vec3(p, z)), normalize(vec3(-.45, .75, .5))), 0.);
+        float rim = pow(1. - z, 2.5); col += vec3(1., .72, .36) * rim * (.2 + .7 * vPhase);
+        float a = 1. - smoothstep(.93, 1.02, r);
+        float halo = (1. - smoothstep(1., 1.25, r)) * (1. - a) * (.12 + .4 * vPhase);
+        col = mix(col, fogColor, smoothstep(fogNear, fogFar, vViewZ));
+        gl_FragColor = vec4(mix(vec3(1., .72, .36), col, a), max(a, halo) * (1. - .6 * smoothstep(fogNear, fogFar, vViewZ) * (1. - a)));
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mesh = billboardMesh(n, [['aCenter', center, 3], ['aSize', sz, 1], ['aTile', tile, 1], ['aPhase', phase, 1]], material);
+  return { object: mesh, uniforms: material.uniforms, dispose() { mesh.geometry.dispose(); material.dispose(); } };
+}

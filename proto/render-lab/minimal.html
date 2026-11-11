@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>minimal — fly, click, enter, exit</title>
+<style>
+  html,body{margin:0;height:100%;background:#101e32;color:#e8e2d2;font:14px/1.4 Georgia,serif;overflow:hidden}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+  #hud{position:fixed;left:16px;bottom:16px;max-width:min(92vw,520px);text-shadow:0 1px 3px #000a;pointer-events:none}
+  #exit{position:fixed;right:16px;bottom:16px;padding:10px 18px;border-radius:999px;border:1px solid #f3c98b88;background:#2b1320cc;color:#f6dcae;font:inherit;display:none}
+</style>
+<script type="importmap">{"imports":{"three":"../shared/vendor/three/three.module.min.js","three/addons/":"../shared/vendor/three/addons/"}}</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">Drag to look, WASD to fly (Ctrl = fast). Click a shape to shrink and go inside.</div>
+<button id="exit">grow back out (Esc)</button>
+<script type="module">
+import * as THREE from 'three';
+import { createStage } from '../shared/stage.js';
+import { loadTestWorld } from '../shared/test-world.js';
+import { createContainers } from '../shared/containers.js';
+import { loadInteriorBundle } from '../shared/interior.js';
+import { createEnterTransition } from '../shared/enter-transition.js';
+import { createFlyControls } from '../shared/fly-controls.js';
+
+const q = new URLSearchParams(location.search);
+const track = q.get('track') || 'cluster';
+const stage = createStage({ canvas: document.getElementById('c') });
+stage.camera.position.set(0, 30, 250);
+
+// 1. top level: ~150 containers, one atlas, one draw call
+const { items, atlas, interiorUrl } = await loadTestWorld(track, { variant: track === 'cube' ? 'faces-nearest-n4' : 'same-density-n4' });
+const containers = createContainers({ items, atlas, shape: track === 'cube' ? 'cube' : 'sphere' });
+stage.worldRoot.add(containers.object);
+
+// 2. flight + tap-to-enter
+let transition = null;
+const raycaster = new THREE.Raycaster();
+const fly = createFlyControls({ camera: stage.camera, domElement: stage.renderer.domElement, speed: 18, onTap(ndc) {
+  if (transition) return;
+  raycaster.setFromCamera(ndc, stage.camera);
+  const hit = containers.pick(raycaster.ray);
+  if (!hit) return;
+  // 3. the transition: the interior loads while the membrane bulges; the timeline waits for it
+  transition = createEnterTransition({
+    stage, containers, hit, treatment: q.get('treatment') || 'breach', duration: +(q.get('duration') || 1.5),
+    interior: () => loadInteriorBundle(interiorUrl(hit.item)),
+  });
+  transition.onState(s => {
+    exit.style.display = s === 'inside' ? 'block' : 'none';
+    if (s === 'inside') { fly.sync(); fly.speed = 6; }
+    if (s === 'outside') { transition.dispose(); transition = null; fly.sync(); fly.speed = 18; }
+  });
+  transition.play();
+} });
+const exit = document.getElementById('exit');
+exit.onclick = () => transition?.reverse();
+addEventListener('keydown', e => { if (e.code === 'Escape') transition?.reverse(); });
+
+stage.onFrame((dt, time) => {
+  const busy = transition ? transition.update(dt, time) : false;
+  fly.enabled = !busy;
+  fly.update(dt);
+  containers.uniforms.uTime.value = time;
+});
+stage.start();
+window.lab = { stage, containers, fly, get transition() { return transition; }, enter(i) {          // for tests
+  const item = items[i], o = stage.camera.position.clone(), d = new THREE.Vector3(...item.position).sub(o).normalize();
+  const hit = containers.pick(new THREE.Ray(o, d)); if (hit) fly.dispose, raycaster.ray.set(o, d);
+  return hit; } };
+</script>
+</body>
+</html>
