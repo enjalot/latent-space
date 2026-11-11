@@ -10,12 +10,12 @@ import { ATLAS_GLSL, loadAtlas } from './thumb-atlas.js';
  * @param {object} o
  * @param {ArrayLike<number>} o.positions  flat xyz in [-1,1]^3
  * @param {Atlas} o.atlas                  n=1 atlas: one image per block; item i uses block tiles[i] ?? i
- * @param {number} [o.size=0.06]          thumbnail edge in interior units
+ * @param {number} [o.size=0.05]          thumbnail edge in interior units
  * @param {number} [o.shellRound=0]        0 cube shell, 1 sphere shell (where items start)
  * @param {number} [o.inner=0.86]          interior radius as a fraction of the container (used by enter-transition)
  * @returns {{object, uniforms, count, inner, setReveal(t), setHit(v3), update(dt,time,camera,renderer), pick(ray), dispose()}}
  */
-export function createInterior({ positions, atlas, tiles = null, size = 0.06, shellRound = 0, inner = 0.86, motes = 220 }) {
+export function createInterior({ positions, atlas, tiles = null, size = 0.05, shellRound = 0, inner = 0.86, motes = 220 }) {
   const n = Math.floor(positions.length / 3);
   const end = new Float32Array(positions), tile = new Float32Array(n), phase = new Float32Array(n);
   for (let i = 0; i < n; i++) { tile[i] = tiles ? tiles[i] : i; phase[i] = (i * 0.61803398875) % 1; }
@@ -121,7 +121,7 @@ export async function loadInteriorBundle(url, options = {}) {
 }
 
 /** Fill the volume: scale so the 85th-percentile coordinate sits at 0.7, then soft-clip into (-1,1). Keeps the map's shape. */
-export function spreadPositions(positions, target = 0.7) {
+export function spreadPositions(positions, target = 0.62) {
   const mags = Array.from(positions, Math.abs).sort((a, b) => a - b), k = target / Math.max(1e-6, mags[Math.floor(mags.length * 0.85)]);
   return Array.from(positions, v => { const x = v * k, a = Math.abs(x); return a < 0.7 ? x : Math.sign(x) * (0.7 + 0.28 * Math.tanh((a - 0.7) / 0.28)); });
 }

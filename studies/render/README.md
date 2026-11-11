@@ -35,8 +35,8 @@ transcodes to on a phone) / uncompressed RGBA8 (what a WebP becomes).
    only the KTX2 path is acceptable for 4096².
 2. **Interior mapping is the best value for the grid.** Same 12 triangles, same atlas tile, no extra texture, and the
    block reads as a room of pictures with real parallax as you fly past. In software GL it cost the same as the flat
-   mosaic within noise. Its weakness is distance: under ~40 px on screen the depth is invisible, so it should hand
-   over to the flat mosaic there (same atlas, same shader family).
+   mosaic within noise. Its weakness is distance: once a face is small on screen the depth is invisible, so the shader
+   hands over to the flat mosaic there (blend between ~60 and ~30 px per face; thresholds chosen by eye).
 3. **Glass + real billboards is the expensive way to get the same idea**: 2–3× the frame time of interior mapping at
    2,000 containers (overdraw from 16–40 k alpha-tested quads plus a blended shell), and the pictures are smaller.
    Keep real billboards for the *near* LOD only.
@@ -95,7 +95,7 @@ to read the world; better to spend those bytes on the interior you are about to 
 ## Going inside
 
 All treatments share one mechanism (`proto/shared/enter-transition.js`): the player stays put and `worldRoot`
-scales up 8× and slides so the target grows from object to landscape to sky; fog is in player units, so the
+scales up 6× and slides so the target grows from object to landscape to sky; fog is in player units, so the
 neighbours become fading giants. The interior is real geometry inside the shell, so a hole in the wall shows it
 through ordinary depth testing.
 
@@ -127,7 +127,6 @@ through ordinary depth testing.
 
 - No phone or real-GPU measurement; no measurement of KTX2 transcode time or memory on device.
 - The KTX2 loader path exists in `thumb-atlas.js` but the demos run on WebP.
-- Interior-mapping → flat-mosaic hand-over by distance is recommended, not implemented (two looks exist separately).
 - Interiors are a 512-image sample with a quick UMAP; the real sub-worlds come from the grid / cluster agents.
 - Transitions were judged from scrubbed frames and loops in headless Chromium, not felt at 60 fps on a device.
 - The game’s wand, HUD and kernel are not involved; these are standalone prototypes.

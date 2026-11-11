@@ -90,8 +90,8 @@ blocks (1 = same mosaic on every face; 6 = +x,−x,+y,−y,+z,−z), in the orde
   `size` is the half-extent (cube) or radius (sphere). `axes`+`basis` (three unit vectors, flat) make ellipsoids.
   `count` drives the density cue (rim glow ∝ log count). `color` defaults to the atlas block's mean colour.
 - `shape`: `'cube' | 'rounded' | 'sphere' | 'blob'` or a roundness number 0..1.
-- `look`: `'mosaic'` (opaque; mips → flat tint when tiny), `'triplanar'`, `'interior'` (interior-mapping fake room,
-  cubes), `'membrane'` (translucent shell; pair with `createSprites` / `createMotes`).
+- `look`: `'mosaic'` (opaque; mips → flat tint when tiny), `'triplanar'`, `'interior'` (interior-mapping fake room for
+  cubes; hands over to the flat mosaic when a face is under ~30–60 px on screen), `'membrane'` (translucent shell; pair with `createSprites` / `createMotes`).
 - `tileOf(item, i)` → atlas container index (default `atlas.indexOf(item.id)`, falling back to `i`).
 - Returns `{ object, mesh, uniforms, items, atlas, round, pick(ray, maxDistance?), setHidden(i, bool), matrixOf(i), hero(i, opts), dispose() }`.
   `pick` takes a **world-space** `THREE.Ray` and returns the nearest hit
@@ -105,7 +105,7 @@ blocks (1 = same mosaic on every face; 6 = +x,−x,+y,−y,+z,−z), in the orde
 - `FACE_GLSL` / `itemMatrix(item)` are exported for anyone writing a matching shader or placing things at a container.
 
 ### `interior.js`
-`createInterior({ positions, atlas, tiles?, size=0.06, shellRound=0, inner=0.86, motes=220 })` →
+`createInterior({ positions, atlas, tiles?, size=0.05, shellRound=0, inner=0.86, motes=220 })` →
 `{ object, uniforms, count, positions, setReveal(t), setHit(v3), update(dt,time,camera,renderer), pick(ray), dispose() }`
 
 - `positions`: flat xyz in **[-1,1]³**. `atlas`: an `n=1` atlas (one image per block); item `i` uses block `tiles[i] ?? i`.
@@ -118,7 +118,7 @@ blocks (1 = same mosaic on every face; 6 = +x,−x,+y,−y,+z,−z), in the orde
   (`.data` holds the JSON). `spreadPositions(positions)` rescales a clumped map to fill the volume.
 
 ### `enter-transition.js`
-`createEnterTransition({ stage, containers, hit, interior, treatment='breach', duration=1.5, scale=8, exitFactor=0.6 })` →
+`createEnterTransition({ stage, containers, hit, interior, treatment='breach', duration=1.5, scale=6, exitFactor=0.6 })` →
 `{ t, state, ready, held, play(), reverse(), scrub(t), update(dt, time), onState(cb), interior, dispose() }`
 
 - `hit` is what `containers.pick()` returned. `interior` is an interior or a (possibly async) function returning one;

@@ -30,8 +30,8 @@ const stage = createStage({ canvas: document.getElementById('c') });
 stage.camera.position.set(0, 30, 250);
 
 // 1. top level: ~150 containers, one atlas, one draw call
-const { items, atlas, interiorUrl } = await loadTestWorld(track, { variant: track === 'cube' ? 'faces-nearest-n4' : 'same-density-n4' });
-const containers = createContainers({ items, atlas, shape: track === 'cube' ? 'cube' : 'sphere' });
+const { items, atlas, interiorUrl } = await loadTestWorld(track, { variant: track === 'cube' ? 'faces-nearest-n4' : 'faces-nearest-n4' });
+const containers = createContainers({ items, atlas, shape: track === 'cube' ? 'cube' : 'sphere', look: track === 'cube' ? 'interior' : 'mosaic' });
 stage.worldRoot.add(containers.object);
 
 // 2. flight + tap-to-enter
@@ -65,10 +65,7 @@ stage.onFrame((dt, time) => {
   containers.uniforms.uTime.value = time;
 });
 stage.start();
-window.lab = { stage, containers, fly, get transition() { return transition; }, enter(i) {          // for tests
-  const item = items[i], o = stage.camera.position.clone(), d = new THREE.Vector3(...item.position).sub(o).normalize();
-  const hit = containers.pick(new THREE.Ray(o, d)); if (hit) fly.dispose, raycaster.ray.set(o, d);
-  return hit; } };
+window.lab = { stage, containers, fly, get transition() { return transition; } };   // for tests
 </script>
 </body>
 </html>

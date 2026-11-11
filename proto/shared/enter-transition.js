@@ -27,17 +27,17 @@ export const TREATMENTS = ['breach', 'peel', 'dive', 'tunnel', 'fade'];
  * @param {() => Promise<Interior>|Interior} o.interior   builder; the timeline holds before the reveal until it resolves
  * @param {'breach'|'peel'|'dive'|'tunnel'|'fade'} [o.treatment='breach']
  * @param {number} [o.duration=1.5]       seconds to enter; exit takes exitFactor * duration
- * @param {number} [o.scale=8]            how much bigger the world is once inside (the player is 1/scale as big)
+ * @param {number} [o.scale=6]            how much bigger the world is once inside (the player is 1/scale as big)
  * @returns {{t, state, ready, play(), reverse(), scrub(t), update(dt, time), onState(cb), dispose()}}
  *   state: 'outside' | 'entering' | 'inside' | 'exiting'. Call update() every frame (before rendering).
  */
-export function createEnterTransition({ stage, containers, hit, interior: buildInterior, treatment = 'breach', duration = 1.5, scale = 8, exitFactor = 0.6, heroAtlas = null }) {
+export function createEnterTransition({ stage, containers, hit, interior: buildInterior, treatment = 'breach', duration = 1.5, scale = 6, exitFactor = 0.6, heroAtlas = null }) {
   const { camera, worldRoot, scene } = stage;
   const index = hit.index, item = containers.items[index];
   const M = itemMatrix(item), Minv = M.clone().invert();
   const isSphere = containers.round >= 0.5;
   // shells: outer hero (effects) and inner wall (warm inside face, visible through any hole and from inside)
-  const outer = containers.hero(index, { segments: treatment === 'breach' ? 28 : 8, look: 'mosaic', atlas: heroAtlas || containers.atlas });
+  const outer = containers.hero(index, { segments: treatment === 'breach' ? 28 : 8, look: containers.look === 'membrane' ? 'mosaic' : containers.look, atlas: heroAtlas || containers.atlas });
   const inner = containers.hero(index, { segments: 8, look: 'mosaic', side: THREE.BackSide, atlas: heroAtlas || containers.atlas });
   inner.uniforms.uInside.value = 1; inner.uniforms.uRim.value = 0; inner.uniforms.uTintLod.value = 99;
   outer.uniforms.uTintLod.value = 99;

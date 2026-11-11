@@ -137,7 +137,9 @@ void main(){
   #elif defined(LOOK_INTERIOR)
     float g = max(length(dx), length(dy));
     col = interiorLook(vPos, normalize(vDirObj), vBoxN, fr, fd, g);
-    lod = log2(max(g * uBlockPx, 1e-6));
+    float flatLod; vec3 flatCol = atlasBlock(block, buv, dx, dy, flatLod).rgb;
+    col = mix(col, flatCol, smoothstep(1. / 64., 1. / 28., g));          // under ~30-60 px on screen the depth is invisible: flat mosaic
+    lod = flatLod;
     vec2 eb = min(buv, 1. - buv); float frame = smoothstep(.0, .035, min(eb.x, eb.y));
     col = mix(vColor * .35 + vec3(.05, .06, .09), col, frame);
     col += pow(1. - max(dot(N, V), 0.), 3.) * vec3(.35, .45, .6) * .5;   // glass sheen
@@ -158,7 +160,7 @@ void main(){
   #endif
   col = mix(col, vec3(1., .78, .5) * 1.5, clamp(glowEdge, 0., 1.));
   if (uInside > 0.) { float lum = dot(col, vec3(.3, .5, .2));                                       // warm inner wall: dim, so thumbnails pop
-    col = mix(col, mix(vec3(.03, .008, .018), vec3(.17, .055, .045), lum) * (.7 + .8 * fres), uInside); }
+    col = mix(col, mix(vec3(.018, .005, .014), vec3(.085, .028, .04), lum) * (.75 + 1.1 * fres), uInside); }
   float fog = smoothstep(fogNear, fogFar, vViewZ);
   col = mix(col, fogColor, fog * (1. - uInside * .7));
   gl_FragColor = vec4(col, alpha);
@@ -230,7 +232,7 @@ export function createContainers({ items, atlas, shape = 'cube', look = 'mosaic'
   const object = new THREE.Group(); object.add(mesh);
   const inv = new THREE.Matrix4(), o = new THREE.Vector3(), d = new THREE.Vector3();
   const api = {
-    object, mesh, uniforms, items, atlas, shape, round,
+    object, mesh, uniforms, items, atlas, shape, round, look,
     /** Ray (world space) -> nearest container: { index, id, item, distance, point (world), local (unit-space point on the shell) } or null. */
     pick(worldRay, maxDistance = Infinity) {
       object.updateWorldMatrix(true, false);
