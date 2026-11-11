@@ -1,0 +1,38 @@
+{
+  "updated": "2026-11-11",
+  "sections": [
+    {
+      "title": "Play",
+      "note": "Two prototypes of the same idea: a top level you can take in at a glance, and worlds inside each piece.",
+      "items": [
+        { "name": "Grid prototype", "desc": "Big blocks holding many images. Shrink, fly into one, arrive in its own map.", "url": "", "status": "pending" },
+        { "name": "Cluster prototype", "desc": "100–200 clusters as simple shapes. Enter one to see its sub-world.", "url": "", "status": "pending" },
+        { "name": "Current game", "desc": "Latent Hunt as it stands: 14,688 voxels on a 160³ grid.", "url": "https://play-dev.gymclass.com/play/g_latent-hunt__6528a050c54e", "status": "ready" }
+      ]
+    },
+    {
+      "title": "Articles",
+      "note": "Figures for choosing the design parameters, with previews at MONET and OpenAlex scale.",
+      "items": [
+        { "name": "How big should a block be?", "desc": "Grid size, density threshold, absorbing small blocks, the grid inside a block.", "url": "", "status": "pending" },
+        { "name": "A world of a hundred clusters", "desc": "e-means, EVoC and its noise points, cluster count, placing and shaping clusters.", "url": "", "status": "pending" }
+      ]
+    },
+    {
+      "title": "Galleries",
+      "note": "Everything the studies produced, as walls of small multiples.",
+      "items": [
+        { "name": "Grid gallery", "desc": "Top levels across grid sizes and thresholds, block mosaics, interior maps.", "url": "grid-gallery/", "status": "running" },
+        { "name": "Cluster gallery", "desc": "Method × k, contact sheets per cluster, noise handling, layouts and shapes.", "url": "cluster-gallery/", "status": "running" },
+        { "name": "Rendering gallery", "desc": "What a container looks like from outside, and the ways of going in.", "url": "render-gallery/", "status": "running" }
+      ]
+    },
+    {
+      "title": "Study notes and data",
+      "note": "Raw findings and the bundles the prototypes load.",
+      "items": [
+        { "name": "Data directory", "desc": "World bundles, substrates and figure data under /data2/hunt-lab.", "url": "data/", "status": "running" }
+      ]
+    }
+  ]
+}

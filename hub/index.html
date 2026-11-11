@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Latent Hunt Lab</title>
+<style>
+  :root {
+    --bg: #0d1220; --panel: #151c30; --line: #26304d; --ink: #e9edf7; --dim: #98a3bf;
+    --amber: #f2b34a; --green: #6fd19a; --blue: #7fb0ff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: radial-gradient(1200px 600px at 70% -10%, #1b2647 0%, var(--bg) 60%) fixed, var(--bg);
+    color: var(--ink); font: 16px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  main { max-width: 1040px; margin: 0 auto; padding: 48px 16px 80px; }
+  h1 { font-size: 34px; margin: 0 0 8px; letter-spacing: -0.01em; }
+  .lede { color: var(--dim); max-width: 62ch; margin: 0 0 12px; }
+  .stamp { color: var(--dim); font-size: 13px; }
+  h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .12em; color: var(--amber); margin: 44px 0 4px; }
+  .note { color: var(--dim); margin: 0 0 14px; font-size: 14px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+  .card {
+    display: block; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel);
+    color: inherit; text-decoration: none; transition: border-color .15s, transform .15s;
+  }
+  a.card:hover { border-color: var(--blue); transform: translateY(-2px); }
+  .card.off { opacity: .55; }
+  .name { font-weight: 650; display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .desc { color: var(--dim); font-size: 14px; margin-top: 6px; }
+  .pill { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 99px; border: 1px solid currentColor; white-space: nowrap; }
+  .ready { color: var(--green); } .running { color: var(--amber); } .pending { color: var(--dim); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Latent Hunt Lab</h1>
+  <p class="lede">Two ways to make a very large image map feel like a place you can explore: a coarse grid of big blocks, or a hundred-odd clusters. In both, you shrink down and fly inside one to find a new map of what it holds.</p>
+  <p class="stamp" id="stamp"></p>
+  <div id="sections"></div>
+</main>
+<script>
+const LABEL = { ready: 'ready', running: 'in progress', pending: 'not started' };
+fetch('hub.json', { cache: 'no-store' }).then(r => r.json()).then(hub => {
+  document.getElementById('stamp').textContent = 'Updated ' + hub.updated;
+  const root = document.getElementById('sections');
+  for (const s of hub.sections) {
+    const h = document.createElement('h2'); h.textContent = s.title; root.append(h);
+    const n = document.createElement('p'); n.className = 'note'; n.textContent = s.note; root.append(n);
+    const g = document.createElement('div'); g.className = 'grid'; root.append(g);
+    for (const it of s.items) {
+      const el = document.createElement(it.url ? 'a' : 'div');
+      el.className = 'card' + (it.url ? '' : ' off');
+      if (it.url) el.href = it.url.includes('{host}') ? it.url.replace('{host}', location.hostname) : it.url;
+      const name = document.createElement('div'); name.className = 'name';
+      const t = document.createElement('span'); t.textContent = it.name;
+      const p = document.createElement('span'); p.className = 'pill ' + it.status; p.textContent = LABEL[it.status] || it.status;
+      name.append(t, p);
+      const d = document.createElement('div'); d.className = 'desc'; d.textContent = it.desc;
+      el.append(name, d); g.append(el);
+    }
+  }
+});
+</script>
+</body>
+</html>
