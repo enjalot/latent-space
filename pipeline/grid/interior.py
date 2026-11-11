@@ -85,8 +85,8 @@ def _study_one(args):
 if __name__ == '__main__' and sys.argv[1] == 'study':
     from multiprocessing import Pool
     a = np.load(sys.argv[2]); blk = a['block']; cnt = np.bincount(blk)
-    order = np.argsort(cnt); order = order[cnt[order] > 0]
-    pick = np.unique(order[np.linspace(0, len(order) - 1, 40).astype(int)])  # stratified by size rank, includes smallest and largest
+    order = np.argsort(cnt); order = order[cnt[order] > 0]; lc = np.log(cnt[order])
+    pick = np.unique(order[np.searchsorted(lc, np.linspace(lc[0], lc[-1], 40)).clip(0, len(order) - 1)])  # stratified by log size, includes smallest and largest
     rows_of = [(b, np.flatnonzero(blk == b)) for b in pick]
     print('blocks', [(int(b), len(rw)) for b, rw in rows_of], flush=True)
     res = []

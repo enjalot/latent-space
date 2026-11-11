@@ -95,6 +95,8 @@ class Thumbs:
         off, size = self.offsets[sub][t]
         key = (sub, t // 2048)
         if key not in self.files:
+            if len(self.files) >= 48:  # bounded handle cache (workers share a 1024-fd limit)
+                self.files.pop(next(iter(self.files))).close()
             self.files[key] = (RELEASE / 'thumbs/bl' / sub / f'{t // 2048:05d}.blob').open('rb')
         f = self.files[key]; f.seek(int(off))
         return f.read(int(size))
