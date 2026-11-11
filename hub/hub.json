@@ -9,7 +9,7 @@
           "name": "Grid prototype",
           "desc": "Big blocks holding many images. Shrink, fly into one, arrive in its own map.",
           "url": "grid-proto/",
-          "status": "running"
+          "status": "ready"
         },
         {
           "name": "Cluster prototype",
