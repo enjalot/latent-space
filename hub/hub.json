@@ -32,8 +32,8 @@
         {
           "name": "How big should a block be?",
           "desc": "Grid size, density threshold, absorbing small blocks, the grid inside a block.",
-          "url": "",
-          "status": "running"
+          "url": "http://{host}:5200/",
+          "status": "ready"
         },
         {
           "name": "A world of a hundred clusters",
