@@ -8,7 +8,7 @@ import argparse
 import numpy as np
 from PIL import Image
 from common import *
-from sheets import fps
+from sheets import density_pick
 
 MOSAIC_GRID, MOSAIC_TILE = 8, 64       # per-cluster mosaic: 8x8 x 64px = 512px
 TOP_GRID, TOP_TILE, TOP_SIDE = 4, 32, 16   # top atlas: each cluster 4x4 x 32px = 128px, 16 per side
@@ -61,20 +61,18 @@ def main():
     clusters = []
     for c in range(k):
         members = order[bounds[c]:bounds[c + 1]]
-        sims = z[members] @ cent[c]
-        o = np.argsort(-sims)
-        core = o[:max(64, int(len(o) * 0.75))]
-        if len(core) > 4000:
-            core = np.concatenate([core[:1], rng.choice(core[1:], 3999, replace=False)])
-        reps64 = members[core[fps(z[members[core]], 0, min(64, len(core)))]]
+        reps64 = density_pick(z, members, 64)
+        reps16 = density_pick(z, members, 16)
         if len(reps64) < 64:
             reps64 = np.resize(reps64, 64)
+        if len(reps16) < 16:
+            reps16 = np.resize(reps16, 16)
         mos = Image.new('RGB', (MOSAIC_GRID * MOSAIC_TILE,) * 2)
         for i, r in enumerate(reps64):
             mos.paste(th.image(r, MOSAIC_TILE), ((i % MOSAIC_GRID) * MOSAIC_TILE, (i // MOSAIC_GRID) * MOSAIC_TILE))
         mos.save(world / 'mosaic' / f'{c}.webp', 'WEBP', quality=75, method=4)
         cell = Image.new('RGB', (TOP_GRID * TOP_TILE,) * 2)
-        for i, r in enumerate(reps64[:16]):
+        for i, r in enumerate(reps16):
             cell.paste(th.image(r, TOP_TILE), ((i % TOP_GRID) * TOP_TILE, (i // TOP_GRID) * TOP_TILE))
         top.paste(cell, ((c % TOP_SIDE) * TOP_GRID * TOP_TILE, (c // TOP_SIDE) * TOP_GRID * TOP_TILE))
         zs = sh[c].get('zeroShot') or []
@@ -84,7 +82,7 @@ def main():
             'count': int(len(members)), 'pos': geo['pos'][c], 'radius': geo['radius'][c],
             'axes': geo['axes'][c], 'rot': geo['rot'][c], 'blob': geo['blob'][c], 'color': colors[c],
             'label': zs[0]['text'] if zs else None, 'labels': [t['text'] for t in zs],
-            'cohesion': sh[c]['cohesion'], 'reps': [int(r) for r in reps64[:16]], 'mosaicRows': [int(r) for r in reps64],
+            'cohesion': sh[c]['cohesion'], 'reps': [int(r) for r in reps16], 'mosaicRows': [int(r) for r in reps64],
             'mosaic': f'mosaic/{c}.webp', 'neighbours': lay['embeddingNeighbours'][c],
             'interior': {'bin': f'clusters/{c}.bin', 'meta': f'clusters/{c}.json', 'grid': it['grid'], 'leaves': it['leaf']['occupied'],
                          'atlasPages': it['atlasPages'], 'atlasTiles': it['atlasTiles']}})

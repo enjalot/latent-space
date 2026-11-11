@@ -35,6 +35,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('ds')
     ap.add_argument('--evoc', action='store_true')
+    ap.add_argument('--only-evoc', action='store_true', help='keep the arms already in the study JSON, add EVoC')
     ap.add_argument('--threads', type=int, default=12)
     a = ap.parse_args()
     faiss.omp_set_num_threads(a.threads)
@@ -58,6 +59,10 @@ def main():
             f = next(src.glob(f'{name}.u*.npy'))
             truth[name] = np.load(f).astype(np.int64)
     arms = []
+    prior = {}
+    if a.only_evoc:
+        prior = json.loads((STUDY / f'scale-{a.ds}.json').read_text())
+        arms = [x for x in prior['arms'] if not x['method'].startswith('evoc')]
 
     def record(name, method, lab, extra):
         lab = relabel_by_size(np.asarray(lab))
@@ -76,26 +81,28 @@ def main():
                                             'note': 'neighbour preservation is against exact 15-NN in the PCA-128 space'})
         return lab
 
-    for k in (150, 50, 300):
+    for k in (() if a.only_evoc else (150, 50, 300)):
         _, last, exact, meta = run_emeans(z, k, 1, 2, a.threads)
         record(f'emeans_k{k}', 'emeans', exact, meta)
         _, lab, meta = run_lloyd(z, k, 1, 25, a.threads)
         record(f'lloyd_k{k}', 'lloyd', lab, meta)
-    # seed stability at k=150
-    from sklearn.metrics import adjusted_rand_score
-    _, _, e2, _ = run_emeans(z, 150, 2, 2, a.threads)
-    e1 = np.load(out_dir / 'emeans_k150.i32.npy')
-    sub = rng.choice(n, 300000, replace=False)
-    stab = {'emeans_k150_ari': round(float(adjusted_rand_score(e1[sub], np.asarray(e2)[sub])), 4)}
-    # two-level
-    from scipy.cluster.hierarchy import linkage, fcluster
-    cent, _, micro, meta = run_emeans(z, 4096, 1, 2, a.threads)
-    t = time.time()
-    link = linkage(unit(np.asarray(cent)).astype(np.float64), method='ward')
-    meta['wardSeconds'] = round(time.time() - t, 2)
-    for k in (150,):
-        record(f'twolevel_k{k}', 'twolevel', (fcluster(link, k, criterion='maxclust') - 1)[micro], meta)
-    if a.evoc:
+    stab = prior.get('stability', {})
+    if not a.only_evoc:
+        # seed stability at k=150
+        from sklearn.metrics import adjusted_rand_score
+        _, _, e2, _ = run_emeans(z, 150, 2, 2, a.threads)
+        e1 = np.load(out_dir / 'emeans_k150.i32.npy')
+        sub = rng.choice(n, 300000, replace=False)
+        stab = {'emeans_k150_ari': round(float(adjusted_rand_score(e1[sub], np.asarray(e2)[sub])), 4)}
+        # two-level
+        from scipy.cluster.hierarchy import linkage, fcluster
+        cent, _, micro, meta = run_emeans(z, 4096, 1, 2, a.threads)
+        t = time.time()
+        link = linkage(unit(np.asarray(cent)).astype(np.float64), method='ward')
+        meta['wardSeconds'] = round(time.time() - t, 2)
+        for k in (150,):
+            record(f'twolevel_k{k}', 'twolevel', (fcluster(link, k, criterion='maxclust') - 1)[micro], meta)
+    if a.evoc or a.only_evoc:
         import evoc
         t = time.time()
         c0 = time.process_time()

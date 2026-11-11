@@ -1,0 +1,114 @@
+{
+ "recommended": "emeans_k150_e2_s1",
+ "recommendedLayout": "centroid-umap",
+ "evocNote": "Layer index is not a stable handle: seed 1's layer 4 has 126 clusters, seed 2's has 73 (its layer 3 has 168). approx_n_clusters=150 returns exactly 150 clusters (run evoc_s1_a150) with the same noise share. Fits took 172–710 s on 10 threads on a loaded machine.",
+ "overview": {
+  "lead": "Track CLUSTER studies on the British Library map (<b>N = 1,080,814</b> SigLIP2 images, CPU only). The question: which clustering gives a top level of 100–200 things that is legible, balanced enough to be fun and honest to the data, where does each thing sit in 3D, and what is inside it?",
+  "stats": [
+   [
+    "150",
+    "clusters in the recommended top level (e-means, 2 epochs)"
+   ],
+   [
+    "6,790",
+    "median images per cluster (2,584 – 20,768)"
+   ],
+   [
+    "14 s",
+    "to fit, against 136 s for Lloyd k-means at the same quality"
+   ],
+   [
+    "66%",
+    "of BL that EVoC labels as noise at its 126-cluster layer"
+   ],
+   [
+    "109",
+    "median leaves inside a cluster (most: 330)"
+   ],
+   [
+    "1.67M",
+    "images a two-level world of 150 × 150 leaves × 74 can hold"
+   ]
+  ],
+  "recommended": [
+   "<b>e-means, k = 150, 2 epochs, spherical</b>, on de-coned vectors reduced to 128-d. Every image is in exactly one cluster; the largest cluster is 3.1× the median; 89 distinct zero-shot names across the 150 tiles.",
+   "<b>Placement: a fresh 3D UMAP of the 150 centroids, then collision relaxation.</b> No two spheres touch, and 82% of clusters have their most similar cluster among their five nearest in the scene. The old BL map cannot place them: equal-volume spheres at cluster means overlap by 27–38%.",
+   "<b>Shape: spheres with volume ∝ image count</b>, textured from 16 density-sampled thumbnails. Ellipsoids and blobs add collisions and their orientation means nothing once clusters are re-placed.",
+   "<b>Interior: a fresh 3D UMAP per cluster on a grid whose side grows with the count</b> (5³ to 20³), so a leaf holds about 60 images and shows 8. All 150 interiors build in under 4 minutes.",
+   "Bundles (same schema): <code>world-v1/</code> e-means (115 MB), <code>world-v1-leiden/</code> balanced Leiden, <code>world-v1-alt/</code> EVoC with a wilderness (127 MB).",
+   "<b>Caveat:</b> balanced Leiden measured better than e-means on BL in the last arm run. Build on world-v1, compare world-v1-leiden before locking the method."
+  ],
+  "findings": [
+   [
+    "e-means matches Lloyd in a tenth of the time, and the choice between them is invisible to a player",
+    "At k = 150 the two reach the same cohesion (0.673) and neighbour preservation (68.1% vs 67.7%). e-means took 13.5 s for 2 epochs, Lloyd 136 s for 25 iterations (same machine, same load). One epoch is slightly worse (67.4%), five no better (67.7%). The catch is shared by both: change the seed and a third of the boundaries move (adjusted Rand 0.54, adjusted mutual information 0.77 at k = 150), so cluster ids are not stable identities across rebuilds."
+   ],
+   [
+    "EVoC finds the stable things and throws away two thirds of the collection",
+    "EVoC's dense groups agree across seeds (adjusted Rand 0.92 on the quarter of images both runs cluster) and are tight (cohesion 0.74 vs 0.67). But at 126 clusters 66.3% of images are noise, and even its coarsest layers (4–7 clusters) leave 44–54% out. The noise is not junk: it is the scenes, landscapes, town views and portraits (plates are 39% of noise but 29% of clustered images; plain covers are 12% of clustered, 2% of noise). What EVoC keeps is the repetitive material: initials, ornaments, bindings."
+   ],
+   [
+    "A late arm beats e-means on fidelity: Leiden on the neighbour graph, then balanced",
+    "Raw Leiden communities keep 83% of neighbours together but are unusable as game objects (40 of 199 have under 100 images). Merging the 89 dwarfs and splitting 35 giants gives 171 clusters of 1,161–12,079 images that still keep 75.0% of neighbours (e-means: 68.1%), are steadier across seeds (adjusted Rand 0.72 vs 0.54 before balancing) and read as more specific things: adverts, harbours, Egyptian ruins, one cluster per initial letter. It is bundled as world-v1-leiden. The evidence is thin (two seeds, one resolution) and it has no tested path beyond a few million rows."
+   ],
+   [
+    "The honest EVoC top level is 'EVoC cores, grown'",
+    "Sending every noise image to its nearest core centroid gives 126 clusters that keep neighbours together better than e-means at the same count (72.3% vs about 70%), at the price of balance (largest 36,014, Gini 0.36 vs 0.20). Spreading labels over the neighbour graph does better still on neighbours (75.5%) and worse on balance (largest 55,574). A confidence rule rescues only 14% of noise. Keeping a wilderness means 57% of BL lives in it; cut into 200 stray groups it is browsable (cohesion 0.64) but the top level becomes 326 things."
+   ],
+   [
+    "k is a legibility dial, and names run out before 200",
+    "From k = 50 to 300, neighbour preservation falls 75.6% → 63.7% and cohesion rises 0.62 → 0.70. Distinct zero-shot names (172-phrase vocabulary) go 42 → 71 → 89 → 97 → 118 for k = 50, 100, 150, 200, 300: past about 100, new clusters mostly repeat a name (eight 'decorated initial letter' clusters at k = 200). k = 100 and k = 150 are both defensible; 150 keeps interiors near 110 leaves."
+   ],
+   [
+    "Size balance is nearly free with k-means, expensive with anything density-based",
+    "e-means clusters have Gini 0.20 and no cluster under 2,584 images. Splitting the 5 giants and dissolving the 3 dwarfs (153 clusters, largest 2× median) costs 0.9 points of neighbour preservation. Raw Leiden at 199 communities has Gini 0.64 (largest 28,596, smallest 16), which is why it has to be balanced before use."
+   ],
+   [
+    "A cluster's surface should show its modes, not its extremes",
+    "Sixteen thumbnails chosen as the cluster's 16 densest modes cover the inside better (mean best-cosine 0.685) than nearest-to-centroid (0.658), random (0.629) or farthest-point 'diverse' sampling (0.628). This repeats the render study's result on independent code. The bundle uses density sampling."
+   ],
+   [
+    "Two levels fit BL and stop fitting around 2 million images",
+    "150 clusters × 150 leaves × 74 images is 1.67M. At MONET 19M a k = 150 cluster holds 129K images (1,743 leaves); at 104M, 692K (9,353 leaves, two thirds of today's whole game world inside one cluster). Clustering itself is not the obstacle: e-means at 104M extrapolates to under 1 CPU-hour. The choice is a third level, sampled interiors, or leaves of thousands."
+   ],
+   [
+    "On OpenAlex, where clusters can be checked, they are half-pure",
+    "At k = 150 on 2M works, a cluster's majority field covers 51% of it (chance: 17%), its majority subfield 24% (chance 3.5%). e-means and Lloyd are indistinguishable. Clusters are real regions of the embedding, but they are not the field taxonomy; labels on OpenAlex clusters would need to be topical phrases, not field names."
+   ]
+  ],
+  "alternatives": [
+   [
+    "Leiden + balancing (world-v1-leiden, 171)",
+    "The most faithful and most specific top level measured: 75.0% of neighbours kept, 55 tiles with a name no other tile has.",
+    "Three extra parameters; needs the whole neighbour graph in memory; two seeds only. Compare before locking the method."
+   ],
+   [
+    "e-means, k = 100",
+    "Bigger, more distinct things (49 of 100 tiles have a name no other tile has, vs 50 of 150). Median 9,629 images, largest 33,814; about 150 leaves inside.",
+    "Interiors a third bigger; largest cluster needs a 20³+ grid."
+   ],
+   [
+    "EVoC cores grown by nearest centroid (126)",
+    "Clusters are built around the collection's densest, most recognisable kinds; neighbours stay together slightly better.",
+    "Unbalanced (1,510 – 36,014). 9–12 min fit. Cluster count is not directly controllable without approx_n_clusters; does not run above 16.7M rows."
+   ],
+   [
+    "EVoC + wilderness (world-v1-alt)",
+    "126 tight, instantly readable clusters plus 200 looser stray groups to wander between. Makes the method difference playable.",
+    "326 things at the top; 57% of images are in the strays; the strays are k-means cells anyway."
+   ],
+   [
+    "Two-level: 4,096 micro-clusters → Ward",
+    "Best neighbour preservation of the full-coverage methods (71.5% at k = 150) and it scales to 100M (the Ward step sees only 4,096 points).",
+    "Unbalanced (1,279 – 32,777, Gini 0.33) and the least stable across seeds (adjusted Rand 0.48)."
+   ]
+  ],
+  "data": [
+   "<a href=\"/hunt-lab/data/cluster/world-v1/README.md\">world-v1/README.md</a>: bundle schema and loading example. <a href=\"/hunt-lab/data/cluster/world-v1/top.json\">top.json</a>, <a href=\"/hunt-lab/data/cluster/world-v1/top-atlas.webp\">top-atlas.webp</a>.",
+   "<a href=\"/hunt-lab/data/cluster/world-v1-alt/README.md\">world-v1-alt/README.md</a>: EVoC with wilderness, same schema.",
+   "<a href=\"/hunt-lab/data/cluster/world-v1-leiden/README.md\">world-v1-leiden/README.md</a>: balanced Leiden, same schema.",
+   "<a href=\"/hunt-lab/data/cluster/figures/json/\">figures/json/</a>: every study result as JSON (the gallery reads these).",
+   "Findings with tables: <code>~/code/latent-hunt-lab/studies/cluster/README.md</code>. Code: <code>pipeline/cluster/</code>."
+  ]
+ }
+}

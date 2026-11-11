@@ -3,13 +3,14 @@
   python sheets.py <labels-name> [--all-strategies N] [--cell 72]
 
 Strategies (16 thumbnails each):
+  density  16 k-means modes of the cluster, the member nearest each mode, biggest mode first
+           (the render study's winner; this is what the world bundle shows)
   diverse  medoid first, then farthest-point sampling (cosine, z128) over the cluster's
            core (the 75% of members nearest the centroid, <=4000 candidates)
   nearest  16 nearest the centroid
   random   16 uniform random members
 Writes FIG/sheets/<name>/<c>-<strategy>.webp (4x4) and studies/cluster/sheets-<name>.json
-(rows per strategy, zero-shot labels, per-cluster stats). The 'diverse' rows are the
-cluster's representatives in the world bundle.
+(rows per strategy, coverage per strategy, zero-shot labels, per-cluster stats).
 """
 import argparse
 import numpy as np
@@ -26,6 +27,33 @@ def fps(zc, start, n):
     return pick
 
 
+def density_pick(z, members, n, seed=1):
+    """k-means modes: split the cluster into n sub-clusters (spherical k-means, z128), show the member nearest
+    each sub-centroid, biggest mode first. The render study found this covers the inside best."""
+    import faiss
+    if len(members) <= n:
+        return members
+    faiss.omp_set_num_threads(2)
+    sub = members if len(members) <= 20000 else members[np.random.default_rng(seed).choice(len(members), 20000, replace=False)]
+    km = faiss.Kmeans(z.shape[1], n, niter=15, spherical=True, seed=seed, verbose=False, min_points_per_centroid=1)
+    km.train(np.ascontiguousarray(z[sub]))
+    sims, lab = km.index.search(np.ascontiguousarray(z[sub]), 1)
+    lab, sims = lab.reshape(-1), sims.reshape(-1)
+    sizes = np.bincount(lab, minlength=n)
+    out = []
+    for m in np.argsort(-sizes):
+        idx = np.flatnonzero(lab == m)
+        if len(idx):
+            out.append(sub[idx[np.argmax(sims[idx])]])
+    return np.array(out)
+
+
+def coverage(z, members, rows, rng):
+    """Mean over members of the best cosine to any shown image (how well the shown set stands for the inside)."""
+    m = members if len(members) <= 4000 else members[rng.choice(len(members), 4000, replace=False)]
+    return float((z[m] @ z[rows].T).max(1).mean())
+
+
 def pick_rows(z, members, cent, rng, n=16):
     sims = z[members] @ cent
     order = np.argsort(-sims)
@@ -36,7 +64,7 @@ def pick_rows(z, members, cent, rng, n=16):
     zc = z[members[core]]
     diverse = members[core[fps(zc, 0, min(n, len(core)))]]
     random = members[rng.choice(len(members), min(n, len(members)), replace=False)]
-    return {'diverse': diverse, 'nearest': nearest, 'random': random}
+    return {'density': density_pick(z, members, n), 'diverse': diverse, 'nearest': nearest, 'random': random}
 
 
 def zero_shot(labels, k):
@@ -87,7 +115,7 @@ def main():
         members = order[bounds[c]:bounds[c + 1]]
         picks = pick_rows(z, members, cent[c], rng)
         for strat, rows in picks.items():
-            if strat == 'diverse' or c in spread:
+            if strat in ('diverse', 'density') or c in spread:
                 sheet(th, rows, 4, a.cell).save(out_dir / f'{c}-{strat}.webp', 'WEBP', quality=78)
         q = labels[rows_e] == c
 
@@ -97,6 +125,7 @@ def main():
         clusters.append({'id': c, 'count': int(len(members)), 'cohesion': round(float(per[c]), 4),
                          'nbrPreservation': round(float(same[q].mean()), 4) if q.any() else None,
                          'pairCosRandom16': pairwise(picks['random']), 'pairCosDiverse16': pairwise(picks['diverse']),
+                         'coverage': {s_: round(coverage(z, members, r_, rng), 4) for s_, r_ in picks.items()},
                          'rows': {s: [int(r) for r in rows] for s, rows in picks.items()},
                          'allStrategies': c in spread, 'zeroShot': zs[c] if zs else None})
         if c % 25 == 0:

@@ -11,6 +11,7 @@ OUT = FIG / 'json'
 OUT.mkdir(parents=True, exist_ok=True)
 TITLES = {
     'emeans_k150_e2_s1': 'e-means, k = 150 (recommended)',
+    'leiden_r4_balanced': 'Leiden + balancing, 171 clusters (challenger)',
     'emeans_k100_e2_s1': 'e-means, k = 100',
     'emeans_k200_e2_s1': 'e-means, k = 200',
     'emeans_k50_e2_s1': 'e-means, k = 50',
