@@ -36,7 +36,7 @@ export function createInterior({ positions, atlas, tiles = null, size = 0.05, sh
     vertexShader: /* glsl */`
       attribute vec3 aEnd; attribute float aTile, aPhase;
       uniform float uReveal, uTime, uSize, uSizeStart, uShellRound, uInner, uMinPx, uPxPerUnit; uniform vec3 uHit;
-      varying vec2 vUv; varying float vTile, vViewZ, vFly;
+      varying vec2 vUv; varying float vViewZ, vFly; flat varying float vTile;
       void main(){
         vec3 a = abs(aEnd); float m = max(max(a.x, a.y), max(a.z, 1e-4));
         vec3 shell = mix(aEnd / m, normalize(aEnd + vec3(1e-5)), uShellRound);        // container unit space
@@ -55,7 +55,7 @@ export function createInterior({ positions, atlas, tiles = null, size = 0.05, sh
         gl_Position = projectionMatrix * view;
       }`,
     fragmentShader: /* glsl */`
-      uniform vec3 fogColor; uniform float fogNear, fogFar, uOpacity; varying vec2 vUv; varying float vTile, vViewZ, vFly;
+      uniform vec3 fogColor; uniform float fogNear, fogFar, uOpacity; varying vec2 vUv; varying float vViewZ, vFly; flat varying float vTile;
       ${ATLAS_GLSL}
       void main(){
         vec2 uv = vec2(vUv.x, 1. - vUv.y); vec2 q = abs(vUv - .5) - .42; 

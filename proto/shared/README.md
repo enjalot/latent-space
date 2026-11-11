@@ -63,10 +63,11 @@ stage.start();
 
 ### `stage.js`
 `createStage({ canvas, fov=66, pixelRatio, stars=true })` →
-`{ renderer, scene, camera, worldRoot, stats, setMood(m), onFrame(cb(dt,time)), start(), stop(), renderOnce(dt), resize() }`.
+`{ renderer, scene, camera, worldRoot, stats, setMood(m), setFogScale(k), onFrame(cb(dt,time)), start(), stop(), renderOnce(dt), resize() }`.
 One renderer, one scene submission, no post-processing. **Put the world in `worldRoot`**: the transition scales and
 moves it. `setMood(0..1)` blends night (outside) → warm (inside): background, fog colour/range, stars fade.
-`stats` = `{ frameMs, calls, triangles }`. Exports `NIGHT`, `WARM` palettes.
+`setFogScale(k)` multiplies fog near/far in every mood (draw-distance knob). `stop()` cancels the queued frame, so
+stop/start pairs never stack loops. `stats` = `{ frameMs, calls, triangles }`. Exports `NIGHT`, `WARM` palettes.
 
 ### `thumb-atlas.js` (+ `pipeline/render/thumb_atlas.py`)
 An atlas is a uniform grid of square **blocks**; a block is one n×n mosaic. A container owns `faces` consecutive
@@ -93,7 +94,7 @@ blocks (1 = same mosaic on every face; 6 = +x,−x,+y,−y,+z,−z), in the orde
 - `look`: `'mosaic'` (opaque; mips → flat tint when tiny), `'triplanar'`, `'interior'` (interior-mapping fake room for
   cubes; hands over to the flat mosaic when a face is under ~30–60 px on screen), `'membrane'` (translucent shell; pair with `createSprites` / `createMotes`).
 - `tileOf(item, i)` → atlas container index (default `atlas.indexOf(item.id)`, falling back to `i`).
-- Returns `{ object, mesh, uniforms, items, atlas, round, pick(ray, maxDistance?), setHidden(i, bool), matrixOf(i), hero(i, opts), dispose() }`.
+- Returns `{ object, mesh, uniforms, items, atlas, round, pick(ray, maxDistance?), setHidden(i, bool), containerAt(point, margin?, skip?), matrixOf(i), hero(i, opts), dispose() }`.
   `pick` takes a **world-space** `THREE.Ray` and returns the nearest hit
   `{ index, id, item, distance, point (world), local (unit-space point on the shell) }` or `null`; it respects
   `worldRoot` transforms and hidden instances. One draw call for all containers (12 triangles per cube, 432 per sphere).
@@ -118,7 +119,7 @@ blocks (1 = same mosaic on every face; 6 = +x,−x,+y,−y,+z,−z), in the orde
   (`.data` holds the JSON). `spreadPositions(positions)` rescales a clumped map to fill the volume.
 
 ### `enter-transition.js`
-`createEnterTransition({ stage, containers, hit, interior, treatment='breach', duration=1.5, scale=6, exitFactor=0.6 })` →
+`createEnterTransition({ stage, containers, hit, interior, treatment='breach', duration=1.5, scale=6, exitFactor=0.6, exitDistance? })` →
 `{ t, state, ready, held, play(), reverse(), scrub(t), update(dt, time), onState(cb), interior, dispose() }`
 
 - `hit` is what `containers.pick()` returned. `interior` is an interior or a (possibly async) function returning one;
@@ -127,7 +128,9 @@ blocks (1 = same mosaic on every face; 6 = +x,−x,+y,−y,+z,−z), in the orde
 - `state`: `'outside' → 'entering' → 'inside' → 'exiting' → 'outside'`. Call `update()` every frame; it returns `true`
   while the transition owns the camera (disable fly controls), `false` otherwise.
 - `scrub(t)` jumps to `t∈[0,1]` and pauses (sliders). `reverse()` from inside re-anchors on the player's current
-  position and backs out through the nearest wall in `exitFactor × duration`.
+  position and backs out through the nearest wall in `exitFactor × duration`. It ends `exitDistance` half-sizes
+  outside the wall; by default 2.6, stepping closer until the point is clear of every neighbouring container (on a
+  lattice that is the gap between blocks).
 - `scale` is how many times bigger the world is once inside. While inside, `stage.worldRoot` is scaled and offset;
   the camera stays in ordinary player units, so fly speed and fog need no changes. After the exit completes the root
   is back at identity. Call `dispose()` once `state === 'outside'` again.
@@ -152,3 +155,6 @@ Use it until your own track's bundle exists; the `items` shape is the one `creat
   (`FACE_FRAMES` in `pipeline/render/build_bl_test.py` ↔ `FACE_GLSL`).
 - Colours are linear RGB floats 0..1 in data; textures are sRGB.
 - Everything is `ShaderMaterial` with manual fog; no lights are needed in the scene.
+- Per-instance constants (tile index, seed, colour) reach the fragment shader as `flat` varyings, and `atlasBlock()`
+  rounds its block index. If you write a shader on `ATLAS_GLSL`, pass indices the same way: an interpolated
+  constant is not exact and lands on the wrong tile (fixed 2026-11-11, found by the grid prototype).

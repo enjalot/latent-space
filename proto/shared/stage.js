@@ -20,6 +20,7 @@ export function createStage({ canvas, fov = 66, pixelRatio = Math.min(devicePixe
   scene.add(worldRoot);
   const sky = stars ? createSky() : null;
   if (sky) scene.add(sky.object);
+  let fogScale = 1;                    // draw-distance knob: multiplies fog near/far in every mood
   const mood = { value: 0 };           // 0 night (outside) .. 1 warm (inside a container)
   const cNight = new THREE.Color(NIGHT.background), cWarm = new THREE.Color(WARM.background);
   const fNight = new THREE.Color(NIGHT.fog), fWarm = new THREE.Color(WARM.fog);
@@ -27,8 +28,8 @@ export function createStage({ canvas, fov = 66, pixelRatio = Math.min(devicePixe
     mood.value = m;
     scene.background.copy(cNight).lerp(cWarm, m);
     scene.fog.color.copy(fNight).lerp(fWarm, m);
-    scene.fog.near = THREE.MathUtils.lerp(NIGHT.fogNear, WARM.fogNear, m);
-    scene.fog.far = THREE.MathUtils.lerp(NIGHT.fogFar, WARM.fogFar, m);
+    scene.fog.near = THREE.MathUtils.lerp(NIGHT.fogNear, WARM.fogNear, m) * fogScale;
+    scene.fog.far = THREE.MathUtils.lerp(NIGHT.fogFar, WARM.fogFar, m) * fogScale;
     if (sky) sky.setFade(1 - m);
   }
   function resize() {
@@ -40,7 +41,7 @@ export function createStage({ canvas, fov = 66, pixelRatio = Math.min(devicePixe
   }
   const callbacks = [];
   const stats = { frameMs: 0, calls: 0, triangles: 0, frames: 0 };
-  let last = 0, running = false, time = 0;
+  let last = 0, running = false, time = 0, rafId = 0;
   function frame(now) {
     if (!running) return;
     const dt = Math.min(0.05, last ? (now - last) / 1000 : 1 / 60); last = now; time += dt;
@@ -51,14 +52,16 @@ export function createStage({ canvas, fov = 66, pixelRatio = Math.min(devicePixe
     renderer.render(scene, camera);
     stats.frameMs += ((performance.now() - t0) - stats.frameMs) * 0.1;
     stats.calls = renderer.info.render.calls; stats.triangles = renderer.info.render.triangles; stats.frames++;
-    requestAnimationFrame(frame);
+    rafId = requestAnimationFrame(frame);
   }
   return {
     renderer, scene, camera, worldRoot, stats, mood, setMood, resize,
+    get fogScale() { return fogScale; }, setFogScale(v) { fogScale = v; setMood(mood.value); },
     /** cb(dt, time) runs before each render. */
     onFrame(cb) { callbacks.push(cb); return () => callbacks.splice(callbacks.indexOf(cb), 1); },
-    start() { if (!running) { running = true; requestAnimationFrame(frame); } },
-    stop() { running = false; last = 0; },
+    start() { if (!running) { running = true; cancelAnimationFrame(rafId); rafId = requestAnimationFrame(frame); } },
+    /** Stops the loop and cancels the frame already queued, so stop() + start() never leaves two loops running. */
+    stop() { running = false; last = 0; cancelAnimationFrame(rafId); rafId = 0; },
     /** Render one frame synchronously (benchmarks, screenshots). */
     renderOnce(dt = 1 / 60) { resize(); time += dt; for (const cb of callbacks) cb(dt, time); if (sky) sky.update(time, camera, renderer.getPixelRatio()); renderer.render(scene, camera); },
   };

@@ -35,7 +35,8 @@ float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583
 const VERT = /* glsl */`
 attribute float aTile, aGlow, aSeed, aHidden; attribute vec3 aColor;
 uniform float uRound, uTime, uBulge, uBlob; uniform vec3 uHit;
-varying vec3 vBox, vBoxN, vPos, vNormalW, vWorld, vColor, vDirObj; varying float vTile, vGlow, vSeed, vViewZ;
+varying vec3 vBox, vBoxN, vPos, vNormalW, vWorld, vDirObj; varying float vViewZ;
+flat varying float vTile, vGlow, vSeed; flat varying vec3 vColor;   // per-instance constants: never interpolate them
 ${NOISE_GLSL}
 void main(){
   vec3 sph = normalize(position);
@@ -60,7 +61,8 @@ void main(){
 const FRAG = /* glsl */`
 uniform float uRound, uTime, uOpen, uPeel, uNearFade, uTintLod, uRim, uShellAlpha, uShellMosaic, uInside, uTriScale, uLodBias;
 uniform vec3 uHit, uRimColor, fogColor; uniform float fogNear, fogFar;
-varying vec3 vBox, vBoxN, vPos, vNormalW, vWorld, vColor, vDirObj; varying float vTile, vGlow, vSeed, vViewZ;
+varying vec3 vBox, vBoxN, vPos, vNormalW, vWorld, vDirObj; varying float vViewZ;
+flat varying float vTile, vGlow, vSeed; flat varying vec3 vColor;
 ${ATLAS_GLSL}
 ${FACE_GLSL}
 ${NOISE_GLSL}
@@ -142,14 +144,14 @@ void main(){
     lod = flatLod;
     vec2 eb = min(buv, 1. - buv); float frame = smoothstep(.0, .035, min(eb.x, eb.y));
     col = mix(vColor * .35 + vec3(.05, .06, .09), col, frame);
-    col += pow(1. - max(dot(N, V), 0.), 3.) * vec3(.35, .45, .6) * .5;   // glass sheen
+    col += pow(clamp(1. - dot(N, V), 0., 1.), 3.) * vec3(.35, .45, .6) * .5;   // glass sheen
   #else
     col = atlasBlock(block, buv, dx * exp2(uLodBias), dy * exp2(uLodBias), lod).rgb;
   #endif
   float tint = smoothstep(uTintLod - 1.5, uTintLod, lod);                 // far: flat tint (the block's mean colour)
   col = mix(col, vColor, tint);
   float lambert = .58 + .42 * max(dot(N, normalize(vec3(-.45, .75, .35))), 0.);
-  float fres = pow(1. - max(dot(N, V), 0.), 2.5);
+  float fres = pow(clamp(1. - dot(N, V), 0., 1.), 2.5);
   #ifdef LOOK_MEMBRANE
     vec3 rimC = mix(uRimColor, vec3(1.), .25);
     col = mix(mix(vColor * .35, col, uShellMosaic), rimC, fres * .7);
@@ -250,6 +252,16 @@ export function createContainers({ items, atlas, shape = 'cube', look = 'mosaic'
       if (best) best.point = worldRay.origin.clone().addScaledVector(worldRay.direction, best.distance);
       return best;
     },
+    /** Index of the container whose shape (grown by `margin`, 1 = exact) contains a point given in the containers'
+     *  own space (= worldRoot space), or -1. `skip` ignores one index. Used to keep exit points out of neighbours. */
+    containerAt(point, margin = 1, skip = -1) {
+      for (let i = 0; i < n; i++) {
+        if (i === skip) continue;
+        o.copy(point).applyMatrix4(inverses[i]);
+        if (round >= 0.5 ? o.lengthSq() < margin * margin : Math.max(Math.abs(o.x), Math.abs(o.y), Math.abs(o.z)) < margin) return i;
+      }
+      return -1;
+    },
     setHidden(i, value) { hidden[i] = value ? 1 : 0; geometry.attributes.aHidden.needsUpdate = true; },
     matrixOf: (i, out = new THREE.Matrix4()) => itemMatrix(items[i], out),
     /** A one-instance copy of container i at high tessellation, for transition effects (bulge / tear / peel). */
@@ -279,7 +291,7 @@ function hitSphere(o, d) {
 
 const BILLBOARD_VERT = /* glsl */`
 attribute vec3 aCenter; attribute float aSize, aTile, aPhase;
-uniform float uTime, uSizeScale; varying vec2 vUv; varying float vTile, vViewZ, vPhase;
+uniform float uTime, uSizeScale; varying vec2 vUv; varying float vViewZ; flat varying float vTile, vPhase;
 void main(){
   vec3 c = aCenter; c.y += sin(uTime * .6 + aPhase * 6.283) * aSize * .12 * FLOAT_AMOUNT;
   vec4 view = modelViewMatrix * vec4(c, 1.);
@@ -314,9 +326,9 @@ export function createSprites({ items, atlas, perItem = 8, size = 0.3, spread = 
   const material = new THREE.ShaderMaterial({
     uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...atlas.uniforms, uTime: { value: 0 }, uSizeScale: { value: 1 } },
     defines: { FLOAT_AMOUNT: '1.' }, fog: true, vertexShader: BILLBOARD_VERT,
-    fragmentShader: /* glsl */`uniform vec3 fogColor; uniform float fogNear, fogFar; varying vec2 vUv; varying float vTile, vViewZ; ${ATLAS_GLSL}
-      void main(){ float block = floor(vTile / 4096. + 1e-4), cell = vTile - block * 4096.;
-        vec2 ij = vec2(mod(cell, uCells), floor(cell / uCells + 1e-4)); vec2 uv = vec2(vUv.x, 1. - vUv.y);
+    fragmentShader: /* glsl */`uniform vec3 fogColor; uniform float fogNear, fogFar; varying vec2 vUv; varying float vViewZ; flat varying float vTile; ${ATLAS_GLSL}
+      void main(){ float tile = floor(vTile + .5), block = floor((tile + .5) / 4096.), cell = tile - block * 4096.;
+        float crow = floor((cell + .5) / uCells); vec2 ij = vec2(cell - crow * uCells, crow); vec2 uv = vec2(vUv.x, 1. - vUv.y);
         vec2 e = min(uv, 1. - uv); if (min(e.x, e.y) < .0) discard; float lod;
         vec3 col = atlasBlock(block, (ij + uv) / uCells, dFdx(uv) / uCells, dFdy(uv) / uCells, lod).rgb;
         col = mix(col, fogColor, smoothstep(fogNear, fogFar, vViewZ));
@@ -370,7 +382,7 @@ export function createImpostors({ items, atlas, tileOf }) {
   const material = new THREE.ShaderMaterial({
     uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...atlas.uniforms, uTime: { value: 0 }, uSizeScale: { value: 1 } },
     defines: { FLOAT_AMOUNT: '0.' }, fog: true, transparent: true, depthWrite: false, vertexShader: BILLBOARD_VERT,
-    fragmentShader: /* glsl */`uniform vec3 fogColor; uniform float fogNear, fogFar; varying vec2 vUv; varying float vTile, vViewZ, vPhase; ${ATLAS_GLSL}
+    fragmentShader: /* glsl */`uniform vec3 fogColor; uniform float fogNear, fogFar; varying vec2 vUv; varying float vViewZ; flat varying float vTile, vPhase; ${ATLAS_GLSL}
       void main(){ vec2 p = (vUv - .5) * 2.5; float r = length(p); if (r > 1.25) discard;
         float z = sqrt(max(0., 1. - min(r, 1.) * min(r, 1.)));
         vec2 uv = p / (1. + z) * .92 + .5; uv.y = 1. - uv.y; float lod;       // stereographic-ish bulge reads as a ball

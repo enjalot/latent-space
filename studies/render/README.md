@@ -161,3 +161,22 @@ through ordinary depth testing.
 - Interiors are a 512-image sample with a quick UMAP; the real sub-worlds come from the grid / cluster agents.
 - Transitions were judged from scrubbed frames and loops in headless Chromium, not felt at 60 fps on a device.
 - The game’s wand, HUD and kernel are not involved; these are standalone prototypes.
+
+## Fixes after the prototypes started using `proto/shared` (2026-11-11)
+
+Reported by the grid prototype (`proto/grid/SHARED-NOTES.md`), fixed in the shared modules, public API unchanged:
+
+- **Tile index and other per-instance constants were interpolated varyings.** Blocks whose tile index is a multiple
+  of the atlas column count sampled the neighbouring tile in speckles (19 of 375 in grid `world-v1`; every 16th
+  container in the test worlds here). Now `flat` varyings, and `atlasBlock()` rounds its index. The speckle in the
+  interior-mapping ("room") look was the same class of bug through a different variable: the per-instance seed fed a
+  hash, so a seed off by one ulp flipped floating thumbnails on and off per pixel. Before / after, same frame, old vs
+  new modules: `gsv:/data2/hunt-lab/render/shots/tile-index-before-after.png` (3,399 of 504,000 pixels changed) and
+  `room-look-before-after.png` (5,381 changed).
+- Fresnel `pow()` base clamped (was undefined for a slightly negative base).
+- `stage.stop()` cancels the queued frame: five stop/start pairs still give one render per animation frame.
+- The exit no longer ends inside a neighbouring container: it steps in from 2.6 half-sizes until the point is clear
+  (`exitDistance` overrides; `containers.containerAt()` is the test). Added `stage.setFogScale()`.
+- Verified in headless Chromium: `minimal.html?track=cluster` click → inside → Esc → outside; staged copies of the
+  grid and cluster prototypes on the fixed modules load, enter and exit with no console errors or warnings, with
+  their `shared-fixes.js` still applied on top.

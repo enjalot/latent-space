@@ -60,7 +60,9 @@ export function wrapAtlas(texture, index) {
 export const ATLAS_GLSL = /* glsl */`
 uniform sampler2D uMap; uniform float uCols, uBlockPx, uCells, uFaces; uniform vec2 uBlockUv;
 vec4 atlasBlock(float block, vec2 buv, vec2 dx, vec2 dy, out float lod){
-  vec2 bc = vec2(mod(block, uCols), floor(block / uCols + 1e-4));
+  block = floor(block + .5);                       // an index that arrives as 319.99997 must not land in column 19
+  float brow = floor((block + .5) / uCols);
+  vec2 bc = vec2(block - brow * uCols, brow);
   lod = log2(max(max(length(dx), length(dy)) * uBlockPx, 1e-6));
   float e = clamp(.5 * exp2(max(lod, 0.)) / uBlockPx, .5 / uBlockPx, .5);
   vec2 uv = (bc + clamp(buv, e, 1. - e)) * uBlockUv;

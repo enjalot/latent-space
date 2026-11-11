@@ -27,11 +27,13 @@ export const TREATMENTS = ['breach', 'peel', 'dive', 'tunnel', 'fade'];
  * @param {() => Promise<Interior>|Interior} o.interior   builder; the timeline holds before the reveal until it resolves
  * @param {'breach'|'peel'|'dive'|'tunnel'|'fade'} [o.treatment='breach']
  * @param {number} [o.duration=1.5]       seconds to enter; exit takes exitFactor * duration
+ * @param {number} [o.exitDistance]     where the exit ends, in container half-sizes outside the wall. Default: 2.6, or the
+ *                                        largest smaller step that is not inside (or within 8% of) a neighbouring container
  * @param {number} [o.scale=6]            how much bigger the world is once inside (the player is 1/scale as big)
  * @returns {{t, state, ready, play(), reverse(), scrub(t), update(dt, time), onState(cb), dispose()}}
  *   state: 'outside' | 'entering' | 'inside' | 'exiting'. Call update() every frame (before rendering).
  */
-export function createEnterTransition({ stage, containers, hit, interior: buildInterior, treatment = 'breach', duration = 1.5, scale = 6, exitFactor = 0.6, heroAtlas = null }) {
+export function createEnterTransition({ stage, containers, hit, interior: buildInterior, treatment = 'breach', duration = 1.5, scale = 6, exitFactor = 0.6, exitDistance = null, heroAtlas = null }) {
   const { camera, worldRoot, scene } = stage;
   const index = hit.index, item = containers.items[index];
   const M = itemMatrix(item), Minv = M.clone().invert();
@@ -141,7 +143,12 @@ export function createEnterTransition({ stage, containers, hit, interior: buildI
         const u = nOut.clone().transformDirection(Minv);                           // direction in unit space
         const k = isSphere ? 1 : 1 / Math.max(Math.abs(u.x), Math.abs(u.y), Math.abs(u.z));
         const hitU = u.multiplyScalar(k), E = hitU.clone().applyMatrix4(M);
-        const out = E.clone().addScaledVector(nOut, item.size * 2.6);
+        // end outside the wall, but never inside a neighbour (on a lattice 2.6 half-sizes out is the next block)
+        let out = null;
+        for (const k of exitDistance != null ? [exitDistance] : [2.6, 2, 1.5, 1.1, 0.8, 0.55, 0.38, 0.26, 0.18, 0.12, 0.06]) {
+          out = E.clone().addScaledVector(nOut, item.size * k);
+          if (exitDistance != null || !containers.containerAt || containers.containerAt(out, 1.08, index) < 0) break;
+        }
         look.lookAt(out, C, UP);
         camPlayer.copy(camera.position);
         setPath(out, now, new THREE.Quaternion().setFromRotationMatrix(look), camera.quaternion.clone(), hitU);
