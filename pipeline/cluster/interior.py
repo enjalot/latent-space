@@ -50,7 +50,7 @@ def leaf_stats(y, g):
 
 
 def work(job):
-    c, rows, world, make_atlas, seed, mode = job
+    c, rows, world, make_atlas, seed, mode, alpha = job
     import faiss
     faiss.omp_set_num_threads(1)
     t0 = time.time()
@@ -74,6 +74,10 @@ def work(job):
     else:
         y = np.random.default_rng(seed).normal(size=(n, 3))
     y = cubify(y.astype(np.float64))
+    if alpha > 0 and n > 1:
+        # blend toward equal mass (grid track, study 4b): alpha 1 = per-axis rank transform, fills the box
+        rank = np.argsort(np.argsort(y, axis=0, kind='stable'), axis=0) / (n - 1) * 2 - 1
+        y = (1 - alpha) * y + alpha * rank
     t_umap = time.time() - t0
 
     sweep = [leaf_stats(y, g) for g in GRIDS]
@@ -175,6 +179,7 @@ def main():
     ap.add_argument('--only', default=None, help='comma list of cluster ids')
     ap.add_argument('--coords', default='umap', choices=['umap', 'global'],
                     help="umap = fresh 3D UMAP per cluster; global = members' positions in the global BL layout, rescaled")
+    ap.add_argument('--blend', type=float, default=0.0, help='0 = shape-preserving cube frame, 1 = per-axis rank transform (equal mass)')
     ap.add_argument('--tag', default='', help='suffix for the study / preview JSON names')
     a = ap.parse_args()
     world = Path(a.world)
@@ -185,7 +190,7 @@ def main():
     order = np.argsort(labels, kind='stable')
     bounds = np.searchsorted(labels[order], np.arange(k + 1))
     ids = range(k) if not a.only else [int(x) for x in a.only.split(',')]
-    jobs = [(c, order[bounds[c]:bounds[c + 1]].astype(np.int64), world, not a.no_atlas, SEED + c, a.coords) for c in ids]
+    jobs = [(c, order[bounds[c]:bounds[c + 1]].astype(np.int64), world, not a.no_atlas, SEED + c, a.coords, a.blend) for c in ids]
     jobs.sort(key=lambda j: -len(j[1]))
     t0 = time.time()
     out = []
@@ -199,7 +204,7 @@ def main():
     previews = {r['id']: r.pop('preview') for r in out}
     FIG.mkdir(parents=True, exist_ok=True)
     dump(FIG / f'interior-previews-{a.name}{a.tag}.json', previews)
-    summary = {'labels': a.name, 'coords': a.coords, 'k': k, 'targetLeaf': TARGET_LEAF, 'perLeaf': PER_LEAF, 'wallSeconds': total, 'workers': a.workers,
+    summary = {'labels': a.name, 'coords': a.coords, 'blend': a.blend, 'k': k, 'targetLeaf': TARGET_LEAF, 'perLeaf': PER_LEAF, 'wallSeconds': total, 'workers': a.workers,
                'cpuSeconds': round(sum(r['seconds'] for r in out), 1),
                'atlasBytes': int(sum(r['atlasBytes'] for r in out)), 'atlasPages': int(sum(r['atlasPages'] for r in out)),
                'atlasTiles': int(sum(r['atlasTiles'] for r in out)), 'leaves': int(sum(r['leaf']['occupied'] for r in out)),

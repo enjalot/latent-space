@@ -333,3 +333,11 @@ mean over containers; difference to the fresh UMAP with a 95% interval over cont
 
 JSON: `interiors-cleiden_f2048_k150_s1{,-umap,-global-old,-global-md00,-global-md03,-global-md06,-layer-umap,-layer-mean-old,-layer-mean-md03}.json`
 (the untagged file is the bundle).
+
+**Flyable interior variants** (same 153 containers and top level; prototype keys 4 / 5 / 6):
+
+| bundle | interior | score | images in leaves > 300 | largest leaf | atlas |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `world-v1-cleiden` (4) | centroid-layer global positions, rescaled | 21.3% | 72% | 6,975 | 58.9 MB |
+| `world-v1-cleiden-umap` (5) | fresh 3D UMAP per container | 26.0% | 6% | 771 | 94.6 MB |
+| `world-v1-cleiden-blend` (6) | global positions blended half-way to equal mass (per-axis rank, α 0.5) | 21.1% | 34% | 2,322 | 81.5 MB |

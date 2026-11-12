@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build world bundles. Usage: run_worlds.sh v1|alt|cleiden
+# Build world bundles. Usage: run_worlds.sh v1|alt|cleiden|cleiden-variants
 set -uo pipefail
 cd "$(dirname "$0")"
 PY=/data2/hunt-lab/cluster/venv/bin/python; W=/data2/hunt-lab/cluster
@@ -26,5 +26,13 @@ cleiden)
   # same containers, fresh UMAP interiors, numbers only (paired comparison; no atlas, scratch dir)
   $PY -u interior.py $A --world $W/work/scratch-cleiden-umap --workers 8 --coords umap --no-atlas --tag=-umap
   OMP_NUM_THREADS=2 $PY -u bundle.py $A --world $W/world-v1-cleiden --layout umap-relaxed --method "Leiden (CPM) over 2,048 e-means centroids, balanced; interiors = global BL positions rescaled"
+  ;;
+cleiden-variants)
+  # same 153 containers and top level as world-v1-cleiden; only the interiors differ
+  A=cleiden_f2048_k150_s1
+  $PY -u interior.py $A --world $W/world-v1-cleiden-umap --workers 8 --coords umap --tag=-umap
+  OMP_NUM_THREADS=4 $PY -u bundle.py $A --world $W/world-v1-cleiden-umap --layout umap-relaxed --interiors-tag=-umap --method "Leiden over 2,048 centroids; interiors = fresh 3D UMAP per container"
+  HUNT_GLOBAL_COORDS=$W/work/layer/k65536/mean-old.coords3d.f32.npy $PY -u interior.py $A --world $W/world-v1-cleiden-blend --workers 8 --coords global --blend 0.5 --tag=-layer-mean-old-blend05
+  OMP_NUM_THREADS=4 $PY -u bundle.py $A --world $W/world-v1-cleiden-blend --layout umap-relaxed --interiors-tag=-layer-mean-old-blend05 --method "Leiden over 2,048 centroids; interiors = centroid-layer global positions, blended half-way to equal mass"
   ;;
 esac

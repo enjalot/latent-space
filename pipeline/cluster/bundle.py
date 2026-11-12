@@ -34,6 +34,7 @@ def main():
     ap.add_argument('--layout', default='force')
     ap.add_argument('--motes-from', type=int, default=None, help='cluster ids >= this are wilderness motes')
     ap.add_argument('--method', default='')
+    ap.add_argument('--interiors-tag', default='', help='read studies/cluster/interiors-<name><tag>.json')
     a = ap.parse_args()
     world = Path(a.world)
     (world / 'mosaic').mkdir(parents=True, exist_ok=True)
@@ -43,7 +44,7 @@ def main():
     lay = json.loads((STUDY / f'layout-{a.name}.json').read_text())
     geo = lay['geometry'][a.layout]
     sh = {c['id']: c for c in json.loads((STUDY / f'sheets-{a.name}.json').read_text())['clusters']}
-    inter = {c['id']: c for c in json.loads((STUDY / f'interiors-{a.name}.json').read_text())['clusters']}
+    inter = {c['id']: c for c in json.loads((STUDY / f'interiors-{a.name}{a.interiors_tag}.json').read_text())['clusters']}
     cent = centroids_of(z, labels, k)
     pos = np.array(geo['pos'])
     th = Thumbs()

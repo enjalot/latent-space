@@ -5,7 +5,7 @@ import { BUNDLES } from './world.js';
 
 export const SCHEMA = [
   { section: 'World' },
-  { key: 'world', label: 'clustering', type: 'select', options: Object.keys(BUNDLES), names: BUNDLES, def: 'world-v1', hint: 'reloads · keys 1 2 3 4' },
+  { key: 'world', label: 'clustering', type: 'select', options: Object.keys(BUNDLES), names: BUNDLES, def: 'world-v1', hint: 'reloads · keys 1–6' },
   { key: 'wild', label: 'wilderness', type: 'select', options: ['dust', 'cells', 'hidden'], names: { dust: 'drifting dust (bubbles of pictures)', cells: 'same as clusters', hidden: 'left out' }, def: 'dust', hint: 'EVoC only: the 200 stray groups' },
   { section: 'Clusters' },
   { key: 'shape', label: 'shape', type: 'select', options: ['sphere', 'ellipsoid', 'rounded', 'blob'], names: { sphere: 'sphere', ellipsoid: 'ellipsoid (old-map axes)', rounded: 'rounded cube', blob: 'blob (low-poly)' }, def: 'sphere' },
