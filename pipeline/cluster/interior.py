@@ -24,6 +24,7 @@ TARGET_LEAF = 74          # mean images per occupied leaf (the current game's me
 PER_LEAF = 8              # images offered per leaf (the current game's fan)
 TILE = 64
 PAGE = 32                 # tiles per atlas side
+GLOBAL_PATH = os.environ.get('HUNT_GLOBAL_COORDS')   # N x 3 layout for --coords global (default: the existing BL map)
 GRIDS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 20, 24, 28, 32, 40, 48, 64]
 
 
@@ -49,21 +50,24 @@ def leaf_stats(y, g):
 
 
 def work(job):
-    c, rows, world, make_atlas, seed = job
+    c, rows, world, make_atlas, seed, mode = job
     import faiss
     faiss.omp_set_num_threads(1)
     t0 = time.time()
     n = len(rows)
     xc = load_full()
-    x = np.asarray(xc[rows], dtype=np.float32)
-    x = unit(x - x.mean(0))
+    xg = np.asarray(xc[rows], dtype=np.float32)   # global frame (collection mean removed), unit
+    x = unit(xg - xg.mean(0))
     d = min(50, n - 1, x.shape[1])
     if n >= 8:
         from sklearn.decomposition import PCA
         p = unit(PCA(n_components=d, svd_solver='randomized', random_state=seed).fit_transform(x)).astype(np.float32)
     else:
         p = x
-    if n >= 16:
+    if mode == 'global':
+        # the members' positions in the one global 3D layout, rescaled (isotropically) to fill the interior
+        y = np.load(GLOBAL_PATH or COORDS3D, mmap_mode='r')[rows].astype(np.float64)
+    elif n >= 16:
         import umap
         y = umap.UMAP(n_components=3, n_neighbors=min(15, n - 1), min_dist=0.1, metric='cosine',
                       random_state=seed, n_jobs=1).fit_transform(p)
@@ -76,7 +80,7 @@ def work(job):
     g = next((s['g'] for s in sweep if s['mean'] <= TARGET_LEAF), GRIDS[-1])
     cid = cells(y, g)
     order = np.argsort(cid, kind='stable')
-    rows, y, p, cid = rows[order], y[order], p[order], cid[order]
+    rows, y, p, cid, xg = rows[order], y[order], p[order], cid[order], xg[order]
     uniq, start, count = np.unique(cid, return_index=True, return_counts=True)
 
     # interior neighbour preservation
@@ -96,6 +100,12 @@ def work(job):
         cn = np.stack([cid[te] % g, cid[te] // g % g, cid[te] // (g * g)], 2)
         pres['sameOrAdjacentLeaf'] = float((np.abs(cn - cq[:, None]).max(2) <= 1).mean())
         pres['randomSameLeaf'] = float(((count / n) ** 2).sum())
+        # same score against a truth neither interior was fitted on: exact cosine among members in the
+        # global 1152-d frame (what F4 used)
+        tg = np.argsort(-(xg[q] @ xg.T), axis=1)[:, :kk + 1]
+        tg = np.stack([r[r != qi][:kk] for r, qi in zip(tg, q)])
+        pres['knn3dGlobalTruth'] = float(np.mean([len(set(a) & set(b)) / kk for a, b in zip(tg, t3)]))
+        pres['sameLeafGlobalTruth'] = float((cid[tg] == cid[q][:, None]).mean())
 
     # sub-cluster landmarks
     landmarks = []
@@ -163,6 +173,9 @@ def main():
     ap.add_argument('--workers', type=int, default=10)
     ap.add_argument('--no-atlas', action='store_true')
     ap.add_argument('--only', default=None, help='comma list of cluster ids')
+    ap.add_argument('--coords', default='umap', choices=['umap', 'global'],
+                    help="umap = fresh 3D UMAP per cluster; global = members' positions in the global BL layout, rescaled")
+    ap.add_argument('--tag', default='', help='suffix for the study / preview JSON names')
     a = ap.parse_args()
     world = Path(a.world)
     (world / 'clusters').mkdir(parents=True, exist_ok=True)
@@ -172,7 +185,7 @@ def main():
     order = np.argsort(labels, kind='stable')
     bounds = np.searchsorted(labels[order], np.arange(k + 1))
     ids = range(k) if not a.only else [int(x) for x in a.only.split(',')]
-    jobs = [(c, order[bounds[c]:bounds[c + 1]].astype(np.int64), world, not a.no_atlas, SEED + c) for c in ids]
+    jobs = [(c, order[bounds[c]:bounds[c + 1]].astype(np.int64), world, not a.no_atlas, SEED + c, a.coords) for c in ids]
     jobs.sort(key=lambda j: -len(j[1]))
     t0 = time.time()
     out = []
@@ -185,14 +198,14 @@ def main():
     total = round(time.time() - t0, 1)
     previews = {r['id']: r.pop('preview') for r in out}
     FIG.mkdir(parents=True, exist_ok=True)
-    dump(FIG / f'interior-previews-{a.name}.json', previews)
-    summary = {'labels': a.name, 'k': k, 'targetLeaf': TARGET_LEAF, 'perLeaf': PER_LEAF, 'wallSeconds': total, 'workers': a.workers,
+    dump(FIG / f'interior-previews-{a.name}{a.tag}.json', previews)
+    summary = {'labels': a.name, 'coords': a.coords, 'k': k, 'targetLeaf': TARGET_LEAF, 'perLeaf': PER_LEAF, 'wallSeconds': total, 'workers': a.workers,
                'cpuSeconds': round(sum(r['seconds'] for r in out), 1),
                'atlasBytes': int(sum(r['atlasBytes'] for r in out)), 'atlasPages': int(sum(r['atlasPages'] for r in out)),
                'atlasTiles': int(sum(r['atlasTiles'] for r in out)), 'leaves': int(sum(r['leaf']['occupied'] for r in out)),
                'clusters': out}
     if not a.only:
-        dump(STUDY / f'interiors-{a.name}.json', summary)
+        dump(STUDY / f'interiors-{a.name}{a.tag}.json', summary)
 
 
 if __name__ == '__main__':

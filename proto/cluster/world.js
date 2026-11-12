@@ -11,8 +11,9 @@ export const BUNDLES = {
   'world-v1': 'e-means · 150 clusters',
   'world-v1-leiden': 'balanced Leiden · 171 clusters',
   'world-v1-alt': 'EVoC · 126 clusters + 200 wilderness motes',
+  'world-v1-cleiden': 'Leiden over 2,048 centroids · 153 clusters · interiors are the global map, rescaled',
 };
-export const BUNDLE_SHORT = { 'world-v1': 'e-means', 'world-v1-leiden': 'Leiden', 'world-v1-alt': 'EVoC + wilderness' };
+export const BUNDLE_SHORT = { 'world-v1': 'e-means', 'world-v1-leiden': 'Leiden', 'world-v1-alt': 'EVoC + wilderness', 'world-v1-cleiden': 'centroid Leiden' };
 const SUBSETS = ['covers', 'medium', 'embellishments', 'plates'];
 
 async function texture(url, anisotropy = 4) {

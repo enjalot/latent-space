@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build world bundles. Usage: run_worlds.sh v1|alt
+# Build world bundles. Usage: run_worlds.sh v1|alt|cleiden
 set -uo pipefail
 cd "$(dirname "$0")"
 PY=/data2/hunt-lab/cluster/venv/bin/python; W=/data2/hunt-lab/cluster
@@ -15,5 +15,16 @@ alt)
   OMP_NUM_THREADS=4 $PY -u layout.py $A --fills 0.08
   $PY -u interior.py $A --world $W/world-v1-alt --workers 8
   OMP_NUM_THREADS=2 $PY -u bundle.py $A --world $W/world-v1-alt --layout centroid-umap --motes-from 126 --method "EVoC layer 4 (126 clusters) + confident reassignment + 200 wilderness motes"
+  ;;
+cleiden)
+  # Leiden over 2,048 fine centroids (F4 recipe), interiors = members' global BL positions, rescaled
+  A=cleiden_f2048_k150_s1
+  [ -f $W/work/labels/$A.i32.npy ] || $PY -u centroid_leiden.py --fine 2048 --target 150 --seed 1
+  OMP_NUM_THREADS=2 $PY -u sheets.py $A
+  OMP_NUM_THREADS=4 $PY -u layout.py $A --fills 0.08
+  $PY -u interior.py $A --world $W/world-v1-cleiden --workers 8 --coords global
+  # same containers, fresh UMAP interiors, numbers only (paired comparison; no atlas, scratch dir)
+  $PY -u interior.py $A --world $W/work/scratch-cleiden-umap --workers 8 --coords umap --no-atlas --tag=-umap
+  OMP_NUM_THREADS=2 $PY -u bundle.py $A --world $W/world-v1-cleiden --layout umap-relaxed --method "Leiden (CPM) over 2,048 e-means centroids, balanced; interiors = global BL positions rescaled"
   ;;
 esac

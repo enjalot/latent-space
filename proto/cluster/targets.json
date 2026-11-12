@@ -436,5 +436,151 @@
    "off": 3269512,
    "len": 12514
   }
+ ],
+ "world-v1-cleiden": [
+  {
+   "row": 666237,
+   "cluster": 152,
+   "leaf": 6,
+   "index": 807,
+   "onTile": false,
+   "leafCount": 884,
+   "subset": 2,
+   "shard": 189,
+   "off": 3307294,
+   "len": 7180
+  },
+  {
+   "row": 183584,
+   "cluster": 126,
+   "leaf": 2,
+   "index": 1388,
+   "onTile": false,
+   "leafCount": 376,
+   "subset": 1,
+   "shard": 59,
+   "off": 9722524,
+   "len": 6640
+  },
+  {
+   "row": 427570,
+   "cluster": 60,
+   "leaf": 69,
+   "index": 5469,
+   "onTile": true,
+   "leafCount": 69,
+   "subset": 2,
+   "shard": 72,
+   "off": 9401056,
+   "len": 5036
+  },
+  {
+   "row": 53850,
+   "cluster": 121,
+   "leaf": 39,
+   "index": 2180,
+   "onTile": false,
+   "leafCount": 85,
+   "subset": 0,
+   "shard": 26,
+   "off": 1419868,
+   "len": 3302
+  },
+  {
+   "row": 784144,
+   "cluster": 7,
+   "leaf": 169,
+   "index": 12512,
+   "onTile": false,
+   "leafCount": 29,
+   "subset": 3,
+   "shard": 43,
+   "off": 4131294,
+   "len": 7862
+  },
+  {
+   "row": 70011,
+   "cluster": 1,
+   "leaf": 119,
+   "index": 10828,
+   "onTile": false,
+   "leafCount": 2028,
+   "subset": 1,
+   "shard": 4,
+   "off": 1955560,
+   "len": 4094
+  },
+  {
+   "row": 394220,
+   "cluster": 148,
+   "leaf": 27,
+   "index": 1205,
+   "onTile": false,
+   "leafCount": 1026,
+   "subset": 2,
+   "shard": 56,
+   "off": 5598708,
+   "len": 7582
+  },
+  {
+   "row": 526176,
+   "cluster": 5,
+   "leaf": 50,
+   "index": 953,
+   "onTile": false,
+   "leafCount": 430,
+   "subset": 2,
+   "shard": 120,
+   "off": 11772864,
+   "len": 9422
+  },
+  {
+   "row": 232790,
+   "cluster": 50,
+   "leaf": 91,
+   "index": 3377,
+   "onTile": false,
+   "leafCount": 3863,
+   "subset": 1,
+   "shard": 83,
+   "off": 9943920,
+   "len": 4708
+  },
+  {
+   "row": 693488,
+   "cluster": 20,
+   "leaf": 40,
+   "index": 8741,
+   "onTile": false,
+   "leafCount": 6263,
+   "subset": 2,
+   "shard": 202,
+   "off": 7078398,
+   "len": 11648
+  },
+  {
+   "row": 965631,
+   "cluster": 8,
+   "leaf": 9,
+   "index": 1437,
+   "onTile": false,
+   "leafCount": 1283,
+   "subset": 3,
+   "shard": 131,
+   "off": 11291150,
+   "len": 11416
+  },
+  {
+   "row": 152092,
+   "cluster": 43,
+   "leaf": 50,
+   "index": 4035,
+   "onTile": false,
+   "leafCount": 2101,
+   "subset": 1,
+   "shard": 44,
+   "off": 3269512,
+   "len": 12514
+  }
  ]
 }

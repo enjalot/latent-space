@@ -17,7 +17,7 @@ PACK = RELEASE / 'chunks/bl-siglip2-160-stream-20260907a'
 SUBSETS = ['covers', 'medium', 'embellishments', 'plates']
 ROOT = Path('/data2/hunt-lab/cluster'); AUX = ROOT / 'proto-aux'
 HERE = Path(__file__).resolve().parent
-BUNDLES = ['world-v1', 'world-v1-leiden', 'world-v1-alt']
+BUNDLES = ['world-v1', 'world-v1-leiden', 'world-v1-alt', 'world-v1-cleiden']
 
 points = np.memmap(PACK / 'point_index.bin', dtype=np.dtype([('subset', 'u1'), ('pad', 'u1'), ('thumb', '<u4'), ('pad2', '<u2')]), mode='r')
 offsets = {i: np.memmap(RELEASE / 'thumbs/bl' / n / 'offsets.bin', dtype='<u4', mode='r').reshape(-1, 2) for i, n in enumerate(SUBSETS)}

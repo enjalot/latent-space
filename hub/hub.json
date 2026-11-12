@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-11",
+  "updated": "2026-11-12",
   "sections": [
     {
       "title": "Play",
@@ -13,7 +13,7 @@
         },
         {
           "name": "Cluster prototype",
-          "desc": "100–200 clusters as simple shapes. Enter one to see its sub-world.",
+          "desc": "100–200 clusters as simple shapes. Enter one to see its sub-world. Four worlds: keys 1–4 (4 = Leiden over centroids, global interiors).",
           "url": "cluster-proto/",
           "status": "ready"
         },

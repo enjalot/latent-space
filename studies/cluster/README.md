@@ -285,3 +285,51 @@ Contact-sheet images: `/data2/hunt-lab/cluster/figures/sheets/<labels>/<id>-<str
 noise sheets: `figures/noise/evoc_s1_L4/`.
 
 Gallery source (served copy lives at `~/.agent/hunt-lab/cluster-gallery/`): `gallery-src/`.
+
+## Leiden over centroids and global interiors (2026-11-12, follow-up to ruler F4)
+
+Bundle: `/data2/hunt-lab/cluster/world-v1-cleiden/` (key `4` in the cluster prototype). The ruler's F4
+page found, on OpenAlex and MONET at 4M, that Leiden over fine centroids keeps more neighbours than
+e-means at 150 containers and that global positions match a fresh per-container UMAP. This repeats
+both on BL 1.08M. Build: `pipeline/cluster/run_worlds.sh cleiden`, then `centroid_layer.py`.
+
+**Containers** (share of the exact 15 nearest in the query's container, 20,000 queries):
+
+| method | k | share | sizes min / median / max | Gini |
+| --- | ---: | ---: | --- | ---: |
+| e-means | 150 | 68.1% | 2,584 / 6,790 / 20,768 | 0.20 |
+| **Leiden over 2,048 centroids, seed 1** | 153 | **70.8%** | 1,863 / 6,744 / 17,633 | 0.27 |
+| Leiden over 2,048 centroids, seed 2 | 150 | 71.4% | 1,969 / 6,723 / 20,210 | 0.26 |
+| balanced Leiden over points (world-v1-leiden) | 171 | 75.0% | 1,161 / 6,236 / 12,079 | 0.23 |
+
+The lead over e-means is +2.7 to +3.3 points, smaller than F4's +8.0 (OpenAlex) and +5.9 (MONET).
+BL has one centroid per 528 images here, as in F4. Run time 18 s on CPU including the e-means fit.
+
+**Interiors** (the same 153 containers; 1,000 sampled members each; truth = exact cosine among the
+members in the centred 1,152-d space; score = share of the true 15 found among the 15 nearest in 3D;
+mean over containers; difference to the fresh UMAP with a 95% interval over containers):
+
+| interior coordinates | score | vs fresh UMAP | images in leaves > 300 | largest leaf |
+| --- | ---: | --- | ---: | ---: |
+| fresh 3D UMAP per container (what world-v1 does) | 26.0% | | 6% | 771 |
+| existing BL map (UMAP, min_dist 0, uncentred vectors) | 14.0% | −12.0 ± 0.7 | 72% | 7,690 |
+| grid track's fresh global UMAP, min_dist 0 / 0.3 / 0.6 | 12.7 / 11.7 / 9.9% | −13.3 / −14.3 / −16.1 | 72 / 61 / 50% | 8,116 / 3,497 / 2,205 |
+| 65,536-centroid layer, centroids at member means in the BL map (**bundle**) | 21.3% | −4.8 ± 0.4 | 72% | 6,975 |
+| centroid layer, centroids at member means in the fresh global UMAP (min_dist 0.3) | 21.5% | −4.5 ± 0.4 | 65% | 4,660 |
+| centroid layer, centroids laid out by their own global 3D UMAP | 21.6% | −4.4 ± 0.4 | 69% | 5,659 |
+
+- A plain global map is 12 to 16 points worse inside a container than a fresh UMAP. This matches F4's
+  network-alone row (about −10).
+- The fine centroid layer recovers most of it, but not all: −4.4 to −4.8 points on BL, where F4 measured
+  a tie. Not the same construction: F4's centroids were projected through a trained network and there
+  were 262K of them for 4M points (15 each; here 16.5 each).
+- Where the centroids sit hardly matters (21.3 to 21.6%), so the existing BL geography can be kept.
+- Rescaled global positions are clumpy at the leaf grid: 65 to 72% of images sit in leaves of more than
+  300, against 6% for a fresh UMAP. The grid track's equal-mass blend is the known remedy; not tried here.
+- Cost: centroid layer 5 min (e-means 65,536 centroids) + 30 s placement for all 1.08M images, against
+  98 s wall on 8 workers for 153 per-container UMAPs. At BL size the fresh UMAPs are not the expensive part.
+- Not done: seeds for the interiors, other centroid counts, a second home, equal-mass blending, any
+  judgment of how it plays.
+
+JSON: `interiors-cleiden_f2048_k150_s1{,-umap,-global-old,-global-md00,-global-md03,-global-md06,-layer-umap,-layer-mean-old,-layer-mean-md03}.json`
+(the untagged file is the bundle).
