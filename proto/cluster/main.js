@@ -153,7 +153,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyK') { knobs.setOpen(!$('knobs').classList.contains('open')); syncKnobClass(); }
   if (e.code === 'KeyP') knobs.set('stats', !state.stats);
   if (e.code === 'KeyL') knobs.set('lines', !state.lines);
-  const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'].indexOf(e.code);
+  const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7'].indexOf(e.code);
   if (n >= 0 && !transition) knobs.set('world', Object.keys(BUNDLES)[n]);
 });
 
@@ -299,7 +299,7 @@ for (const b of $('lift').children) {
 // ---- help ----------------------------------------------------------------------------------------------------------
 const help = $('help');
 help.textContent = touch ? 'Drag to look. Lower-left: move; ▲ ▼ rise and descend. Tap a cluster to shrink into it; tap a picture inside to open its leaf.'
-  : 'Drag to look · WASD to fly (Space / Shift up / down, Ctrl fast) · click a cluster to shrink into it · click a picture inside to open its leaf · H hunt · K knobs · 1–6 clustering';
+  : 'Drag to look · WASD to fly (Space / Shift up / down, Ctrl fast) · click a cluster to shrink into it · click a picture inside to open its leaf · H hunt · K knobs · 1–7 clustering';
 let helpGone = false; function dismissHelp() { if (helpGone) return; helpGone = true; setTimeout(() => help.classList.add('gone'), 5000); }
 
 // ---- frame -----------------------------------------------------------------------------------------------------------

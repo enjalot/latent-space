@@ -25,6 +25,7 @@ PER_LEAF = 8              # images offered per leaf (the current game's fan)
 TILE = 64
 PAGE = 32                 # tiles per atlas side
 GLOBAL_PATH = os.environ.get('HUNT_GLOBAL_COORDS')   # N x 3 layout for --coords global (default: the existing BL map)
+REFINE_EPOCHS = int(os.environ.get('HUNT_REFINE_EPOCHS', '50'))
 GRIDS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 20, 24, 28, 32, 40, 48, 64]
 
 
@@ -64,7 +65,7 @@ def work(job):
         p = unit(PCA(n_components=d, svd_solver='randomized', random_state=seed).fit_transform(x)).astype(np.float32)
     else:
         p = x
-    if mode == 'global':
+    if mode in ('global', 'refine'):
         # the members' positions in the one global 3D layout, rescaled (isotropically) to fill the interior
         y = np.load(GLOBAL_PATH or COORDS3D, mmap_mode='r')[rows].astype(np.float64)
     elif n >= 16:
@@ -73,6 +74,15 @@ def work(job):
                       random_state=seed, n_jobs=1).fit_transform(p)
     else:
         y = np.random.default_rng(seed).normal(size=(n, 3))
+    moved = None
+    if mode == 'refine' and n >= 16:
+        # second stage: a short UMAP of the members only, started from their global positions
+        import umap
+        y0 = cubify(y.astype(np.float64))
+        y = umap.UMAP(n_components=3, n_neighbors=min(15, n - 1), min_dist=0.1, metric='cosine', init=y0.astype(np.float32),
+                      n_epochs=REFINE_EPOCHS, random_state=seed, n_jobs=1).fit_transform(p)
+        y = cubify(y.astype(np.float64))
+        moved = float(np.median(np.linalg.norm(y - y0, axis=1)))   # cube units; the cube is 2 wide
     y = cubify(y.astype(np.float64))
     if alpha > 0 and n > 1:
         # blend toward equal mass (grid track, study 4b): alpha 1 = per-axis rank transform, fills the box
@@ -166,7 +176,7 @@ def work(job):
     prev = rng.choice(n, min(n, 2500), replace=False)
     preview = {'xyz': np.round(y[prev], 3).tolist(), 'sub': (sub[prev].tolist() if ks else None)}
     return {'id': int(c), 'count': int(n), 'grid': int(g), 'leaf': chosen, 'gridSweep': sweep, 'preservation': {k_: round(v, 4) for k_, v in pres.items()},
-            'landmarks': len(landmarks), 'atlasPages': pages, 'atlasTiles': len(tiles), 'atlasBytes': atlas_bytes,
+            'moved': moved, 'landmarks': len(landmarks), 'atlasPages': pages, 'atlasTiles': len(tiles), 'atlasBytes': atlas_bytes,
             'umapSeconds': round(t_umap, 1), 'seconds': round(time.time() - t0, 1), 'preview': preview}
 
 
@@ -177,7 +187,7 @@ def main():
     ap.add_argument('--workers', type=int, default=10)
     ap.add_argument('--no-atlas', action='store_true')
     ap.add_argument('--only', default=None, help='comma list of cluster ids')
-    ap.add_argument('--coords', default='umap', choices=['umap', 'global'],
+    ap.add_argument('--coords', default='umap', choices=['umap', 'global', 'refine'],
                     help="umap = fresh 3D UMAP per cluster; global = members' positions in the global BL layout, rescaled")
     ap.add_argument('--blend', type=float, default=0.0, help='0 = shape-preserving cube frame, 1 = per-axis rank transform (equal mass)')
     ap.add_argument('--tag', default='', help='suffix for the study / preview JSON names')

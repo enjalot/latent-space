@@ -14,8 +14,9 @@ export const BUNDLES = {
   'world-v1-cleiden': 'Leiden over 2,048 centroids · 153 clusters · interiors are the global map, rescaled',
   'world-v1-cleiden-umap': 'Leiden over 2,048 centroids · 153 clusters · interiors are a fresh UMAP per cluster',
   'world-v1-cleiden-blend': 'Leiden over 2,048 centroids · 153 clusters · global interiors blended half-way to equal mass',
+  'world-v1-cleiden-refine': 'Leiden over 2,048 centroids · 153 clusters · global interiors refined by a short UMAP per cluster',
 };
-export const BUNDLE_SHORT = { 'world-v1': 'e-means', 'world-v1-leiden': 'Leiden', 'world-v1-alt': 'EVoC + wilderness', 'world-v1-cleiden': 'centroid Leiden · global', 'world-v1-cleiden-umap': '· fresh UMAP', 'world-v1-cleiden-blend': '· blended' };
+export const BUNDLE_SHORT = { 'world-v1': 'e-means', 'world-v1-leiden': 'Leiden', 'world-v1-alt': 'EVoC + wilderness', 'world-v1-cleiden': 'centroid Leiden · global', 'world-v1-cleiden-umap': '· fresh UMAP', 'world-v1-cleiden-blend': '· blended', 'world-v1-cleiden-refine': '· refined' };
 const SUBSETS = ['covers', 'medium', 'embellishments', 'plates'];
 
 async function texture(url, anisotropy = 4) {

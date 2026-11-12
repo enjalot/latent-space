@@ -34,5 +34,8 @@ cleiden-variants)
   OMP_NUM_THREADS=4 $PY -u bundle.py $A --world $W/world-v1-cleiden-umap --layout umap-relaxed --interiors-tag=-umap --method "Leiden over 2,048 centroids; interiors = fresh 3D UMAP per container"
   HUNT_GLOBAL_COORDS=$W/work/layer/k65536/mean-old.coords3d.f32.npy $PY -u interior.py $A --world $W/world-v1-cleiden-blend --workers 8 --coords global --blend 0.5 --tag=-layer-mean-old-blend05
   OMP_NUM_THREADS=4 $PY -u bundle.py $A --world $W/world-v1-cleiden-blend --layout umap-relaxed --interiors-tag=-layer-mean-old-blend05 --method "Leiden over 2,048 centroids; interiors = centroid-layer global positions, blended half-way to equal mass"
+  # second stage: 200-epoch UMAP per container started from the global positions
+  HUNT_REFINE_EPOCHS=200 HUNT_GLOBAL_COORDS=$W/work/layer/k65536/mean-old.coords3d.f32.npy $PY -u interior.py $A --world $W/world-v1-cleiden-refine --workers 8 --coords refine --tag=-refine-e200
+  OMP_NUM_THREADS=4 $PY -u bundle.py $A --world $W/world-v1-cleiden-refine --layout umap-relaxed --interiors-tag=-refine-e200 --method "Leiden over 2,048 centroids; interiors = global positions refined by a 200-epoch UMAP per container"
   ;;
 esac

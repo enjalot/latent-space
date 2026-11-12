@@ -341,3 +341,20 @@ JSON: `interiors-cleiden_f2048_k150_s1{,-umap,-global-old,-global-md00,-global-m
 | `world-v1-cleiden` (4) | centroid-layer global positions, rescaled | 21.3% | 72% | 6,975 | 58.9 MB |
 | `world-v1-cleiden-umap` (5) | fresh 3D UMAP per container | 26.0% | 6% | 771 | 94.6 MB |
 | `world-v1-cleiden-blend` (6) | global positions blended half-way to equal mass (per-axis rank, α 0.5) | 21.1% | 34% | 2,322 | 81.5 MB |
+
+**Second-stage refinement on CPU** (2026-11-12). Each container's members start at their global
+positions and a short UMAP of the members only (15 neighbours, min_dist 0.1) runs for a fixed number
+of epochs. Same score and containers as above; "axis agreement" is the mean rank correlation, axis by
+axis, between a member's global and final interior coordinate (0 = unrelated orientation).
+
+| interior | score | vs fresh UMAP | images in leaves > 300 | largest leaf | axis agreement | wall, 8 workers |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| global positions (key 4) | 21.3% | −4.8 ± 0.4 | 72% | 6,975 | 1 | 21 s |
+| refined, 20 epochs | 19.3% | −6.7 ± 0.2 | 7% | 654 | 0.67 | 39 s |
+| refined, 50 epochs | 22.7% | −3.3 ± 0.2 | 6% | 832 | 0.63 | 42 s |
+| **refined, 200 epochs** (`world-v1-cleiden-refine`, key 7) | 25.4% | −0.6 ± 0.1 | 5% | 623 | 0.58 | 67 s |
+| fresh UMAP (key 5) | 26.0% | | 6% | 771 | −0.01 | 98–140 s |
+
+Clumping is gone after 20 epochs; the neighbour score needs about 200. The refined interior keeps the
+global orientation (0.58) where a fresh UMAP has none. Not measured: seeds, whether a new image can
+be placed into a refined interior, cost at MONET container sizes (650K members).
