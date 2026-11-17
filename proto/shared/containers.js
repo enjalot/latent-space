@@ -59,8 +59,8 @@ void main(){
 }`;
 
 const FRAG = /* glsl */`
-uniform float uRound, uTime, uOpen, uPeel, uNearFade, uTintLod, uRim, uShellAlpha, uShellMosaic, uInside, uTriScale, uLodBias;
-uniform vec3 uHit, uRimColor, fogColor; uniform float fogNear, fogFar;
+uniform float uRound, uTime, uOpen, uPeel, uNearFade, uTintLod, uRim, uShellAlpha, uShellMosaic, uInside, uTriScale, uLodBias, uAmbient, uLit, uGamma;
+uniform vec3 uHit, uRimColor, uLight, uWallDark, uWallLight, fogColor; uniform float fogNear, fogFar;
 varying vec3 vBox, vBoxN, vPos, vNormalW, vWorld, vDirObj; varying float vViewZ;
 flat varying float vTile, vGlow, vSeed; flat varying vec3 vColor;
 ${ATLAS_GLSL}
@@ -148,21 +148,22 @@ void main(){
   #else
     col = atlasBlock(block, buv, dx * exp2(uLodBias), dy * exp2(uLodBias), lod).rgb;
   #endif
+  col = pow(col, vec3(uGamma));                                           // > 1 deepens the ink on pale paper
   float tint = smoothstep(uTintLod - 1.5, uTintLod, lod);                 // far: flat tint (the block's mean colour)
   col = mix(col, vColor, tint);
-  float lambert = .58 + .42 * max(dot(N, normalize(vec3(-.45, .75, .35))), 0.);
+  float lambert = uAmbient + (1. - uAmbient) * max(dot(N, normalize(vec3(-.45, .75, .35))), 0.);
   float fres = pow(clamp(1. - dot(N, V), 0., 1.), 2.5);
   #ifdef LOOK_MEMBRANE
     vec3 rimC = mix(uRimColor, vec3(1.), .25);
     col = mix(mix(vColor * .35, col, uShellMosaic), rimC, fres * .7);
     alpha = clamp(uShellAlpha + fres * (.3 + .35 * vGlow) + glowEdge, 0., 1.);
   #else
-    col *= mix(lambert * vec3(.72, .8, 1.) * .8, vec3(1.), uInside);                 // moonlit outside
+    col *= mix(lambert * uLight * (1. + uLit * vGlow), vec3(1.), uInside);            // outside light; uLit: fuller containers are lit from within
     col += uRimColor * fres * uRim * (.15 + .85 * vGlow);                 // density cue: denser containers glow more
   #endif
   col = mix(col, vec3(1., .78, .5) * 1.5, clamp(glowEdge, 0., 1.));
   if (uInside > 0.) { float lum = dot(col, vec3(.3, .5, .2));                                       // warm inner wall: dim, so thumbnails pop
-    col = mix(col, mix(vec3(.018, .005, .014), vec3(.085, .028, .04), lum) * (.75 + 1.1 * fres), uInside); }
+    col = mix(col, mix(uWallDark, uWallLight, lum) * (.75 + 1.1 * fres), uInside); }
   float fog = smoothstep(fogNear, fogFar, vViewZ);
   col = mix(col, fogColor, fog * (1. - uInside * .7));
   gl_FragColor = vec4(col, alpha);
@@ -201,7 +202,7 @@ export function createContainers({ items, atlas, shape = 'cube', look = 'mosaic'
   items.forEach((it, i) => {
     let ai = tileOf ? tileOf(it, i) : atlas.indexOf(it.id); if (ai < 0) ai = i % Math.max(1, atlas.count);
     tile[i] = atlas.firstBlock(ai);
-    glow[i] = (counts[i] - lo) / (hi - lo);
+    glow[i] = it.glow ?? (counts[i] - lo) / (hi - lo);
     seed[i] = ((i * 0.61803398875) % 1);
     color.set(it.color || atlas.color(ai), i * 3);
   });
@@ -216,7 +217,9 @@ export function createContainers({ items, atlas, shape = 'cube', look = 'mosaic'
     uRound: { value: round }, uBlob: { value: blob ? 0.42 : 0 }, uTime: { value: 0 },
     uHit: { value: new THREE.Vector3(0, 0, 1) }, uBulge: { value: 0 }, uOpen: { value: 0 }, uPeel: { value: 0 }, uNearFade: { value: 0 },
     uTintLod: { value: Math.log2(atlas.blockPx) + 0.5 }, uLodBias: { value: 0 }, uRim: { value: 0.55 }, uRimColor: { value: new THREE.Color(1.0, 0.72, 0.36) },
-    uShellAlpha: { value: 0.1 }, uShellMosaic: { value: 0.5 }, uInside: { value: 0 }, uTriScale: { value: 1 }, ...extra,
+    uShellAlpha: { value: 0.1 }, uShellMosaic: { value: 0.5 }, uInside: { value: 0 }, uTriScale: { value: 1 },
+    uAmbient: { value: 0.58 }, uLight: { value: new THREE.Color(0.576, 0.64, 0.8) }, uLit: { value: 0 }, uGamma: { value: 1 },
+    uWallDark: { value: new THREE.Color(0.018, 0.005, 0.014) }, uWallLight: { value: new THREE.Color(0.085, 0.028, 0.04) }, ...extra,
   };
   const defines = {};
   if (look === 'triplanar') defines.LOOK_TRIPLANAR = 1;
@@ -268,6 +271,142 @@ export function createContainers({ items, atlas, shape = 'cube', look = 'mosaic'
     hero(i, { segments: seg = 20, look: heroLook = look, side: heroSide = THREE.FrontSide, atlas: heroAtlas = atlas } = {}) {
       const ai = tileOf ? tileOf(items[i], i) : atlas.indexOf(items[i].id);
       return createContainers({ items: [items[i]], atlas: heroAtlas, shape: blob ? 'blob' : round, look: heroLook, segments: seg, side: heroSide, tileOf: () => (ai < 0 ? i : ai) });
+    },
+    dispose() { geometry.dispose(); material.dispose(); },
+  };
+  return api;
+}
+
+/* ---- hulls: one convex low-poly shape per item (item.hull = { v: unit-space vertices, f: triangle indices }) -------------
+ * Same fragment shader and the same api as createContainers, so picking and the enter-transition treat them alike.
+ * Not instanced: all hulls are merged into one flat-shaded geometry (one draw), per-vertex copies of the item attributes. */
+const HULL_VERT = /* glsl */`
+attribute float aTile, aGlow, aSeed, aHidden, aSize; attribute vec3 aColor, aCenter;
+uniform float uTime, uBulge; uniform vec3 uHit;
+varying vec3 vBox, vBoxN, vPos, vNormalW, vWorld, vDirObj; varying float vViewZ;
+flat varying float vTile, vGlow, vSeed; flat varying vec3 vColor;
+void main(){
+  vec3 p = position, n = normal;
+  vPos = p;
+  if (uBulge > 0.) { float d = distance(p, uHit);
+    p += normalize(p) * uBulge * (.22 * exp(-d * d * 2.2) + .035 * sin(d * 11. - uTime * 7.) * exp(-d * 1.1)); }
+  p *= 1. - aHidden;
+  vec4 world = modelMatrix * vec4(aCenter + p * aSize, 1.);
+  vWorld = world.xyz; vNormalW = normalize(mat3(modelMatrix) * n);
+  vBox = position; vBoxN = normal; vTile = aTile; vGlow = aGlow; vColor = aColor; vSeed = aSeed; vDirObj = vec3(0.);
+  vec4 view = viewMatrix * world; vViewZ = -view.z;
+  gl_Position = projectionMatrix * view;
+}`;
+
+function subdivide(v, f, levels) {
+  let verts = Array.from(v), faces = Array.from(f);
+  for (let l = 0; l < levels; l++) {
+    const mid = new Map(), out = [];
+    const m = (a, b) => { const k = a < b ? a * 1e6 + b : b * 1e6 + a; if (!mid.has(k)) { mid.set(k, verts.length / 3); for (let c = 0; c < 3; c++) verts.push((verts[a * 3 + c] + verts[b * 3 + c]) / 2); } return mid.get(k); };
+    for (let i = 0; i < faces.length; i += 3) { const a = faces[i], b = faces[i + 1], c = faces[i + 2], ab = m(a, b), bc = m(b, c), ca = m(c, a); out.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca); }
+    faces = out;
+  }
+  return { v: verts, f: faces };
+}
+
+/**
+ * @param {object} o
+ * @param {Array<{id, position:number[], size:number, hull:{v:number[], f:number[]}, count?, color?, glow?}>} o.items   size = circumradius
+ * @param {'triplanar'|'mosaic'|'membrane'} [o.look]   mosaic is drawn triplanar (a hull has no box faces)
+ * @param {number} [o.levels=0]  midpoint subdivisions (the transition's hero uses 2 so the bulge has vertices to move)
+ */
+export function createHulls({ items, atlas, look = 'triplanar', tileOf, side, levels = 0, uniforms: extra = {} }) {
+  const n = items.length, membrane = look === 'membrane';
+  const counts = items.map(it => Math.log10(Math.max(1, it.count || 1))), lo = Math.min(...counts), hi = Math.max(...counts, lo + 1e-6);
+  const planes = items.map(it => {                         // unit-space face planes: n.x <= h
+    const { v, f } = it.hull, out = new Float32Array(f.length / 3 * 4);
+    for (let i = 0; i < f.length; i += 3) {
+      const a = f[i] * 3, b = f[i + 1] * 3, c = f[i + 2] * 3;
+      const ux = v[b] - v[a], uy = v[b + 1] - v[a + 1], uz = v[b + 2] - v[a + 2], wx = v[c] - v[a], wy = v[c + 1] - v[a + 1], wz = v[c + 2] - v[a + 2];
+      let nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx; const len = Math.hypot(nx, ny, nz) || 1; nx /= len; ny /= len; nz /= len;
+      out.set([nx, ny, nz, nx * v[a] + ny * v[a + 1] + nz * v[a + 2]], i / 3 * 4);
+    }
+    return out;
+  });
+  const meshes = items.map(it => (levels ? subdivide(it.hull.v, it.hull.f, levels) : it.hull));
+  const total = meshes.reduce((a, m) => a + m.f.length, 0);
+  const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), center = new Float32Array(total * 3), color = new Float32Array(total * 3);
+  const size = new Float32Array(total), tile = new Float32Array(total), glow = new Float32Array(total), seed = new Float32Array(total), hidden = new Float32Array(total);
+  const range = []; let k = 0;
+  items.forEach((it, i) => {
+    let ai = tileOf ? tileOf(it, i) : atlas.indexOf(it.id); if (ai < 0) ai = i % Math.max(1, atlas.count);
+    const { v, f } = meshes[i], col = it.color || atlas.color(ai), start = k, gl = it.glow ?? (counts[i] - lo) / (hi - lo);
+    for (let t = 0; t < f.length; t += 3) {
+      const a = f[t] * 3, b = f[t + 1] * 3, c = f[t + 2] * 3;
+      const ux = v[b] - v[a], uy = v[b + 1] - v[a + 1], uz = v[b + 2] - v[a + 2], wx = v[c] - v[a], wy = v[c + 1] - v[a + 1], wz = v[c + 2] - v[a + 2];
+      let nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx; const len = Math.hypot(nx, ny, nz) || 1; nx /= len; ny /= len; nz /= len;
+      for (const q of [a, b, c]) {
+        pos.set([v[q], v[q + 1], v[q + 2]], k * 3); nor.set([nx, ny, nz], k * 3); center.set(it.position, k * 3); color.set(col, k * 3);
+        size[k] = it.size; tile[k] = atlas.firstBlock(ai); glow[k] = gl; seed[k] = (i * 0.61803398875) % 1; k++;
+      }
+    }
+    range.push([start, k]);
+  });
+  const geometry = new THREE.BufferGeometry();
+  for (const [name, arr, sz] of [['position', pos, 3], ['normal', nor, 3], ['aCenter', center, 3], ['aColor', color, 3], ['aSize', size, 1], ['aTile', tile, 1], ['aGlow', glow, 1], ['aSeed', seed, 1], ['aHidden', hidden, 1]])
+    geometry.setAttribute(name, new THREE.BufferAttribute(arr, sz));
+  const uniforms = {
+    ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...atlas.uniforms,
+    uRound: { value: 1 }, uTime: { value: 0 }, uHit: { value: new THREE.Vector3(0, 0, 1) }, uBulge: { value: 0 }, uOpen: { value: 0 }, uPeel: { value: 0 }, uNearFade: { value: 0 },
+    uTintLod: { value: Math.log2(atlas.blockPx) + 0.5 }, uLodBias: { value: 0 }, uRim: { value: 0.55 }, uRimColor: { value: new THREE.Color(1.0, 0.72, 0.36) },
+    uShellAlpha: { value: 0.1 }, uShellMosaic: { value: 0.5 }, uInside: { value: 0 }, uTriScale: { value: 1 },
+    uAmbient: { value: 0.58 }, uLight: { value: new THREE.Color(0.576, 0.64, 0.8) }, uLit: { value: 0 }, uGamma: { value: 1 },
+    uWallDark: { value: new THREE.Color(0.018, 0.005, 0.014) }, uWallLight: { value: new THREE.Color(0.085, 0.028, 0.04) }, ...extra,
+  };
+  const defines = { HULL: 1, FLAT_SHADE: 1 }; if (membrane) defines.LOOK_MEMBRANE = 1; else defines.LOOK_TRIPLANAR = 1;
+  const material = new THREE.ShaderMaterial({ uniforms, defines, vertexShader: HULL_VERT, fragmentShader: FRAG, fog: true,
+    transparent: membrane, depthWrite: !membrane, side: side ?? (membrane ? THREE.DoubleSide : THREE.FrontSide) });
+  const mesh = new THREE.Mesh(geometry, material); mesh.frustumCulled = false;
+  const object = new THREE.Group(); object.add(mesh);
+  const inv = new THREE.Matrix4(), o = new THREE.Vector3(), d = new THREE.Vector3();
+  const inside = (i, x, y, z, margin) => { const P = planes[i]; for (let q = 0; q < P.length; q += 4) if (P[q] * x + P[q + 1] * y + P[q + 2] * z > P[q + 3] * margin) return false; return true; };
+  const api = {
+    object, mesh, uniforms, items, atlas, shape: 'hull', round: 1, look: membrane ? 'membrane' : 'triplanar',
+    pick(worldRay, maxDistance = Infinity) {
+      object.updateWorldMatrix(true, false); inv.copy(object.matrixWorld).invert();
+      const lo2 = worldRay.origin.clone().applyMatrix4(inv), ld = worldRay.origin.clone().add(worldRay.direction).applyMatrix4(inv).sub(lo2);
+      let best = null;
+      for (let i = 0; i < n; i++) {
+        if (hidden[range[i][0]]) continue;
+        const it = items[i], s = it.size;
+        o.set((lo2.x - it.position[0]) / s, (lo2.y - it.position[1]) / s, (lo2.z - it.position[2]) / s); d.copy(ld).divideScalar(s);
+        const bb = o.dot(d), h = bb * bb - d.dot(d) * (o.dot(o) - 1); if (h < 0) continue;                 // misses the circumsphere
+        let t0 = -Infinity, t1 = Infinity; const P = planes[i]; let miss = false;
+        for (let q = 0; q < P.length; q += 4) {
+          const nd = P[q] * d.x + P[q + 1] * d.y + P[q + 2] * d.z, no = P[q] * o.x + P[q + 1] * o.y + P[q + 2] * o.z - P[q + 3];
+          if (Math.abs(nd) < 1e-12) { if (no > 0) { miss = true; break; } continue; }
+          const t = -no / nd; if (nd < 0) t0 = Math.max(t0, t); else t1 = Math.min(t1, t);
+          if (t0 > t1) { miss = true; break; }
+        }
+        if (miss || t0 <= 0 || t0 >= maxDistance || (best && t0 >= best.distance)) continue;
+        best = { index: i, id: it.id, item: it, distance: t0, local: o.clone().addScaledVector(d, t0) };
+      }
+      if (best) best.point = worldRay.origin.clone().addScaledVector(worldRay.direction, best.distance);
+      return best;
+    },
+    containerAt(point, margin = 1, skip = -1) {
+      for (let i = 0; i < n; i++) { if (i === skip) continue; const it = items[i], s = it.size;
+        if (inside(i, (point.x - it.position[0]) / s, (point.y - it.position[1]) / s, (point.z - it.position[2]) / s, margin)) return i; }
+      return -1;
+    },
+    /** unit-space point where the ray from the centre along `u` leaves hull i */
+    wallAt(i, u, out = new THREE.Vector3()) {
+      const P = planes[i]; let t = Infinity;
+      for (let q = 0; q < P.length; q += 4) { const nd = P[q] * u.x + P[q + 1] * u.y + P[q + 2] * u.z; if (nd > 1e-9) t = Math.min(t, P[q + 3] / nd); }
+      return out.copy(u).multiplyScalar(Number.isFinite(t) ? t : 1);
+    },
+    /** is a unit-space point inside hull i? */
+    contains: (i, u, margin = 1) => inside(i, u.x, u.y, u.z, margin),
+    setHidden(i, value) { hidden.fill(value ? 1 : 0, range[i][0], range[i][1]); geometry.attributes.aHidden.needsUpdate = true; },
+    matrixOf: (i, out = new THREE.Matrix4()) => itemMatrix(items[i], out),
+    hero(i, { look: heroLook = api.look, side: heroSide = THREE.FrontSide, atlas: heroAtlas = atlas, segments = 8 } = {}) {
+      const ai = tileOf ? tileOf(items[i], i) : atlas.indexOf(items[i].id);
+      return createHulls({ items: [items[i]], atlas: heroAtlas, look: heroLook === 'membrane' ? 'membrane' : 'triplanar', side: heroSide, levels: segments > 12 ? 3 : 1, tileOf: () => (ai < 0 ? i : ai) });
     },
     dispose() { geometry.dispose(); material.dispose(); },
   };

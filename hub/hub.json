@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-12",
+  "updated": "2026-11-17",
   "sections": [
     {
       "title": "Play",
@@ -7,13 +7,13 @@
       "items": [
         {
           "name": "Grid prototype",
-          "desc": "Big blocks holding many images. Shrink, fly into one, arrive in its own map.",
+          "desc": "Big blocks holding many images. Shrink, fly into one, arrive in its own map. Flight is now faster in open space.",
           "url": "grid-proto/",
           "status": "ready"
         },
         {
           "name": "Cluster prototype",
-          "desc": "100–200 clusters as simple shapes. Enter one to see its sub-world. Four worlds: keys 1–4 (4 = Leiden over centroids, global interiors).",
+          "desc": "100–200 clusters as hull shapes. Enter one to see its sub-world. Seven worlds (keys 1–7); M puts the clusters in the original map with points or the fine grid; B makes leaves cubes.",
           "url": "cluster-proto/",
           "status": "ready"
         },
@@ -39,6 +39,12 @@
           "name": "A world of a hundred clusters",
           "desc": "e-means, EVoC and its noise points, cluster count, placing and shaping clusters.",
           "url": "http://{host}:5201/",
+          "status": "ready"
+        },
+        {
+          "name": "How e-means, Leiden and EVoC work",
+          "desc": "The mechanics of the three clustering methods, each running live on one small point set, and what they are good and bad at.",
+          "url": "http://{host}:5204/",
           "status": "ready"
         }
       ]

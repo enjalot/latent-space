@@ -56,6 +56,38 @@ Data comes from `/hunt-lab/data/cluster/world-v1{,-leiden,-alt}/` and `/hunt-lab
 | | sharp near thumbs, kin windows | 16 nearest pictures swap to 256 px; windows on the membrane toward the 5 most similar clusters |
 | Air / Readouts | fog, fly speed, FPS / bytes, hunt, hunt target | |
 
+## 2026-11-17: hull shapes, the original map, cube leaves, count glow, one colour, faster flight
+
+Owner feedback after flying the first version. What changed (all knobs, all in the URL hash):
+
+| what | where | default |
+| --- | --- | --- |
+| **Hull shapes.** Each cluster is the convex hull of its core in the original BL 3D UMAP: the 30% of its members nearest its densest spot, reduced to support points along 96 directions (median 41 vertices, about 80 triangles). `shared/containers.js` `createHulls` has the same api as `createContainers` (pick, hero, containerAt) plus `wallAt` and `contains`. | Clusters › shape | `hull` |
+| **Map layout** (`M`, or the `map` pill). Clusters sit where their core is in the original map instead of the packed layout. Layers on top: every image as a point (`O`: 300K sample / all 1,080,814 / off), the game's 160³ grid as small cubes (`G`, 14,688 voxels, size and brightness by count), hulls on or off (`C`). Aiming at a hull lights up all of that cluster's points. | World › layout, The original map | `packed` |
+| **Cube leaves** (`B`). One cube per leaf at its grid cell, side = cube root of its image count (volume = count, capped at the 95th percentile), frame brightness = count, up to six sampled pictures on the faces. | Inside › shows | `pictures` |
+| **Glow means count.** The halo's reach and brightness and the light inside a shape are linear in the number of images (largest cluster = 1). The old coloured lanterns are gone. | Clusters › count halo, count light | 0.7, 0.5 |
+| **Colours.** One amber for everything; six by region of the layout; or the bundle's one per cluster. | Clusters › colours | `mono` |
+| **Flight.** `speed` is now the speed beside a cluster (60 m/s, was 18) and rises up to 8× with the gap to the nearest cluster. Inside is a fixed 9 m/s. Same rule in the grid prototype (45 m/s beside a block). | Air › fly speed | 60 |
+| **Light and air.** Neutral daylight on the pictures (was a blue moonlit multiply), ink deepened (gamma 1.45), near-black sky, fog starts at 1.3 × spacing (was 0.3), 8×8 mosaics for the nearest ten shapes by default, neutral inner wall. | — | — |
+
+The "blob" shape of the first version was decorative noise from a shader, not data; it is still there as `noise blob`.
+
+**What the hulls say** (`build_map.py`, stats in each `hulls.json`): clusters are not convex regions of the original map.
+A hull of all members of a cluster contains other clusters' images almost entirely: median purity 1.3–1.7% and 97–98% of
+all images inside three or more hulls (e-means, Leiden, centroid Leiden). Half of a cluster sits within 0.02 of its
+densest spot (the map is 1 wide) and the rest trails out to 0.10. The 30% core hulls are what is drawn:
+
+| bundle | hull purity, median | images in no / one / two / three+ hulls |
+| --- | ---: | --- |
+| world-v1 (e-means 150) | 57% | 51% / 33% / 10% / 6% |
+| world-v1-leiden (171) | 76% | 59% / 31% / 6% / 3% |
+| world-v1-alt (EVoC 126 + 200 motes) | 70% | 24% / 27% / 18% / 31% |
+| world-v1-cleiden (153) | 53% | 50% / 34% / 11% / 6% |
+
+Inside a hull the interior is the ball inscribed in it, so the room is smaller than the shape in thin hulls.
+Checked only in scripted headless flights (software GL): every bundle, both layouts, cube leaves, enter and exit, no
+console errors. Screenshots: `gsv:/data2/hunt-lab/cluster/shots/proto2/`. Sidecar: `gsv:/data2/hunt-lab/cluster/proto-aux/map/` (README there).
+
 ## What is built
 
 1. **Top level.** Position = bundle layout × spacing; radius = bundle radius; surface = the cluster's cell of the

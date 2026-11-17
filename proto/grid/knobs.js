@@ -24,7 +24,7 @@ export const SCHEMA = [
   { key: 'portals', label: 'neighbour portals', type: 'toggle', def: true },
   { section: 'Air' },
   { key: 'draw', label: 'fog / draw distance', type: 'range', min: 0.3, max: 3, step: 0.05, def: 1 },
-  { key: 'speed', label: 'fly speed', type: 'range', min: 6, max: 40, step: 1, def: 18, hint: 'm/s outside; inside is a third' },
+  { key: 'speed', label: 'fly speed', type: 'range', min: 10, max: 150, step: 5, def: 45, hint: 'm/s beside a block; up to 8× in open space' },
   { section: 'Readouts' },
   { key: 'stats', label: 'FPS / bytes', type: 'toggle', def: false },
   { key: 'hunt', label: 'hunt', type: 'toggle', def: false },

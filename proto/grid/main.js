@@ -132,10 +132,10 @@ function enter(hit) {
   transition = t;
   t.onState(s => {
     document.body.classList.toggle('inside', s === 'inside');
-    if (s === 'inside') { fly.sync(); fly.speed = state.speed / 3; hunt.entered(); net.marks[`block ${block.id}`] = bytesNow() - entryBytes; }
+    if (s === 'inside') { fly.sync(); fly.speed = 6; hunt.entered(); net.marks[`block ${block.id}`] = bytesNow() - entryBytes; }
     if (s === 'outside') {
       const c0 = camera.position.clone();
-      t.dispose(); transition = null; room = null; hover.leaf = -1; hover.portal = null; fly.speed = state.speed;
+      t.dispose(); transition = null; room = null; hover.leaf = -1; hover.portal = null;
       // Esc / button exit through the side you came in by: carry on back to where you were standing
       const centre = world.centre(block);
       if (!failed && !exitViaWall && savedPose && c0.clone().sub(centre).normalize().dot(savedPose.position.clone().sub(centre).normalize()) > 0.3) {
@@ -204,7 +204,6 @@ knobs.onChange(async (key) => {
   }
   if (key === 'leafSize') room?.setLeafSize(state.leafSize);
   if (key === 'draw') stage.setMood(stage.mood.value);
-  if (key === 'speed') fly.speed = isInside() ? state.speed / 3 : state.speed;
   if (key === 'stats') $('stats').hidden = !state.stats;
   if (key === 'hunt' || key === 'target') syncHunt();
   if (['spacing', 'placement', 'tilePx', 'treatment', 'duration'].includes(key) && transition) toast('applies the next time you go in');
@@ -269,6 +268,12 @@ stage.onFrame((dt, time) => {
     if (glide.t >= 1) { glide = null; fly.sync(); hover.dirty = true; }
   }
   fly.enabled = !busy && !glide && !sheet.open;
+  if (!transition) {
+    // outside, speed follows the room you have: `speed` beside a block, up to 8x that in open space
+    let gap = Infinity, size = 1;
+    for (const it of items) { const d = Math.hypot(it.position[0] - camera.position.x, it.position[1] - camera.position.y, it.position[2] - camera.position.z) - it.size * 1.5; if (d < gap) { gap = d; size = it.size; } }
+    fly.speed = state.speed * Math.min(8, Math.max(1, gap / (size * 3)));
+  }
   fly.update(dt);
   containers.uniforms.uTime.value = time;
   floor.material.uniforms.uFade.value = 1 - stage.mood.value;

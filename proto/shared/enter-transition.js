@@ -142,7 +142,7 @@ export function createEnterTransition({ stage, containers, hit, interior: buildI
         const nOut = now.clone().sub(C); if (nOut.lengthSq() < 1e-8) nOut.copy(c0).sub(C); nOut.normalize();
         const u = nOut.clone().transformDirection(Minv);                           // direction in unit space
         const k = isSphere ? 1 : 1 / Math.max(Math.abs(u.x), Math.abs(u.y), Math.abs(u.z));
-        const hitU = u.multiplyScalar(k), E = hitU.clone().applyMatrix4(M);
+        const hitU = containers.wallAt ? containers.wallAt(index, u, new THREE.Vector3()) : u.multiplyScalar(k), E = hitU.clone().applyMatrix4(M);
         // end outside the wall, but never inside a neighbour (on a lattice 2.6 half-sizes out is the next block)
         let out = null;
         for (const k of exitDistance != null ? [exitDistance] : [2.6, 2, 1.5, 1.1, 0.8, 0.55, 0.38, 0.26, 0.18, 0.12, 0.06]) {

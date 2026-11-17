@@ -37,7 +37,7 @@ stage.worldRoot.add(containers.object);
 // 2. flight + tap-to-enter
 let transition = null;
 const raycaster = new THREE.Raycaster();
-const fly = createFlyControls({ camera: stage.camera, domElement: stage.renderer.domElement, speed: 18, onTap(ndc) {
+const fly = createFlyControls({ camera: stage.camera, domElement: stage.renderer.domElement, speed: 54, onTap(ndc) {
   if (transition) return;
   raycaster.setFromCamera(ndc, stage.camera);
   const hit = containers.pick(raycaster.ray);

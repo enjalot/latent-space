@@ -105,3 +105,43 @@ export async function fetchThumb(ref, signal) {
   if (res.status !== 206) throw new Error(`thumb range: HTTP ${res.status}`);     // a 200 would be the whole 2,048-image shard
   return new Blob([await res.arrayBuffer()], { type: 'image/webp' });
 }
+
+// ---- the map sidecar (build_map.py): hull shapes, and the original map of all images as points / fine grid --------
+export const MAP_ROOT = AUX_ROOT + 'map/';
+/** Core hulls per cluster, in top.json order: [{ c, r, inr, v, f, purity, coverage }]; world.hullStats describes them. */
+export async function loadHulls(world) {
+  const res = await fetch(`${MAP_ROOT}${world.name}/hulls.json`);
+  if (!res.ok) throw new Error(`hulls.json: HTTP ${res.status}`);
+  const j = await res.json(); world.hulls = j.hulls; world.hullStats = j.stats; return j;
+}
+const bin = async url => { const r = await fetch(url); if (!r.ok) throw new Error(`${url.split('/').pop()}: HTTP ${r.status}`); return r.arrayBuffer(); };
+/** Every image's place in the original 3D UMAP (int16, scene units x 32767) and its cluster index; any prefix is a uniform sample. */
+export async function loadMapPoints(world) {
+  const [p, l] = await Promise.all([bin(MAP_ROOT + 'points.i16.bin'), bin(`${MAP_ROOT}${world.name}/labels.u16.bin`)]);
+  return { xyz: new Int16Array(p), label: new Uint16Array(l), n: l.byteLength / 2 };
+}
+/** The game's 160^3 grid: occupied voxels, their image counts and majority cluster. */
+export async function loadMapGrid(world) {
+  const [g, l] = await Promise.all([bin(MAP_ROOT + 'grid.bin'), bin(`${MAP_ROOT}${world.name}/grid.u16.bin`)]);
+  const m = l.byteLength / 2;
+  return { m, xyz: new Uint8Array(g, 0, m * 3), count: new Uint16Array(g.slice(m * 3)), label: new Uint16Array(l) };
+}
+
+/** Linear RGB per cluster (top.json order). 'mono': one amber for everything (colour then only means "how much").
+ *  'few': six hues, one per region of the layout (k-means on the bundle positions). 'many': the bundle's own colour per cluster. */
+const FEW = ['#e8a35c', '#7fb2d9', '#c98bb9', '#9bc27a', '#d97a6c', '#b9a6e0'];
+export function palette(world, mode) {
+  const cs = world.clusters;
+  if (mode === 'many') return cs.map(c => c.linear);
+  if (mode !== 'few') { const amber = new THREE.Color('#f2b66a').toArray(); return cs.map(() => amber); }
+  if (!world.few) {
+    const k = FEW.length, pts = cs.map(c => c.pos);
+    let cen = Array.from({ length: k }, (_, i) => pts[Math.floor((i + 0.5) * pts.length / k)].slice()), asg = new Array(pts.length).fill(0);
+    for (let it = 0; it < 30; it++) {
+      asg = pts.map(p => { let b = 0, bd = Infinity; cen.forEach((c, j) => { const d = (p[0] - c[0]) ** 2 + (p[1] - c[1]) ** 2 + (p[2] - c[2]) ** 2; if (d < bd) { bd = d; b = j; } }); return b; });
+      cen = cen.map((c, j) => { const m = pts.filter((_, i) => asg[i] === j); return m.length ? [0, 1, 2].map(a => m.reduce((s, p) => s + p[a], 0) / m.length) : c; });
+    }
+    const lin = FEW.map(h => new THREE.Color(h).toArray()); world.few = asg.map(j => lin[j]);
+  }
+  return world.few;
+}

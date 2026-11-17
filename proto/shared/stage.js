@@ -2,10 +2,11 @@
  *  Matches the game's posture: one canvas, one scene submission, no post-processing, no render targets. */
 import * as THREE from 'three';
 
-export const NIGHT = { background: '#101e32', fog: '#273750', fogNear: 40, fogFar: 480 };
-export const WARM = { background: '#1d0b12', fog: '#3a1518', fogNear: 20, fogFar: 300 };
+export const NIGHT_DEFAULT = { background: '#101e32', fog: '#273750', fogNear: 40, fogFar: 480 };
+export const WARM_DEFAULT = { background: '#1d0b12', fog: '#3a1518', fogNear: 20, fogFar: 300 };
 
-export function createStage({ canvas, fov = 66, pixelRatio = Math.min(devicePixelRatio || 1, 1.75), stars = true } = {}) {
+export function createStage({ canvas, fov = 66, pixelRatio = Math.min(devicePixelRatio || 1, 1.75), stars = true, night = {}, warm = {} } = {}) {
+  const NIGHT = { ...NIGHT_DEFAULT, ...night }, WARM = { ...WARM_DEFAULT, ...warm };
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.setPixelRatio(pixelRatio);
@@ -105,3 +106,5 @@ function createSky() {
     },
   };
 }
+
+export const NIGHT = NIGHT_DEFAULT, WARM = WARM_DEFAULT;

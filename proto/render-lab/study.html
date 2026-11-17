@@ -25,7 +25,7 @@ if (q.has('clean')) document.querySelector('.panel').style.display = document.qu
 const names = Object.keys(study.variants);
 let current = null, variant = q.get('v') && names.includes(q.get('v')) ? q.get('v') : names[+(q.get('vi') || 0)] || names[0];
 const itemsFor = async track => { const w = await world(track); return count ? replicate(w.containers, count) : w.containers.map((it, i) => ({ ...it, _ai: i })); };
-const fly = createFlyControls({ camera: stage.camera, domElement: stage.renderer.domElement, speed: 18 });
+const fly = createFlyControls({ camera: stage.camera, domElement: stage.renderer.domElement, speed: 54 });
 function home(items) {
   const far = count > 400;
   stage.camera.position.set(...(far ? [0, 60, 1500] : q.has('near') ? [40, 12, 150] : [0, 30, 335]));

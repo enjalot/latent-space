@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { createStage } from 'shared/stage.js';
 import { createEnterTransition } from 'shared/enter-transition.js';
 import { createFlyControls } from 'shared/fly-controls.js';
-import { loadWorld, loadTopAtlas, loadMosaic, BUNDLES, BUNDLE_SHORT } from './world.js';
+import { loadWorld, loadTopAtlas, loadMosaic, loadHulls, BUNDLES, BUNDLE_SHORT } from './world.js';
 import { createTop } from './top.js';
 import { createCell } from './cell.js';
 import { createKnobs } from './knobs.js';
@@ -43,7 +43,8 @@ for (const [key, name] of Object.entries(BUNDLE_SHORT)) {
 }
 
 const canvas = $('c');
-const stage = createStage({ canvas });
+// darker, neutral air than the shared default: fog fades things to night instead of to milk, so pictures keep their contrast
+const stage = createStage({ canvas, night: { background: '#080c14', fog: '#0b1019' }, warm: { background: '#120c0b', fog: '#1a1210' } });
 const { camera, worldRoot, scene } = stage;
 // fog / draw distance knob: the shared stage owns the mood palette; scale its fog range after every mood change
 // and, inside a cluster, fit the fog to the cell (far membrane just visible) so depth reads
@@ -52,9 +53,9 @@ let roomSpan = 0;                       // diameter of the cell being entered, i
 stage.setMood = m => {
   baseMood(m);
   // outside, the fog is sized to the constellation: the near side reads as pictures, the far side as lanterns
-  const near0 = state.spread * 0.3, far0 = state.spread * 3.4;
+  const near0 = state.spread * 1.3, far0 = state.spread * 7;
   scene.fog.near = near0; scene.fog.far = far0;
-  if (roomSpan) { scene.fog.near = near0 + (roomSpan * 0.12 - near0) * m; scene.fog.far = far0 + (roomSpan * 1.3 - far0) * m; }
+  if (roomSpan) { scene.fog.near = near0 + (roomSpan * 0.45 - near0) * m; scene.fog.far = far0 + (roomSpan * 2.4 - far0) * m; }
   scene.fog.near *= state.draw; scene.fog.far *= state.draw;
 };
 stage.setMood(0);
@@ -63,33 +64,42 @@ function toast(text, ms = 2600) { const t = $('toast'); t.textContent = text; t.
 
 // ---- world -----------------------------------------------------------------------------------------------
 let world, atlas;
-try { world = await loadWorld(state.world); atlas = await loadTopAtlas(world); }
+try { world = await loadWorld(state.world); atlas = await loadTopAtlas(world); await loadHulls(world).catch(err => console.warn('hull shapes unavailable', err.message)); }
 catch (err) { $('loading').textContent = `could not load ${state.world}: ${err.message}`; throw err; }
 const things = world.kinds.mote ? `${fmt(world.kinds.cluster)} clusters, ${fmt(world.kinds.mote)} motes` : `${fmt(world.count)} clusters`;
 $('crumb-top-name').textContent = `Meadow · ${things}`;
 knobs.row('wild')?.classList.toggle('off', !world.kinds.mote);
 
 // ---- top level: every cluster, from the first frame ---------------------------------------------------------
-let top = null, topDirty = false, builtSpread = state.spread;
+let top = null, topDirty = false, builtSpread = state.spread, builtLayout = null;
 const hover = { global: -1, item: -1, leaf: -1, kin: null, ndc: new THREE.Vector2(0, 0), dirty: true };
 function buildTop() {
   if (top) { worldRoot.remove(top.object); top.dispose(); }
   top = createTop({ world, atlas, state, onError: (what, err) => console.warn(`${what} unavailable`, err.message) });
   worldRoot.add(top.object);
   if (builtSpread !== state.spread) { camera.position.multiplyScalar(state.spread / builtSpread); builtSpread = state.spread; }
+  if (builtLayout !== state.layout) { builtLayout = state.layout; startPose(); }
   topDirty = false; hover.global = -1; hover.dirty = true;
+  for (const k of ['hulls', 'points', 'dot', 'grid']) knobs.row(k)?.classList.toggle('off', !top.mapped);
+  $('layout-toggle')?.setAttribute('aria-pressed', top.mapped);
 }
-buildTop();
-
 // start outside the whole constellation, looking at its centre of gravity
-const centroid = new THREE.Vector3(); { let w = 0; for (const it of top.items) { centroid.addScaledVector(new THREE.Vector3(...it.position), it.count); w += it.count; } centroid.divideScalar(w); }
-camera.position.copy(centroid).add(new THREE.Vector3(0.42, 0.3, 1.82).multiplyScalar(state.spread * (innerWidth < innerHeight ? 1.25 : 1))); camera.lookAt(centroid);
+const centroid = new THREE.Vector3();
+function startPose() {
+  let w = 0; centroid.set(0, 0, 0);
+  for (const it of top.items) { centroid.addScaledVector(new THREE.Vector3(...it.position), it.count); w += it.count; } centroid.divideScalar(w);
+  camera.position.copy(centroid).add(new THREE.Vector3(0.42, 0.3, 1.82).multiplyScalar(state.spread * (innerWidth < innerHeight ? 1.25 : 1))); camera.lookAt(centroid);
+  fly?.sync();
+}
+let fly = null;
+buildTop();
 
 // ---- flight, aiming, entering ---------------------------------------------------------------------------------
 let transition = null, cell = null, savedPose = null, exitViaWall = false, glide = null, entryBytes = 0;
 const raycaster = new THREE.Raycaster();
+const INSIDE_SPEED = 9;                 // m/s inside a cluster (one leaf cell is 8 m)
 const isInside = () => transition?.state === 'inside';
-const fly = createFlyControls({ camera, domElement: canvas, speed: state.speed, onTap(ndc) {
+fly = createFlyControls({ camera, domElement: canvas, speed: state.speed, onTap(ndc) {
   dismissHelp();
   if (sheet.open || glide) return;
   raycaster.setFromCamera(ndc, camera);
@@ -103,15 +113,17 @@ canvas.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') ret
 function enter(hit) {
   if (transition || glide) return;
   const c = hit.cluster, g = c.interior.grid, round = hit.containers.round >= 0.5;
+  // a hull's interior is the ball inscribed in it (item.inner), so nothing pokes through a thin side
+  const inner = hit.item.inner ?? 0.86, shell = hit.containers.contains ? { contains: (u, m) => hit.containers.contains(hit.index, u, m), wallAt: (u, out) => hit.containers.wallAt(hit.index, u, out) } : null;
   // leaf spacing knob: the world grows until one leaf cell is `spacing` metres, so every cell has the same grain
-  const half = Math.max(state.spacing * 3.5, state.spacing * g / 2), scale = Math.max(1.5, half / (hit.item.size * 0.86));
-  roomSpan = 2 * scale * hit.item.size * 0.86;
+  const half = Math.max(state.spacing * 3.5, state.spacing * g / 2), scale = Math.max(1.5, half / (hit.item.size * inner));
+  roomSpan = 2 * scale * hit.item.size * inner;
   savedPose = { position: camera.position.clone(), quaternion: camera.quaternion.clone() };
   entryBytes = net.data; exitViaWall = false; top.setAim(-1);
   let failed = false;
   const t = createEnterTransition({
     stage, containers: hit.containers, hit, treatment: state.treatment, duration: Number(state.duration), scale,
-    interior: () => createCell({ world, cluster: c, item: hit.item, top, topAtlas: atlas, round, knobs: state }).then(r => { cell = r; return r; }, err => {
+    interior: () => createCell({ world, cluster: c, item: hit.item, top, topAtlas: atlas, round, knobs: state, inner, shell }).then(r => { cell = r; return r; }, err => {
       // the interior could not load: say so and back out; the top level keeps working
       console.error(`cluster ${c.id} interior failed to load`, err); toast(`${c.label} would not open (${err.message})`);
       failed = true; t.reverse(); return new Promise(() => {});
@@ -121,10 +133,10 @@ function enter(hit) {
   document.body.classList.add('travelling');
   t.onState(s => {
     document.body.classList.toggle('inside', s === 'inside');
-    if (s === 'inside') { fly.sync(); fly.speed = state.speed / 2; hunt.entered(); net.marks[`cluster ${c.id}`] = net.data - entryBytes; }
+    if (s === 'inside') { fly.sync(); fly.speed = INSIDE_SPEED; hunt.entered(); net.marks[`cluster ${c.id}`] = net.data - entryBytes; }
     if (s === 'outside') {
       const c0 = camera.position.clone();
-      t.dispose(); transition = null; cell = null; hover.item = -1; hover.leaf = -1; hover.kin = null; fly.speed = state.speed;
+      t.dispose(); transition = null; cell = null; hover.item = -1; hover.leaf = -1; hover.kin = null;
       document.body.classList.remove('travelling');
       const centre = new THREE.Vector3(...hit.item.position), out = c0.clone().sub(centre).normalize();
       if (!failed && !exitViaWall && savedPose && out.dot(savedPose.position.clone().sub(centre).normalize()) > 0.3) {
@@ -153,6 +165,11 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyK') { knobs.setOpen(!$('knobs').classList.contains('open')); syncKnobClass(); }
   if (e.code === 'KeyP') knobs.set('stats', !state.stats);
   if (e.code === 'KeyL') knobs.set('lines', !state.lines);
+  if (e.code === 'KeyM') knobs.set('layout', state.layout === 'map' ? 'packed' : 'map');
+  if (e.code === 'KeyC') knobs.set('hulls', !state.hulls);
+  if (e.code === 'KeyG') knobs.set('grid', !state.grid);
+  if (e.code === 'KeyO') knobs.set('points', state.points === 'off' ? '300k' : state.points === '300k' ? 'all' : 'off');
+  if (e.code === 'KeyB') knobs.set('inside', state.inside === 'cubes' ? 'pictures' : 'cubes');
   const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7'].indexOf(e.code);
   if (n >= 0 && !transition) knobs.set('world', Object.keys(BUNDLES)[n]);
 });
@@ -173,20 +190,22 @@ function syncHunt() {
   if (state.hunt) hunt.start(state.target); else hunt.stop();
 }
 $('hunt-toggle').onclick = () => knobs.set('hunt', !state.hunt);
+$('layout-toggle').onclick = () => { if (!transition) knobs.set('layout', state.layout === 'map' ? 'packed' : 'map'); };
 $('hunt-next').onclick = () => { sheet.close(); knobs.set('target', (hunt.index + 1) % Math.max(1, targets.length)); };
 syncHunt();
 
 // ---- knob reactions ----------------------------------------------------------------------------------------------
 knobs.onChange((key) => {
   if (key === 'world') { $('loading').textContent = `travelling to ${BUNDLE_SHORT[state.world]}…`; $('loading').classList.remove('gone'); setTimeout(() => location.reload(), 60); return; }
-  if (['shape', 'look', 'spread', 'size', 'wild'].includes(key)) { if (transition) { topDirty = true; toast('the meadow changes once you are back outside'); } else buildTop(); }
-  if (['rim', 'tint', 'glow', 'lines', 'surface'].includes(key)) { top.applyKnobs(); hover.dirty = true; if (key === 'lines') top.setAim(hover.global); }
+  if (['shape', 'look', 'spread', 'size', 'wild', 'layout', 'palette'].includes(key)) { if (transition) { topDirty = true; toast('the meadow changes once you are back outside'); } else buildTop(); }
+  if (['rim', 'tint', 'glow', 'lines', 'surface', 'hulls', 'points', 'dot', 'grid'].includes(key)) { top.applyKnobs(); hover.dirty = true; if (key === 'lines') top.setAim(hover.global); }
   if (key === 'pointSize') cell?.setPointSize();
   if (key === 'draw') stage.setMood(stage.mood.value);
-  if (key === 'speed') fly.speed = isInside() ? state.speed / 2 : state.speed;
   if (key === 'stats') $('stats').hidden = !state.stats;
   if (key === 'hunt' || key === 'target') syncHunt();
   if (['spacing', 'inside', 'ease', 'treatment', 'duration'].includes(key) && transition) toast('applies the next time you go in');
+  if (key === 'inside' && !transition) toast(state.inside === 'cubes' ? 'leaves will be cubes inside the next cluster' : `inside shows ${state.inside}`);
+  if (key === 'layout') refreshPlace();
 });
 $('stats').hidden = !state.stats;
 
@@ -203,14 +222,20 @@ function refreshPlace() {
     crumb.textContent = c.label;
     const lv = c.interior.leaves;
     $('place-detail').textContent = `${ordinal(c)} · ${fmt(c.count)} images in ${fmt(lv)} lea${lv === 1 ? 'f' : 'ves'}${c.kind === 'mote' ? ' · wilderness' : ''}${transition.held ? ' · opening…' : ''}`;
-  } else $('place-detail').textContent = `${fmt(world.top.n)} British Library images · ${BUNDLES[world.name] || world.name}`;
+  } else {
+    const hs = world.hullStats;
+    $('place-detail').textContent = top?.mapped && hs
+      ? `${fmt(world.top.n)} British Library images in their original map · each hull wraps the densest ${Math.round(hs.keep * 100)}% of a cluster; aim at one to light up all of its images`
+      : `${fmt(world.top.n)} British Library images · ${BUNDLES[world.name] || world.name}`;
+  }
   refreshAim();
 }
 function refreshAim() {
   const aim = $('aim'); let text = '', cue = '';
   if (!transition && hover.global >= 0) {
     const c = top.items[hover.global].cluster;
-    text = `${c.label} · ${fmt(c.count)} images${c.kind === 'mote' ? ' · wilderness mote' : ''}`; cue = hunt.probeCluster(c);
+    const h = top.mapped && world.hulls?.[c.index];
+    text = `${c.label} · ${fmt(c.count)} images${c.kind === 'mote' ? ' · wilderness mote' : ''}${h ? ` · ${Math.round(h.purity * 100)}% of the images inside this hull are its own` : ''}`; cue = hunt.probeCluster(c);
   } else if (isInside() && cell) {
     if (hover.leaf >= 0) { const k = cell.leaves[hover.leaf].count; text = `a leaf of ${k} image${k === 1 ? '' : 's'}`; cue = hunt.probeLeaf(cell, hover.leaf); }
     else if (hover.kin) text = `beyond the membrane: ${hover.kin.cluster.label} · ${fmt(hover.kin.cluster.count)} images`;
@@ -299,7 +324,7 @@ for (const b of $('lift').children) {
 // ---- help ----------------------------------------------------------------------------------------------------------
 const help = $('help');
 help.textContent = touch ? 'Drag to look. Lower-left: move; ▲ ▼ rise and descend. Tap a cluster to shrink into it; tap a picture inside to open its leaf.'
-  : 'Drag to look · WASD to fly (Space / Shift up / down, Ctrl fast) · click a cluster to shrink into it · click a picture inside to open its leaf · H hunt · K knobs · 1–7 clustering';
+  : 'Drag to look · WASD to fly (Space / Shift up / down, Ctrl fast) · click a cluster to shrink into it · M map layout (C hulls, O points, G grid) · B cube leaves · H hunt · K knobs · 1–7 clustering';
 let helpGone = false; function dismissHelp() { if (helpGone) return; helpGone = true; setTimeout(() => help.classList.add('gone'), 5000); }
 
 // ---- frame -----------------------------------------------------------------------------------------------------------
@@ -314,6 +339,12 @@ stage.onFrame((dt, time) => {
     if (glide.t >= 1) { glide = null; fly.sync(); hover.dirty = true; }
   }
   fly.enabled = !busy && !glide && !sheet.open;
+  if (!transition) {
+    // outside, speed follows the room you have: `speed` beside a cluster, up to 8x that in open space
+    let gap = Infinity;
+    for (const it of top.items) gap = Math.min(gap, Math.hypot(it.position[0] - camera.position.x, it.position[1] - camera.position.y, it.position[2] - camera.position.z) - it.reach);
+    fly.speed = state.speed * Math.min(8, Math.max(1, gap / (state.spread * 0.12)));
+  }
   fly.update(dt);
   const pxPerUnit = stage.renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
   top.update(dt, time, camera, pxPerUnit, worldRoot);
@@ -333,6 +364,7 @@ stage.onFrame((dt, time) => {
     fps = fpsFrames / fpsTime; fpsFrames = 0; fpsTime = 0;
     if (state.stats) {
       const lines = [`${fps.toFixed(0)} fps · ${stage.stats.frameMs.toFixed(1)} ms cpu · ${stage.stats.calls} draws · ${fmt(stage.stats.triangles)} tris`,
+        `${fly.speed.toFixed(0)} m/s${top.map ? ` · ${fmt(top.map.pointsShown)} map points · ${fmt(top.map.voxels)} voxels` : ''}`,
         `loaded ${kb(net.data)} of world data (+ ${kb(Math.max(0, net.body - net.data))} page code) in ${net.requests} requests`, `top level before flight ${kb(net.topData)} of data`];
       if (transition?.cluster) lines.push(`this cluster ${kb(Math.max(0, net.data - entryBytes))}${cell ? ` · ${cell.bytes.sharpCount} sharp thumbs` : ''}`);
       $('stats').textContent = lines.join('\n');

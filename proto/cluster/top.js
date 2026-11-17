@@ -8,23 +8,35 @@
  *    wilderness (EVoC bundle) motes as bubbles of drifting pictures and stray lights instead of solid cells
  *  Owns picking and the facades the transition needs. Does not own the camera, the HUD or any DOM. */
 import * as THREE from 'three';
-import { createContainers, createSprites, createMotes } from 'shared/containers.js';
-import { loadMosaic, mosaicNow } from './world.js';
+import { createContainers, createHulls, createSprites, createMotes } from 'shared/containers.js';
+import { loadMosaic, mosaicNow, palette } from './world.js';
+import { createMapLayers } from './maplayer.js';
 
 const ROUNDED_HALF = 0.887;          // rounded cube half-extent ÷ sphere radius at roughly equal volume
 const MOTE_SPRITES = 9;
-const SHARP_MAX = 4, NEAR_MAX = 8;
+const SHARP_MAX = 10, NEAR_MAX = 8;
 
 export function createTop({ world, atlas, state, onError }) {
   const object = new THREE.Group();
-  const S = state.spread, ellipsoid = state.shape === 'ellipsoid';
-  const shapeArg = state.shape === 'rounded' ? 'rounded' : state.shape === 'blob' ? 'blob' : 'sphere';
+  const S = state.spread;
+  // layout 'map': every cluster sits where its core is in the original map of all images, so it is drawn as that core's hull
+  const mapped = state.layout === 'map' && !!world.hulls, hull = (mapped || state.shape === 'hull') && !!world.hulls;
+  const ellipsoid = state.shape === 'ellipsoid' && !hull;
+  const shapeArg = hull ? 'hull' : state.shape === 'rounded' ? 'rounded' : state.shape === 'blob' ? 'blob' : 'sphere';
   const dust = state.wild === 'dust';
+  const colors = palette(world, state.palette), mono = state.palette === 'mono';
+  const most = Math.max(...world.clusters.map(c => c.count));
+  // one factory for every shape layer, so hulls and the instanced shapes are interchangeable below
+  const shapes = o => (hull && o.shape !== 'sphere' ? createHulls(o) : createContainers(o));
 
   function itemOf(c, asMote) {
-    const r = c.radius * S * state.size;
-    const item = { id: String(c.id), position: [c.pos[0] * S, c.pos[1] * S, c.pos[2] * S], size: r, count: c.count, color: c.linear, cluster: c, reach: r };
+    const h = world.hulls?.[c.index];
+    const r = mapped ? h.r * S * state.size : c.radius * S * state.size;
+    const position = mapped ? [h.c[0] * S, h.c[1] * S, h.c[2] * S] : [c.pos[0] * S, c.pos[1] * S, c.pos[2] * S];
+    // glow = how much is inside: linear in the image count, so a cluster with twice the images is twice as bright
+    const item = { id: String(c.id), position, size: r, count: c.count, color: colors[c.index], cluster: c, reach: r, glow: c.count / most };
     if (asMote) return item;
+    if (hull) { item.hull = h; item.inner = Math.max(0.12, h.inr * 0.92); return item; }
     if (ellipsoid && c.axes) {
       item.axes = c.axes.map(a => a / c.radius); item.reach = r * Math.max(...item.axes);
       item.basis = [c.rot[0][0], c.rot[1][0], c.rot[2][0], c.rot[0][1], c.rot[1][1], c.rot[2][1], c.rot[0][2], c.rot[1][2], c.rot[2][2]];
@@ -41,7 +53,7 @@ export function createTop({ world, atlas, state, onError }) {
 
   // ---- mid: mosaic shapes ---------------------------------------------------------------------------------
   const segments = shapeArg === 'blob' ? 3 : 8;      // rounder silhouettes than the shared default of 6: these are seen close
-  const solid = createContainers({ items: solidItems, atlas, shape: shapeArg, look: state.look === 'triplanar' ? 'triplanar' : 'mosaic', tileOf, segments });
+  const solid = shapes({ items: solidItems, atlas, shape: shapeArg, look: state.look === 'triplanar' ? 'triplanar' : 'mosaic', tileOf, segments });
   object.add(solid.object);
 
   // ---- near: the cell look. A membrane that sits on the surface when far and lifts off it as you approach ---
@@ -139,30 +151,31 @@ export function createTop({ world, atlas, state, onError }) {
   // ---- far: lanterns ---------------------------------------------------------------------------------------
   const all = [...solidItems, ...moteItems], nAll = all.length;
   const lantern = (() => {
-    const center = new Float32Array(nAll * 3), rad = new Float32Array(nAll), col = new Float32Array(nAll * 3), kind = new Float32Array(nAll), hid = new Float32Array(nAll);
-    all.forEach((it, i) => { center.set(it.position, i * 3); rad[i] = it.reach; col.set(it.color, i * 3); kind[i] = i >= solidItems.length ? 1 : 0; });
+    const center = new Float32Array(nAll * 3), rad = new Float32Array(nAll), col = new Float32Array(nAll * 3), kind = new Float32Array(nAll), hid = new Float32Array(nAll), full = new Float32Array(nAll);
+    all.forEach((it, i) => { center.set(it.position, i * 3); rad[i] = it.reach; col.set(it.color, i * 3); kind[i] = i >= solidItems.length ? 1 : 0; full[i] = it.glow; });
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     g.setAttribute('aCenter', new THREE.InstancedBufferAttribute(center, 3)); g.setAttribute('aRadius', new THREE.InstancedBufferAttribute(rad, 1));
     g.setAttribute('aColor', new THREE.InstancedBufferAttribute(col, 3)); g.setAttribute('aKind', new THREE.InstancedBufferAttribute(kind, 1));
-    g.setAttribute('aHidden', new THREE.InstancedBufferAttribute(hid, 1)); g.instanceCount = nAll;
+    g.setAttribute('aHidden', new THREE.InstancedBufferAttribute(hid, 1)); g.setAttribute('aFull', new THREE.InstancedBufferAttribute(full, 1)); g.instanceCount = nAll;
     const mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       uniforms: { uNear: { value: 4 }, uFar: { value: 22 }, uStrength: { value: 1 }, uMinPx: { value: 4 }, uPx: { value: 800 }, uTime: { value: 0 }, uHot: { value: -1 } },
       // A halo behind the shape (its own body hides the middle) that swells as distance and fog take the pictures away,
       // plus a small ember in front of it once it is too far to read: the constellation stays countable from anywhere.
-      vertexShader: /* glsl */`attribute vec3 aCenter, aColor; attribute float aRadius, aKind, aHidden; uniform float uNear, uFar, uStrength, uMinPx, uPx, uTime;
+      vertexShader: /* glsl */`attribute vec3 aCenter, aColor; attribute float aRadius, aKind, aHidden, aFull; uniform float uNear, uFar, uStrength, uMinPx, uPx, uTime;
         varying vec2 vP; varying vec3 vColor; varying float vA, vCore;
         void main(){ vec4 view = modelViewMatrix * vec4(aCenter, 1.); float rw = aRadius * length(modelMatrix[0].xyz), dist = length(view.xyz);
           float far = smoothstep(uNear, uFar, dist / rw);
-          float s = max(rw * mix(1.3, 1.75, far) * mix(1., .8, aKind), uMinPx * max(.1, -view.z) / uPx);
+          // the halo is the count: its reach and brightness grow with the number of images inside (aFull = count / largest)
+          float s = max(rw * (1.1 + .9 * aFull) * mix(1., .8, aKind), uMinPx * max(.1, -view.z) / uPx);
           view.xy += position.xy * s; vP = position.xy; vColor = aColor; vCore = rw / s;
-          vA = (.18 + .82 * far) * uStrength * (1. - aHidden) * mix(1., .55, aKind) * (.9 + .1 * sin(uTime * .8 + aRadius * 37.));
+          vA = (.1 + .9 * aFull) * mix(.75, 1., far) * uStrength * (1. - aHidden) * mix(1., .55, aKind) * (.94 + .06 * sin(uTime * .8 + aRadius * 37.));
           gl_Position = vA > .002 ? projectionMatrix * view : vec4(2., 2., 2., 1.); }`,
       fragmentShader: `varying vec2 vP; varying vec3 vColor; varying float vA, vCore; void main(){ float r = length(vP); if (r > 1.) discard;
           float edge = clamp((r - vCore * .8) / max(1e-3, 1. - vCore * .8), 0., 1.);
-          float a = pow(1. - edge, 1.7) * .62 * vA;
-          float lum = dot(vColor, vec3(.3, .55, .15)); vec3 c = max(vec3(0.), lum + (vColor - lum) * 2.1);
+          float a = pow(1. - edge, 1.9) * .36 * vA;
+          vec3 c = vColor;
           gl_FragColor = vec4(c * a, a);
           #include <colorspace_fragment>
         }`,
@@ -184,12 +197,12 @@ export function createTop({ world, atlas, state, onError }) {
       for (const id of it.cluster.neighbours.slice(0, 2)) {
         const j = indexOfCluster.get(id); if (j === undefined) continue;
         const key = i < j ? i * 4096 + j : j * 4096 + i; if (seen.has(key)) continue; seen.add(key);
-        const pts = []; segment(i, j, pts); pos.push(...pts[0], ...pts[1]); col.push(...all[i].color, ...all[j].color);
+        const pts = []; segment(i, j, pts); pos.push(...pts[0], ...pts[1]); col.push(...(mono ? [0.42, 0.47, 0.58, 0.42, 0.47, 0.58] : [...all[i].color, ...all[j].color]));
       }
     });
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    const mat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.5, depthWrite: false, fog: true });
+    const mat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: mono ? 0.35 : 0.5, depthWrite: false, fog: true });
     const lines = new THREE.LineSegments(g, mat); lines.frustumCulled = false; lines.visible = state.lines; object.add(lines);
     return { lines, count: pos.length / 6, dispose() { g.dispose(); mat.dispose(); } };
   })();
@@ -220,16 +233,16 @@ export function createTop({ world, atlas, state, onError }) {
     const near = [];
     solidItems.forEach((it, i) => {
       const k = Math.hypot(it.position[0] - camLocal.x, it.position[1] - camLocal.y, it.position[2] - camLocal.z) / it.reach;
-      if (k < 5 && i !== entered) near.push([k, i]); else if (k > 6 || i === entered) dropSharp(i);
+      if (k < 9 && i !== entered) near.push([k, i]); else if (k > 10 || i === entered) dropSharp(i);
     });
     near.sort((a, b) => a[0] - b[0]);
-    near.slice(SHARP_MAX).forEach(([k, i]) => { if (k > 4) dropSharp(i); });
+    near.slice(SHARP_MAX).forEach(([k, i]) => { if (k > 7) dropSharp(i); });
     for (const [, i] of near.slice(0, SHARP_MAX)) {
       if (sharp.has(i)) continue;
       const it = solidItems[i], c = it.cluster, m = mosaicNow(c);
       if (!m) { loadMosaic(world, c).catch(err => onError?.(`surface of ${c.label}`, err)); continue; }
-      const h = createContainers({ items: [{ ...it, size: it.size * 1.004 }], atlas: m, shape: shapeArg, look: solid.look, segments: 12, tileOf: () => 0 });
-      h.uniforms.uRim.value = solid.uniforms.uRim.value; h.uniforms.uTintLod.value = 99;
+      const h = shapes({ items: [{ ...it, size: it.size * 1.004 }], atlas: m, shape: shapeArg, look: solid.look, segments: 12, tileOf: () => 0 });
+      h.uniforms.uTintLod.value = 99; light(h.uniforms);
       object.add(h.object); sharp.set(i, h);
     }
   }
@@ -239,12 +252,14 @@ export function createTop({ world, atlas, state, onError }) {
     const base = layer === 'mote' ? moteShell : solid, shift = layer === 'mote' ? solidItems.length : 0;
     return {
       items: base.items, round: base.round, look: layer === 'mote' ? 'mosaic' : solid.look, atlas, object,
+      wallAt: base.wallAt ? (i, u, out) => base.wallAt(i, u, out) : null, contains: base.contains ? (i, u, m) => base.contains(i, u, m) : null,
       hero(i, opts = {}) {
         const c = base.items[i].cluster, m = layer === 'mote' ? null : mosaicNow(c);
         const outer = opts.side !== THREE.BackSide;
         const h = base.hero(i, { ...opts, atlas: m || atlas, look: layer === 'mote' && outer ? 'membrane' : opts.look });
+        h.uniforms.uWallDark.value.setRGB(0.012, 0.008, 0.007); h.uniforms.uWallLight.value.setRGB(0.05, 0.036, 0.028);
           if (layer === 'mote' && outer) { h.uniforms.uShellAlpha.value = 0.05; h.uniforms.uShellMosaic.value = 0.35; h.uniforms.uRimColor.value.setRGB(0.6, 0.74, 1.0); }
-        else if (outer) h.uniforms.uRim.value = solid.uniforms.uRim.value;
+        else if (outer) light(h.uniforms);
         return h;
       },
       /** shape (of either layer) containing a root-local point, or -1: lets the shared exit stop short of a neighbour */
@@ -265,15 +280,21 @@ export function createTop({ world, atlas, state, onError }) {
     };
   }
   const facades = { solid: facade('solid'), mote: moteShell ? facade('mote') : null };
+  // daylight on the pictures: neutral and bright so the thumbnails read; fuller clusters are also lit from within
+  function light(u) { u.uRim.value = state.rim * 0.3; u.uAmbient.value = 0.7; u.uLight.value.setRGB(0.9, 0.89, 0.86); u.uLit.value = state.rim * 0.3; u.uGamma.value = 1.45;
+    u.uWallDark.value.setRGB(0.012, 0.008, 0.007); u.uWallLight.value.setRGB(0.05, 0.036, 0.028); }
+  // the original map under (or instead of) the clusters: every image as a point, or the game's 160^3 grid
+  const map = mapped ? createMapLayers({ world, state, colors, mono, scale: S, onError }) : null;
+  if (map) object.add(map.object);
 
   const tmp = new THREE.Vector3();
   const api = {
-    object, items: all, solidItems, moteItems, solid, moteShell, lantern, links, uniforms: solid.uniforms,
+    object, items: all, solidItems, moteItems, solid, moteShell, lantern, links, uniforms: solid.uniforms, mapped, hull, map,
     get sharpCount() { return sharp.size; },
     indexOf: id => indexOfCluster.get(id),
     /** World ray -> nearest shape: { index (into items), item, cluster, layer, containers (for the transition), ...shared hit } */
     pick(ray, maxDistance = Infinity) {
-      const a = solid.pick(ray, maxDistance), b = moteShell ? moteShell.pick(ray, maxDistance) : null;
+      const a = solid.object.visible ? solid.pick(ray, maxDistance) : null, b = moteShell ? moteShell.pick(ray, maxDistance) : null;
       const hit = !b || (a && a.distance <= b.distance) ? a : b; if (!hit) return null;
       const layer = hit === a ? 'solid' : 'mote';
       return Object.assign(hit, { layer, containers: facades[layer], cluster: hit.item.cluster, global: hit.index + (layer === 'mote' ? solidItems.length : 0) });
@@ -283,13 +304,13 @@ export function createTop({ world, atlas, state, onError }) {
       const item = all[global], layer = global >= solidItems.length ? 'mote' : 'solid', index = layer === 'mote' ? global - solidItems.length : global;
       const base = layer === 'mote' ? moteShell : solid, M = base.matrixOf(index);
       const o = fromLocal.clone().applyMatrix4(M.clone().invert());
-      const local = base.round >= 0.5 ? o.normalize() : o.multiplyScalar(1 / Math.max(Math.abs(o.x), Math.abs(o.y), Math.abs(o.z)));
+      const local = base.wallAt ? base.wallAt(index, o.normalize(), new THREE.Vector3()) : base.round >= 0.5 ? o.normalize() : o.multiplyScalar(1 / Math.max(Math.abs(o.x), Math.abs(o.y), Math.abs(o.z)));
       root.updateWorldMatrix(true, false);
       const point = local.clone().applyMatrix4(M).applyMatrix4(root.matrixWorld);
       return { index, id: item.id, item, local, point, distance: 0, layer, containers: facades[layer], cluster: item.cluster, global };
     },
     setAim(global) {
-      aim.ring.visible = global >= 0;
+      aim.ring.visible = global >= 0; map?.setHot(global >= 0 ? all[global].cluster.index : -1);
       if (global < 0) { aim.g.setDrawRange(0, 0); return; }
       const it = all[global]; aim.ring.position.fromArray(it.position); aim.ringMat.uniforms.uRadius.value = it.reach;
       const arr = aim.g.attributes.position.array; let n = 0;
@@ -300,23 +321,25 @@ export function createTop({ world, atlas, state, onError }) {
       aim.g.attributes.position.needsUpdate = true; aim.g.setDrawRange(0, n * 2);
     },
     applyKnobs() {
-      solid.uniforms.uRim.value = state.rim;
-      solid.uniforms.uTintLod.value = Math.log2(atlas.blockPx) + 0.5 - state.tint * 6;
+      light(solid.uniforms);
+      solid.uniforms.uTintLod.value = mono ? 99 : Math.log2(atlas.blockPx) + 0.5 - state.tint * 6;
+      solid.object.visible = !mapped || state.hulls; lantern.mesh.visible = solid.object.visible; links.lines.visible = state.lines && solid.object.visible;
+      if (!solid.object.visible) for (const i of [...sharp.keys()]) dropSharp(i);
+      map?.apply();
       lantern.mat.uniforms.uStrength.value = state.glow;
-      links.lines.visible = state.lines;
       if (state.surface !== 'sharp') for (const i of [...sharp.keys()]) dropSharp(i);
     },
     update(dt, time, camera, pxPerUnit, root) {
-      solid.uniforms.uTime.value = time; lantern.mat.uniforms.uTime.value = time; lantern.mat.uniforms.uPx.value = pxPerUnit; aim.ringMat.uniforms.uTime.value = time;
-      if (state.look === 'cell' && object.visible && time >= nextNear) { nextNear = time + 0.25; scanNear(root.worldToLocal(tmp.copy(camera.position))); }
+      map?.update(pxPerUnit); solid.uniforms.uTime.value = time; lantern.mat.uniforms.uTime.value = time; lantern.mat.uniforms.uPx.value = pxPerUnit; aim.ringMat.uniforms.uTime.value = time;
+      if (state.look === 'cell' && !hull && object.visible && time >= nextNear) { nextNear = time + 0.25; scanNear(root.worldToLocal(tmp.copy(camera.position))); }
       if (near) { near.membrane.uniforms.uTime.value = time; near.sparks.mat.uniforms.uTime.value = time; near.sparks.mat.uniforms.uPx.value = pxPerUnit; }
       for (const h of sharp.values()) h.uniforms.uTime.value = time;
       if (moteShell) { moteShell.uniforms.uTime.value = time; moteSprites.uniforms.uTime.value = time; moteLights.uniforms.uTime.value = time; moteLights.uniforms.uPx.value = pxPerUnit * 0.75; }
-      if (state.surface === 'sharp' && time >= nextScan && object.visible) { nextScan = time + 0.25; scanSharp(root.worldToLocal(tmp.copy(camera.position))); }
+      if (state.surface === 'sharp' && time >= nextScan && object.visible && solid.object.visible) { nextScan = time + 0.25; scanSharp(root.worldToLocal(tmp.copy(camera.position))); }
     },
     dispose() {
       for (const i of [...sharp.keys()]) dropSharp(i);
-      solid.dispose(); near?.dispose(); moteShell?.dispose(); moteSprites?.dispose(); moteLights?.dispose(); lantern.dispose(); links.dispose(); aim.dispose();
+      map?.dispose(); solid.dispose(); near?.dispose(); moteShell?.dispose(); moteSprites?.dispose(); moteLights?.dispose(); lantern.dispose(); links.dispose(); aim.dispose();
     },
   };
   api.applyKnobs();

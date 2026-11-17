@@ -61,7 +61,7 @@ function homePose() {
   stage.worldRoot.position.set(0, 0, 0); stage.worldRoot.scale.setScalar(1); stage.worldRoot.updateMatrixWorld(true);
   stage.camera.position.copy(C).addScaledVector(homeDir, items[target].size * 4.6); stage.camera.lookAt(C);
 }
-const fly = createFlyControls({ camera: stage.camera, domElement: stage.renderer.domElement, speed: 18 });
+const fly = createFlyControls({ camera: stage.camera, domElement: stage.renderer.domElement, speed: 54 });
 let tr = null, interiorBytes = 0;
 const slider = document.getElementById('t'), tv = document.getElementById('tv');
 function make() {

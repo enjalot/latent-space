@@ -358,3 +358,15 @@ axis, between a member's global and final interior coordinate (0 = unrelated ori
 Clumping is gone after 20 epochs; the neighbour score needs about 200. The refined interior keeps the
 global orientation (0.58) where a fresh UMAP has none. Not measured: seeds, whether a new image can
 be placed into a refined interior, cost at MONET container sizes (650K members).
+
+## Hull shapes in the original map (2026-11-17)
+
+Owner asked for convex hulls as cluster shapes and for the original UMAP under the clusters. Result: a cluster is
+not a convex region of the existing BL 3D UMAP (umap 0.6.0, min_dist 0). The hull of all of a cluster's members has
+a median purity of 1.3–1.7% (share of the images inside it that are its own), and 97–98% of all images lie inside
+three or more such hulls, for e-means 150, balanced Leiden 171 and Leiden over centroids 153 alike. Half of a
+cluster's members sit within 0.021 of its densest spot (map width 1) and 90% within 0.10: a tight knot and a long
+tail. The prototype therefore draws the hull of the densest 30% of each cluster (purity 53–76%, half of all images
+in no hull). Table, sidecar format and what was built: `proto/cluster/README.md`, section dated 2026-11-17;
+`proto/cluster/build_map.py`. A non-convex shape (the cluster's majority voxels of the 160³ grid) was not built;
+the prototype's fine-grid layer coloured by cluster shows what it would look like.

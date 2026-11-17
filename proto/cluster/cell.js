@@ -13,8 +13,6 @@ import { itemMatrix } from 'shared/containers.js';
 import { ATLAS_GLSL } from 'shared/thumb-atlas.js';
 import { loadInterior, loadRefs, fetchThumb, thumbRef } from './world.js';
 
-const INNER = 0.86;                      // interior radius as a fraction of the container (shared default)
-const WALL = 1 / INNER;                  // the membrane, in interior units
 const SHARP_SLOTS = 16, SHARP_CACHE = 72, SHARP_PARALLEL = 4;
 
 /**
@@ -27,7 +25,10 @@ const SHARP_SLOTS = 16, SHARP_CACHE = 72, SHARP_PARALLEL = 4;
  * @param {boolean} o.round    true when the container is a sphere / ellipsoid
  * @param {object} o.knobs     { inside, pointSize, sharp, kin }
  */
-export async function createCell({ world, cluster, item, top, topAtlas, round, knobs }) {
+export async function createCell({ world, cluster, item, top, topAtlas, round, knobs, inner: INNER = 0.86, shell = null }) {
+  // INNER: interior radius as a fraction of the container (a hull passes the ball inscribed in it); WALL: the
+  // container's circumradius in interior units. `shell` (hulls) answers where the real wall is.
+  const WALL = 1 / INNER;
   const D = await loadInterior(world, cluster);
   const { meta, xyz, rows } = D, leaves = meta.leaves, g = meta.grid, L = leaves.length, cellSize = 2 / g;
   const refs = { data: null, error: null };
@@ -41,7 +42,7 @@ export async function createCell({ world, cluster, item, top, topAtlas, round, k
   const placeBin = (i, out, o = 0) => place(xyz[i * 3] / 32767, xyz[i * 3 + 1] / 32767, xyz[i * 3 + 2] / 32767, out, o);
 
   // ---- pictures: which images are shown, where ---------------------------------------------------------------
-  const faces = knobs.inside === 'leaves';
+  const cubes = knobs.inside === 'cubes', faces = knobs.inside === 'leaves' || cubes;
   const itemBin = [], itemLeaf = [], itemTile = [];
   leaves.forEach((leaf, l) => {
     const k = faces ? Math.min(1, leaf.sample.length) : leaf.sample.length;
@@ -49,6 +50,9 @@ export async function createCell({ world, cluster, item, top, topAtlas, round, k
   });
   const n = itemBin.length, positions = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) placeBin(itemBin[i], positions, i * 3);
+  // cubes: a leaf is a cell of the cluster's grid, so its cube sits at the cell's centre
+  const leafItem = new Int32Array(leaves.length).fill(-1); itemLeaf.forEach((l, i) => { if (leafItem[l] < 0) leafItem[l] = i; });
+  if (cubes) for (let i = 0; i < n; i++) { const cl = leaves[itemLeaf[i]].cell; place(-1 + (cl[0] + 0.5) * cellSize, -1 + (cl[1] + 0.5) * cellSize, -1 + (cl[2] + 0.5) * cellSize, positions, i * 3); }
   // picture size follows the leaf cell, but coarse grids (small clusters, motes: 3³–6³) would give posters: cap the cell at 1/7 of the map
   // Pictures of one leaf sit almost on top of each other in the UMAP (a pile, not a place). Ease them apart until
   // neighbours are about a picture-width from each other; nothing moves further than 1.5 widths from its true spot.
@@ -96,6 +100,53 @@ export async function createCell({ world, cluster, item, top, topAtlas, round, k
   const extras = new THREE.Group(); object.add(extras);
   const billboard = new THREE.PlaneGeometry(1, 1);
 
+  // ---- leaves as cubes: one cube per leaf; its size is the cube root of its image count (so volume = count), and its
+  // edges glow in proportion to the count. Up to six of the leaf's sampled pictures, one per face.
+  const cubeSide = new Float32Array(L), cubeMeshes = [];
+  if (cubes) {
+    for (const p of parts) p.interior.object.children[0].visible = false;        // the billboards; motes stay
+    const sorted = leaves.map(l => l.count).sort((a, b) => a - b), ref = Math.max(1, sorted[Math.floor(sorted.length * 0.95)]);
+    const side0 = Math.min(cellSize, 2 / 7) * 0.9;
+    const box = new THREE.BoxGeometry(1, 1, 1);
+    for (let p = 0; p < D.pages.length; p++) {
+      const ids = []; leaves.forEach((leaf, l) => { if (leaf.sample.length && Math.floor(leaf.tile / D.perPage) === p) ids.push(l); });
+      if (!ids.length) continue;
+      const g = new THREE.InstancedBufferGeometry().copy(box), m = ids.length;
+      const centre = new Float32Array(m * 3), sz = new Float32Array(m), tile = new Float32Array(m), k = new Float32Array(m), full = new Float32Array(m);
+      ids.forEach((l, j) => {
+        const leaf = leaves[l], f = Math.min(1, leaf.count / ref);
+        cubeSide[l] = side0 * Math.max(0.34, Math.cbrt(f));
+        centre.set(positions.subarray(leafItem[l] * 3, leafItem[l] * 3 + 3), j * 3); sz[j] = cubeSide[l]; full[j] = f;
+        tile[j] = leaf.tile % D.perPage; k[j] = Math.max(1, Math.min(leaf.sample.length, 6, D.perPage - tile[j]));
+      });
+      for (const [name, arr, w] of [['aCentre', centre, 3], ['aSide', sz, 1], ['aTile', tile, 1], ['aFaces', k, 1], ['aFull', full, 1]]) g.setAttribute(name, new THREE.InstancedBufferAttribute(arr, w));
+      g.instanceCount = m;
+      const mat = new THREE.ShaderMaterial({
+        fog: true, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...D.pages[p].uniforms, uReveal: U.uReveal, uTime: U.uTime, uGrow: { value: knobs.pointSize / 0.45 } },
+        vertexShader: /* glsl */`attribute vec3 aCentre; attribute float aSide, aTile, aFaces, aFull; uniform float uReveal, uGrow;
+          varying vec2 vUv; varying vec3 vN; varying float vViewZ, vFull; flat varying float vTile;
+          void main(){ vec3 n = normal; float f = n.x > .5 ? 0. : n.x < -.5 ? 1. : n.y > .5 ? 2. : n.y < -.5 ? 3. : n.z > .5 ? 4. : 5.;
+            vTile = aTile + mod(f, aFaces); vUv = uv; vN = normalize(mat3(modelMatrix) * n); vFull = aFull;
+            float grow = smoothstep(.45, 1., uReveal - .25 * fract(aTile * .618));
+            vec4 view = modelViewMatrix * vec4(aCentre + position * aSide * min(uGrow, 1.25) * grow, 1.); vViewZ = -view.z;
+            gl_Position = projectionMatrix * view; }`,
+        fragmentShader: /* glsl */`uniform vec3 fogColor; uniform float fogNear, fogFar; varying vec2 vUv; varying vec3 vN; varying float vViewZ, vFull; flat varying float vTile;
+          ${ATLAS_GLSL}
+          void main(){ vec2 uv = vec2(vUv.x, 1. - vUv.y); float lod; vec3 col = atlasBlock(vTile, uv, dFdx(uv), dFdy(uv), lod).rgb;
+            col *= .8 + .2 * max(dot(normalize(vN), normalize(vec3(-.45, .75, .35))), 0.);
+            vec2 e = min(vUv, 1. - vUv); float edge = 1. - smoothstep(.0, .045, min(e.x, e.y));
+            col = mix(col, vec3(1., .7, .36) * (.16 + 1.25 * vFull), edge);            // the brighter the frame, the more images in the leaf
+            col = mix(col, fogColor, smoothstep(fogNear, fogFar, vViewZ) * .85);
+            gl_FragColor = vec4(col, 1.);
+            #include <colorspace_fragment>
+          }`,
+      });
+      const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; extras.add(mesh); cubeMeshes.push({ mesh, g, mat });
+    }
+    box.dispose();
+  }
+  const ringSize = { value: 0.1 };
+
   // ---- leaves: centre, extent, integer cell ---------------------------------------------------------------------
   const leafCentre = new Float32Array(L * 3), leafReach = new Float32Array(L), leafN = new Uint16Array(L);
   for (let i = 0; i < n; i++) { const l = itemLeaf[i]; for (let k = 0; k < 3; k++) leafCentre[l * 3 + k] += positions[i * 3 + k]; leafN[l]++; }
@@ -130,7 +181,7 @@ export async function createCell({ world, cluster, item, top, topAtlas, round, k
       const other = top.items[gi];
       const dir = new THREE.Vector3(...other.position).sub(centre).normalize().multiplyScalar(item.size * 50).add(centre).applyMatrix4(Minv).normalize();   // unit-space direction
       const k = round ? 1 : 1 / Math.max(Math.abs(dir.x), Math.abs(dir.y), Math.abs(dir.z));
-      const at = dir.clone().multiplyScalar(k * (WALL - 0.035));
+      const at = shell ? shell.wallAt(dir, new THREE.Vector3()).multiplyScalar(0.96 / INNER) : dir.clone().multiplyScalar(k * (WALL - 0.035));
       const material = new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, side: THREE.DoubleSide,
         uniforms: { ...topAtlas.uniforms, uTile: { value: other.cluster.id }, uTint: { value: new THREE.Color(...other.color) }, uReveal: U.uReveal, uTime: U.uTime,
@@ -228,7 +279,7 @@ export async function createCell({ world, cluster, item, top, topAtlas, round, k
 
   // ---- hover: a ring on the picture, a halo over its leaf -------------------------------------------------------------
   const ring = new THREE.Mesh(billboard, new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, depthTest: false, uniforms: { uSize: U.uSize, uTime: U.uTime, uColor: { value: new THREE.Color(1, 0.78, 0.45) } },
+    transparent: true, depthWrite: false, depthTest: false, uniforms: { uSize: ringSize, uTime: U.uTime, uColor: { value: new THREE.Color(1, 0.78, 0.45) } },
     vertexShader: `uniform float uSize; varying vec2 vUv; void main(){ vec4 view = modelViewMatrix * vec4(0., 0., 0., 1.);
       view.xy += position.xy * uSize * 1.5 * length(modelMatrix[0].xyz); vUv = uv; gl_Position = projectionMatrix * view; }`,
     fragmentShader: `uniform float uTime; uniform vec3 uColor; varying vec2 vUv; void main(){ vec2 q = abs(vUv - .5) * 3.; float d = max(q.x, q.y);
@@ -257,8 +308,8 @@ export async function createCell({ world, cluster, item, top, topAtlas, round, k
     setHit(v) { for (const p of parts) p.interior.setHit(v); },
     update(dt, time, camera, renderer) {
       for (const p of parts) p.interior.update(dt, time, camera, renderer); clock = time;
-      if (knobs.sharp && camera && time >= nextScan && U.uReveal.value > 0.99) { nextScan = time + 0.2; scanSharp(camera, U.uPxPerUnit.value); }
-      if (!knobs.sharp) for (const s of slots) { s.item = -1; s.mesh.visible = false; }
+      if (knobs.sharp && !cubes && camera && time >= nextScan && U.uReveal.value > 0.99) { nextScan = time + 0.2; scanSharp(camera, U.uPxPerUnit.value); }
+      if (!knobs.sharp || cubes) for (const s of slots) { s.item = -1; s.mesh.visible = false; }
       for (const k of kin) k.mesh.visible = knobs.kin;
     },
     dispose() {
@@ -267,7 +318,7 @@ export async function createCell({ world, cluster, item, top, topAtlas, round, k
       for (const s of slots) s.mesh.material.dispose();
       for (const k of kin) k.mesh.material.dispose(); kin[0]?.geo.dispose();
       for (const m of marks) m.mat.dispose();
-      billboard.dispose(); ring.material.dispose(); halo.material.dispose();
+      billboard.dispose(); ring.material.dispose(); halo.material.dispose(); for (const c of cubeMeshes) { c.g.dispose(); c.mat.dispose(); }
       for (const p of parts) p.interior.dispose();
     },
     // --- extras ---
@@ -275,10 +326,25 @@ export async function createCell({ world, cluster, item, top, topAtlas, round, k
     bytes: { get interior() { return D.bytes.meta + D.bytes.bin; }, get refs() { return refs.data ? refs.data.bytes : 0; }, get sharp() { return sharpBytes; }, get sharpCount() { return sharpCount; } },
     cameraLocal,
     /** has an interior-space point left through the membrane? */
-    outside: p => (round ? p.length() : Math.max(Math.abs(p.x), Math.abs(p.y), Math.abs(p.z))) > WALL + 0.02,
+    outside: p => (shell ? !shell.contains(ray.p.copy(p).multiplyScalar(INNER), 1.03) : (round ? p.length() : Math.max(Math.abs(p.x), Math.abs(p.y), Math.abs(p.z))) > WALL + 0.02),
     /** World ray -> { index (picture), leaf, distance } */
     pick(worldRay) {
       let best = null;
+      if (cubes) {                                          // ray against each leaf's cube (slabs), in interior units
+        object.updateWorldMatrix(true, false); inv.copy(object.matrixWorld).invert();
+        ray.o.copy(worldRay.origin).applyMatrix4(inv); ray.d.copy(worldRay.origin).add(worldRay.direction).applyMatrix4(inv).sub(ray.o);
+        for (let l = 0; l < L; l++) {
+          const h = cubeSide[l] / 2; if (!h) continue; let t0 = -Infinity, t1 = Infinity;
+          for (const a of ['x', 'y', 'z']) {
+            const c = positions[leafItem[l] * 3 + (a === 'x' ? 0 : a === 'y' ? 1 : 2)], o = ray.o[a] - c, d = ray.d[a];
+            if (Math.abs(d) < 1e-12) { if (Math.abs(o) > h) { t0 = Infinity; break; } continue; }
+            let u = (-h - o) / d, v = (h - o) / d; if (u > v) [u, v] = [v, u]; t0 = Math.max(t0, u); t1 = Math.min(t1, v);
+          }
+          if (t0 > t1 || t0 <= 0 || (best && t0 >= best.distance)) continue;
+          best = { index: leafItem[l], leaf: l, distance: t0 };
+        }
+        return best;
+      }
       for (const p of parts) { const h = p.interior.pick(worldRay); if (h && (!best || h.distance < best.distance)) best = { index: p.idx[h.index], distance: h.distance }; }
       if (best) best.leaf = itemLeaf[best.index];
       return best;
@@ -299,6 +365,7 @@ export async function createCell({ world, cluster, item, top, topAtlas, round, k
       ring.visible = index >= 0; halo.visible = index >= 0 && !faces;
       if (index < 0) return;
       ring.position.set(positions[index * 3], positions[index * 3 + 1], positions[index * 3 + 2]);
+      ringSize.value = cubes ? cubeSide[itemLeaf[index]] * 1.05 : U.uSize.value;
       const l = itemLeaf[index]; halo.position.set(leafCentre[l * 3], leafCentre[l * 3 + 1], leafCentre[l * 3 + 2]);
       halo.material.uniforms.uRadius.value = leafReach[l] + U.uSize.value * 0.85;
     },
