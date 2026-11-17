@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Latent Hunt — from the map to the clusters</title>
+<link rel="stylesheet" href="./style.css">
+<style>
+  #steps { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 6px; z-index: 5; max-width: calc(100vw - 20px); flex-wrap: wrap; justify-content: center; }
+  #steps button { white-space: nowrap; }
+  #caption { position: fixed; left: 50%; bottom: 118px; transform: translateX(-50%); z-index: 5; max-width: min(720px, calc(100vw - 28px)); text-align: center; color: var(--ink); font-size: 15px; line-height: 1.4; text-shadow: 0 1px 6px #000; pointer-events: none; }
+  @media (max-width: 700px) { #caption { bottom: 170px; font-size: 14px; } }
+</style>
+<script type="importmap">{"imports":{
+  "three":"./shared/vendor/three/three.module.min.js",
+  "three/addons/":"./shared/vendor/three/addons/",
+  "shared/":"./shared/"}}</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<nav id="place" aria-label="What you are looking at">
+  <div class="crumbs"><span class="crumb here">✦ From the map to the clusters</span></div>
+  <div id="place-detail"></div>
+  <div id="aim"></div>
+</nav>
+<div id="buttons">
+  <button id="play" type="button" class="pill" aria-pressed="false">play</button>
+  <a class="pill" href="./" style="text-decoration:none">full prototype</a>
+</div>
+<div id="caption" role="status"></div>
+<div id="steps" role="radiogroup" aria-label="Stage"></div>
+<div id="help"></div>
+<div id="loading">gathering the map…</div>
+<script type="module" src="./story.js"></script>
+</body>
+</html>

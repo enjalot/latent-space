@@ -16,7 +16,7 @@ const ROUNDED_HALF = 0.887;          // rounded cube half-extent ÷ sphere radiu
 const MOTE_SPRITES = 9;
 const SHARP_MAX = 10, NEAR_MAX = 8;
 
-export function createTop({ world, atlas, state, onError }) {
+export function createTop({ world, atlas, faceAtlas = null, state, onError }) {
   const object = new THREE.Group();
   const S = state.spread;
   // layout 'map': every cluster sits where its core is in the original map of all images, so it is drawn as that core's hull
@@ -34,7 +34,10 @@ export function createTop({ world, atlas, state, onError }) {
   const colors = palette(world, state.palette), mono = state.palette === 'mono';
   const most = Math.max(...world.clusters.map(c => c.count));
   // one factory for every shape layer, so hulls and the instanced shapes are interchangeable below
-  const shapes = o => (o.shape === 'sphere' ? createContainers(o) : vox ? createVoxels(o) : hull ? createHulls(o) : createContainers(o));
+  const fogScale = { value: 1 };        // > 1 while you are inside a cluster, so the clusters beyond its walls are not lost in the room's fog
+  const shapes = o => (o.shape === 'sphere' ? createContainers(o) : vox ? createVoxels({ ...o, uniforms: { ...(o.uniforms || {}), uFogScale: fogScale } }) : hull ? createHulls(o) : createContainers(o));
+  // voxel faces come from the 64-image face atlas (cell = cluster index); everything else from the 16-image top atlas (cell = cluster id)
+  const vatlas = vox && faceAtlas ? faceAtlas : atlas;
 
   function itemOf(c, asMote) {
     const h = world.hulls?.[c.index];
@@ -43,7 +46,7 @@ export function createTop({ world, atlas, state, onError }) {
     const r = (state.sizing === 'equal' ? meanR : state.sizing === 'footprint' && h ? Math.min(3 * meanR, Math.max(0.35 * meanR, h.r)) : byCount) * S * state.size;
     const position = onMap ? [h.c[0] * S, h.c[1] * S, h.c[2] * S] : [c.pos[0] * S, c.pos[1] * S, c.pos[2] * S];
     // glow = how much is inside: linear in the image count, so a cluster with twice the images is twice as bright
-    const item = { id: String(c.id), position, size: r, count: c.count, color: colors[c.index], cluster: c, reach: r, glow: c.count / most };
+    const item = { id: String(c.id), position, size: r, count: c.count, color: colors[c.index], cluster: c, reach: r, glow: c.count / most, seed: c.index };
     if (asMote) return item;
     if (vox) {
       // voxel edge so that (voxels x edge^3) is the cluster's volume; the item is the grid's bounding cube
@@ -86,7 +89,7 @@ export function createTop({ world, atlas, state, onError }) {
 
   // ---- mid: mosaic shapes ---------------------------------------------------------------------------------
   const segments = shapeArg === 'blob' ? 3 : 8;      // rounder silhouettes than the shared default of 6: these are seen close
-  const solid = shapes({ items: solidItems, atlas, shape: shapeArg, look: state.look === 'triplanar' ? 'triplanar' : 'mosaic', tileOf, segments });
+  const solid = shapes({ items: solidItems, atlas: vatlas, shape: shapeArg, look: state.look === 'triplanar' ? 'triplanar' : 'mosaic', tileOf: vatlas === atlas ? tileOf : it => it.cluster.index, segments });
   object.add(solid.object);
 
   // ---- near: the cell look. A membrane that sits on the surface when far and lifts off it as you approach ---
@@ -292,7 +295,9 @@ export function createTop({ world, atlas, state, onError }) {
       hero(i, opts = {}) {
         const c = base.items[i].cluster, m = layer === 'mote' ? null : mosaicNow(c);
         const outer = opts.side !== THREE.BackSide;
-        const h = base.hero(i, { ...opts, atlas: m || atlas, look: layer === 'mote' && outer ? 'membrane' : opts.look });
+        const h = base.hero(i, { ...opts, atlas: m || (layer === 'mote' ? atlas : vatlas), look: layer === 'mote' && outer ? 'membrane' : opts.look });
+        if (h.uniforms.uShrink) h.uniforms.uShrink.value = wrap ? 1 : 0.93;
+        if (h.uniforms.uFogScale && !outer) h.uniforms.uFogScale = fogScale;
         h.uniforms.uWallDark.value.setRGB(0.012, 0.008, 0.007); h.uniforms.uWallLight.value.setRGB(0.05, 0.036, 0.028);
           if (layer === 'mote' && outer) { h.uniforms.uShellAlpha.value = 0.05; h.uniforms.uShellMosaic.value = 0.35; h.uniforms.uRimColor.value.setRGB(0.6, 0.74, 1.0); }
         else if (outer) light(h.uniforms);
@@ -317,7 +322,8 @@ export function createTop({ world, atlas, state, onError }) {
   }
   const facades = { solid: facade('solid'), mote: moteShell ? facade('mote') : null };
   // daylight on the pictures: neutral and bright so the thumbnails read; fuller clusters are also lit from within
-  function light(u) { u.uRim.value = state.rim * 0.3; u.uAmbient.value = 0.7; u.uLight.value.setRGB(0.9, 0.89, 0.86); u.uLit.value = state.rim * 0.3; u.uGamma.value = 1.45;
+  function light(u) { if (u.uShrink) u.uShrink.value = wrap ? 1 : 0.93;        // a shell has no gaps between its squares
+    u.uRim.value = state.rim * 0.3; u.uAmbient.value = 0.7; u.uLight.value.setRGB(0.9, 0.89, 0.86); u.uLit.value = state.rim * 0.3; u.uGamma.value = 1.45;
     u.uWallDark.value.setRGB(0.012, 0.008, 0.007); u.uWallLight.value.setRGB(0.05, 0.036, 0.028); }
   // the original map under (or instead of) the clusters: every image as a point, or the game's 160^3 grid
   const map = mapped ? createMapLayers({ world, state, colors, mono, scale: S, onError }) : null;
@@ -325,7 +331,7 @@ export function createTop({ world, atlas, state, onError }) {
 
   const tmp = new THREE.Vector3();
   const api = {
-    object, items: all, solidItems, moteItems, solid, moteShell, lantern, links, uniforms: solid.uniforms, mapped, hull, vox, wrap, map,
+    object, items: all, solidItems, moteItems, solid, moteShell, lantern, links, uniforms: solid.uniforms, mapped, hull, vox, wrap, map, fogScale,
     get sharpCount() { return sharp.size; },
     indexOf: id => indexOfCluster.get(id),
     /** World ray -> nearest shape: { index (into items), item, cluster, layer, containers (for the transition), ...shared hit } */

@@ -418,35 +418,49 @@ export function createHulls({ items, atlas, look = 'triplanar', tileOf, side, le
  * Unit space is that bounding cube, so the enter-transition treats an item as a cube container (round = 0).
  * One instanced draw for all voxels of all items. Each face shows one thumbnail of the item's mosaic block. */
 const VOX_VERT = /* glsl */`
-attribute vec3 aPos, aUnit, aColor; attribute float aEdge, aTile, aFull, aGlow, aHidden, aSeed, aItem, aFace;
-uniform float uOpen, uPeel, uShrink, uTime; uniform vec3 uHit;
+attribute vec3 aPos, aUnit, aColor; attribute float aEdge, aTile, aFull, aGlow, aHidden, aSeed, aItem; attribute vec3 aN;
+uniform float uOpen, uPeel, uShrink, uTime, uGrow; uniform vec3 uHit; uniform sampler2D uOffsets;
 varying vec2 vUv; varying vec3 vN, vWorld; varying float vViewZ, vFull, vGlow, vEdgeGlow; flat varying float vTile, vSub, vHot; flat varying vec3 vColor; uniform float uHot;
 void main(){
   vHot = step(abs(aItem - uHot), .5);
-  float f = aFace; vec3 n = f < .5 ? vec3(1., 0., 0.) : f < 1.5 ? vec3(-1., 0., 0.) : f < 2.5 ? vec3(0., 1., 0.) : f < 3.5 ? vec3(0., -1., 0.) : f < 4.5 ? vec3(0., 0., 1.) : vec3(0., 0., -1.);
+  vec3 n = aN; float f = dot(aN, vec3(1., 2., 3.)) + 3.;             // the face's outward normal, and a number 0..6 that tells the six faces apart
   vec3 tx = abs(n.y) > .5 ? vec3(1., 0., 0.) : cross(vec3(0., 1., 0.), n), ty = cross(n, tx);       // pictures stand upright on the side faces
   vec3 corner = n * .5 + tx * position.x + ty * position.y;
   float d = distance(aUnit, uHit), k = 1. - aHidden; vEdgeGlow = 0.;
   if (uOpen > 0.) { float o = uOpen * 4.1; k *= smoothstep(o - .7, o, d); vEdgeGlow = 1. - smoothstep(o, o + .5, d); }   // voxels melt away from the entry point outward
   if (uPeel > 0.) { float o = uPeel * 4.1; k *= smoothstep(o - .9, o, d); }
-  vec4 world = modelMatrix * vec4(aPos + corner * aEdge * uShrink * k, 1.);
+  k *= smoothstep(0., 1., clamp(uGrow * 1.6 - aSeed * .6, 0., 1.));                    // uGrow: the whole layer grows in or out, voxel by voxel
+  vec3 off = texelFetch(uOffsets, ivec2(int(aItem + .5), 0), 0).xyz;                   // per-item offset: layouts can be animated without rebuilding
+  vec4 world = modelMatrix * vec4(aPos + off + corner * aEdge * uShrink * k, 1.);
   vWorld = world.xyz; vN = normalize(mat3(modelMatrix) * n); vUv = uv; vTile = aTile; vFull = aFull; vGlow = aGlow; vColor = aColor;
   vSub = floor(fract(sin(aSeed * 91.7 + f * 13.1) * 43758.5453) * 4096.);
   vec4 view = viewMatrix * world; vViewZ = -view.z; gl_Position = projectionMatrix * view;
 }`;
 const VOX_FRAG = /* glsl */`
-uniform float uNearFade, uTintLod, uRim, uAmbient, uLit, uGamma, uInside, uTime, uShimmer; uniform vec3 uLight, uRimColor, fogColor; uniform float fogNear, fogFar;
+uniform float uNearFade, uTintLod, uRim, uAmbient, uLit, uGamma, uInside, uTime, uShimmer, uFogScale; uniform vec3 uLight, uRimColor, fogColor; uniform float fogNear, fogFar;
 varying vec2 vUv; varying vec3 vN, vWorld; varying float vViewZ, vFull, vGlow, vEdgeGlow; flat varying float vTile, vSub, vHot; flat varying vec3 vColor;
 ${ATLAS_GLSL}
 ${NOISE_GLSL}
 void main(){
   if (uNearFade > 0.) { if (smoothstep(uNearFade * .35, uNearFade, vViewZ) < ign(gl_FragCoord.xy) + .001) discard; }
+  #ifdef GLASS
+  {                                                                    // the shell seen from inside: faint panes with a bright frame and slow bands of light
+    vec2 ge = min(vUv, 1. - vUv); float frame = 1. - smoothstep(.0, .035, min(ge.x, ge.y));
+    float band = dot(vWorld, vec3(.52, .74, .43)) * uShimmer;
+    float sh = pow(.5 + .5 * sin(band - uTime * 1.1), 8.) + .5 * pow(.5 + .5 * sin(band * 2.3 + uTime * 1.7), 14.);
+    float a = .03 + frame * .26 + sh * .1;
+    gl_FragColor = vec4(vec3(1., .82, .58) * (.55 + .6 * sh + .3 * frame), a);
+    #include <colorspace_fragment>
+    return;
+  }
+  #endif
   float cells = uCells * uCells, sub = mod(vSub, cells), row = floor((sub + .5) / uCells); vec2 ij = vec2(sub - row * uCells, row);
   vec2 uv = vec2(vUv.x, 1. - vUv.y); float lod;
   vec3 col = atlasBlock(vTile, (ij + uv * .96 + .02) / uCells, dFdx(uv) / uCells, dFdy(uv) / uCells, lod).rgb;   // one thumbnail of the block per face
   col = pow(col, vec3(uGamma));
   col = mix(col, vColor, smoothstep(uTintLod - 1.5, uTintLod, lod + log2(uCells)));
-  col *= (uAmbient + (1. - uAmbient) * max(dot(normalize(vN), normalize(vec3(-.45, .75, .35))), 0.)) * uLight * (1. + uLit * vGlow);
+  vec3 nn = normalize(vN) * (gl_FrontFacing ? 1. : -1.);
+  col *= (uAmbient + (1. - uAmbient) * max(dot(nn, normalize(vec3(-.45, .75, .35))), 0.)) * uLight * (1. + uLit * vGlow);
   vec2 e = min(vUv, 1. - vUv); float edge = 1. - smoothstep(.0, .05, min(e.x, e.y));
   col = mix(col, uRimColor * (.1 + 1.3 * vFull) * uRim * 2., edge * step(.004, vFull));      // frame brightness = images in this voxel's leaf
   col = mix(col, vec3(1., .78, .5) * 1.5, vEdgeGlow * .6);
@@ -456,12 +470,12 @@ void main(){
     col += vec3(1., .82, .52) * (.1 + .55 * s);
   }
   if (uInside > 0.) col = mix(col, col * .32 + vec3(.02, .014, .01), uInside);      // seen from inside: a dim wall, so the leaves stand out
-  col = mix(col, fogColor, smoothstep(fogNear, fogFar, vViewZ) * (1. - .6 * uInside));
+  col = mix(col, fogColor, smoothstep(fogNear * uFogScale, fogFar * uFogScale, vViewZ) * (1. - .6 * uInside));
   gl_FragColor = vec4(col, 1.);
   #include <colorspace_fragment>
 }`;
 
-export function createVoxels({ items, atlas, tileOf, uniforms: extra = {}, empty = false, offset = 0 }) {
+export function createVoxels({ items, atlas, tileOf, uniforms: extra = {}, empty = false, offset = 0, glass = false }) {
   // Only faces that are exposed (no voxel of the same item on the other side) are drawn: one instanced quad per face.
   const n = items.length, starts = [], faces = [];          // faces: [item, voxel k, face 0..5] flattened
   const DIRS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
@@ -478,28 +492,32 @@ export function createVoxels({ items, atlas, tileOf, uniforms: extra = {}, empty
   starts.push(faces.length / 3);
   const total = faces.length / 3;
   const pos = new Float32Array(total * 3), unit = new Float32Array(total * 3), color = new Float32Array(total * 3);
-  const edge = new Float32Array(total), tile = new Float32Array(total), full = new Float32Array(total), glow = new Float32Array(total), hidden = new Float32Array(total), seed = new Float32Array(total), which = new Float32Array(total), face = new Float32Array(total);
+  const edge = new Float32Array(total), tile = new Float32Array(total), full = new Float32Array(total), glow = new Float32Array(total), hidden = new Float32Array(total), seed = new Float32Array(total), which = new Float32Array(total), face = new Float32Array(total * 3);
   const tiles = items.map((it, i) => { let ai = tileOf ? tileOf(it, i) : atlas.indexOf(it.id); if (ai < 0) ai = i % Math.max(1, atlas.count); return ai; });
   for (let j = 0; j < total; j++) {
     const i = faces[j * 3], k = faces[j * 3 + 1], it = items[i], { g, cells } = it.vox, col = it.color || atlas.color(tiles[i]);
     const ux = (cells[k] + .5) / g * 2 - 1, uy = (cells[k + 1] + .5) / g * 2 - 1, uz = (cells[k + 2] + .5) / g * 2 - 1;
     unit.set([ux, uy, uz], j * 3); pos.set([it.position[0] + ux * it.size, it.position[1] + uy * it.size, it.position[2] + uz * it.size], j * 3);
     color.set(col, j * 3); edge[j] = 2 * it.size / g; tile[j] = atlas.firstBlock(tiles[i]); full[j] = cells[k + 3] / 255; glow[j] = it.glow ?? 0;
-    seed[j] = ((k / 4 + i * 131) * 0.61803398875) % 1; which[j] = i; face[j] = faces[j * 3 + 2];
+    seed[j] = ((k / 4 + (it.seed ?? i) * 131) * 0.61803398875) % 1; which[j] = i;     // it.seed: the same pictures on a copy of this item
+    face.set(DIRS[faces[j * 3 + 2]], j * 3);
   }
   const geometry = new THREE.InstancedBufferGeometry().copy(new THREE.PlaneGeometry(1, 1));
-  for (const [name, arr, w] of [['aPos', pos, 3], ['aUnit', unit, 3], ['aColor', color, 3], ['aEdge', edge, 1], ['aTile', tile, 1], ['aFull', full, 1], ['aGlow', glow, 1], ['aHidden', hidden, 1], ['aSeed', seed, 1], ['aItem', which, 1], ['aFace', face, 1]])
+  for (const [name, arr, w] of [['aPos', pos, 3], ['aUnit', unit, 3], ['aColor', color, 3], ['aEdge', edge, 1], ['aTile', tile, 1], ['aFull', full, 1], ['aGlow', glow, 1], ['aHidden', hidden, 1], ['aSeed', seed, 1], ['aItem', which, 1], ['aN', face, 3]])
     geometry.setAttribute(name, new THREE.InstancedBufferAttribute(arr, w));
   geometry.instanceCount = total;
   const uniforms = {
     ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...atlas.uniforms,
     uTime: { value: 0 }, uHit: { value: new THREE.Vector3(0, 0, 1) }, uBulge: { value: 0 }, uOpen: { value: 0 }, uPeel: { value: 0 }, uNearFade: { value: 0 },
-    uTintLod: { value: 99 }, uLodBias: { value: 0 }, uRim: { value: 0.3 }, uRimColor: { value: new THREE.Color(1.0, 0.72, 0.36) }, uInside: { value: 0 }, uShrink: { value: 0.93 }, uHot: { value: -1 }, uShimmer: { value: 1 },
+    uTintLod: { value: 99 }, uLodBias: { value: 0 }, uRim: { value: 0.3 }, uRimColor: { value: new THREE.Color(1.0, 0.72, 0.36) }, uInside: { value: 0 }, uShrink: { value: 0.93 }, uHot: { value: -1 }, uShimmer: { value: 1 }, uFogScale: { value: 1 }, uGrow: { value: 1 }, uOffsets: { value: null },
     uAmbient: { value: 0.7 }, uLight: { value: new THREE.Color(0.9, 0.89, 0.86) }, uLit: { value: 0 }, uGamma: { value: 1 },
     uWallDark: { value: new THREE.Color() }, uWallLight: { value: new THREE.Color() }, ...extra,
   };
   // offset: draw this copy in front of (negative) or behind (positive) another copy of the same voxels without z-fighting
-  const material = new THREE.ShaderMaterial({ uniforms, vertexShader: VOX_VERT, fragmentShader: VOX_FRAG, fog: true, polygonOffset: offset !== 0, polygonOffsetFactor: offset, polygonOffsetUnits: offset * 4 });
+  const offsets = new Float32Array(Math.max(1, n) * 4), offTex = new THREE.DataTexture(offsets, Math.max(1, n), 1, THREE.RGBAFormat, THREE.FloatType); offTex.needsUpdate = true;
+  if (!uniforms.uOffsets.value) uniforms.uOffsets.value = offTex;
+  if (glass && items[0]) uniforms.uShimmer.value = 9 / Math.max(1e-6, items[0].size);
+  const material = new THREE.ShaderMaterial({ uniforms, defines: glass ? { GLASS: 1 } : {}, transparent: glass, depthWrite: !glass,  vertexShader: VOX_VERT, fragmentShader: VOX_FRAG, fog: true, polygonOffset: offset !== 0, polygonOffsetFactor: offset, polygonOffsetUnits: offset * 4 });
   const mesh = new THREE.Mesh(geometry, material); mesh.frustumCulled = false;
   const object = new THREE.Group(); if (total) object.add(mesh);
   const inv = new THREE.Matrix4(), o = new THREE.Vector3(), d = new THREE.Vector3();
@@ -540,6 +558,8 @@ export function createVoxels({ items, atlas, tileOf, uniforms: extra = {}, empty
         } }
       return -1;
     },
+    /** move item i by (x, y, z) from where it was built: arr is flat xyz per item */
+    setOffsets(arr) { for (let i = 0; i < n; i++) { offsets[i * 4] = arr[i * 3]; offsets[i * 4 + 1] = arr[i * 3 + 1]; offsets[i * 4 + 2] = arr[i * 3 + 2]; } offTex.needsUpdate = true; },
     /** every face of item i shimmers (-1: none) */
     setHot(i) { uniforms.uHot.value = i; if (i >= 0) uniforms.uShimmer.value = 14 / Math.max(1e-6, items[i].size); },
     /** shells only (item.vox.pad): is a unit-space point inside the shell or in its skin? Flood-fills the outside once per item. */
@@ -565,9 +585,9 @@ export function createVoxels({ items, atlas, tileOf, uniforms: extra = {}, empty
     hero(i, { side: heroSide = THREE.FrontSide, atlas: heroAtlas = atlas } = {}) {
       const ai = tileOf ? tileOf(items[i], i) : atlas.indexOf(items[i].id);
       const back = heroSide === THREE.BackSide;                // a shell keeps its wall once you are inside it; loose voxels do not
-      return createVoxels({ items: [items[i]], atlas: heroAtlas, tileOf: () => (ai < 0 ? i : ai), empty: back && !items[i].vox.pad, offset: back ? 2 : 0 });
+      return createVoxels({ items: [items[i]], atlas: heroAtlas, tileOf: () => (ai < 0 ? i : ai), empty: back && !items[i].vox.pad, offset: back ? 2 : 0, glass: back });
     },
-    dispose() { geometry.dispose(); material.dispose(); },
+    dispose() { geometry.dispose(); material.dispose(); offTex.dispose(); },
   };
   return api;
 }

@@ -33,7 +33,7 @@ export const TREATMENTS = ['breach', 'peel', 'dive', 'tunnel', 'fade'];
  * @returns {{t, state, ready, play(), reverse(), scrub(t), update(dt, time), onState(cb), dispose()}}
  *   state: 'outside' | 'entering' | 'inside' | 'exiting'. Call update() every frame (before rendering).
  */
-export function createEnterTransition({ stage, containers, hit, interior: buildInterior, treatment = 'breach', duration = 1.5, scale = 6, exitFactor = 0.6, exitDistance = null, heroAtlas = null }) {
+export function createEnterTransition({ stage, containers, hit, interior: buildInterior, treatment = 'breach', duration = 1.5, scale = 6, exitFactor = 0.6, exitDistance = null, heroAtlas = null, keepOutside = false }) {
   const { camera, worldRoot, scene } = stage;
   const index = hit.index, item = containers.items[index];
   const M = itemMatrix(item), Minv = M.clone().invert();
@@ -120,7 +120,7 @@ export function createEnterTransition({ stage, containers, hit, interior: buildI
     if (veil) veil.set(1 - Math.abs(2 * t - 1) ** 2);
     stage.setMood(mood);
     const hidePeak = tunnel ? t >= tCross : veil ? t >= 0.5 : false;
-    containers.object.visible = !(insideNow || hidePeak);
+    containers.object.visible = keepOutside || !(insideNow || hidePeak);       // keepOutside: the rest of the world stays visible through the walls
     outer.object.visible = !insideNow;
     inner.object.visible = t > 0.001;
     if (interior) { interior.object.visible = t > 0.001; interior.setReveal(reveal); }

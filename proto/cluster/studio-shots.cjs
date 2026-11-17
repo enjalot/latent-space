@@ -9,7 +9,7 @@ const { chromium } = require('playwright-core'); const fs = require('fs');
     page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text().slice(0, 300)); });
     page.on('pageerror', e => errors.push('PAGEERROR ' + String(e).slice(0, 300)));
     await page.goto(job.url, { waitUntil: 'load' });
-    await page.waitForFunction('window.proto && document.getElementById("loading").classList.contains("gone")', null, { timeout: 60000 }).catch(e => errors.push('never ready'));
+    await page.waitForFunction(job.ready || 'window.proto && document.getElementById("loading").classList.contains("gone")', null, { timeout: 60000 }).catch(e => errors.push('never ready'));
     for (const step of job.steps || []) {
       if (step.eval) values.push(await page.evaluate(step.eval).catch(e => 'EVAL ERROR ' + String(e).slice(0, 300)));
       if (step.key) await page.keyboard.press(step.key);

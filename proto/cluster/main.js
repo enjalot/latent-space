@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { createStage } from 'shared/stage.js';
 import { createEnterTransition } from 'shared/enter-transition.js';
 import { createFlyControls } from 'shared/fly-controls.js';
-import { loadWorld, loadTopAtlas, loadMosaic, loadHulls, loadShapes, BUNDLES, BUNDLE_SHORT } from './world.js';
+import { loadWorld, loadTopAtlas, loadMosaic, loadHulls, loadShapes, loadFaceAtlas, BUNDLES, BUNDLE_SHORT } from './world.js';
 import { createTop } from './top.js';
 import { createCell } from './cell.js';
 import { createKnobs } from './knobs.js';
@@ -63,8 +63,9 @@ stage.setMood(0);
 function toast(text, ms = 2600) { const t = $('toast'); t.textContent = text; t.classList.add('show'); clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove('show'), ms); }
 
 // ---- world -----------------------------------------------------------------------------------------------
-let world, atlas;
-try { world = await loadWorld(state.world); atlas = await loadTopAtlas(world); await Promise.all([loadHulls(world).catch(err => console.warn('hull shapes unavailable', err.message)), loadShapes(world).catch(err => console.warn('voxel shapes unavailable', err.message))]); }
+let world, atlas, faceAtlas = null;
+try { world = await loadWorld(state.world); atlas = await loadTopAtlas(world); await Promise.all([loadHulls(world).catch(err => console.warn('hull shapes unavailable', err.message)), loadShapes(world).catch(err => console.warn('voxel shapes unavailable', err.message)),
+  loadFaceAtlas(world).then(a => { faceAtlas = a; }, err => console.warn('face atlas unavailable', err.message))]); }
 catch (err) { $('loading').textContent = `could not load ${state.world}: ${err.message}`; throw err; }
 const things = world.kinds.mote ? `${fmt(world.kinds.cluster)} clusters, ${fmt(world.kinds.mote)} motes` : `${fmt(world.count)} clusters`;
 $('crumb-top-name').textContent = `Meadow · ${things}`;
@@ -75,7 +76,7 @@ let top = null, topDirty = false, builtSpread = state.spread, builtLayout = null
 const hover = { global: -1, item: -1, leaf: -1, kin: null, ndc: new THREE.Vector2(0, 0), dirty: true };
 function buildTop() {
   if (top) { worldRoot.remove(top.object); top.dispose(); }
-  top = createTop({ world, atlas, state, onError: (what, err) => console.warn(`${what} unavailable`, err.message) });
+  top = createTop({ world, atlas, faceAtlas, state, onError: (what, err) => console.warn(`${what} unavailable`, err.message) });
   worldRoot.add(top.object);
   if (builtSpread !== state.spread) { camera.position.multiplyScalar(state.spread / builtSpread); builtSpread = state.spread; }
   if (builtLayout !== state.layout) { builtLayout = state.layout; startPose(); }
@@ -98,6 +99,7 @@ let fly = null;
 buildTop();
 
 // ---- flight, aiming, entering ---------------------------------------------------------------------------------
+let hop = -1;                           // top-level index of a cluster to fly into as soon as we are back outside
 let live = null;                        // while inside: how to rebuild this cluster's interior and rescale it (knobs apply at once)
 let transition = null, cell = null, savedPose = null, exitViaWall = false, glide = null, entryBytes = 0;
 const raycaster = new THREE.Raycaster();
@@ -109,16 +111,17 @@ fly = createFlyControls({ camera, domElement: canvas, speed: state.speed, onTap(
   if (sheet.open || glide) return;
   raycaster.setFromCamera(ndc, camera);
   if (!transition) { const hit = top.pick(raycaster.ray); if (hit) enter(hit); }
-  else if (isInside() && cell) { const hit = cell.pick(raycaster.ray); if (hit) openLeaf(hit.leaf); }
+  else if (isInside() && cell) { const hit = cell.pick(raycaster.ray); if (hit) openLeaf(hit.leaf);
+    else if (top.wrap) { const far = top.pick(raycaster.ray); if (far) { hop = far.global; toast(`flying to ${far.cluster.label}`); leave(); } } }
 } });
-fly.sync(); camera.near = 1; camera.updateProjectionMatrix();     // outside nothing is nearer than a metre: a tighter depth range stops distant faces flickering
+fly.sync(); camera.near = 1; camera.far = 60000; camera.updateProjectionMatrix();     // the world is tens of km across once sized by population; outside nothing is nearer than a metre: a tighter depth range stops distant faces flickering
 canvas.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; const r = canvas.getBoundingClientRect();
   hover.ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); hover.dirty = true; });
 
 function enter(hit) {
   if (transition || glide) return;
   const c = hit.cluster, g = c.interior.grid, round = hit.containers.round >= 0.5;
-  camera.near = 0.08; camera.updateProjectionMatrix();
+  camera.near = 0.15; camera.updateProjectionMatrix();
   // a hull's interior is the ball inscribed in it (item.inner), so nothing pokes through a thin side
   const inner = hit.item.inner ?? 0.86, C = hit.containers;
   const shell = C.contains ? { contains: (u, m) => C.contains(hit.index, u, m),
@@ -141,7 +144,7 @@ function enter(hit) {
   entryBytes = net.data; exitViaWall = false; top.setAim(-1);
   let failed = false;
   const t = createEnterTransition({
-    stage, containers: hit.containers, hit, treatment: state.treatment, duration: Number(state.duration), scale,
+    stage, containers: hit.containers, hit, treatment: state.treatment, duration: Number(state.duration), scale, keepOutside: !!(shell && top.wrap),
     interior: () => build().then(r => { cell = r; return r; }, err => {
       // the interior could not load: say so and back out; the top level keeps working
       console.error(`cluster ${c.id} interior failed to load`, err); toast(`${c.label} would not open (${err.message})`);
@@ -152,9 +155,10 @@ function enter(hit) {
   document.body.classList.add('travelling');
   t.onState(s => {
     document.body.classList.toggle('inside', s === 'inside');
-    if (s === 'inside') { fly.sync(); fly.speed = INSIDE_SPEED; hunt.entered(); net.marks[`cluster ${c.id}`] = net.data - entryBytes; }
+    if (s === 'inside') { fly.sync(); fly.speed = INSIDE_SPEED; top.fogScale.value = 7; hunt.entered(); net.marks[`cluster ${c.id}`] = net.data - entryBytes; }
     if (s === 'outside') {
       const c0 = camera.position.clone();
+      top.fogScale.value = 1; top.setAim(-1); hover.beyond = -1;
       t.dispose(); transition = null; cell = null; live = null; camera.near = 1; camera.updateProjectionMatrix(); hover.item = -1; hover.leaf = -1; hover.kin = null;
       document.body.classList.remove('travelling');
       const centre = new THREE.Vector3(...hit.item.position), out = c0.clone().sub(centre).normalize();
@@ -164,6 +168,10 @@ function enter(hit) {
         if (d > 0.5) glide = { t: 0, time: Math.min(1.1, 0.35 + d / 160), p0: c0, q0: camera.quaternion.clone(), ...savedPose };
       }       // otherwise stay where the shared exit put you: just off the membrane you left by, clear of any neighbour
       fly.sync(); if (topDirty) buildTop(); hover.dirty = true;
+      if (hop >= 0 && !failed) {                 // a cluster seen through the wall was clicked: carry straight on into it
+        const g = hop; hop = -1; glide = null; transition = null;
+        setTimeout(() => { if (!transition && top.items[g]) enter(top.hitFor(g, worldRoot.worldToLocal(camera.position.clone()), worldRoot)); }, 0);
+      }
     }
     refreshPlace();
   });
@@ -264,6 +272,7 @@ function refreshAim() {
   } else if (isInside() && cell) {
     if (hover.leaf >= 0) { const k = cell.leaves[hover.leaf].count; text = `a leaf of ${k} image${k === 1 ? '' : 's'}`; cue = hunt.probeLeaf(cell, hover.leaf); }
     else if (hover.kin) text = `beyond the membrane: ${hover.kin.cluster.label} · ${fmt(hover.kin.cluster.count)} images`;
+    else if (hover.beyond >= 0) { const o = top.items[hover.beyond].cluster; text = `through the wall: ${o.label} · ${fmt(o.count)} images · click to fly there`; }
   }
   aim.textContent = text; if (cue) { const s = document.createElement('span'); s.className = 'cue'; s.textContent = cue; aim.append(s); }
 }
@@ -271,11 +280,12 @@ function updateHover() {
   hover.dirty = false;
   if (touch) hover.ndc.set(0, 0);                      // on a phone the reticle at screen centre is the aim
   raycaster.setFromCamera(hover.ndc, camera);
-  let global = -1, item = -1, leaf = -1, kin = null;
+  let global = -1, item = -1, leaf = -1, kin = null, beyond = -1;
   if (!sheet.open && !glide) {
     if (!transition) { const hit = top.pick(raycaster.ray, 2400); if (hit) global = hit.global; }
-    else if (isInside() && cell) { const hit = cell.pick(raycaster.ray); if (hit) { item = hit.index; leaf = hit.leaf; } else if (state.kin) kin = cell.pickKin(raycaster.ray); }
+    else if (isInside() && cell) { const hit = cell.pick(raycaster.ray); if (hit) { item = hit.index; leaf = hit.leaf; } else { if (state.kin) kin = cell.pickKin(raycaster.ray); if (!kin && top.wrap) { const far = top.pick(raycaster.ray); if (far) beyond = far.global; } } }
   }
+  if (beyond !== (hover.beyond ?? -1)) { hover.beyond = beyond; top.setAim(beyond); refreshAim(); }
   if (global === hover.global && item === hover.item && kin === hover.kin) return;
   if (global !== hover.global && !transition) { top.setAim(global); if (state.surface === 'sharp' && global >= 0) loadMosaic(world, top.items[global].cluster).catch(() => {}); }
   hover.global = global; hover.item = item; hover.leaf = leaf;

@@ -59,6 +59,14 @@ export async function loadTopAtlas(world) {
     ids: world.clusters.map(c => String(c.id)), colors: world.clusters.map(c => c.linear) });
 }
 
+/** Voxel-face pictures (build_faces.py): one cell per cluster holding its 8x8 mosaic scaled down, so a cluster shows
+ *  the same 64 images far away as it does once its own 512 px mosaic is swapped in up close. Block index = cluster index. */
+export async function loadFaceAtlas(world) {
+  const base = `${AUX_ROOT}faces/${world.name}/`, j = await fetch(base + 'faces.json').then(r => { if (!r.ok) throw new Error(`faces.json: HTTP ${r.status}`); return r.json(); });
+  const tex = await texture(base + 'faces.webp');
+  return wrapAtlas(tex, { width: j.width, height: j.height, blockPx: j.cellPx, cols: j.cols, n: j.tiles, faces: 1, ids: world.clusters.map(c => String(c.id)), colors: world.clusters.map(c => c.linear) });
+}
+
 /** A cluster's own 512 px surface (8×8 thumbnails). Wrapped as a one-block atlas: every lookup lands on block 0. */
 const mosaics = new Map();
 export function loadMosaic(world, c) {

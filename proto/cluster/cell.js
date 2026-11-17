@@ -176,7 +176,7 @@ export async function createCell({ world, cluster, item, top, topAtlas, round, k
   {
     const Minv = itemMatrix(item).invert(), centre = new THREE.Vector3(...item.position), here = top.indexOf(cluster.id);
     const geo = new THREE.PlaneGeometry(2, 2), R = 0.2, zAxis = new THREE.Vector3(), xAxis = new THREE.Vector3(), yAxis = new THREE.Vector3();
-    for (const id of cluster.neighbours) {
+    for (const id of (shell && top.wrap ? [] : cluster.neighbours)) {       // a shell's walls are see-through: the real neighbours are out there
       const gi = top.indexOf(id); if (gi === undefined || gi === here) continue;
       const other = top.items[gi];
       const dir = new THREE.Vector3(...other.position).sub(centre).normalize().multiplyScalar(item.size * 50).add(centre).applyMatrix4(Minv).normalize();   // unit-space direction
