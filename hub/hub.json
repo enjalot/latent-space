@@ -13,8 +13,14 @@
         },
         {
           "name": "Cluster prototype",
-          "desc": "100–200 clusters as hull shapes. Enter one to see its sub-world. Seven worlds (keys 1–7); M puts the clusters in the original map with points or the fine grid; B makes leaves cubes.",
+          "desc": "100–200 clusters as shrinkwrapped shells of pictures, sized by population. Fly in, see the neighbours through the glass walls, click one to hop. Seven worlds (keys 1–7), three layouts (M).",
           "url": "cluster-proto/",
+          "status": "ready"
+        },
+        {
+          "name": "From the map to the clusters",
+          "desc": "One animated sequence: the map as a fine grid, clusters as voxels, shrinkwrapped shells, spaced apart, packed by similarity.",
+          "url": "cluster-proto/story.html",
           "status": "ready"
         },
         {

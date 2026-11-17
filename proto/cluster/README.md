@@ -56,6 +56,24 @@ Data comes from `/hunt-lab/data/cluster/world-v1{,-leiden,-alt}/` and `/hunt-lab
 | | sharp near thumbs, kin windows | 16 nearest pictures swap to 256 px; windows on the membrane toward the 5 most similar clusters |
 | Air / Readouts | fog, fly speed, FPS / bytes, hunt, hunt target | |
 
+## 2026-11-17 (fourth round): glass walls, hopping, stable pictures, story page
+
+- **Story page:** http://gsv.local:8800/hunt-lab/cluster-proto/story.html (`story.html`, `story.js`). Five stages on
+  the refined centroid-Leiden world, animated: the map as the fine grid → clusters as loose voxels → shrinkwrapped
+  shells → spaced apart → packed by similarity. Keys 1–5 or `[` `]`, or play. Nothing is rebuilt between stages:
+  each voxel layer has a grow uniform, and clusters move through a per-cluster offset texture (`setOffsets`).
+- **Inside a shell the walls are glass** (faint panes, bright frames, slow bands of light) and the rest of the world
+  stays visible through them. Aiming at a cluster through the wall shimmers it; clicking it flies you out and into it.
+  Kin windows are not drawn in shells (the real neighbours are visible).
+- **Same pictures far and near.** Voxel faces now come from a per-bundle face atlas (`build_faces.py`,
+  `proto-aux/faces/<bundle>/faces.webp`): each cluster's own 8×8 mosaic scaled to 256 px, so 64 images per cluster at
+  32 px (26 px for the 326-shape EVoC world), 2.6–4.0 MB per world. Up close the 512 px mosaic replaces it: the same
+  64 images in the same places at 64 px. Before, far used the 16-image top atlas and near a different 64.
+- **Shells have no gaps** between squares (the loose-voxel shape keeps them).
+- Camera depth range is 1 m – 60 km outside (the population-sized world is about 1.5 km across) and 0.15 m – 60 km inside.
+- Checked on studio (Chrome, M2 Max): 60 fps top level and inside; hop through a wall and the five story stages pass.
+  Screenshots `gsv:/data2/hunt-lab/cluster/shots/studio5/`.
+
 ## 2026-11-17 (third round): shrinkwrapped shells, shimmer, live inside knobs, tests on studio
 
 - **Shell shape** (`shape = wrap`, default). The leaves are closed into one piece (dilate then erode, smallest radius
