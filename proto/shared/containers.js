@@ -437,7 +437,7 @@ void main(){
   vec4 view = viewMatrix * world; vViewZ = -view.z; gl_Position = projectionMatrix * view;
 }`;
 const VOX_FRAG = /* glsl */`
-uniform float uNearFade, uTintLod, uRim, uAmbient, uLit, uGamma, uInside, uTime, uShimmer, uFogScale, uGlass; uniform vec3 uLight, uRimColor, fogColor; uniform float fogNear, fogFar;
+uniform float uNearFade, uTintLod, uRim, uAmbient, uLit, uGamma, uInside, uTime, uShimmer, uFogScale, uGlass, uPaint; uniform vec3 uLight, uRimColor, fogColor; uniform float fogNear, fogFar;
 varying vec2 vUv; varying vec3 vN, vWorld; varying float vViewZ, vFull, vGlow, vEdgeGlow; flat varying float vTile, vSub, vHot; flat varying vec3 vColor;
 ${ATLAS_GLSL}
 ${NOISE_GLSL}
@@ -462,6 +462,7 @@ void main(){
   vec3 col = atlasBlock(vTile, (ij + uv * .96 + .02) / uCells, dFdx(uv) / uCells, dFdy(uv) / uCells, lod).rgb;   // one thumbnail of the block per face
   col = pow(col, vec3(uGamma));
   col = mix(col, vColor, smoothstep(uTintLod - 1.5, uTintLod, lod + log2(uCells)));
+  col = mix(col, vColor, uPaint);                                      // uPaint 1: flat cluster colour instead of pictures
   vec3 nn = normalize(vN) * (gl_FrontFacing ? 1. : -1.);
   col *= (uAmbient + (1. - uAmbient) * max(dot(nn, normalize(vec3(-.45, .75, .35))), 0.)) * uLight * (1. + uLit * vGlow);
   vec2 e = min(vUv, 1. - vUv); float edge = 1. - smoothstep(.0, .05, min(e.x, e.y));
@@ -512,7 +513,7 @@ export function createVoxels({ items, atlas, tileOf, uniforms: extra = {}, empty
   const uniforms = {
     ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...atlas.uniforms,
     uTime: { value: 0 }, uHit: { value: new THREE.Vector3(0, 0, 1) }, uBulge: { value: 0 }, uOpen: { value: 0 }, uPeel: { value: 0 }, uNearFade: { value: 0 },
-    uTintLod: { value: 99 }, uLodBias: { value: 0 }, uRim: { value: 0.3 }, uRimColor: { value: new THREE.Color(1.0, 0.72, 0.36) }, uInside: { value: 0 }, uShrink: { value: 0.93 }, uHot: { value: -1 }, uShimmer: { value: 1 }, uFogScale: { value: 1 }, uGlass: { value: 0.75 }, uGrow: { value: 1 }, uOffsets: { value: null },
+    uTintLod: { value: 99 }, uLodBias: { value: 0 }, uRim: { value: 0.3 }, uRimColor: { value: new THREE.Color(1.0, 0.72, 0.36) }, uInside: { value: 0 }, uShrink: { value: 0.93 }, uHot: { value: -1 }, uShimmer: { value: 1 }, uFogScale: { value: 1 }, uGlass: { value: 0.75 }, uPaint: { value: 0 }, uGrow: { value: 1 }, uOffsets: { value: null },
     uAmbient: { value: 0.7 }, uLight: { value: new THREE.Color(0.9, 0.89, 0.86) }, uLit: { value: 0 }, uGamma: { value: 1 },
     uWallDark: { value: new THREE.Color() }, uWallLight: { value: new THREE.Color() }, ...extra,
   };

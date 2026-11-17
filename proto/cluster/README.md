@@ -58,6 +58,12 @@ Data comes from `/hunt-lab/data/cluster/world-v1{,-leiden,-alt}/` and `/hunt-lab
 
 ## 2026-11-17 (fourth round): glass walls, hopping, stable pictures, story page
 
+- **Story page, revised the same evening** (owner notes): six stages now. The map as the fine grid → each cell coloured
+  by its dominant cluster → the cells fly into their cluster's voxel shape (one instanced layer interpolating between
+  map place and a voxel of the shape, then handing over to the cluster's own voxels) → shrinkwrapped → spaced apart →
+  pictures on, colours off. Clusters have one distinct colour each (golden-angle hues); the `pictures` pill (key `T`)
+  switches colour and images at any stage; the packed-by-similarity stage is gone. Checked on studio, screenshots
+  `gsv:/data2/hunt-lab/cluster/shots/studio6/`. The original description follows.
 - **Story page:** http://gsv.local:8800/hunt-lab/cluster-proto/story.html (`story.html`, `story.js`). Five stages on
   the refined centroid-Leiden world, animated: the map as the fine grid → clusters as loose voxels → shrinkwrapped
   shells → spaced apart → packed by similarity. Keys 1–5 or `[` `]`, or play. Nothing is rebuilt between stages:

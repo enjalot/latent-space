@@ -1,29 +1,32 @@
 /** The cluster world told as one animated sequence on the British Library images (Leiden over centroids, refined interiors):
- *  the map as a fine grid  →  each cluster as the voxels its inside occupies  →  shrinkwrapped shells  →  spaced apart
- *  →  packed by similarity. Nothing is rebuilt between stages: the two voxel layers grow in and out through one
- *  uniform each, and clusters move through a per-cluster offset texture. Fly-only; the full prototype has entering. */
+ *    1 the map as the game's fine grid          2 each grid cell coloured by the cluster most of its images belong to
+ *    3 the cells fly into their cluster's shape  4 each cluster shrinkwrapped        5 spaced apart       6 pictures on, colours off
+ *  Nothing is rebuilt between stages. The grid cells are one instanced layer that interpolates between "where it is in
+ *  the map" and "a voxel of its cluster's shape"; the two voxel layers grow in and out through a uniform each; clusters
+ *  move through a per-cluster offset texture; colour against pictures is one uniform. Fly-only; the full prototype has entering. */
 import * as THREE from 'three';
 import { createStage } from 'shared/stage.js';
 import { createFlyControls } from 'shared/fly-controls.js';
-import { loadWorld, loadTopAtlas, loadHulls, loadShapes, loadFaceAtlas } from './world.js';
+import { loadWorld, loadTopAtlas, loadHulls, loadShapes, loadFaceAtlas, loadMapGrid } from './world.js';
 import { createTop } from './top.js';
 import { SCHEMA } from './knobs.js';
 
 const $ = id => document.getElementById(id);
 const fmt = n => Number(n).toLocaleString('en-US');
 const WORLD = new URLSearchParams(location.hash.slice(1)).get('world') || 'world-v1-cleiden-refine';
-const DURATION = 2.2;                    // seconds per stage change
+const DURATION = { 2: 3.6 };             // seconds for the change INTO a stage (default 2.2); the flight of the cells is slower
 
 const STAGES = [
-  { name: 'the map', map: 1, loose: 0, shell: 0, layout: 'map', say: n => `Every image where it sits in the original map: ${fmt(n)} images as the game's fine grid, each small cube sized by how many images it holds.` },
-  { name: 'clusters as voxels', map: 0, loose: 1, shell: 0, layout: 'map', say: (n, k) => `The same images as ${k} clusters. Each is drawn at its densest spot in the map, shaped by the cells its own inside occupies, with a volume equal to its image count.` },
-  { name: 'shrinkwrapped', map: 0, loose: 0, shell: 1, layout: 'map', say: () => 'Each cluster wrapped in one closed shell of squares. In their true places the shells overlap.' },
-  { name: 'spaced apart', map: 0, loose: 0, shell: 1, layout: 'spaced', say: () => 'Pushed apart from their map places until none touch.' },
-  { name: 'packed by similarity', map: 0, loose: 0, shell: 1, layout: 'packed', say: () => 'Placed by how similar the clusters are to each other, then spaced. This is the layout the full prototype opens with.' },
+  { name: 'the map', move: 0, tint: 0, loose: 0, shell: 0, paint: 1, layout: 'map', say: (n, k, m) => `Every image where it sits in the original map: ${fmt(n)} images in the ${fmt(m)} occupied cells of the game's fine grid. A bigger, brighter cell holds more images.` },
+  { name: 'coloured by cluster', move: 0, tint: 1, loose: 0, shell: 0, paint: 1, layout: 'map', say: (n, k) => `Each cell takes the colour of the cluster most of its images belong to. There are ${k} clusters; neighbours in the map are often, not always, the same cluster.` },
+  { name: 'cells become clusters', move: 1, tint: 1, loose: 1, shell: 0, paint: 1, layout: 'map', say: () => 'Each cell flies into its cluster. A cluster is drawn at its densest spot in the map, shaped by the cells its own inside occupies, with a volume equal to its image count.' },
+  { name: 'shrinkwrapped', move: 1, tint: 1, loose: 0, shell: 1, paint: 1, layout: 'map', say: () => 'Each cluster wrapped in one closed shell of squares. In their true places the shells overlap.' },
+  { name: 'spaced apart', move: 1, tint: 1, loose: 0, shell: 1, paint: 1, layout: 'spaced', say: () => 'Pushed apart from their map places until none touch.' },
+  { name: 'pictures', move: 1, tint: 1, loose: 0, shell: 1, paint: 0, layout: 'spaced', say: () => 'The colours give way to the images: every square shows one picture from its cluster.' },
 ];
 
 const base = {}; for (const it of SCHEMA) if (it.key) base[it.key] = it.def;
-Object.assign(base, { world: WORLD, lines: false, glow: 0, surface: 'atlas', look: 'mosaic', sizing: 'population', palette: 'mono' });
+Object.assign(base, { world: WORLD, lines: false, glow: 0, surface: 'atlas', look: 'mosaic', sizing: 'population', palette: 'many', points: 'off', grid: false });
 
 const canvas = $('c');
 const stage = createStage({ canvas, night: { background: '#080c14', fog: '#0b1019' } });
@@ -31,21 +34,64 @@ const { camera, worldRoot, scene } = stage;
 camera.near = 1; camera.far = 60000; camera.updateProjectionMatrix();
 scene.fog.near = base.spread * 2.5; scene.fog.far = base.spread * 14;
 
-let world, atlas, faceAtlas;
+let world, atlas, faceAtlas, grid;
 try {
   world = await loadWorld(WORLD); atlas = await loadTopAtlas(world);
-  await Promise.all([loadHulls(world), loadShapes(world)]); faceAtlas = await loadFaceAtlas(world);
+  await Promise.all([loadHulls(world), loadShapes(world)]); [faceAtlas, grid] = await Promise.all([loadFaceAtlas(world), loadMapGrid(world)]);
 } catch (err) { $('loading').textContent = `could not load ${WORLD}: ${err.message}`; throw err; }
 
+// one clearly different colour per cluster: hues stepped by the golden angle, three lightness bands
+world.clusters.forEach((c, i) => { c.linear = new THREE.Color().setHSL((i * 0.61803398875) % 1, 0.62, [0.5, 0.64, 0.4][i % 3]).toArray(); });
+
 const make = over => createTop({ world, atlas, faceAtlas, state: { ...base, ...over }, onError: (what, err) => console.warn(what, err.message) });
-const loose = make({ shape: 'voxels', layout: 'map', points: 'off', grid: true });
-const shell = make({ shape: 'wrap', layout: 'map', points: 'off', grid: false });
+const loose = make({ shape: 'voxels', layout: 'map' });
+const shell = make({ shape: 'wrap', layout: 'map' });
 const n = shell.solidItems.length;
 const grab = t => { const a = new Float32Array(n * 3); t.solidItems.forEach((it, i) => a.set(it.position, i * 3)); return a; };
 const places = { map: grab(shell) };
-for (const layout of ['spaced', 'packed']) { const t = make({ shape: 'wrap', layout, points: 'off', grid: false }); places[layout] = grab(t); t.dispose(); }
+{ const t = make({ shape: 'wrap', layout: 'spaced' }); places.spaced = grab(t); t.dispose(); }
 const reach = shell.solidItems.map(it => it.bound ?? it.reach);
-worldRoot.add(loose.object, shell.object);
+worldRoot.add(loose.solid.object, shell.solid.object);
+
+// ---- the grid cells: at uMove 0 each sits in the map, at 1 it is a voxel of its cluster's shape ---------------------------
+const cells = (() => {
+  const m = grid.m, S = base.spread, cell = 2 / 160 * S;
+  const start = new Float32Array(m * 3), end = new Float32Array(m * 3), size = new Float32Array(m * 2), color = new Float32Array(m * 3), full = new Float32Array(m), seed = new Float32Array(m);
+  let top = 1; for (let i = 0; i < m; i++) top = Math.max(top, grid.count[i]);
+  const byCluster = Array.from({ length: n }, () => []);
+  for (let i = 0; i < m; i++) if (grid.label[i] < n) byCluster[grid.label[i]].push(i);
+  byCluster.forEach((list, c) => {
+    const it = loose.solidItems[c], { g, cells: vox } = it.vox, b = vox.length / 4, edge = 2 * it.size / g;
+    list.forEach((i, j) => {                             // the j-th cell of the cluster goes to the voxel the same share of the way through its shape
+      const k = Math.min(b - 1, Math.floor(j * b / list.length)) * 4;
+      for (let a = 0; a < 3; a++) end[i * 3 + a] = it.position[a] + ((vox[k + a] + 0.5) / g * 2 - 1) * it.size;
+      size[i * 2 + 1] = edge * 0.93; color.set(it.color, i * 3);
+    });
+  });
+  for (let i = 0; i < m; i++) {
+    for (let a = 0; a < 3; a++) start[i * 3 + a] = ((grid.xyz[i * 3 + a] + 0.5) / 160 * 2 - 1) * S;
+    full[i] = Math.log(1 + grid.count[i]) / Math.log(1 + top); size[i * 2] = cell * (0.45 + 0.5 * full[i]); seed[i] = (i * 0.61803398875) % 1;
+  }
+  const g = new THREE.InstancedBufferGeometry().copy(new THREE.BoxGeometry(1, 1, 1));
+  for (const [name, arr, w] of [['aStart', start, 3], ['aEnd', end, 3], ['aSize', size, 2], ['aColor', color, 3], ['aFull', full, 1], ['aSeed', seed, 1]]) g.setAttribute(name, new THREE.InstancedBufferAttribute(arr, w));
+  g.instanceCount = m;
+  const uniforms = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uMove: { value: 0 }, uTint: { value: 0 }, uGone: { value: 0 } };
+  const mat = new THREE.ShaderMaterial({ uniforms, fog: true,
+    vertexShader: /* glsl */`attribute vec3 aStart, aEnd, aColor; attribute vec2 aSize; attribute float aFull, aSeed; uniform float uMove, uTint, uGone;
+      varying vec3 vColor, vN; varying float vViewZ;
+      void main(){ float t = clamp(uMove * 1.5 - aSeed * .5, 0., 1.); t = t * t * (3. - 2. * t);       // cells leave one after another
+        vec3 p = mix(aStart, aEnd, t); p += normalize(aEnd - aStart + vec3(1e-4)).yzx * sin(t * 3.14159) * .12 * distance(aStart, aEnd);   // a small arc on the way
+        float s = mix(aSize.x, aSize.y, t) * (1. - uGone);
+        vColor = mix(vec3(.86, .84, .8) * (.25 + .75 * aFull), aColor * (.55 + .45 * aFull + .45 * t * (1. - aFull)), uTint); vN = normal;
+        vec4 view = modelViewMatrix * vec4(p + position * s, 1.); vViewZ = -view.z; gl_Position = projectionMatrix * view; }`,
+    fragmentShader: /* glsl */`uniform vec3 fogColor; uniform float fogNear, fogFar; varying vec3 vColor, vN; varying float vViewZ;
+      void main(){ float l = .7 + .3 * max(dot(normalize(vN), normalize(vec3(-.45, .75, .35))), 0.);
+        gl_FragColor = vec4(mix(vColor * l, fogColor, smoothstep(fogNear, fogFar, vViewZ)), 1.);
+        #include <colorspace_fragment>
+      }` });
+  const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; worldRoot.add(mesh);
+  return { mesh, uniforms, m };
+})();
 
 // where to stand to take in a layout: its centre of mass and the distance that holds 95% of it
 function frameOf(pos) {
@@ -54,14 +100,20 @@ function frameOf(pos) {
   const far = reach.map((r, i) => Math.hypot(pos[i * 3] - c.x, pos[i * 3 + 1] - c.y, pos[i * 3 + 2] - c.z) + r).sort((a, b) => a - b);
   return { centre: c, extent: far[Math.floor(far.length * 0.95)] };
 }
-const frames = { map: frameOf(places.map), spaced: frameOf(places.spaced), packed: frameOf(places.packed) };
+const frames = { map: frameOf(places.map), spaced: frameOf(places.spaced) };
 
-const cur = { map: 1, loose: 0, shell: 0, pos: places.map.slice() };
-let from = null, to = null, t = 1, index = 0, camFrom = null, camTo = null, userMoved = false;
-const off = new Float32Array(n * 3);
+const KEYS = ['move', 'tint', 'loose', 'shell', 'paint'];
+const cur = { move: 0, tint: 0, loose: 0, shell: 0, paint: 1, pos: places.map.slice() };
+let from = null, to = null, t = 1, index = 0, camFrom = null, camTo = null, userMoved = false, duration = 2.2, pictures = null;   // pictures: null = follow the stage, true / false = the button's override
+const off = new Float32Array(n * 3), ss = (a, b, x) => { const v = Math.min(1, Math.max(0, (x - a) / (b - a))); return v * v * (3 - 2 * v); };
 function apply() {
-  loose.map?.setFade(cur.map); loose.solid.uniforms.uGrow.value = cur.loose; shell.solid.uniforms.uGrow.value = cur.shell;
-  loose.solid.object.visible = cur.loose > 0.002; shell.solid.object.visible = cur.shell > 0.002;
+  const paint = pictures === null ? cur.paint : pictures ? 0 : 1;
+  cells.uniforms.uMove.value = cur.move; cells.uniforms.uTint.value = cur.tint;
+  // hand-over: the cells arrive, then the cluster's own voxels grow in where they landed and the cells shrink away
+  const arrived = ss(0.72, 1, cur.move); cells.uniforms.uGone.value = Math.max(arrived, ss(0, 0.4, cur.shell)); cells.mesh.visible = cells.uniforms.uGone.value < 0.999;
+  loose.solid.uniforms.uGrow.value = Math.min(arrived, cur.loose); shell.solid.uniforms.uGrow.value = cur.shell;
+  loose.solid.uniforms.uPaint.value = paint; shell.solid.uniforms.uPaint.value = paint;
+  loose.solid.object.visible = loose.solid.uniforms.uGrow.value > 0.002; shell.solid.object.visible = cur.shell > 0.002;
   for (let i = 0; i < n * 3; i++) off[i] = cur.pos[i] - places.map[i];
   loose.solid.setOffsets(off); shell.solid.setOffsets(off);
 }
@@ -70,20 +122,21 @@ function settle() {                                   // picking reads item posi
 }
 function go(i, instant = false) {
   index = Math.max(0, Math.min(STAGES.length - 1, i)); const s = STAGES[index];
-  from = { map: cur.map, loose: cur.loose, shell: cur.shell, pos: cur.pos.slice() }; to = { map: s.map, loose: s.loose, shell: s.shell, pos: places[s.layout] }; t = instant ? 1 : 0;
+  from = { ...Object.fromEntries(KEYS.map(k => [k, cur[k]])), pos: cur.pos.slice() }; to = { ...Object.fromEntries(KEYS.map(k => [k, s[k]])), pos: places[s.layout] };
+  t = instant ? 1 : 0; duration = DURATION[index] ?? 2.2; pictures = null; syncPictures();
   // keep the direction the viewer is looking from, change only the distance and the point looked at
   const f = frames[s.layout], dir = userMoved ? camera.position.clone().sub(f.centre).normalize() : new THREE.Vector3(0.42, 0.3, 1.82).normalize();
   camFrom = { p: camera.position.clone(), q: camera.quaternion.clone() };
   const p = f.centre.clone().addScaledVector(dir, f.extent * (innerWidth < innerHeight ? 2.6 : 1.9)), m = new THREE.Matrix4().lookAt(p, f.centre, new THREE.Vector3(0, 1, 0));
   camTo = { p, q: new THREE.Quaternion().setFromRotationMatrix(m) };
-  $('caption').textContent = s.say(world.top.n, n);
+  $('caption').textContent = s.say(world.top.n, n, cells.m);
   for (const b of $('steps').children) b.setAttribute('aria-checked', Number(b.dataset.i) === index);
   if (instant) step(0);
 }
 function step(dt) {
   if (!to) return;
-  t = Math.min(1, t + dt / DURATION); const e = t * t * (3 - 2 * t);
-  for (const k of ['map', 'loose', 'shell']) cur[k] = from[k] + (to[k] - from[k]) * e;
+  t = Math.min(1, t + dt / duration); const e = t * t * (3 - 2 * t);
+  for (const k of KEYS) cur[k] = from[k] + (to[k] - from[k]) * (k === 'move' ? t : e);        // the flight eases per cell, so its clock runs straight
   for (let i = 0; i < n * 3; i++) cur.pos[i] = from.pos[i] + (to.pos[i] - from.pos[i]) * e;
   camera.position.lerpVectors(camFrom.p, camTo.p, e); camera.quaternion.slerpQuaternions(camFrom.q, camTo.q, e);
   apply();
@@ -98,6 +151,8 @@ STAGES.forEach((s, i) => {
 let playing = false, wait = 0;
 const sync = () => $('play').setAttribute('aria-pressed', playing);
 $('play').onclick = () => { playing = !playing; wait = 0; sync(); if (playing && index === STAGES.length - 1) go(0); };
+const syncPictures = () => $('pictures').setAttribute('aria-pressed', pictures === null ? STAGES[index].paint === 0 : pictures);
+$('pictures').onclick = () => { const on = pictures === null ? STAGES[index].paint === 0 : pictures; pictures = !on; syncPictures(); apply(); };
 
 const raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2(), touch = matchMedia('(pointer: coarse)').matches;
 let hoverDirty = false;
@@ -105,13 +160,14 @@ const fly = createFlyControls({ camera, domElement: canvas, speed: 80 });
 canvas.addEventListener('pointerdown', () => { userMoved = true; });
 canvas.addEventListener('pointermove', e => { const r = canvas.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); hoverDirty = true; });
 addEventListener('keydown', e => {
-  const k = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(e.code);
+  const k = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'].indexOf(e.code);
   if (k >= 0) { playing = false; sync(); go(k); }
   if (e.code === 'BracketRight' || e.code === 'KeyN') { playing = false; sync(); go(index + 1); }
   if (e.code === 'BracketLeft' || e.code === 'KeyP') { playing = false; sync(); go(index - 1); }
+  if (e.code === 'KeyT') $('pictures').click();
   if (e.code.startsWith('Key') || e.code.startsWith('Arrow')) userMoved = true;
 });
-$('help').textContent = touch ? 'Tap a stage below. Drag to look; lower-left to move.' : 'Keys 1–5 or [ ] change stage · drag to look · WASD to fly (Ctrl fast) · play runs the sequence';
+$('help').textContent = touch ? 'Tap a stage below. Drag to look; lower-left to move.' : 'Keys 1–6 or [ ] change stage · T pictures on / off · drag to look · WASD to fly (Ctrl fast) · play runs the sequence';
 setTimeout(() => $('help').classList.add('gone'), 9000);
 $('place-detail').textContent = `${fmt(world.top.n)} British Library images · ${n} clusters`;
 
@@ -128,12 +184,11 @@ stage.onFrame((dt, time) => {
   frame++;
   step(dt);
   fly.enabled = !to; if (!to) { fly.speed = 80 * Math.max(1, Math.min(8, camera.position.distanceTo(frames[STAGES[index].layout].centre) / (base.spread * 1.2))); fly.update(dt); }
-  const px = stage.renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
-  loose.update(dt, time, camera, px, worldRoot); shell.update(dt, time, camera, px, worldRoot);
+  loose.solid.uniforms.uTime.value = time; shell.solid.uniforms.uTime.value = time;
   if (hoverDirty && frame % 3 === 0) updateHover();
   if (playing && !to) { wait += dt; if (wait > 2.6) { wait = 0; if (index < STAGES.length - 1) go(index + 1); else { playing = false; sync(); } } }
 });
 go(0, true);
 stage.start();
 requestAnimationFrame(() => requestAnimationFrame(() => $('loading').classList.add('gone')));
-window.story = { stage, go, get index() { return index; }, get busy() { return !!to; }, cur, loose, shell };
+window.story = { stage, go, get index() { return index; }, get busy() { return !!to; }, cur, loose, shell, cells };
