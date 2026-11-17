@@ -139,3 +139,5 @@ body.touch #lift { display: flex; }
 #lift button { width: 46px; height: 46px; border-radius: 50%; border: 1px dashed #f6c98b66; background: #1a142066; color: #f6c98bcc; font-size: 15px; touch-action: none; user-select: none; -webkit-user-select: none; }
 #lift button.down { background: #5a3418cc; }
 body.sheet-open #lift { display: none; }
+/* seven worlds and three pills no longer fit one row: the world switch sits on its own line under the pills on narrow desktops */
+@media (min-width: 701px) and (max-width: 1500px) { #bundles { top: auto; bottom: 12px; left: auto; right: 12px; transform: none; max-width: calc(100vw - 24px); overflow-x: auto; } body.knobs-open #bundles { right: 292px; max-width: calc(100vw - 304px); } }

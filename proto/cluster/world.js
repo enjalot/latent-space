@@ -145,3 +145,11 @@ export function palette(world, mode) {
   }
   return world.few;
 }
+
+/** Voxel shapes (build_shapes.py): per cluster, the cells its interior occupies. world.shapes[i] = { g, cells: Uint8Array } */
+export async function loadShapes(world) {
+  const base = `${AUX_ROOT}shapes/${world.name}/`;
+  const [j, b] = await Promise.all([fetch(base + 'shapes.json').then(r => { if (!r.ok) throw new Error(`shapes.json: HTTP ${r.status}`); return r.json(); }), bin(base + 'shapes.bin')]);
+  const all = new Uint8Array(b);
+  world.shapes = j.clusters.map(c => ({ g: c.g, cells: all.subarray(c.off * 4, (c.off + c.n) * 4) }));
+}

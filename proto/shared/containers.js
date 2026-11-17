@@ -413,6 +413,124 @@ export function createHulls({ items, atlas, look = 'triplanar', tileOf, side, le
   return api;
 }
 
+/* ---- voxels ("metacubes"): each item is a set of cells of its own g^3 grid, drawn as small picture cubes ------------
+ * item.vox = { g, cells: Uint8Array (x, y, z, full per voxel) }; item.size = half the edge of the grid's bounding cube.
+ * Unit space is that bounding cube, so the enter-transition treats an item as a cube container (round = 0).
+ * One instanced draw for all voxels of all items. Each face shows one thumbnail of the item's mosaic block. */
+const VOX_VERT = /* glsl */`
+attribute vec3 aPos, aUnit, aColor; attribute float aEdge, aTile, aFull, aGlow, aHidden, aSeed;
+uniform float uOpen, uPeel, uShrink, uTime; uniform vec3 uHit;
+varying vec2 vUv; varying vec3 vN, vWorld; varying float vViewZ, vFull, vGlow, vEdgeGlow; flat varying float vTile, vSub; flat varying vec3 vColor;
+void main(){
+  vec3 n = normal; float f = n.x > .5 ? 0. : n.x < -.5 ? 1. : n.y > .5 ? 2. : n.y < -.5 ? 3. : n.z > .5 ? 4. : 5.;
+  float d = distance(aUnit, uHit), k = 1. - aHidden; vEdgeGlow = 0.;
+  if (uOpen > 0.) { float o = uOpen * 4.1; k *= smoothstep(o - .7, o, d); vEdgeGlow = 1. - smoothstep(o, o + .5, d); }   // voxels melt away from the entry point outward
+  if (uPeel > 0.) { float o = uPeel * 4.1; k *= smoothstep(o - .9, o, d); }
+  vec4 world = modelMatrix * vec4(aPos + position * aEdge * uShrink * k, 1.);
+  vWorld = world.xyz; vN = normalize(mat3(modelMatrix) * n); vUv = uv; vTile = aTile; vFull = aFull; vGlow = aGlow; vColor = aColor;
+  vSub = floor(fract(sin(aSeed * 91.7 + f * 13.1) * 43758.5453) * 4096.);
+  vec4 view = viewMatrix * world; vViewZ = -view.z; gl_Position = projectionMatrix * view;
+}`;
+const VOX_FRAG = /* glsl */`
+uniform float uNearFade, uTintLod, uRim, uAmbient, uLit, uGamma, uInside; uniform vec3 uLight, uRimColor, fogColor; uniform float fogNear, fogFar;
+varying vec2 vUv; varying vec3 vN, vWorld; varying float vViewZ, vFull, vGlow, vEdgeGlow; flat varying float vTile, vSub; flat varying vec3 vColor;
+${ATLAS_GLSL}
+${NOISE_GLSL}
+void main(){
+  if (uNearFade > 0.) { if (smoothstep(uNearFade * .35, uNearFade, vViewZ) < ign(gl_FragCoord.xy) + .001) discard; }
+  float cells = uCells * uCells, sub = mod(vSub, cells), row = floor((sub + .5) / uCells); vec2 ij = vec2(sub - row * uCells, row);
+  vec2 uv = vec2(vUv.x, 1. - vUv.y); float lod;
+  vec3 col = atlasBlock(vTile, (ij + uv * .96 + .02) / uCells, dFdx(uv) / uCells, dFdy(uv) / uCells, lod).rgb;   // one thumbnail of the block per face
+  col = pow(col, vec3(uGamma));
+  col = mix(col, vColor, smoothstep(uTintLod - 1.5, uTintLod, lod + log2(uCells)));
+  col *= (uAmbient + (1. - uAmbient) * max(dot(normalize(vN), normalize(vec3(-.45, .75, .35))), 0.)) * uLight * (1. + uLit * vGlow);
+  vec2 e = min(vUv, 1. - vUv); float edge = 1. - smoothstep(.0, .05, min(e.x, e.y));
+  col = mix(col, uRimColor * (.1 + 1.3 * vFull) * uRim * 2., edge * step(.004, vFull));      // frame brightness = images in this voxel's leaf
+  col = mix(col, vec3(1., .78, .5) * 1.5, vEdgeGlow * .6);
+  col = mix(col, fogColor, smoothstep(fogNear, fogFar, vViewZ));
+  gl_FragColor = vec4(col, 1.);
+  #include <colorspace_fragment>
+}`;
+
+export function createVoxels({ items, atlas, tileOf, uniforms: extra = {}, empty = false }) {
+  const n = items.length, starts = [];
+  let total = 0; for (const it of items) { starts.push(total); total += it.vox.cells.length / 4; }
+  if (empty) total = 0;
+  const pos = new Float32Array(total * 3), unit = new Float32Array(total * 3), color = new Float32Array(total * 3);
+  const edge = new Float32Array(total), tile = new Float32Array(total), full = new Float32Array(total), glow = new Float32Array(total), hidden = new Float32Array(total), seed = new Float32Array(total);
+  if (!empty) items.forEach((it, i) => {
+    let ai = tileOf ? tileOf(it, i) : atlas.indexOf(it.id); if (ai < 0) ai = i % Math.max(1, atlas.count);
+    const { g, cells } = it.vox, m = cells.length / 4, col = it.color || atlas.color(ai), e = 2 * it.size / g;
+    for (let k = 0; k < m; k++) {
+      const j = starts[i] + k, ux = (cells[k * 4] + .5) / g * 2 - 1, uy = (cells[k * 4 + 1] + .5) / g * 2 - 1, uz = (cells[k * 4 + 2] + .5) / g * 2 - 1;
+      unit.set([ux, uy, uz], j * 3); pos.set([it.position[0] + ux * it.size, it.position[1] + uy * it.size, it.position[2] + uz * it.size], j * 3);
+      color.set(col, j * 3); edge[j] = e; tile[j] = atlas.firstBlock(ai); full[j] = cells[k * 4 + 3] / 255; glow[j] = it.glow ?? 0; seed[j] = (j * 0.61803398875) % 1;
+    }
+  });
+  const geometry = new THREE.InstancedBufferGeometry().copy(new THREE.BoxGeometry(1, 1, 1));
+  for (const [name, arr, w] of [['aPos', pos, 3], ['aUnit', unit, 3], ['aColor', color, 3], ['aEdge', edge, 1], ['aTile', tile, 1], ['aFull', full, 1], ['aGlow', glow, 1], ['aHidden', hidden, 1], ['aSeed', seed, 1]])
+    geometry.setAttribute(name, new THREE.InstancedBufferAttribute(arr, w));
+  geometry.instanceCount = total;
+  const uniforms = {
+    ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...atlas.uniforms,
+    uTime: { value: 0 }, uHit: { value: new THREE.Vector3(0, 0, 1) }, uBulge: { value: 0 }, uOpen: { value: 0 }, uPeel: { value: 0 }, uNearFade: { value: 0 },
+    uTintLod: { value: 99 }, uLodBias: { value: 0 }, uRim: { value: 0.3 }, uRimColor: { value: new THREE.Color(1.0, 0.72, 0.36) }, uInside: { value: 0 }, uShrink: { value: 0.93 },
+    uAmbient: { value: 0.7 }, uLight: { value: new THREE.Color(0.9, 0.89, 0.86) }, uLit: { value: 0 }, uGamma: { value: 1 },
+    uWallDark: { value: new THREE.Color() }, uWallLight: { value: new THREE.Color() }, ...extra,
+  };
+  const material = new THREE.ShaderMaterial({ uniforms, vertexShader: VOX_VERT, fragmentShader: VOX_FRAG, fog: true });
+  const mesh = new THREE.Mesh(geometry, material); mesh.frustumCulled = false;
+  const object = new THREE.Group(); if (total) object.add(mesh);
+  const inv = new THREE.Matrix4(), o = new THREE.Vector3(), d = new THREE.Vector3();
+  const slab = (ox, oy, oz, dx, dy, dz, cx, cy, cz, h) => {          // ray vs axis-aligned cube: entry t or null
+    let t0 = -Infinity, t1 = Infinity;
+    for (const [oo, dd, cc] of [[ox, dx, cx], [oy, dy, cy], [oz, dz, cz]]) {
+      if (Math.abs(dd) < 1e-12) { if (Math.abs(oo - cc) > h) return null; continue; }
+      let a = (cc - h - oo) / dd, b = (cc + h - oo) / dd; if (a > b) [a, b] = [b, a];
+      t0 = Math.max(t0, a); t1 = Math.min(t1, b); if (t0 > t1) return null;
+    }
+    return t1 > 0 ? t0 : null;
+  };
+  const api = {
+    object, mesh, uniforms, items, atlas, shape: 'voxels', round: 0, look: 'mosaic',
+    pick(worldRay, maxDistance = Infinity) {
+      object.updateWorldMatrix(true, false); inv.copy(object.matrixWorld).invert();
+      const lo = worldRay.origin.clone().applyMatrix4(inv), ld = worldRay.origin.clone().add(worldRay.direction).applyMatrix4(inv).sub(lo);
+      let best = null;
+      for (let i = 0; i < n; i++) {
+        const it = items[i], s = it.size; if (hidden[starts[i]]) continue;
+        o.set((lo.x - it.position[0]) / s, (lo.y - it.position[1]) / s, (lo.z - it.position[2]) / s); d.copy(ld).divideScalar(s);
+        const tb = slab(o.x, o.y, o.z, d.x, d.y, d.z, 0, 0, 0, 1); if (tb === null || tb >= maxDistance || (best && tb >= best.distance)) continue;
+        const { g, cells } = it.vox, h = 1 / g;
+        for (let k = 0; k < cells.length; k += 4) {
+          const t = slab(o.x, o.y, o.z, d.x, d.y, d.z, (cells[k] + .5) * 2 * h - 1, (cells[k + 1] + .5) * 2 * h - 1, (cells[k + 2] + .5) * 2 * h - 1, h);
+          if (t === null || t <= 0 || t >= maxDistance || (best && t >= best.distance)) continue;
+          best = { index: i, id: it.id, item: it, distance: t, local: o.clone().addScaledVector(d, t) };
+        }
+      }
+      if (best) best.point = worldRay.origin.clone().addScaledVector(worldRay.direction, best.distance);
+      return best;
+    },
+    containerAt(point, margin = 1, skip = -1) {
+      for (let i = 0; i < n; i++) { if (i === skip) continue; const it = items[i], s = it.size * margin;
+        if (Math.abs(point.x - it.position[0]) < s && Math.abs(point.y - it.position[1]) < s && Math.abs(point.z - it.position[2]) < s) {
+          const { g, cells } = it.vox, q = v => Math.floor(((v / it.size) + 1) / 2 * g), x = q(point.x - it.position[0]), y = q(point.y - it.position[1]), z = q(point.z - it.position[2]);
+          for (let k = 0; k < cells.length; k += 4) if (Math.abs(cells[k] - x) <= 1 && Math.abs(cells[k + 1] - y) <= 1 && Math.abs(cells[k + 2] - z) <= 1) return i;
+        } }
+      return -1;
+    },
+    setHidden(i, value) { const m = items[i].vox.cells.length / 4; hidden.fill(value ? 1 : 0, starts[i], starts[i] + m); geometry.attributes.aHidden.needsUpdate = true; },
+    matrixOf: (i, out = new THREE.Matrix4()) => itemMatrix(items[i], out),
+    /** The transition's shells: the outer one is this item's voxels (they melt from the entry point); there is no inner wall. */
+    hero(i, { side: heroSide = THREE.FrontSide, atlas: heroAtlas = atlas } = {}) {
+      const ai = tileOf ? tileOf(items[i], i) : atlas.indexOf(items[i].id);
+      return createVoxels({ items: [items[i]], atlas: heroAtlas, tileOf: () => (ai < 0 ? i : ai), empty: heroSide === THREE.BackSide });
+    },
+    dispose() { geometry.dispose(); material.dispose(); },
+  };
+  return api;
+}
+
 function hitBox(o, d) {
   let t0 = -Infinity, t1 = Infinity;
   for (const k of ['x', 'y', 'z']) {

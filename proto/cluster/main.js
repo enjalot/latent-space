@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { createStage } from 'shared/stage.js';
 import { createEnterTransition } from 'shared/enter-transition.js';
 import { createFlyControls } from 'shared/fly-controls.js';
-import { loadWorld, loadTopAtlas, loadMosaic, loadHulls, BUNDLES, BUNDLE_SHORT } from './world.js';
+import { loadWorld, loadTopAtlas, loadMosaic, loadHulls, loadShapes, BUNDLES, BUNDLE_SHORT } from './world.js';
 import { createTop } from './top.js';
 import { createCell } from './cell.js';
 import { createKnobs } from './knobs.js';
@@ -53,7 +53,7 @@ let roomSpan = 0;                       // diameter of the cell being entered, i
 stage.setMood = m => {
   baseMood(m);
   // outside, the fog is sized to the constellation: the near side reads as pictures, the far side as lanterns
-  const near0 = state.spread * 1.3, far0 = state.spread * 7;
+  const near0 = state.spread * 2.2, far0 = state.spread * 12;
   scene.fog.near = near0; scene.fog.far = far0;
   if (roomSpan) { scene.fog.near = near0 + (roomSpan * 0.45 - near0) * m; scene.fog.far = far0 + (roomSpan * 2.4 - far0) * m; }
   scene.fog.near *= state.draw; scene.fog.far *= state.draw;
@@ -64,7 +64,7 @@ function toast(text, ms = 2600) { const t = $('toast'); t.textContent = text; t.
 
 // ---- world -----------------------------------------------------------------------------------------------
 let world, atlas;
-try { world = await loadWorld(state.world); atlas = await loadTopAtlas(world); await loadHulls(world).catch(err => console.warn('hull shapes unavailable', err.message)); }
+try { world = await loadWorld(state.world); atlas = await loadTopAtlas(world); await Promise.all([loadHulls(world).catch(err => console.warn('hull shapes unavailable', err.message)), loadShapes(world).catch(err => console.warn('voxel shapes unavailable', err.message))]); }
 catch (err) { $('loading').textContent = `could not load ${state.world}: ${err.message}`; throw err; }
 const things = world.kinds.mote ? `${fmt(world.kinds.cluster)} clusters, ${fmt(world.kinds.mote)} motes` : `${fmt(world.count)} clusters`;
 $('crumb-top-name').textContent = `Meadow · ${things}`;
@@ -81,14 +81,17 @@ function buildTop() {
   if (builtLayout !== state.layout) { builtLayout = state.layout; startPose(); }
   topDirty = false; hover.global = -1; hover.dirty = true;
   for (const k of ['hulls', 'points', 'dot', 'grid']) knobs.row(k)?.classList.toggle('off', !top.mapped);
-  $('layout-toggle')?.setAttribute('aria-pressed', top.mapped);
+  $('layout-toggle')?.setAttribute('aria-pressed', state.layout !== 'packed'); if ($('layout-toggle')) $('layout-toggle').textContent = { packed: 'packed', spaced: 'spaced', map: 'map' }[state.layout];
 }
 // start outside the whole constellation, looking at its centre of gravity
 const centroid = new THREE.Vector3();
 function startPose() {
   let w = 0; centroid.set(0, 0, 0);
   for (const it of top.items) { centroid.addScaledVector(new THREE.Vector3(...it.position), it.count); w += it.count; } centroid.divideScalar(w);
-  camera.position.copy(centroid).add(new THREE.Vector3(0.42, 0.3, 1.82).multiplyScalar(state.spread * (innerWidth < innerHeight ? 1.25 : 1))); camera.lookAt(centroid);
+  // far enough to take in the whole constellation: 1.5 x its extent (sorted, ignoring the farthest 5% of shapes)
+  const far = top.items.map(it => Math.hypot(it.position[0] - centroid.x, it.position[1] - centroid.y, it.position[2] - centroid.z) + it.reach).sort((a, b) => a - b);
+  const extent = Math.max(state.spread * 0.9, far[Math.floor(far.length * 0.95)] || 0);
+  camera.position.copy(centroid).add(new THREE.Vector3(0.42, 0.3, 1.82).normalize().multiplyScalar(extent * 1.7 * (innerWidth < innerHeight ? 1.3 : 1))); camera.lookAt(centroid);
   fly?.sync();
 }
 let fly = null;
@@ -97,6 +100,7 @@ buildTop();
 // ---- flight, aiming, entering ---------------------------------------------------------------------------------
 let transition = null, cell = null, savedPose = null, exitViaWall = false, glide = null, entryBytes = 0;
 const raycaster = new THREE.Raycaster();
+const NEXT_LAYOUT = { packed: 'spaced', spaced: 'map', map: 'packed' };
 const INSIDE_SPEED = 9;                 // m/s inside a cluster (one leaf cell is 8 m)
 const isInside = () => transition?.state === 'inside';
 fly = createFlyControls({ camera, domElement: canvas, speed: state.speed, onTap(ndc) {
@@ -165,7 +169,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyK') { knobs.setOpen(!$('knobs').classList.contains('open')); syncKnobClass(); }
   if (e.code === 'KeyP') knobs.set('stats', !state.stats);
   if (e.code === 'KeyL') knobs.set('lines', !state.lines);
-  if (e.code === 'KeyM') knobs.set('layout', state.layout === 'map' ? 'packed' : 'map');
+  if (e.code === 'KeyM') knobs.set('layout', NEXT_LAYOUT[state.layout]);
   if (e.code === 'KeyC') knobs.set('hulls', !state.hulls);
   if (e.code === 'KeyG') knobs.set('grid', !state.grid);
   if (e.code === 'KeyO') knobs.set('points', state.points === 'off' ? '300k' : state.points === '300k' ? 'all' : 'off');
@@ -190,14 +194,14 @@ function syncHunt() {
   if (state.hunt) hunt.start(state.target); else hunt.stop();
 }
 $('hunt-toggle').onclick = () => knobs.set('hunt', !state.hunt);
-$('layout-toggle').onclick = () => { if (!transition) knobs.set('layout', state.layout === 'map' ? 'packed' : 'map'); };
+$('layout-toggle').onclick = () => { if (!transition) knobs.set('layout', NEXT_LAYOUT[state.layout]); };
 $('hunt-next').onclick = () => { sheet.close(); knobs.set('target', (hunt.index + 1) % Math.max(1, targets.length)); };
 syncHunt();
 
 // ---- knob reactions ----------------------------------------------------------------------------------------------
 knobs.onChange((key) => {
   if (key === 'world') { $('loading').textContent = `travelling to ${BUNDLE_SHORT[state.world]}…`; $('loading').classList.remove('gone'); setTimeout(() => location.reload(), 60); return; }
-  if (['shape', 'look', 'spread', 'size', 'wild', 'layout', 'palette'].includes(key)) { if (transition) { topDirty = true; toast('the meadow changes once you are back outside'); } else buildTop(); }
+  if (['shape', 'look', 'spread', 'size', 'sizing', 'gap', 'wild', 'layout', 'palette'].includes(key)) { if (transition) { topDirty = true; toast('the meadow changes once you are back outside'); } else buildTop(); }
   if (['rim', 'tint', 'glow', 'lines', 'surface', 'hulls', 'points', 'dot', 'grid'].includes(key)) { top.applyKnobs(); hover.dirty = true; if (key === 'lines') top.setAim(hover.global); }
   if (key === 'pointSize') cell?.setPointSize();
   if (key === 'draw') stage.setMood(stage.mood.value);
@@ -224,9 +228,10 @@ function refreshPlace() {
     $('place-detail').textContent = `${ordinal(c)} · ${fmt(c.count)} images in ${fmt(lv)} lea${lv === 1 ? 'f' : 'ves'}${c.kind === 'mote' ? ' · wilderness' : ''}${transition.held ? ' · opening…' : ''}`;
   } else {
     const hs = world.hullStats;
-    $('place-detail').textContent = top?.mapped && hs
-      ? `${fmt(world.top.n)} British Library images in their original map · each hull wraps the densest ${Math.round(hs.keep * 100)}% of a cluster; aim at one to light up all of its images`
-      : `${fmt(world.top.n)} British Library images · ${BUNDLES[world.name] || world.name}`;
+    const base = `${fmt(world.top.n)} British Library images · ${BUNDLES[world.name] || world.name}`;
+    $('place-detail').textContent = top?.mapped
+      ? `${fmt(world.top.n)} British Library images in their original map · ${top.hull && hs ? `each hull wraps the densest ${Math.round(hs.keep * 100)}% of a cluster` : 'each cluster drawn at its densest spot'}; aim at one to light up all of its images`
+      : state.layout === 'spaced' ? base + ' · placed as in the original map, then spaced apart' : base;
   }
   refreshAim();
 }
@@ -234,7 +239,7 @@ function refreshAim() {
   const aim = $('aim'); let text = '', cue = '';
   if (!transition && hover.global >= 0) {
     const c = top.items[hover.global].cluster;
-    const h = top.mapped && world.hulls?.[c.index];
+    const h = top.mapped && top.hull && world.hulls?.[c.index];
     text = `${c.label} · ${fmt(c.count)} images${c.kind === 'mote' ? ' · wilderness mote' : ''}${h ? ` · ${Math.round(h.purity * 100)}% of the images inside this hull are its own` : ''}`; cue = hunt.probeCluster(c);
   } else if (isInside() && cell) {
     if (hover.leaf >= 0) { const k = cell.leaves[hover.leaf].count; text = `a leaf of ${k} image${k === 1 ? '' : 's'}`; cue = hunt.probeLeaf(cell, hover.leaf); }
@@ -324,7 +329,7 @@ for (const b of $('lift').children) {
 // ---- help ----------------------------------------------------------------------------------------------------------
 const help = $('help');
 help.textContent = touch ? 'Drag to look. Lower-left: move; ▲ ▼ rise and descend. Tap a cluster to shrink into it; tap a picture inside to open its leaf.'
-  : 'Drag to look · WASD to fly (Space / Shift up / down, Ctrl fast) · click a cluster to shrink into it · M map layout (C hulls, O points, G grid) · B cube leaves · H hunt · K knobs · 1–7 clustering';
+  : 'Drag to look · WASD to fly (Space / Shift up / down, Ctrl fast) · click a cluster to shrink into it · M layout: packed / map spaced / map (C shapes, O points, G grid) · B cube leaves · H hunt · K knobs · 1–7 clustering';
 let helpGone = false; function dismissHelp() { if (helpGone) return; helpGone = true; setTimeout(() => help.classList.add('gone'), 5000); }
 
 // ---- frame -----------------------------------------------------------------------------------------------------------

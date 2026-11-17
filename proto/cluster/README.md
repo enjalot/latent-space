@@ -56,6 +56,27 @@ Data comes from `/hunt-lab/data/cluster/world-v1{,-leiden,-alt}/` and `/hunt-lab
 | | sharp near thumbs, kin windows | 16 nearest pictures swap to 256 px; windows on the membrane toward the 5 most similar clusters |
 | Air / Readouts | fog, fly speed, FPS / bytes, hunt, hunt target | |
 
+## 2026-11-17 (second round): voxel shapes, size by population, spaced layouts
+
+Owner found the hulls ugly and the rooms inside small clusters cramped. Now the default:
+
+- **Voxel shapes** (`shape = voxels`). A cluster is drawn as the cells its interior occupies: one small cube per leaf
+  cell of its own grid, plus gaps filled where 14 of 26 neighbours are occupied (`build_shapes.py`,
+  `gsv:/data2/hunt-lab/cluster/proto-aux/shapes/<bundle>/`, about 19K voxels and 75 KB per bundle). Each face shows
+  one thumbnail of the cluster's mosaic; the frame is brighter where the leaf holds more images. `shared/containers.js`
+  `createVoxels` (one instanced draw, same api as the other shapes; unit space is the grid's bounding cube).
+- **The inside is the same lattice.** The room is the grid's bounding cube and the leaves (cubes by default now) sit in
+  the cells the outside voxels occupied, so the shape outside is the shape inside. On entry the voxels melt away from
+  the entry point.
+- **Size by population** (`cluster size = population`): every image gets the same volume, so a cluster's volume is its
+  image count; the voxel edge is set per cluster to make that true. `bundle` restores the bundle's radii.
+- **Layouts** (`M` cycles): `packed` (the bundle's similarity layout), `spaced` (clusters start at their place in the
+  original map and are pushed apart), `map` (true places, shapes overlap; points and fine grid available). Packed and
+  spaced are relaxed in the page until bounding spheres are `air between clusters` (1.3) apart.
+- Because the shape comes from the interior, worlds 4–7 (same clusters, different interiors) now also look different
+  from outside. Before this they were identical outside by construction.
+- Hulls remain as `shape = hull`. Screenshots: `gsv:/data2/hunt-lab/cluster/shots/proto3/`. Headless checks only.
+
 ## 2026-11-17: hull shapes, the original map, cube leaves, count glow, one colour, faster flight
 
 Owner feedback after flying the first version. What changed (all knobs, all in the URL hash):

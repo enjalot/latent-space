@@ -8,7 +8,7 @@
  *    wilderness (EVoC bundle) motes as bubbles of drifting pictures and stray lights instead of solid cells
  *  Owns picking and the facades the transition needs. Does not own the camera, the HUD or any DOM. */
 import * as THREE from 'three';
-import { createContainers, createHulls, createSprites, createMotes } from 'shared/containers.js';
+import { createContainers, createHulls, createVoxels, createSprites, createMotes } from 'shared/containers.js';
 import { loadMosaic, mosaicNow, palette } from './world.js';
 import { createMapLayers } from './maplayer.js';
 
@@ -20,22 +20,35 @@ export function createTop({ world, atlas, state, onError }) {
   const object = new THREE.Group();
   const S = state.spread;
   // layout 'map': every cluster sits where its core is in the original map of all images, so it is drawn as that core's hull
-  const mapped = state.layout === 'map' && !!world.hulls, hull = (mapped || state.shape === 'hull') && !!world.hulls;
-  const ellipsoid = state.shape === 'ellipsoid' && !hull;
-  const shapeArg = hull ? 'hull' : state.shape === 'rounded' ? 'rounded' : state.shape === 'blob' ? 'blob' : 'sphere';
+  // layouts: 'packed' the bundle's spaced layout; 'map' true places in the original map (shapes may overlap);
+  // 'spaced' starts from the map places and pushes shapes apart until none touch
+  const onMap = state.layout !== 'packed' && !!world.hulls, mapped = state.layout === 'map' && onMap;
+  const vox = state.shape === 'voxels' && !!world.shapes, hull = state.shape === 'hull' && !!world.hulls;
+  const ellipsoid = state.shape === 'ellipsoid';
+  const shapeArg = vox ? 'voxels' : hull ? 'hull' : state.shape === 'rounded' ? 'rounded' : state.shape === 'blob' ? 'blob' : 'sphere';
+  // size by population: every image gets the same volume, so a cluster's volume is its image count.
+  // The volume per image is set so the whole world has the volume of the bundle's own spheres.
+  const perImage = world.clusters.reduce((a, c) => a + 4.19 * c.radius ** 3, 0) / world.clusters.reduce((a, c) => a + c.count, 0);
   const dust = state.wild === 'dust';
   const colors = palette(world, state.palette), mono = state.palette === 'mono';
   const most = Math.max(...world.clusters.map(c => c.count));
   // one factory for every shape layer, so hulls and the instanced shapes are interchangeable below
-  const shapes = o => (hull && o.shape !== 'sphere' ? createHulls(o) : createContainers(o));
+  const shapes = o => (o.shape === 'sphere' ? createContainers(o) : vox ? createVoxels(o) : hull ? createHulls(o) : createContainers(o));
 
   function itemOf(c, asMote) {
     const h = world.hulls?.[c.index];
-    const r = mapped ? h.r * S * state.size : c.radius * S * state.size;
-    const position = mapped ? [h.c[0] * S, h.c[1] * S, h.c[2] * S] : [c.pos[0] * S, c.pos[1] * S, c.pos[2] * S];
+    const byCount = Math.cbrt(c.count * perImage / 4.19);            // radius of a sphere holding this many images
+    const r = (state.sizing === 'population' ? byCount : mapped && hull ? h.r : c.radius) * S * state.size;
+    const position = onMap ? [h.c[0] * S, h.c[1] * S, h.c[2] * S] : [c.pos[0] * S, c.pos[1] * S, c.pos[2] * S];
     // glow = how much is inside: linear in the image count, so a cluster with twice the images is twice as bright
     const item = { id: String(c.id), position, size: r, count: c.count, color: colors[c.index], cluster: c, reach: r, glow: c.count / most };
     if (asMote) return item;
+    if (vox) {
+      // voxel edge so that (voxels x edge^3) is the cluster's volume; the item is the grid's bounding cube
+      const sh = world.shapes[c.index], m = sh.cells.length / 4, edge = Math.cbrt(4.19 * r ** 3 / m);
+      let far = 0; for (let k = 0; k < sh.cells.length; k += 4) far = Math.max(far, Math.hypot(...[0, 1, 2].map(a => Math.abs((sh.cells[k + a] + .5) / sh.g * 2 - 1) + 1 / sh.g)));
+      item.vox = sh; item.size = sh.g * edge / 2; item.reach = item.size * far * 0.8; item.bound = item.size * far; item.inner = 1; return item;
+    }
     if (hull) { item.hull = h; item.inner = Math.max(0.12, h.inr * 0.92); return item; }
     if (ellipsoid && c.axes) {
       item.axes = c.axes.map(a => a / c.radius); item.reach = r * Math.max(...item.axes);
@@ -48,6 +61,22 @@ export function createTop({ world, atlas, state, onError }) {
   for (const c of world.clusters) {
     if (c.kind !== 'mote' || state.wild === 'cells') solidItems.push(itemOf(c, false));
     else if (dust) moteItems.push(itemOf(c, true));
+  }
+  // spacing: push shapes apart until none overlap (each stays as near its starting place as it can)
+  if (state.layout !== 'map') {
+    const list = [...solidItems, ...moteItems], home = list.map(it => it.position.slice());
+    for (let pass = 0; pass < 240; pass++) {
+      let moved = false;
+      for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+        const a = list[i], b = list[j], dx = b.position[0] - a.position[0], dy = b.position[1] - a.position[1], dz = b.position[2] - a.position[2];
+        const d = Math.hypot(dx, dy, dz) || 1e-6, need = ((a.bound ?? a.reach) + (b.bound ?? b.reach)) * state.gap; if (d >= need) continue;
+        const push = (need - d) / d, wa = b.reach / (a.reach + b.reach), wb = 1 - wa; moved = true;
+        a.position[0] -= dx * push * wa; a.position[1] -= dy * push * wa; a.position[2] -= dz * push * wa;
+        b.position[0] += dx * push * wb; b.position[1] += dy * push * wb; b.position[2] += dz * push * wb;
+      }
+      if (!moved) break;
+      if (pass < 200) for (let i = 0; i < list.length; i++) for (let k = 0; k < 3; k++) list[i].position[k] += (home[i][k] - list[i].position[k]) * 0.02;
+    }
   }
   const tileOf = it => it.cluster.id;
 
@@ -289,7 +318,7 @@ export function createTop({ world, atlas, state, onError }) {
 
   const tmp = new THREE.Vector3();
   const api = {
-    object, items: all, solidItems, moteItems, solid, moteShell, lantern, links, uniforms: solid.uniforms, mapped, hull, map,
+    object, items: all, solidItems, moteItems, solid, moteShell, lantern, links, uniforms: solid.uniforms, mapped, hull, vox, map,
     get sharpCount() { return sharp.size; },
     indexOf: id => indexOfCluster.get(id),
     /** World ray -> nearest shape: { index (into items), item, cluster, layer, containers (for the transition), ...shared hit } */
@@ -331,7 +360,7 @@ export function createTop({ world, atlas, state, onError }) {
     },
     update(dt, time, camera, pxPerUnit, root) {
       map?.update(pxPerUnit); solid.uniforms.uTime.value = time; lantern.mat.uniforms.uTime.value = time; lantern.mat.uniforms.uPx.value = pxPerUnit; aim.ringMat.uniforms.uTime.value = time;
-      if (state.look === 'cell' && !hull && object.visible && time >= nextNear) { nextNear = time + 0.25; scanNear(root.worldToLocal(tmp.copy(camera.position))); }
+      if (state.look === 'cell' && !hull && !vox && object.visible && time >= nextNear) { nextNear = time + 0.25; scanNear(root.worldToLocal(tmp.copy(camera.position))); }
       if (near) { near.membrane.uniforms.uTime.value = time; near.sparks.mat.uniforms.uTime.value = time; near.sparks.mat.uniforms.uPx.value = pxPerUnit; }
       for (const h of sharp.values()) h.uniforms.uTime.value = time;
       if (moteShell) { moteShell.uniforms.uTime.value = time; moteSprites.uniforms.uTime.value = time; moteLights.uniforms.uTime.value = time; moteLights.uniforms.uPx.value = pxPerUnit * 0.75; }
