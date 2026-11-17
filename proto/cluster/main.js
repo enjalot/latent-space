@@ -225,7 +225,7 @@ syncHunt();
 knobs.onChange((key) => {
   if (key === 'world') { $('loading').textContent = `travelling to ${BUNDLE_SHORT[state.world]}…`; $('loading').classList.remove('gone'); setTimeout(() => location.reload(), 60); return; }
   if (['shape', 'look', 'spread', 'size', 'sizing', 'gap', 'wild', 'layout', 'palette'].includes(key)) { if (transition) { topDirty = true; toast('the meadow changes once you are back outside'); } else buildTop(); }
-  if (['rim', 'tint', 'glow', 'lines', 'surface', 'hulls', 'points', 'dot', 'grid'].includes(key)) { top.applyKnobs(); hover.dirty = true; if (key === 'lines') top.setAim(hover.global); }
+  if (['rim', 'tint', 'glow', 'lines', 'surface', 'hulls', 'points', 'dot', 'grid', 'glass'].includes(key)) { top.applyKnobs(); hover.dirty = true; if (key === 'lines') top.setAim(hover.global); }
   if (key === 'pointSize') cell?.setPointSize();
   if (key === 'draw') stage.setMood(stage.mood.value);
   if (key === 'stats') $('stats').hidden = !state.stats;

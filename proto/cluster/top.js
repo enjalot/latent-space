@@ -264,6 +264,7 @@ export function createTop({ world, atlas, faceAtlas = null, state, onError }) {
   // ---- near, on demand: the closest shapes wear their own 8×8 mosaic -----------------------------------------
   const sharp = new Map();           // solid index -> one-shape containers drawn a hair outside the atlas-skinned shape
   let nextScan = 0;                    // (the instance underneath stays, so picking and the transition are untouched)
+  let wall = null;                      // the glass wall of the cluster being visited (its opacity follows the knob)
   let hot = -1;                         // solid index of the aimed shape (voxel shimmer)
   function dropSharp(i) { const h = sharp.get(i); if (!h) return; object.remove(h.object); h.dispose(); sharp.delete(i); }
   function scanSharp(camLocal) {
@@ -298,6 +299,7 @@ export function createTop({ world, atlas, faceAtlas = null, state, onError }) {
         const h = base.hero(i, { ...opts, atlas: m || (layer === 'mote' ? atlas : vatlas), look: layer === 'mote' && outer ? 'membrane' : opts.look });
         if (h.uniforms.uShrink) h.uniforms.uShrink.value = wrap ? 1 : 0.93;
         if (h.uniforms.uFogScale && !outer) h.uniforms.uFogScale = fogScale;
+        if (h.uniforms.uGlass && !outer) { h.uniforms.uGlass.value = state.glass; wall = h; }
         h.uniforms.uWallDark.value.setRGB(0.012, 0.008, 0.007); h.uniforms.uWallLight.value.setRGB(0.05, 0.036, 0.028);
           if (layer === 'mote' && outer) { h.uniforms.uShellAlpha.value = 0.05; h.uniforms.uShellMosaic.value = 0.35; h.uniforms.uRimColor.value.setRGB(0.6, 0.74, 1.0); }
         else if (outer) light(h.uniforms);
@@ -367,7 +369,7 @@ export function createTop({ world, atlas, faceAtlas = null, state, onError }) {
       aim.g.attributes.position.needsUpdate = true; aim.g.setDrawRange(0, n * 2);
     },
     applyKnobs() {
-      light(solid.uniforms);
+      light(solid.uniforms); if (wall) wall.uniforms.uGlass.value = state.glass;
       solid.uniforms.uTintLod.value = mono ? 99 : Math.log2(atlas.blockPx) + 0.5 - state.tint * 6;
       solid.object.visible = !mapped || state.hulls; lantern.mesh.visible = solid.object.visible; links.lines.visible = state.lines && solid.object.visible;
       if (!solid.object.visible) for (const i of [...sharp.keys()]) dropSharp(i);

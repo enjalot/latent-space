@@ -437,7 +437,7 @@ void main(){
   vec4 view = viewMatrix * world; vViewZ = -view.z; gl_Position = projectionMatrix * view;
 }`;
 const VOX_FRAG = /* glsl */`
-uniform float uNearFade, uTintLod, uRim, uAmbient, uLit, uGamma, uInside, uTime, uShimmer, uFogScale; uniform vec3 uLight, uRimColor, fogColor; uniform float fogNear, fogFar;
+uniform float uNearFade, uTintLod, uRim, uAmbient, uLit, uGamma, uInside, uTime, uShimmer, uFogScale, uGlass; uniform vec3 uLight, uRimColor, fogColor; uniform float fogNear, fogFar;
 varying vec2 vUv; varying vec3 vN, vWorld; varying float vViewZ, vFull, vGlow, vEdgeGlow; flat varying float vTile, vSub, vHot; flat varying vec3 vColor;
 ${ATLAS_GLSL}
 ${NOISE_GLSL}
@@ -448,8 +448,11 @@ void main(){
     vec2 ge = min(vUv, 1. - vUv); float frame = 1. - smoothstep(.0, .035, min(ge.x, ge.y));
     float band = dot(vWorld, vec3(.52, .74, .43)) * uShimmer;
     float sh = pow(.5 + .5 * sin(band - uTime * 1.1), 8.) + .5 * pow(.5 + .5 * sin(band * 2.3 + uTime * 1.7), 14.);
-    float a = .03 + frame * .26 + sh * .1;
-    gl_FragColor = vec4(vec3(1., .82, .58) * (.55 + .6 * sh + .3 * frame), a);
+    // frosted: mostly opaque, so the room reads first and what is outside is a dim shape behind the pane
+    float grain = hash12(gl_FragCoord.xy) - .5;
+    vec3 pane = vec3(.105, .088, .078) * (1. + .5 * grain) + vec3(1., .8, .55) * (.05 * sh + .2 * frame);
+    float a = clamp(uGlass + frame * .25 * (1. - uGlass) + sh * .04, 0., 1.);
+    gl_FragColor = vec4(pane, a);
     #include <colorspace_fragment>
     return;
   }
@@ -509,7 +512,7 @@ export function createVoxels({ items, atlas, tileOf, uniforms: extra = {}, empty
   const uniforms = {
     ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...atlas.uniforms,
     uTime: { value: 0 }, uHit: { value: new THREE.Vector3(0, 0, 1) }, uBulge: { value: 0 }, uOpen: { value: 0 }, uPeel: { value: 0 }, uNearFade: { value: 0 },
-    uTintLod: { value: 99 }, uLodBias: { value: 0 }, uRim: { value: 0.3 }, uRimColor: { value: new THREE.Color(1.0, 0.72, 0.36) }, uInside: { value: 0 }, uShrink: { value: 0.93 }, uHot: { value: -1 }, uShimmer: { value: 1 }, uFogScale: { value: 1 }, uGrow: { value: 1 }, uOffsets: { value: null },
+    uTintLod: { value: 99 }, uLodBias: { value: 0 }, uRim: { value: 0.3 }, uRimColor: { value: new THREE.Color(1.0, 0.72, 0.36) }, uInside: { value: 0 }, uShrink: { value: 0.93 }, uHot: { value: -1 }, uShimmer: { value: 1 }, uFogScale: { value: 1 }, uGlass: { value: 0.75 }, uGrow: { value: 1 }, uOffsets: { value: null },
     uAmbient: { value: 0.7 }, uLight: { value: new THREE.Color(0.9, 0.89, 0.86) }, uLit: { value: 0 }, uGamma: { value: 1 },
     uWallDark: { value: new THREE.Color() }, uWallLight: { value: new THREE.Color() }, ...extra,
   };
