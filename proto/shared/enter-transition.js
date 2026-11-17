@@ -78,7 +78,7 @@ export function createEnterTransition({ stage, containers, hit, interior: buildI
     worldRoot.updateWorldMatrix(true, false);
     const start = worldRoot.worldToLocal(camera.position.clone());
     const E = worldRoot.worldToLocal(hit.point.clone()), nIn = C.clone().sub(E).normalize();
-    const inside = E.clone().addScaledVector(nIn, item.size * 0.22);
+    const inside = E.clone().addScaledVector(nIn, item.size * (hit.depth ?? item.entryDepth ?? 0.22));       // entryDepth: how far past the wall you arrive
     look.lookAt(inside, C, UP);
     setPath(start, inside, camera.quaternion.clone(), new THREE.Quaternion().setFromRotationMatrix(look), hit.local);
     camPlayer.copy(camera.position);
@@ -155,6 +155,22 @@ export function createEnterTransition({ stage, containers, hit, interior: buildI
         t = 1;
       }
       dir = -1; setState('exiting');
+    },
+    /** Swap the interior while inside (a knob changed what the inside shows). */
+    replaceInterior(it) {
+      if (interior) { holder.remove(interior.object); interior.dispose?.(); }
+      interior = it; ready = true;
+      holder.matrix.copy(M).multiply(new THREE.Matrix4().makeScale(it.inner, it.inner, it.inner)); holder.matrixWorldNeedsUpdate = true;
+      it.uniforms.uShellRound.value = isSphere ? 1 : 0; it.setHit(hitUnit); holder.add(it.object); apply();
+    },
+    /** Change how much bigger the world is while inside, keeping the player where they are in it. */
+    setScale(v) {
+      if (state !== 'inside') { scale = v; return; }
+      worldRoot.updateWorldMatrix(true, false);
+      const local = worldRoot.worldToLocal(camera.position.clone());
+      scale = v; const S = rootScale0 * scale;
+      worldRoot.scale.setScalar(S); worldRoot.position.copy(camera.position).addScaledVector(local, -S);
+      c1.copy(local); camPlayer.copy(camera.position);
     },
     /** Jump to t in [0,1] and pause there (slider scrubbing). */
     scrub(v) { t = Math.min(1, Math.max(0, v)); dir = 0; setState(t >= 1 ? 'inside' : t <= 0 ? 'outside' : (state === 'exiting' ? 'exiting' : 'entering')); apply(); },

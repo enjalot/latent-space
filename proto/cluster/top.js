@@ -23,11 +23,12 @@ export function createTop({ world, atlas, state, onError }) {
   // layouts: 'packed' the bundle's spaced layout; 'map' true places in the original map (shapes may overlap);
   // 'spaced' starts from the map places and pushes shapes apart until none touch
   const onMap = state.layout !== 'packed' && !!world.hulls, mapped = state.layout === 'map' && onMap;
-  const vox = state.shape === 'voxels' && !!world.shapes, hull = state.shape === 'hull' && !!world.hulls;
+  const wrap = state.shape === 'wrap' && !!world.wraps, vox = wrap || (state.shape === 'voxels' && !!world.shapes), hull = state.shape === 'hull' && !!world.hulls;
   const ellipsoid = state.shape === 'ellipsoid';
   const shapeArg = vox ? 'voxels' : hull ? 'hull' : state.shape === 'rounded' ? 'rounded' : state.shape === 'blob' ? 'blob' : 'sphere';
   // size by population: every image gets the same volume, so a cluster's volume is its image count.
   // The volume per image is set so the whole world has the volume of the bundle's own spheres.
+  const meanR = Math.cbrt(world.clusters.reduce((a, c) => a + 4.19 * c.radius ** 3, 0) / world.clusters.length / 4.19);
   const perImage = world.clusters.reduce((a, c) => a + 4.19 * c.radius ** 3, 0) / world.clusters.reduce((a, c) => a + c.count, 0);
   const dust = state.wild === 'dust';
   const colors = palette(world, state.palette), mono = state.palette === 'mono';
@@ -38,16 +39,19 @@ export function createTop({ world, atlas, state, onError }) {
   function itemOf(c, asMote) {
     const h = world.hulls?.[c.index];
     const byCount = Math.cbrt(c.count * perImage / 4.19);            // radius of a sphere holding this many images
-    const r = (state.sizing === 'population' ? byCount : mapped && hull ? h.r : c.radius) * S * state.size;
+    // population: volume = images. equal: every cluster the same. footprint: how far its core spreads in the original map.
+    const r = (state.sizing === 'equal' ? meanR : state.sizing === 'footprint' && h ? Math.min(3 * meanR, Math.max(0.35 * meanR, h.r)) : byCount) * S * state.size;
     const position = onMap ? [h.c[0] * S, h.c[1] * S, h.c[2] * S] : [c.pos[0] * S, c.pos[1] * S, c.pos[2] * S];
     // glow = how much is inside: linear in the image count, so a cluster with twice the images is twice as bright
     const item = { id: String(c.id), position, size: r, count: c.count, color: colors[c.index], cluster: c, reach: r, glow: c.count / most };
     if (asMote) return item;
     if (vox) {
       // voxel edge so that (voxels x edge^3) is the cluster's volume; the item is the grid's bounding cube
-      const sh = world.shapes[c.index], m = sh.cells.length / 4, edge = Math.cbrt(4.19 * r ** 3 / m);
+      const sh = wrap ? world.wraps[c.index] : world.shapes[c.index], m = wrap ? sh.leaves : sh.cells.length / 4, edge = Math.cbrt(4.19 * r ** 3 / m);
       let far = 0; for (let k = 0; k < sh.cells.length; k += 4) far = Math.max(far, Math.hypot(...[0, 1, 2].map(a => Math.abs((sh.cells[k + a] + .5) / sh.g * 2 - 1) + 1 / sh.g)));
-      item.vox = sh; item.size = sh.g * edge / 2; item.reach = item.size * far * 0.8; item.bound = item.size * far; item.inner = 1; return item;
+      item.vox = sh; item.size = sh.g * edge / 2; item.reach = item.size * far * 0.8; item.bound = item.size * far; item.inner = wrap ? sh.inner : 1;
+      if (wrap) item.entryDepth = 3.6 / sh.g;               // arrive just inside the skin (1.8 cells), not at the centre
+      return item;
     }
     if (hull) { item.hull = h; item.inner = Math.max(0.12, h.inr * 0.92); return item; }
     if (ellipsoid && c.axes) {
@@ -257,6 +261,7 @@ export function createTop({ world, atlas, state, onError }) {
   // ---- near, on demand: the closest shapes wear their own 8×8 mosaic -----------------------------------------
   const sharp = new Map();           // solid index -> one-shape containers drawn a hair outside the atlas-skinned shape
   let nextScan = 0;                    // (the instance underneath stays, so picking and the transition are untouched)
+  let hot = -1;                         // solid index of the aimed shape (voxel shimmer)
   function dropSharp(i) { const h = sharp.get(i); if (!h) return; object.remove(h.object); h.dispose(); sharp.delete(i); }
   function scanSharp(camLocal) {
     const near = [];
@@ -270,7 +275,9 @@ export function createTop({ world, atlas, state, onError }) {
       if (sharp.has(i)) continue;
       const it = solidItems[i], c = it.cluster, m = mosaicNow(c);
       if (!m) { loadMosaic(world, c).catch(err => onError?.(`surface of ${c.label}`, err)); continue; }
-      const h = shapes({ items: [{ ...it, size: it.size * 1.004 }], atlas: m, shape: shapeArg, look: solid.look, segments: 12, tileOf: () => 0 });
+      // voxels: an exact copy pulled toward the camera by polygon offset (a slightly larger copy z-fights on every face)
+      const h = shapes({ items: [vox ? it : { ...it, size: it.size * 1.004 }], atlas: m, shape: shapeArg, look: solid.look, segments: 12, tileOf: () => 0, offset: -2 });
+      if (vox && i === hot) h.setHot(0);
       h.uniforms.uTintLod.value = 99; light(h.uniforms);
       object.add(h.object); sharp.set(i, h);
     }
@@ -318,7 +325,7 @@ export function createTop({ world, atlas, state, onError }) {
 
   const tmp = new THREE.Vector3();
   const api = {
-    object, items: all, solidItems, moteItems, solid, moteShell, lantern, links, uniforms: solid.uniforms, mapped, hull, vox, map,
+    object, items: all, solidItems, moteItems, solid, moteShell, lantern, links, uniforms: solid.uniforms, mapped, hull, vox, wrap, map,
     get sharpCount() { return sharp.size; },
     indexOf: id => indexOfCluster.get(id),
     /** World ray -> nearest shape: { index (into items), item, cluster, layer, containers (for the transition), ...shared hit } */
@@ -339,7 +346,11 @@ export function createTop({ world, atlas, state, onError }) {
       return { index, id: item.id, item, local, point, distance: 0, layer, containers: facades[layer], cluster: item.cluster, global };
     },
     setAim(global) {
-      aim.ring.visible = global >= 0; map?.setHot(global >= 0 ? all[global].cluster.index : -1);
+      if (vox) {
+        hot = global >= 0 && global < solidItems.length ? global : -1; solid.setHot(hot);
+        for (const [i, h] of sharp) h.setHot(i === hot ? 0 : -1);
+      }
+      aim.ring.visible = global >= 0 && !(vox && hot >= 0); map?.setHot(global >= 0 ? all[global].cluster.index : -1);
       if (global < 0) { aim.g.setDrawRange(0, 0); return; }
       const it = all[global]; aim.ring.position.fromArray(it.position); aim.ringMat.uniforms.uRadius.value = it.reach;
       const arr = aim.g.attributes.position.array; let n = 0;

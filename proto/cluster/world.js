@@ -152,4 +152,7 @@ export async function loadShapes(world) {
   const [j, b] = await Promise.all([fetch(base + 'shapes.json').then(r => { if (!r.ok) throw new Error(`shapes.json: HTTP ${r.status}`); return r.json(); }), bin(base + 'shapes.bin')]);
   const all = new Uint8Array(b);
   world.shapes = j.clusters.map(c => ({ g: c.g, cells: all.subarray(c.off * 4, (c.off + c.n) * 4) }));
+  // shrinkwrapped shells: a one-cell skin around the closed, air-padded leaves, in a grid of G = g + 2 * pad
+  if (j.clusters[0]?.w) { const w = new Uint8Array(await bin(base + 'wrap.bin'));
+    world.wraps = j.clusters.map(c => ({ g: c.w.G, pad: c.w.pad, leaves: c.n, inner: c.g / c.w.G, cells: w.subarray(c.w.off * 4, (c.w.off + c.w.n) * 4) })); }
 }

@@ -418,22 +418,25 @@ export function createHulls({ items, atlas, look = 'triplanar', tileOf, side, le
  * Unit space is that bounding cube, so the enter-transition treats an item as a cube container (round = 0).
  * One instanced draw for all voxels of all items. Each face shows one thumbnail of the item's mosaic block. */
 const VOX_VERT = /* glsl */`
-attribute vec3 aPos, aUnit, aColor; attribute float aEdge, aTile, aFull, aGlow, aHidden, aSeed;
+attribute vec3 aPos, aUnit, aColor; attribute float aEdge, aTile, aFull, aGlow, aHidden, aSeed, aItem, aFace;
 uniform float uOpen, uPeel, uShrink, uTime; uniform vec3 uHit;
-varying vec2 vUv; varying vec3 vN, vWorld; varying float vViewZ, vFull, vGlow, vEdgeGlow; flat varying float vTile, vSub; flat varying vec3 vColor;
+varying vec2 vUv; varying vec3 vN, vWorld; varying float vViewZ, vFull, vGlow, vEdgeGlow; flat varying float vTile, vSub, vHot; flat varying vec3 vColor; uniform float uHot;
 void main(){
-  vec3 n = normal; float f = n.x > .5 ? 0. : n.x < -.5 ? 1. : n.y > .5 ? 2. : n.y < -.5 ? 3. : n.z > .5 ? 4. : 5.;
+  vHot = step(abs(aItem - uHot), .5);
+  float f = aFace; vec3 n = f < .5 ? vec3(1., 0., 0.) : f < 1.5 ? vec3(-1., 0., 0.) : f < 2.5 ? vec3(0., 1., 0.) : f < 3.5 ? vec3(0., -1., 0.) : f < 4.5 ? vec3(0., 0., 1.) : vec3(0., 0., -1.);
+  vec3 tx = abs(n.y) > .5 ? vec3(1., 0., 0.) : cross(vec3(0., 1., 0.), n), ty = cross(n, tx);       // pictures stand upright on the side faces
+  vec3 corner = n * .5 + tx * position.x + ty * position.y;
   float d = distance(aUnit, uHit), k = 1. - aHidden; vEdgeGlow = 0.;
   if (uOpen > 0.) { float o = uOpen * 4.1; k *= smoothstep(o - .7, o, d); vEdgeGlow = 1. - smoothstep(o, o + .5, d); }   // voxels melt away from the entry point outward
   if (uPeel > 0.) { float o = uPeel * 4.1; k *= smoothstep(o - .9, o, d); }
-  vec4 world = modelMatrix * vec4(aPos + position * aEdge * uShrink * k, 1.);
+  vec4 world = modelMatrix * vec4(aPos + corner * aEdge * uShrink * k, 1.);
   vWorld = world.xyz; vN = normalize(mat3(modelMatrix) * n); vUv = uv; vTile = aTile; vFull = aFull; vGlow = aGlow; vColor = aColor;
   vSub = floor(fract(sin(aSeed * 91.7 + f * 13.1) * 43758.5453) * 4096.);
   vec4 view = viewMatrix * world; vViewZ = -view.z; gl_Position = projectionMatrix * view;
 }`;
 const VOX_FRAG = /* glsl */`
-uniform float uNearFade, uTintLod, uRim, uAmbient, uLit, uGamma, uInside; uniform vec3 uLight, uRimColor, fogColor; uniform float fogNear, fogFar;
-varying vec2 vUv; varying vec3 vN, vWorld; varying float vViewZ, vFull, vGlow, vEdgeGlow; flat varying float vTile, vSub; flat varying vec3 vColor;
+uniform float uNearFade, uTintLod, uRim, uAmbient, uLit, uGamma, uInside, uTime, uShimmer; uniform vec3 uLight, uRimColor, fogColor; uniform float fogNear, fogFar;
+varying vec2 vUv; varying vec3 vN, vWorld; varying float vViewZ, vFull, vGlow, vEdgeGlow; flat varying float vTile, vSub, vHot; flat varying vec3 vColor;
 ${ATLAS_GLSL}
 ${NOISE_GLSL}
 void main(){
@@ -447,38 +450,56 @@ void main(){
   vec2 e = min(vUv, 1. - vUv); float edge = 1. - smoothstep(.0, .05, min(e.x, e.y));
   col = mix(col, uRimColor * (.1 + 1.3 * vFull) * uRim * 2., edge * step(.004, vFull));      // frame brightness = images in this voxel's leaf
   col = mix(col, vec3(1., .78, .5) * 1.5, vEdgeGlow * .6);
-  col = mix(col, fogColor, smoothstep(fogNear, fogFar, vViewZ));
+  if (vHot > .5) {                                                     // the aimed cluster shimmers: bands of light sweep across every face
+    float band = dot(vWorld, vec3(.52, .74, .43));
+    float s = pow(.5 + .5 * sin(band * uShimmer - uTime * 2.6), 6.) + .35 * pow(.5 + .5 * sin(band * uShimmer * 2.7 + uTime * 4.1), 12.);
+    col += vec3(1., .82, .52) * (.1 + .55 * s);
+  }
+  if (uInside > 0.) col = mix(col, col * .32 + vec3(.02, .014, .01), uInside);      // seen from inside: a dim wall, so the leaves stand out
+  col = mix(col, fogColor, smoothstep(fogNear, fogFar, vViewZ) * (1. - .6 * uInside));
   gl_FragColor = vec4(col, 1.);
   #include <colorspace_fragment>
 }`;
 
-export function createVoxels({ items, atlas, tileOf, uniforms: extra = {}, empty = false }) {
-  const n = items.length, starts = [];
-  let total = 0; for (const it of items) { starts.push(total); total += it.vox.cells.length / 4; }
-  if (empty) total = 0;
-  const pos = new Float32Array(total * 3), unit = new Float32Array(total * 3), color = new Float32Array(total * 3);
-  const edge = new Float32Array(total), tile = new Float32Array(total), full = new Float32Array(total), glow = new Float32Array(total), hidden = new Float32Array(total), seed = new Float32Array(total);
-  if (!empty) items.forEach((it, i) => {
-    let ai = tileOf ? tileOf(it, i) : atlas.indexOf(it.id); if (ai < 0) ai = i % Math.max(1, atlas.count);
-    const { g, cells } = it.vox, m = cells.length / 4, col = it.color || atlas.color(ai), e = 2 * it.size / g;
-    for (let k = 0; k < m; k++) {
-      const j = starts[i] + k, ux = (cells[k * 4] + .5) / g * 2 - 1, uy = (cells[k * 4 + 1] + .5) / g * 2 - 1, uz = (cells[k * 4 + 2] + .5) / g * 2 - 1;
-      unit.set([ux, uy, uz], j * 3); pos.set([it.position[0] + ux * it.size, it.position[1] + uy * it.size, it.position[2] + uz * it.size], j * 3);
-      color.set(col, j * 3); edge[j] = e; tile[j] = atlas.firstBlock(ai); full[j] = cells[k * 4 + 3] / 255; glow[j] = it.glow ?? 0; seed[j] = (j * 0.61803398875) % 1;
+export function createVoxels({ items, atlas, tileOf, uniforms: extra = {}, empty = false, offset = 0 }) {
+  // Only faces that are exposed (no voxel of the same item on the other side) are drawn: one instanced quad per face.
+  const n = items.length, starts = [], faces = [];          // faces: [item, voxel k, face 0..5] flattened
+  const DIRS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+  items.forEach((it, i) => {
+    starts.push(faces.length / 3); if (empty) return;
+    const { g, cells } = it.vox, has = new Uint8Array(g * g * g), at = (x, y, z) => (x * g + y) * g + z;
+    for (let k = 0; k < cells.length; k += 4) has[at(cells[k], cells[k + 1], cells[k + 2])] = 1;
+    for (let k = 0; k < cells.length; k += 4) for (let f = 0; f < 6; f++) {
+      const x = cells[k] + DIRS[f][0], y = cells[k + 1] + DIRS[f][1], z = cells[k + 2] + DIRS[f][2];
+      if (x >= 0 && y >= 0 && z >= 0 && x < g && y < g && z < g && has[at(x, y, z)]) continue;
+      faces.push(i, k, f);
     }
   });
-  const geometry = new THREE.InstancedBufferGeometry().copy(new THREE.BoxGeometry(1, 1, 1));
-  for (const [name, arr, w] of [['aPos', pos, 3], ['aUnit', unit, 3], ['aColor', color, 3], ['aEdge', edge, 1], ['aTile', tile, 1], ['aFull', full, 1], ['aGlow', glow, 1], ['aHidden', hidden, 1], ['aSeed', seed, 1]])
+  starts.push(faces.length / 3);
+  const total = faces.length / 3;
+  const pos = new Float32Array(total * 3), unit = new Float32Array(total * 3), color = new Float32Array(total * 3);
+  const edge = new Float32Array(total), tile = new Float32Array(total), full = new Float32Array(total), glow = new Float32Array(total), hidden = new Float32Array(total), seed = new Float32Array(total), which = new Float32Array(total), face = new Float32Array(total);
+  const tiles = items.map((it, i) => { let ai = tileOf ? tileOf(it, i) : atlas.indexOf(it.id); if (ai < 0) ai = i % Math.max(1, atlas.count); return ai; });
+  for (let j = 0; j < total; j++) {
+    const i = faces[j * 3], k = faces[j * 3 + 1], it = items[i], { g, cells } = it.vox, col = it.color || atlas.color(tiles[i]);
+    const ux = (cells[k] + .5) / g * 2 - 1, uy = (cells[k + 1] + .5) / g * 2 - 1, uz = (cells[k + 2] + .5) / g * 2 - 1;
+    unit.set([ux, uy, uz], j * 3); pos.set([it.position[0] + ux * it.size, it.position[1] + uy * it.size, it.position[2] + uz * it.size], j * 3);
+    color.set(col, j * 3); edge[j] = 2 * it.size / g; tile[j] = atlas.firstBlock(tiles[i]); full[j] = cells[k + 3] / 255; glow[j] = it.glow ?? 0;
+    seed[j] = ((k / 4 + i * 131) * 0.61803398875) % 1; which[j] = i; face[j] = faces[j * 3 + 2];
+  }
+  const geometry = new THREE.InstancedBufferGeometry().copy(new THREE.PlaneGeometry(1, 1));
+  for (const [name, arr, w] of [['aPos', pos, 3], ['aUnit', unit, 3], ['aColor', color, 3], ['aEdge', edge, 1], ['aTile', tile, 1], ['aFull', full, 1], ['aGlow', glow, 1], ['aHidden', hidden, 1], ['aSeed', seed, 1], ['aItem', which, 1], ['aFace', face, 1]])
     geometry.setAttribute(name, new THREE.InstancedBufferAttribute(arr, w));
   geometry.instanceCount = total;
   const uniforms = {
     ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...atlas.uniforms,
     uTime: { value: 0 }, uHit: { value: new THREE.Vector3(0, 0, 1) }, uBulge: { value: 0 }, uOpen: { value: 0 }, uPeel: { value: 0 }, uNearFade: { value: 0 },
-    uTintLod: { value: 99 }, uLodBias: { value: 0 }, uRim: { value: 0.3 }, uRimColor: { value: new THREE.Color(1.0, 0.72, 0.36) }, uInside: { value: 0 }, uShrink: { value: 0.93 },
+    uTintLod: { value: 99 }, uLodBias: { value: 0 }, uRim: { value: 0.3 }, uRimColor: { value: new THREE.Color(1.0, 0.72, 0.36) }, uInside: { value: 0 }, uShrink: { value: 0.93 }, uHot: { value: -1 }, uShimmer: { value: 1 },
     uAmbient: { value: 0.7 }, uLight: { value: new THREE.Color(0.9, 0.89, 0.86) }, uLit: { value: 0 }, uGamma: { value: 1 },
     uWallDark: { value: new THREE.Color() }, uWallLight: { value: new THREE.Color() }, ...extra,
   };
-  const material = new THREE.ShaderMaterial({ uniforms, vertexShader: VOX_VERT, fragmentShader: VOX_FRAG, fog: true });
+  // offset: draw this copy in front of (negative) or behind (positive) another copy of the same voxels without z-fighting
+  const material = new THREE.ShaderMaterial({ uniforms, vertexShader: VOX_VERT, fragmentShader: VOX_FRAG, fog: true, polygonOffset: offset !== 0, polygonOffsetFactor: offset, polygonOffsetUnits: offset * 4 });
   const mesh = new THREE.Mesh(geometry, material); mesh.frustumCulled = false;
   const object = new THREE.Group(); if (total) object.add(mesh);
   const inv = new THREE.Matrix4(), o = new THREE.Vector3(), d = new THREE.Vector3();
@@ -498,7 +519,7 @@ export function createVoxels({ items, atlas, tileOf, uniforms: extra = {}, empty
       const lo = worldRay.origin.clone().applyMatrix4(inv), ld = worldRay.origin.clone().add(worldRay.direction).applyMatrix4(inv).sub(lo);
       let best = null;
       for (let i = 0; i < n; i++) {
-        const it = items[i], s = it.size; if (hidden[starts[i]]) continue;
+        const it = items[i], s = it.size; if (starts[i + 1] > starts[i] && hidden[starts[i]]) continue;
         o.set((lo.x - it.position[0]) / s, (lo.y - it.position[1]) / s, (lo.z - it.position[2]) / s); d.copy(ld).divideScalar(s);
         const tb = slab(o.x, o.y, o.z, d.x, d.y, d.z, 0, 0, 0, 1); if (tb === null || tb >= maxDistance || (best && tb >= best.distance)) continue;
         const { g, cells } = it.vox, h = 1 / g;
@@ -519,12 +540,32 @@ export function createVoxels({ items, atlas, tileOf, uniforms: extra = {}, empty
         } }
       return -1;
     },
-    setHidden(i, value) { const m = items[i].vox.cells.length / 4; hidden.fill(value ? 1 : 0, starts[i], starts[i] + m); geometry.attributes.aHidden.needsUpdate = true; },
+    /** every face of item i shimmers (-1: none) */
+    setHot(i) { uniforms.uHot.value = i; if (i >= 0) uniforms.uShimmer.value = 14 / Math.max(1e-6, items[i].size); },
+    /** shells only (item.vox.pad): is a unit-space point inside the shell or in its skin? Flood-fills the outside once per item. */
+    contains: items.some(it => it.vox.pad) ? (i, u) => {
+      const v = items[i].vox, G = v.g; if (!v.pad) return Math.max(Math.abs(u.x), Math.abs(u.y), Math.abs(u.z)) <= 1;
+      if (!v.outside) {
+        const skin = new Uint8Array(G * G * G), out = new Uint8Array(G * G * G), at = (x, y, z) => (x * G + y) * G + z;
+        for (let k = 0; k < v.cells.length; k += 4) skin[at(v.cells[k], v.cells[k + 1], v.cells[k + 2])] = 1;
+        const stack = [];
+        for (let a = 0; a < G; a++) for (let b = 0; b < G; b++) for (const [x, y, z] of [[0, a, b], [G - 1, a, b], [a, 0, b], [a, G - 1, b], [a, b, 0], [a, b, G - 1]]) if (!skin[at(x, y, z)] && !out[at(x, y, z)]) { out[at(x, y, z)] = 1; stack.push(x, y, z); }
+        while (stack.length) { const z = stack.pop(), y = stack.pop(), x = stack.pop();
+          for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) { const X = x + dx, Y = y + dy, Z = z + dz;
+            if (X < 0 || Y < 0 || Z < 0 || X >= G || Y >= G || Z >= G || skin[at(X, Y, Z)] || out[at(X, Y, Z)]) continue; out[at(X, Y, Z)] = 1; stack.push(X, Y, Z); } }
+        v.outside = out;
+      }
+      const q = t => Math.floor((t + 1) / 2 * G), x = q(u.x), y = q(u.y), z = q(u.z);
+      if (x < 0 || y < 0 || z < 0 || x >= G || y >= G || z >= G) return false;
+      return !v.outside[(x * G + y) * G + z];
+    } : null,
+    setHidden(i, value) { hidden.fill(value ? 1 : 0, starts[i], starts[i + 1]); geometry.attributes.aHidden.needsUpdate = true; },
     matrixOf: (i, out = new THREE.Matrix4()) => itemMatrix(items[i], out),
     /** The transition's shells: the outer one is this item's voxels (they melt from the entry point); there is no inner wall. */
     hero(i, { side: heroSide = THREE.FrontSide, atlas: heroAtlas = atlas } = {}) {
       const ai = tileOf ? tileOf(items[i], i) : atlas.indexOf(items[i].id);
-      return createVoxels({ items: [items[i]], atlas: heroAtlas, tileOf: () => (ai < 0 ? i : ai), empty: heroSide === THREE.BackSide });
+      const back = heroSide === THREE.BackSide;                // a shell keeps its wall once you are inside it; loose voxels do not
+      return createVoxels({ items: [items[i]], atlas: heroAtlas, tileOf: () => (ai < 0 ? i : ai), empty: back && !items[i].vox.pad, offset: back ? 2 : 0 });
     },
     dispose() { geometry.dispose(); material.dispose(); },
   };

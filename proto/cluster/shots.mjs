@@ -34,7 +34,7 @@ for (const job of jobs) {
     if (step.move) await page.mouse.move(...step.move);
     if (step.waitFor) await page.waitForFunction(step.waitFor, null, { timeout: step.timeout || 60000 }).catch(e => errors.push(`waitFor ${step.waitFor}: ${e.message.slice(0, 60)}`));
     if (step.wait) await page.waitForTimeout(step.wait);
-    if (step.out) await page.screenshot({ path: step.out });
+    if (step.out) await page.screenshot({ path: step.out, timeout: 180000 });
   }
   results.push({ url: job.url, values, errors: errors.slice(0, 12) });
   console.log(JSON.stringify(results[results.length - 1]));        // one line per job, as it finishes

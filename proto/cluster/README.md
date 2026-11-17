@@ -56,6 +56,26 @@ Data comes from `/hunt-lab/data/cluster/world-v1{,-leiden,-alt}/` and `/hunt-lab
 | | sharp near thumbs, kin windows | 16 nearest pictures swap to 256 px; windows on the membrane toward the 5 most similar clusters |
 | Air / Readouts | fog, fly speed, FPS / bytes, hunt, hunt target | |
 
+## 2026-11-17 (third round): shrinkwrapped shells, shimmer, live inside knobs, tests on studio
+
+- **Shell shape** (`shape = wrap`, default). The leaves are closed into one piece (dilate then erode, smallest radius
+  that leaves a single component), holes filled, grown by two cells of air, and the shell is the one-cell skin around
+  that (`build_shapes.py` → `wrap.bin`). Always one connected container; spread-out interiors get large shells
+  (closing radius median 1, max 20–40 cells depending on the world). Inside, the skin stays as a dim picture wall, the
+  leaves have two cells of air around them, and you leave by crossing the skin. `loose voxels` is the previous shape.
+- **Arrival** is just inside the skin (two cells past where the shell is first entered), not 22% of the way to the centre.
+- **Only exposed faces are drawn** (one instanced quad per face): 588K triangles for a world of shells, was 1.25M.
+- **Z-fighting:** the sharper near copy of a voxel shape was 0.4% larger than the one under it; it is now the same size
+  with a polygon offset, and outside the camera's near plane is 1 m (0.08 m inside).
+- **Aim** on a voxel shape is a shimmer across all its faces (no ring).
+- **Leaf knobs apply while inside:** spacing rescales the world around you; `shows` and `ease` rebuild the interior in place.
+- **Cluster size** options are now population / all the same / spread in the original map. The old `bundle` option did
+  nothing: the bundles' radii were already proportional to the cube root of the image count.
+- **Tests run on studio** (gsv is busy with training): `studio-shots.cjs` drives studio's Chrome over
+  `ssh -R 8800:localhost:8800 studio.local` (copy it and a jobs file to `~/.cache/moonshine-webkit-test/`).
+  Apple M2 Max, Metal: 58–60 fps at the top level of three worlds and inside; enter, live knob changes and exit pass.
+  Screenshots `gsv:/data2/hunt-lab/cluster/shots/studio4/`.
+
 ## 2026-11-17 (second round): voxel shapes, size by population, spaced layouts
 
 Owner found the hulls ugly and the rooms inside small clusters cramped. Now the default:

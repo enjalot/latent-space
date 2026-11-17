@@ -98,6 +98,7 @@ let fly = null;
 buildTop();
 
 // ---- flight, aiming, entering ---------------------------------------------------------------------------------
+let live = null;                        // while inside: how to rebuild this cluster's interior and rescale it (knobs apply at once)
 let transition = null, cell = null, savedPose = null, exitViaWall = false, glide = null, entryBytes = 0;
 const raycaster = new THREE.Raycaster();
 const NEXT_LAYOUT = { packed: 'spaced', spaced: 'map', map: 'packed' };
@@ -110,24 +111,38 @@ fly = createFlyControls({ camera, domElement: canvas, speed: state.speed, onTap(
   if (!transition) { const hit = top.pick(raycaster.ray); if (hit) enter(hit); }
   else if (isInside() && cell) { const hit = cell.pick(raycaster.ray); if (hit) openLeaf(hit.leaf); }
 } });
-fly.sync();
+fly.sync(); camera.near = 1; camera.updateProjectionMatrix();     // outside nothing is nearer than a metre: a tighter depth range stops distant faces flickering
 canvas.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; const r = canvas.getBoundingClientRect();
   hover.ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); hover.dirty = true; });
 
 function enter(hit) {
   if (transition || glide) return;
   const c = hit.cluster, g = c.interior.grid, round = hit.containers.round >= 0.5;
+  camera.near = 0.08; camera.updateProjectionMatrix();
   // a hull's interior is the ball inscribed in it (item.inner), so nothing pokes through a thin side
-  const inner = hit.item.inner ?? 0.86, shell = hit.containers.contains ? { contains: (u, m) => hit.containers.contains(hit.index, u, m), wallAt: (u, out) => hit.containers.wallAt(hit.index, u, out) } : null;
+  const inner = hit.item.inner ?? 0.86, C = hit.containers;
+  const shell = C.contains ? { contains: (u, m) => C.contains(hit.index, u, m),
+    // where the wall is along a direction from the centre: the shape's own answer, or (voxel shells) a short march until it is left
+    wallAt: (u, out) => { if (C.wallAt) return C.wallAt(hit.index, u, out);
+      let t = 0.02; const p = new THREE.Vector3(); while (t < 1.8 && C.contains(hit.index, p.copy(u).multiplyScalar(t))) t += 0.02;
+      return out.copy(u).multiplyScalar(Math.max(0.05, t - 0.1)); } } : null;
   // leaf spacing knob: the world grows until one leaf cell is `spacing` metres, so every cell has the same grain
-  const half = Math.max(state.spacing * 3.5, state.spacing * g / 2), scale = Math.max(1.5, half / (hit.item.size * inner));
+  if (shell && hit.item.vox?.pad) {
+    // arrive just inside the skin: march from the hit toward the centre until the shell is entered, then 2 cells more (through the skin, into the middle of the air around the leaves)
+    const cellU = 2 / hit.item.vox.g, dir = hit.local.clone().normalize().negate(), p = new THREE.Vector3(); let t = 0;
+    while (t < 2 && !shell.contains(p.copy(hit.local).addScaledVector(dir, t))) t += cellU / 4;
+    hit.depth = Math.min(hit.local.length() * 0.9, t + 2.0 * cellU);
+  }
+  const scaleFor = () => Math.max(1.5, Math.max(state.spacing * 3.5, state.spacing * g / 2) / (hit.item.size * inner)), scale = scaleFor();
   roomSpan = 2 * scale * hit.item.size * inner;
+  const build = () => createCell({ world, cluster: c, item: hit.item, top, topAtlas: atlas, round, knobs: state, inner, shell });
+  live = { scaleFor, build, span: s => 2 * s * hit.item.size * inner };
   savedPose = { position: camera.position.clone(), quaternion: camera.quaternion.clone() };
   entryBytes = net.data; exitViaWall = false; top.setAim(-1);
   let failed = false;
   const t = createEnterTransition({
     stage, containers: hit.containers, hit, treatment: state.treatment, duration: Number(state.duration), scale,
-    interior: () => createCell({ world, cluster: c, item: hit.item, top, topAtlas: atlas, round, knobs: state, inner, shell }).then(r => { cell = r; return r; }, err => {
+    interior: () => build().then(r => { cell = r; return r; }, err => {
       // the interior could not load: say so and back out; the top level keeps working
       console.error(`cluster ${c.id} interior failed to load`, err); toast(`${c.label} would not open (${err.message})`);
       failed = true; t.reverse(); return new Promise(() => {});
@@ -140,7 +155,7 @@ function enter(hit) {
     if (s === 'inside') { fly.sync(); fly.speed = INSIDE_SPEED; hunt.entered(); net.marks[`cluster ${c.id}`] = net.data - entryBytes; }
     if (s === 'outside') {
       const c0 = camera.position.clone();
-      t.dispose(); transition = null; cell = null; hover.item = -1; hover.leaf = -1; hover.kin = null;
+      t.dispose(); transition = null; cell = null; live = null; camera.near = 1; camera.updateProjectionMatrix(); hover.item = -1; hover.leaf = -1; hover.kin = null;
       document.body.classList.remove('travelling');
       const centre = new THREE.Vector3(...hit.item.position), out = c0.clone().sub(centre).normalize();
       if (!failed && !exitViaWall && savedPose && out.dot(savedPose.position.clone().sub(centre).normalize()) > 0.3) {
@@ -207,7 +222,12 @@ knobs.onChange((key) => {
   if (key === 'draw') stage.setMood(stage.mood.value);
   if (key === 'stats') $('stats').hidden = !state.stats;
   if (key === 'hunt' || key === 'target') syncHunt();
-  if (['spacing', 'inside', 'ease', 'treatment', 'duration'].includes(key) && transition) toast('applies the next time you go in');
+  if (['treatment', 'duration'].includes(key) && transition) toast('applies the next time you go in');
+  if (isInside() && live) {
+    if (key === 'spacing') { const sc = live.scaleFor(); transition.setScale(sc); roomSpan = live.span(sc); stage.setMood(1); fly.sync(); }
+    if (key === 'inside' || key === 'ease') { const t = transition; sheet.close(); cell?.setHover(-1); hover.item = -1; hover.leaf = -1;
+      live.build().then(next => { if (transition !== t || !isInside()) { next.dispose(); return; } cell = next; t.replaceInterior(next); hover.dirty = true; }, err => toast(`could not rebuild the inside (${err.message})`)); }
+  }
   if (key === 'inside' && !transition) toast(state.inside === 'cubes' ? 'leaves will be cubes inside the next cluster' : `inside shows ${state.inside}`);
   if (key === 'layout') refreshPlace();
 });
