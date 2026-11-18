@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { createContainers, createHulls, createVoxels, createSprites, createMotes } from 'shared/containers.js';
 import { loadMosaic, mosaicNow, palette } from './world.js';
 import { createMapLayers } from './maplayer.js';
+import { createSignposts } from './signposts.js';
 
 const ROUNDED_HALF = 0.887;          // rounded cube half-extent ÷ sphere radius at roughly equal volume
 const MOTE_SPRITES = 9;
@@ -327,13 +328,15 @@ export function createTop({ world, atlas, faceAtlas = null, state, onError }) {
   function light(u) { if (u.uShrink) u.uShrink.value = wrap ? 1 : 0.93;        // a shell has no gaps between its squares
     u.uRim.value = state.rim * 0.3; u.uAmbient.value = 0.7; u.uLight.value.setRGB(0.9, 0.89, 0.86); u.uLit.value = state.rim * 0.3; u.uGamma.value = 1.45;
     u.uWallDark.value.setRGB(0.012, 0.008, 0.007); u.uWallLight.value.setRGB(0.05, 0.036, 0.028); }
+  // a name sign on a post on top of every cluster; the aimed one turns to face the camera
+  const posts = createSignposts({ items: solidItems }); object.add(posts.object);
   // the original map under (or instead of) the clusters: every image as a point, or the game's 160^3 grid
   const map = mapped ? createMapLayers({ world, state, colors, mono, scale: S, onError }) : null;
   if (map) object.add(map.object);
 
   const tmp = new THREE.Vector3();
   const api = {
-    object, items: all, solidItems, moteItems, solid, moteShell, lantern, links, uniforms: solid.uniforms, mapped, hull, vox, wrap, map, fogScale,
+    object, items: all, solidItems, moteItems, solid, moteShell, lantern, links, uniforms: solid.uniforms, mapped, hull, vox, wrap, map, fogScale, posts,
     get sharpCount() { return sharp.size; },
     indexOf: id => indexOfCluster.get(id),
     /** World ray -> nearest shape: { index (into items), item, cluster, layer, containers (for the transition), ...shared hit } */
@@ -358,6 +361,7 @@ export function createTop({ world, atlas, faceAtlas = null, state, onError }) {
         hot = global >= 0 && global < solidItems.length ? global : -1; solid.setHot(hot);
         for (const [i, h] of sharp) h.setHot(i === hot ? 0 : -1);
       }
+      posts.setHot(global >= 0 && global < solidItems.length ? global : -1);
       aim.ring.visible = global >= 0 && !(vox && hot >= 0); map?.setHot(global >= 0 ? all[global].cluster.index : -1);
       if (global < 0) { aim.g.setDrawRange(0, 0); return; }
       const it = all[global]; aim.ring.position.fromArray(it.position); aim.ringMat.uniforms.uRadius.value = it.reach;
@@ -378,6 +382,7 @@ export function createTop({ world, atlas, faceAtlas = null, state, onError }) {
       if (state.surface !== 'sharp') for (const i of [...sharp.keys()]) dropSharp(i);
     },
     update(dt, time, camera, pxPerUnit, root) {
+      posts.setVisible(state.tags && solid.object.visible); posts.update(dt, camera);
       map?.update(pxPerUnit); solid.uniforms.uTime.value = time; lantern.mat.uniforms.uTime.value = time; lantern.mat.uniforms.uPx.value = pxPerUnit; aim.ringMat.uniforms.uTime.value = time;
       if (state.look === 'cell' && !hull && !vox && object.visible && time >= nextNear) { nextNear = time + 0.25; scanNear(root.worldToLocal(tmp.copy(camera.position))); }
       if (near) { near.membrane.uniforms.uTime.value = time; near.sparks.mat.uniforms.uTime.value = time; near.sparks.mat.uniforms.uPx.value = pxPerUnit; }
@@ -387,7 +392,7 @@ export function createTop({ world, atlas, faceAtlas = null, state, onError }) {
     },
     dispose() {
       for (const i of [...sharp.keys()]) dropSharp(i);
-      map?.dispose(); solid.dispose(); near?.dispose(); moteShell?.dispose(); moteSprites?.dispose(); moteLights?.dispose(); lantern.dispose(); links.dispose(); aim.dispose();
+      posts.dispose(); map?.dispose(); solid.dispose(); near?.dispose(); moteShell?.dispose(); moteSprites?.dispose(); moteLights?.dispose(); lantern.dispose(); links.dispose(); aim.dispose();
     },
   };
   api.applyKnobs();
