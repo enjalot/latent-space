@@ -23,23 +23,36 @@ def parse(text):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--run', required=True); ap.add_argument('--provider', default='openai'); ap.add_argument('--model', default=None); ap.add_argument('--limit', type=int, default=0)
+    ap.add_argument('--run', required=True); ap.add_argument('--provider', default='openrouter'); ap.add_argument('--model', default=None)
+    ap.add_argument('--tag', default='', help='keep this model\'s captions apart: captions/<tag>/'); ap.add_argument('--ids', default='', help='comma-separated group ids (default all)')
+    ap.add_argument('--parallel', type=int, default=6)
     a = ap.parse_args()
-    run = OUT / a.run; (run / 'captions').mkdir(exist_ok=True)
-    groups = json.loads((run / 'samples.json').read_text())['groups']
-    done = 0; tin = tout = 0
-    for g in groups[:a.limit or None]:
-        out = run / 'captions' / f"{g['id']}.json"
-        if out.exists(): continue
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    from llm import LAST
+    run = OUT / a.run; cdir = run / 'captions' / a.tag if a.tag else run / 'captions'; cdir.mkdir(parents=True, exist_ok=True)
+    groups = json.loads((run / 'samples.json').read_text())['groups']; want = {int(x) for x in a.ids.split(',') if x}
+    todo = [g for g in groups if (not want or g['id'] in want) and not (cdir / f"{g['id']}.json").exists()]
+    model = a.model or DEFAULT_MODEL[a.provider]
+
+    def one(g):
+        t = time.time()
         try:
-            text, i, o = complete(a.provider, a.model, PROMPT, (run / 'sheets' / f"{g['id']}.jpg").read_bytes())
+            text, i, o = complete(a.provider, model, PROMPT, (run / 'sheets' / f"{g['id']}.jpg").read_bytes())
         except Exception as e:                       # one bad group must not stop the run; rerun to retry it
-            print('group', g['id'], 'failed:', type(e).__name__, str(e)[:160]); continue
-        if not text: print('group', g['id'], 'no reply'); continue
-        out.write_text(json.dumps(dict(id=g['id'], provider=a.provider, model=a.model or DEFAULT_MODEL[a.provider], caption=parse(text), usage=dict(input=i, output=o)), indent=1))
-        tin += i; tout += o; done += 1
-        if done % 25 == 0: print(done, 'captioned', flush=True)
-    print('captioned', done, 'groups; tokens in', tin, 'out', tout)
+            return f"group {g['id']} failed: {type(e).__name__} {str(e)[:160]}"
+        if not text: return f"group {g['id']} no reply"
+        (cdir / f"{g['id']}.json").write_text(json.dumps(dict(id=g['id'], provider=a.provider, model=model, caption=parse(text), seconds=round(time.time() - t, 2),
+                                                             cost=LAST.cost, usage=dict(input=i, output=o)), indent=1))
+        return None
+
+    t0 = time.time()
+    with ThreadPoolExecutor(a.parallel) as ex:
+        for msg in ex.map(one, todo):
+            if msg: print(msg, flush=True)
+    recs = [json.loads((cdir / f"{g['id']}.json").read_text()) for g in todo if (cdir / f"{g['id']}.json").exists()]
+    print(model, 'captioned', len(recs), 'of', len(todo), '· wall %.0f s · median %.1f s per call · cost $%.4f · tokens in %d out %d' % (
+        time.time() - t0, sorted(r['seconds'] for r in recs)[len(recs) // 2] if recs else 0, sum(r['cost'] or 0 for r in recs), sum(r['usage']['input'] for r in recs), sum(r['usage']['output'] for r in recs)))
 
 
 if __name__ == '__main__':
