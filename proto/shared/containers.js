@@ -418,8 +418,8 @@ export function createHulls({ items, atlas, look = 'triplanar', tileOf, side, le
  * Unit space is that bounding cube, so the enter-transition treats an item as a cube container (round = 0).
  * One instanced draw for all voxels of all items. Each face shows one thumbnail of the item's mosaic block. */
 const VOX_VERT = /* glsl */`
-attribute vec3 aPos, aUnit, aColor; attribute float aEdge, aTile, aFull, aGlow, aHidden, aSeed, aItem; attribute vec3 aN;
-uniform float uOpen, uPeel, uShrink, uTime, uGrow; uniform vec3 uHit; uniform sampler2D uOffsets;
+attribute vec3 aPos, aUnit, aColor; attribute float aEdge, aTile, aFull, aGlow, aHidden, aSeed, aItem; attribute vec3 aN, aFrom;
+uniform float uOpen, uPeel, uShrink, uTime, uGrow, uWrap; uniform vec3 uHit; uniform sampler2D uOffsets;
 varying vec2 vUv; varying vec3 vN, vWorld; varying float vViewZ, vFull, vGlow, vEdgeGlow; flat varying float vTile, vSub, vHot; flat varying vec3 vColor; uniform float uHot;
 void main(){
   vHot = step(abs(aItem - uHot), .5);
@@ -431,7 +431,8 @@ void main(){
   if (uPeel > 0.) { float o = uPeel * 4.1; k *= smoothstep(o - .9, o, d); }
   k *= smoothstep(0., 1., clamp(uGrow * 1.6 - aSeed * .6, 0., 1.));                    // uGrow: the whole layer grows in or out, voxel by voxel
   vec3 off = texelFetch(uOffsets, ivec2(int(aItem + .5), 0), 0).xyz;                   // per-item offset: layouts can be animated without rebuilding
-  vec4 world = modelMatrix * vec4(aPos + off + corner * aEdge * uShrink * k, 1.);
+  float wr = clamp(uWrap * 1.25 - aSeed * .25, 0., 1.); wr = wr * wr * (3. - 2. * wr);    // uWrap: 0 = every voxel sits at its aFrom place, 1 = at its own
+  vec4 world = modelMatrix * vec4(mix(aFrom, aPos, wr) + off + corner * aEdge * uShrink * k, 1.);
   vWorld = world.xyz; vN = normalize(mat3(modelMatrix) * n); vUv = uv; vTile = aTile; vFull = aFull; vGlow = aGlow; vColor = aColor;
   vSub = floor(fract(sin(aSeed * 91.7 + f * 13.1) * 43758.5453) * 4096.);
   vec4 view = viewMatrix * world; vViewZ = -view.z; gl_Position = projectionMatrix * view;
@@ -496,7 +497,7 @@ export function createVoxels({ items, atlas, tileOf, uniforms: extra = {}, empty
   starts.push(faces.length / 3);
   const total = faces.length / 3;
   const pos = new Float32Array(total * 3), unit = new Float32Array(total * 3), color = new Float32Array(total * 3);
-  const edge = new Float32Array(total), tile = new Float32Array(total), full = new Float32Array(total), glow = new Float32Array(total), hidden = new Float32Array(total), seed = new Float32Array(total), which = new Float32Array(total), face = new Float32Array(total * 3);
+  const edge = new Float32Array(total), tile = new Float32Array(total), full = new Float32Array(total), glow = new Float32Array(total), hidden = new Float32Array(total), seed = new Float32Array(total), which = new Float32Array(total), face = new Float32Array(total * 3), fromPos = new Float32Array(total * 3);
   const tiles = items.map((it, i) => { let ai = tileOf ? tileOf(it, i) : atlas.indexOf(it.id); if (ai < 0) ai = i % Math.max(1, atlas.count); return ai; });
   for (let j = 0; j < total; j++) {
     const i = faces[j * 3], k = faces[j * 3 + 1], it = items[i], { g, cells } = it.vox, col = it.color || atlas.color(tiles[i]);
@@ -505,15 +506,18 @@ export function createVoxels({ items, atlas, tileOf, uniforms: extra = {}, empty
     color.set(col, j * 3); edge[j] = 2 * it.size / g; tile[j] = atlas.firstBlock(tiles[i]); full[j] = cells[k + 3] / 255; glow[j] = it.glow ?? 0;
     seed[j] = ((k / 4 + (it.seed ?? i) * 131) * 0.61803398875) % 1; which[j] = i;     // it.seed: the same pictures on a copy of this item
     face.set(DIRS[faces[j * 3 + 2]], j * 3);
+    // it.vox.from (optional): a unit-space start place per voxel, e.g. the leaf cell a shell voxel wraps (see uWrap)
+    const fr = it.vox.from, q = k / 4 * 3;
+    if (fr) fromPos.set([it.position[0] + fr[q] * it.size, it.position[1] + fr[q + 1] * it.size, it.position[2] + fr[q + 2] * it.size], j * 3); else fromPos.set(pos.subarray(j * 3, j * 3 + 3), j * 3);
   }
   const geometry = new THREE.InstancedBufferGeometry().copy(new THREE.PlaneGeometry(1, 1));
-  for (const [name, arr, w] of [['aPos', pos, 3], ['aUnit', unit, 3], ['aColor', color, 3], ['aEdge', edge, 1], ['aTile', tile, 1], ['aFull', full, 1], ['aGlow', glow, 1], ['aHidden', hidden, 1], ['aSeed', seed, 1], ['aItem', which, 1], ['aN', face, 3]])
+  for (const [name, arr, w] of [['aPos', pos, 3], ['aUnit', unit, 3], ['aColor', color, 3], ['aEdge', edge, 1], ['aTile', tile, 1], ['aFull', full, 1], ['aGlow', glow, 1], ['aHidden', hidden, 1], ['aSeed', seed, 1], ['aItem', which, 1], ['aN', face, 3], ['aFrom', fromPos, 3]])
     geometry.setAttribute(name, new THREE.InstancedBufferAttribute(arr, w));
   geometry.instanceCount = total;
   const uniforms = {
     ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...atlas.uniforms,
     uTime: { value: 0 }, uHit: { value: new THREE.Vector3(0, 0, 1) }, uBulge: { value: 0 }, uOpen: { value: 0 }, uPeel: { value: 0 }, uNearFade: { value: 0 },
-    uTintLod: { value: 99 }, uLodBias: { value: 0 }, uRim: { value: 0.3 }, uRimColor: { value: new THREE.Color(1.0, 0.72, 0.36) }, uInside: { value: 0 }, uShrink: { value: 0.93 }, uHot: { value: -1 }, uShimmer: { value: 1 }, uFogScale: { value: 1 }, uGlass: { value: 0.75 }, uPaint: { value: 0 }, uGrow: { value: 1 }, uOffsets: { value: null },
+    uTintLod: { value: 99 }, uLodBias: { value: 0 }, uRim: { value: 0.3 }, uRimColor: { value: new THREE.Color(1.0, 0.72, 0.36) }, uInside: { value: 0 }, uShrink: { value: 0.93 }, uHot: { value: -1 }, uShimmer: { value: 1 }, uFogScale: { value: 1 }, uGlass: { value: 0.75 }, uPaint: { value: 0 }, uWrap: { value: 1 }, uGrow: { value: 1 }, uOffsets: { value: null },
     uAmbient: { value: 0.7 }, uLight: { value: new THREE.Color(0.9, 0.89, 0.86) }, uLit: { value: 0 }, uGamma: { value: 1 },
     uWallDark: { value: new THREE.Color() }, uWallLight: { value: new THREE.Color() }, ...extra,
   };

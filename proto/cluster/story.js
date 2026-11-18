@@ -14,7 +14,7 @@ import { SCHEMA } from './knobs.js';
 const $ = id => document.getElementById(id);
 const fmt = n => Number(n).toLocaleString('en-US');
 const WORLD = new URLSearchParams(location.hash.slice(1)).get('world') || 'world-v1-cleiden-refine';
-const DURATION = { 2: 3.6 };             // seconds for the change INTO a stage (default 2.2); the flight of the cells is slower
+const DURATION = { 2: 3.6, 3: 3.4 };             // seconds for the change INTO a stage (default 2.2); the flight of the cells is slower
 
 const STAGES = [
   { name: 'the map', move: 0, tint: 0, loose: 0, shell: 0, paint: 1, layout: 'map', say: (n, k, m) => `Every image where it sits in the original map: ${fmt(n)} images in the ${fmt(m)} occupied cells of the game's fine grid. A bigger, brighter cell holds more images.` },
@@ -42,6 +42,17 @@ try {
 
 // one clearly different colour per cluster: hues stepped by the golden angle, three lightness bands
 world.clusters.forEach((c, i) => { c.linear = new THREE.Color().setHSL((i * 0.61803398875) % 1, 0.62, [0.5, 0.64, 0.4][i % 3]).toArray(); });
+
+// the shrinkwrap starts on the squares it wraps: every shell voxel's start place is the nearest cell of the cluster's own shape
+world.wraps.forEach((w, c) => {
+  const sh = world.shapes[c], G = w.g, m = w.cells.length / 4, from = new Float32Array(m * 3);
+  for (let k = 0; k < m; k++) {
+    const x = w.cells[k * 4] - w.pad, y = w.cells[k * 4 + 1] - w.pad, z = w.cells[k * 4 + 2] - w.pad; let best = 0, bd = Infinity;
+    for (let j = 0; j < sh.cells.length; j += 4) { const d = (sh.cells[j] - x) ** 2 + (sh.cells[j + 1] - y) ** 2 + (sh.cells[j + 2] - z) ** 2; if (d < bd) { bd = d; best = j; } }
+    for (let a = 0; a < 3; a++) from[k * 3 + a] = (sh.cells[best + a] + w.pad + 0.5) / G * 2 - 1;
+  }
+  w.from = from;
+});
 
 const make = over => createTop({ world, atlas, faceAtlas, state: { ...base, ...over }, onError: (what, err) => console.warn(what, err.message) });
 const loose = make({ shape: 'voxels', layout: 'map' });
@@ -104,14 +115,16 @@ const frames = { map: frameOf(places.map), spaced: frameOf(places.spaced) };
 
 const KEYS = ['move', 'tint', 'loose', 'shell', 'paint'];
 const cur = { move: 0, tint: 0, loose: 0, shell: 0, paint: 1, pos: places.map.slice() };
-let from = null, to = null, t = 1, index = 0, camFrom = null, camTo = null, userMoved = false, duration = 2.2, pictures = null;   // pictures: null = follow the stage, true / false = the button's override
+let from = null, to = null, t = 1, index = 0, duration = 2.2, pictures = null;   // pictures: null = follow the stage, true / false = the button's override
 const off = new Float32Array(n * 3), ss = (a, b, x) => { const v = Math.min(1, Math.max(0, (x - a) / (b - a))); return v * v * (3 - 2 * v); };
 function apply() {
   const paint = pictures === null ? cur.paint : pictures ? 0 : 1;
   cells.uniforms.uMove.value = cur.move; cells.uniforms.uTint.value = cur.tint;
   // hand-over: the cells arrive, then the cluster's own voxels grow in where they landed and the cells shrink away
   const arrived = ss(0.72, 1, cur.move); cells.uniforms.uGone.value = Math.max(arrived, ss(0, 0.4, cur.shell)); cells.mesh.visible = cells.uniforms.uGone.value < 0.999;
-  loose.solid.uniforms.uGrow.value = Math.min(arrived, cur.loose); shell.solid.uniforms.uGrow.value = cur.shell;
+  // shrinkwrap: first the shell's squares appear on the cluster's own squares (covering them), then it expands to its place
+  const covered = ss(0, 0.35, cur.shell), looseShown = cur.shell > 0 ? 1 - ss(0.35, 0.5, cur.shell) : cur.loose;
+  loose.solid.uniforms.uGrow.value = Math.min(arrived, looseShown); shell.solid.uniforms.uGrow.value = covered; shell.solid.uniforms.uWrap.value = ss(0.3, 1, cur.shell);
   loose.solid.uniforms.uPaint.value = paint; shell.solid.uniforms.uPaint.value = paint;
   loose.solid.object.visible = loose.solid.uniforms.uGrow.value > 0.002; shell.solid.object.visible = cur.shell > 0.002;
   for (let i = 0; i < n * 3; i++) off[i] = cur.pos[i] - places.map[i];
@@ -124,11 +137,6 @@ function go(i, instant = false) {
   index = Math.max(0, Math.min(STAGES.length - 1, i)); const s = STAGES[index];
   from = { ...Object.fromEntries(KEYS.map(k => [k, cur[k]])), pos: cur.pos.slice() }; to = { ...Object.fromEntries(KEYS.map(k => [k, s[k]])), pos: places[s.layout] };
   t = instant ? 1 : 0; duration = DURATION[index] ?? 2.2; pictures = null; syncPictures();
-  // keep the direction the viewer is looking from, change only the distance and the point looked at
-  const f = frames[s.layout], dir = userMoved ? camera.position.clone().sub(f.centre).normalize() : new THREE.Vector3(0.42, 0.3, 1.82).normalize();
-  camFrom = { p: camera.position.clone(), q: camera.quaternion.clone() };
-  const p = f.centre.clone().addScaledVector(dir, f.extent * (innerWidth < innerHeight ? 2.6 : 1.9)), m = new THREE.Matrix4().lookAt(p, f.centre, new THREE.Vector3(0, 1, 0));
-  camTo = { p, q: new THREE.Quaternion().setFromRotationMatrix(m) };
   $('caption').textContent = s.say(world.top.n, n, cells.m);
   for (const b of $('steps').children) b.setAttribute('aria-checked', Number(b.dataset.i) === index);
   if (instant) step(0);
@@ -138,9 +146,8 @@ function step(dt) {
   t = Math.min(1, t + dt / duration); const e = t * t * (3 - 2 * t);
   for (const k of KEYS) cur[k] = from[k] + (to[k] - from[k]) * (k === 'move' ? t : e);        // the flight eases per cell, so its clock runs straight
   for (let i = 0; i < n * 3; i++) cur.pos[i] = from.pos[i] + (to.pos[i] - from.pos[i]) * e;
-  camera.position.lerpVectors(camFrom.p, camTo.p, e); camera.quaternion.slerpQuaternions(camFrom.q, camTo.q, e);
   apply();
-  if (t >= 1) { to = null; settle(); fly.sync(); }
+  if (t >= 1) { to = null; settle(); }
 }
 
 STAGES.forEach((s, i) => {
@@ -157,7 +164,6 @@ $('pictures').onclick = () => { const on = pictures === null ? STAGES[index].pai
 const raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2(), touch = matchMedia('(pointer: coarse)').matches;
 let hoverDirty = false;
 const fly = createFlyControls({ camera, domElement: canvas, speed: 80 });
-canvas.addEventListener('pointerdown', () => { userMoved = true; });
 canvas.addEventListener('pointermove', e => { const r = canvas.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); hoverDirty = true; });
 addEventListener('keydown', e => {
   const k = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'].indexOf(e.code);
@@ -165,9 +171,8 @@ addEventListener('keydown', e => {
   if (e.code === 'BracketRight' || e.code === 'KeyN') { playing = false; sync(); go(index + 1); }
   if (e.code === 'BracketLeft' || e.code === 'KeyP') { playing = false; sync(); go(index - 1); }
   if (e.code === 'KeyT') $('pictures').click();
-  if (e.code.startsWith('Key') || e.code.startsWith('Arrow')) userMoved = true;
 });
-$('help').textContent = touch ? 'Tap a stage below. Drag to look; lower-left to move.' : 'Keys 1–6 or [ ] change stage · T pictures on / off · drag to look · WASD to fly (Ctrl fast) · play runs the sequence';
+$('help').textContent = touch ? 'Tap a stage below. Drag to look; lower-left to move.' : 'Keys 1–6 or [ ] change stage · T pictures on / off · R reframe · drag to look · WASD to fly (Ctrl fast) · the camera stays where you put it';
 setTimeout(() => $('help').classList.add('gone'), 9000);
 $('place-detail').textContent = `${fmt(world.top.n)} British Library images · ${n} clusters`;
 
@@ -183,12 +188,20 @@ let frame = 0;
 stage.onFrame((dt, time) => {
   frame++;
   step(dt);
-  fly.enabled = !to; if (!to) { fly.speed = 80 * Math.max(1, Math.min(8, camera.position.distanceTo(frames[STAGES[index].layout].centre) / (base.spread * 1.2))); fly.update(dt); }
+  // the camera is the viewer's throughout: stage changes never move it, so you can sit in the middle and watch
+  fly.speed = 80 * Math.max(1, Math.min(8, camera.position.distanceTo(frames[STAGES[index].layout].centre) / (base.spread * 1.2))); fly.update(dt);
   loose.solid.uniforms.uTime.value = time; shell.solid.uniforms.uTime.value = time;
   if (hoverDirty && frame % 3 === 0) updateHover();
   if (playing && !to) { wait += dt; if (wait > 2.6) { wait = 0; if (index < STAGES.length - 1) go(index + 1); else { playing = false; sync(); } } }
 });
-go(0, true);
+/** Stand back far enough to take in the current layout (only on request, and once at the start). */
+function reframe() {
+  const f = frames[STAGES[index].layout], dir = new THREE.Vector3(0.42, 0.3, 1.82).normalize();
+  camera.position.copy(f.centre).addScaledVector(dir, f.extent * (innerWidth < innerHeight ? 2.6 : 1.9)); camera.lookAt(f.centre); fly.sync();
+}
+$('frame').onclick = reframe;
+addEventListener('keydown', e => { if (e.code === 'KeyR') reframe(); });
+go(0, true); reframe();
 stage.start();
 requestAnimationFrame(() => requestAnimationFrame(() => $('loading').classList.add('gone')));
 window.story = { stage, go, get index() { return index; }, get busy() { return !!to; }, cur, loose, shell, cells };
