@@ -102,7 +102,7 @@ export async function createCell({ world, cluster, item, top, topAtlas, round, k
 
   // ---- leaves as cubes: one cube per leaf; its size is the cube root of its image count (so volume = count), and its
   // edges glow in proportion to the count. Up to six of the leaf's sampled pictures, one per face.
-  const cubeSide = new Float32Array(L), cubeMeshes = [];
+  const cubeSide = new Float32Array(L), cubeMeshes = [], hoverLeaf = { value: -1 };
   if (cubes) {
     for (const p of parts) p.interior.object.children[0].visible = false;        // the billboards; motes stay
     const sorted = leaves.map(l => l.count).sort((a, b) => a - b), ref = Math.max(1, sorted[Math.floor(sorted.length * 0.95)]);
@@ -112,35 +112,58 @@ export async function createCell({ world, cluster, item, top, topAtlas, round, k
       const ids = []; leaves.forEach((leaf, l) => { if (leaf.sample.length && Math.floor(leaf.tile / D.perPage) === p) ids.push(l); });
       if (!ids.length) continue;
       const g = new THREE.InstancedBufferGeometry().copy(box), m = ids.length;
-      const centre = new Float32Array(m * 3), sz = new Float32Array(m), tile = new Float32Array(m), k = new Float32Array(m), full = new Float32Array(m);
+      const centre = new Float32Array(m * 3), sz = new Float32Array(m), tile = new Float32Array(m), k = new Float32Array(m), full = new Float32Array(m), leafId = new Float32Array(m);
       ids.forEach((l, j) => {
         const leaf = leaves[l], f = Math.min(1, leaf.count / ref);
         cubeSide[l] = side0 * Math.max(0.34, Math.cbrt(f));
         centre.set(positions.subarray(leafItem[l] * 3, leafItem[l] * 3 + 3), j * 3); sz[j] = cubeSide[l]; full[j] = f;
-        tile[j] = leaf.tile % D.perPage; k[j] = Math.max(1, Math.min(leaf.sample.length, 6, D.perPage - tile[j]));
+        leafId[j] = l; tile[j] = leaf.tile % D.perPage; k[j] = Math.max(1, Math.min(leaf.sample.length, 6, D.perPage - tile[j]));
       });
-      for (const [name, arr, w] of [['aCentre', centre, 3], ['aSide', sz, 1], ['aTile', tile, 1], ['aFaces', k, 1], ['aFull', full, 1]]) g.setAttribute(name, new THREE.InstancedBufferAttribute(arr, w));
+      for (const [name, arr, w] of [['aCentre', centre, 3], ['aSide', sz, 1], ['aTile', tile, 1], ['aFaces', k, 1], ['aFull', full, 1], ['aLeaf', leafId, 1]]) g.setAttribute(name, new THREE.InstancedBufferAttribute(arr, w));
       g.instanceCount = m;
+      // A leaf is a small lit object, not a picture in a frame: bevelled edges that catch a key light, a specular glint,
+      // light that spills inward from the edges in proportion to the leaf's image count, and a soft halo behind it.
       const mat = new THREE.ShaderMaterial({
-        fog: true, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...D.pages[p].uniforms, uReveal: U.uReveal, uTime: U.uTime, uGrow: { value: knobs.pointSize / 0.45 } },
-        vertexShader: /* glsl */`attribute vec3 aCentre; attribute float aSide, aTile, aFaces, aFull; uniform float uReveal, uGrow;
-          varying vec2 vUv; varying vec3 vN; varying float vViewZ, vFull; flat varying float vTile;
+        fog: true, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...D.pages[p].uniforms, uReveal: U.uReveal, uTime: U.uTime, uGrow: { value: knobs.pointSize / 0.45 }, uHoverLeaf: hoverLeaf },
+        vertexShader: /* glsl */`attribute vec3 aCentre; attribute float aSide, aTile, aFaces, aFull, aLeaf; uniform float uReveal, uGrow, uHoverLeaf, uTime;
+          varying vec2 vUv; varying vec3 vN, vWorld; varying float vViewZ, vFull, vHover; flat varying float vTile;
           void main(){ vec3 n = normal; float f = n.x > .5 ? 0. : n.x < -.5 ? 1. : n.y > .5 ? 2. : n.y < -.5 ? 3. : n.z > .5 ? 4. : 5.;
-            vTile = aTile + mod(f, aFaces); vUv = uv; vN = normalize(mat3(modelMatrix) * n); vFull = aFull;
+            vTile = aTile + mod(f, aFaces); vUv = uv; vN = normalize(mat3(modelMatrix) * n); vFull = aFull; vHover = step(abs(aLeaf - uHoverLeaf), .5);
             float grow = smoothstep(.45, 1., uReveal - .25 * fract(aTile * .618));
-            vec4 view = modelViewMatrix * vec4(aCentre + position * aSide * min(uGrow, 1.25) * grow, 1.); vViewZ = -view.z;
-            gl_Position = projectionMatrix * view; }`,
-        fragmentShader: /* glsl */`uniform vec3 fogColor; uniform float fogNear, fogFar; varying vec2 vUv; varying vec3 vN; varying float vViewZ, vFull; flat varying float vTile;
+            vec4 world = modelMatrix * vec4(aCentre + position * aSide * min(uGrow, 1.25) * grow * (1. + .07 * vHover), 1.); vWorld = world.xyz;
+            vec4 view = viewMatrix * world; vViewZ = -view.z; gl_Position = projectionMatrix * view; }`,
+        fragmentShader: /* glsl */`uniform vec3 fogColor; uniform float fogNear, fogFar, uTime; varying vec2 vUv; varying vec3 vN, vWorld; varying float vViewZ, vFull, vHover; flat varying float vTile;
           ${ATLAS_GLSL}
-          void main(){ vec2 uv = vec2(vUv.x, 1. - vUv.y); float lod; vec3 col = atlasBlock(vTile, uv, dFdx(uv), dFdy(uv), lod).rgb;
-            col *= .8 + .2 * max(dot(normalize(vN), normalize(vec3(-.45, .75, .35))), 0.);
-            vec2 e = min(vUv, 1. - vUv); float edge = 1. - smoothstep(.0, .045, min(e.x, e.y));
-            col = mix(col, vec3(1., .7, .36) * (.16 + 1.25 * vFull), edge);            // the brighter the frame, the more images in the leaf
+          void main(){ vec2 uv = vec2(vUv.x, 1. - vUv.y); float lod; vec3 pic = atlasBlock(vTile, uv, dFdx(uv), dFdy(uv), lod).rgb;
+            vec3 N = normalize(vN), V = normalize(cameraPosition - vWorld), L = normalize(vec3(-.45, .75, .35));
+            // tangent frame of the face from derivatives, then tilt the normal outward near an edge: a bevel
+            vec3 dpx = dFdx(vWorld), dpy = dFdy(vWorld); vec2 dux = dFdx(vUv), duy = dFdy(vUv);
+            vec3 T = normalize(dpx * duy.y - dpy * dux.y), B = normalize(dpy * dux.x - dpx * duy.x);
+            vec2 e = min(vUv, 1. - vUv); float d = min(e.x, e.y), bev = 1. - smoothstep(0., .075, d);
+            vec3 outward = e.x < e.y ? T * sign(vUv.x - .5) : B * sign(vUv.y - .5);
+            vec3 Nb = normalize(N + outward * bev * 1.25);
+            float diff = max(dot(Nb, L), 0.), spec = pow(max(dot(reflect(-L, Nb), V), 0.), 28.) * (.25 + .75 * bev), fres = pow(1. - max(dot(N, V), 0.), 3.);
+            vec3 col = pic * (.5 + .62 * diff) + vec3(1., .93, .8) * spec * .5;
+            col = mix(col, col * vec3(.5, .42, .36) + vec3(.03, .02, .012), bev * (1. - diff) * .7);            // shadowed bevels go dark, lit ones stay bright
+            vec3 warm = vec3(1., .66, .3);
+            col += warm * vFull * (exp(-d * 11.) * .75 + fres * .45);                                           // light spilling in from the edges: more images, more light
+            col += warm * vHover * (exp(-d * 7.) * (.7 + .3 * sin(uTime * 4.)) + .08);
             col = mix(col, fogColor, smoothstep(fogNear, fogFar, vViewZ) * .85);
             gl_FragColor = vec4(col, 1.);
             #include <colorspace_fragment>
           }`,
       });
+      // the halo: one soft round sprite behind each leaf, as wide and as bright as the leaf is full
+      const hg = new THREE.InstancedBufferGeometry().copy(billboard);
+      hg.setAttribute('aCentre', new THREE.InstancedBufferAttribute(centre, 3)); hg.setAttribute('aSide', new THREE.InstancedBufferAttribute(sz, 1)); hg.setAttribute('aFull', new THREE.InstancedBufferAttribute(full, 1)); hg.instanceCount = m;
+      const hmat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uReveal: U.uReveal },
+        vertexShader: `attribute vec3 aCentre; attribute float aSide, aFull; uniform float uReveal; varying vec2 vP; varying float vA;
+          void main(){ vec4 view = modelViewMatrix * vec4(aCentre, 1.); view.xy += position.xy * aSide * (2.1 + 1.6 * aFull) * length(modelMatrix[0].xyz); view.z -= aSide * .6 * length(modelMatrix[0].xyz);
+            vP = position.xy * 2.; vA = aFull * smoothstep(.7, 1., uReveal); gl_Position = projectionMatrix * view; }`,
+        fragmentShader: `varying vec2 vP; varying float vA; void main(){ float r = length(vP); if (r > 1.) discard; float a = pow(1. - r, 2.2) * .5 * vA; gl_FragColor = vec4(vec3(1., .62, .28) * a, a);
+          #include <colorspace_fragment>
+        }` });
+      const hmesh = new THREE.Mesh(hg, hmat); hmesh.frustumCulled = false; hmesh.renderOrder = 1; extras.add(hmesh); cubeMeshes.push({ mesh: hmesh, g: hg, mat: hmat });
       const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; extras.add(mesh); cubeMeshes.push({ mesh, g, mat });
     }
     box.dispose();
@@ -362,7 +385,7 @@ export async function createCell({ world, cluster, item, top, topAtlas, round, k
       return best;
     },
     setHover(index) {
-      ring.visible = index >= 0; halo.visible = index >= 0 && !faces;
+      ring.visible = index >= 0 && !cubes; halo.visible = index >= 0 && !faces; hoverLeaf.value = cubes && index >= 0 ? itemLeaf[index] : -1;   // a hovered cube lights up itself
       if (index < 0) return;
       ring.position.set(positions[index * 3], positions[index * 3 + 1], positions[index * 3 + 2]);
       ringSize.value = cubes ? cubeSide[itemLeaf[index]] * 1.05 : U.uSize.value;
