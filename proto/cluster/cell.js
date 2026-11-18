@@ -102,7 +102,7 @@ export async function createCell({ world, cluster, item, top, topAtlas, round, k
 
   // ---- leaves as cubes: one cube per leaf; its size is the cube root of its image count (so volume = count), and its
   // edges glow in proportion to the count. Up to six of the leaf's sampled pictures, one per face.
-  const cubeSide = new Float32Array(L), cubeMeshes = [], hoverLeaf = { value: -1 };
+  const cubeSide = new Float32Array(L), cubeMeshes = [], hoverLeaf = { value: -1 }, nearField = { value: (knobs.field ?? 1) * knobs.spacing * 1.25 };   // metres
   if (cubes) {
     for (const p of parts) p.interior.object.children[0].visible = false;        // the billboards; motes stay
     const sorted = leaves.map(l => l.count).sort((a, b) => a - b), ref = Math.max(1, sorted[Math.floor(sorted.length * 0.95)]);
@@ -124,17 +124,20 @@ export async function createCell({ world, cluster, item, top, topAtlas, round, k
       // A leaf is a small lit object, not a picture in a frame: bevelled edges that catch a key light, a specular glint,
       // light that spills inward from the edges in proportion to the leaf's image count, and a soft halo behind it.
       const mat = new THREE.ShaderMaterial({
-        fog: true, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...D.pages[p].uniforms, uReveal: U.uReveal, uTime: U.uTime, uGrow: { value: knobs.pointSize / 0.45 }, uHoverLeaf: hoverLeaf },
-        vertexShader: /* glsl */`attribute vec3 aCentre; attribute float aSide, aTile, aFaces, aFull, aLeaf; uniform float uReveal, uGrow, uHoverLeaf, uTime;
-          varying vec2 vUv; varying vec3 vN, vWorld; varying float vViewZ, vFull, vHover; flat varying float vTile;
+        fog: true, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...D.pages[p].uniforms, uReveal: U.uReveal, uTime: U.uTime, uGrow: { value: knobs.pointSize / 0.45 }, uHoverLeaf: hoverLeaf, uNear: nearField },
+        vertexShader: /* glsl */`attribute vec3 aCentre; attribute float aSide, aTile, aFaces, aFull, aLeaf; uniform float uReveal, uGrow, uHoverLeaf, uTime, uNear;
+          varying vec2 vUv; varying vec3 vN, vWorld; varying float vViewZ, vFull, vHover; flat varying float vTile, vSolid;
           void main(){ vec3 n = normal; float f = n.x > .5 ? 0. : n.x < -.5 ? 1. : n.y > .5 ? 2. : n.y < -.5 ? 3. : n.z > .5 ? 4. : 5.;
             vTile = aTile + mod(f, aFaces); vUv = uv; vN = normalize(mat3(modelMatrix) * n); vFull = aFull; vHover = step(abs(aLeaf - uHoverLeaf), .5);
             float grow = smoothstep(.45, 1., uReveal - .25 * fract(aTile * .618));
+            // the field around you: a cube whose centre is nearer than uNear metres thins out and vanishes, so you see past it
+            vSolid = smoothstep(uNear * .45, uNear, length((modelViewMatrix * vec4(aCentre, 1.)).xyz));
             vec4 world = modelMatrix * vec4(aCentre + position * aSide * min(uGrow, 1.25) * grow * (1. + .07 * vHover), 1.); vWorld = world.xyz;
             vec4 view = viewMatrix * world; vViewZ = -view.z; gl_Position = projectionMatrix * view; }`,
-        fragmentShader: /* glsl */`uniform vec3 fogColor; uniform float fogNear, fogFar, uTime; varying vec2 vUv; varying vec3 vN, vWorld; varying float vViewZ, vFull, vHover; flat varying float vTile;
+        fragmentShader: /* glsl */`uniform vec3 fogColor; uniform float fogNear, fogFar, uTime; varying vec2 vUv; varying vec3 vN, vWorld; varying float vViewZ, vFull, vHover; flat varying float vTile, vSolid;
           ${ATLAS_GLSL}
-          void main(){ vec2 uv = vec2(vUv.x, 1. - vUv.y); float lod; vec3 pic = atlasBlock(vTile, uv, dFdx(uv), dFdy(uv), lod).rgb;
+          void main(){ if (vSolid < fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) + .001) discard;
+            vec2 uv = vec2(vUv.x, 1. - vUv.y); float lod; vec3 pic = atlasBlock(vTile, uv, dFdx(uv), dFdy(uv), lod).rgb;
             vec3 N = normalize(vN), V = normalize(cameraPosition - vWorld), L = normalize(vec3(-.45, .75, .35));
             // tangent frame of the face from derivatives, then tilt the normal outward near an edge: a bevel
             vec3 dpx = dFdx(vWorld), dpy = dFdy(vWorld); vec2 dux = dFdx(vUv), duy = dFdy(vUv);
@@ -156,10 +159,10 @@ export async function createCell({ world, cluster, item, top, topAtlas, round, k
       // the halo: one soft round sprite behind each leaf, as wide and as bright as the leaf is full
       const hg = new THREE.InstancedBufferGeometry().copy(billboard);
       hg.setAttribute('aCentre', new THREE.InstancedBufferAttribute(centre, 3)); hg.setAttribute('aSide', new THREE.InstancedBufferAttribute(sz, 1)); hg.setAttribute('aFull', new THREE.InstancedBufferAttribute(full, 1)); hg.instanceCount = m;
-      const hmat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uReveal: U.uReveal },
-        vertexShader: `attribute vec3 aCentre; attribute float aSide, aFull; uniform float uReveal; varying vec2 vP; varying float vA;
-          void main(){ vec4 view = modelViewMatrix * vec4(aCentre, 1.); view.xy += position.xy * aSide * (2.1 + 1.6 * aFull) * length(modelMatrix[0].xyz); view.z -= aSide * .6 * length(modelMatrix[0].xyz);
-            vP = position.xy * 2.; vA = aFull * smoothstep(.7, 1., uReveal); gl_Position = projectionMatrix * view; }`,
+      const hmat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uReveal: U.uReveal, uNear: nearField },
+        vertexShader: `attribute vec3 aCentre; attribute float aSide, aFull; uniform float uReveal, uNear; varying vec2 vP; varying float vA;
+          void main(){ vec4 view = modelViewMatrix * vec4(aCentre, 1.); float solid = smoothstep(uNear * .45, uNear, length(view.xyz)); view.xy += position.xy * aSide * (2.1 + 1.6 * aFull) * length(modelMatrix[0].xyz); view.z -= aSide * .6 * length(modelMatrix[0].xyz);
+            vP = position.xy * 2.; vA = aFull * smoothstep(.7, 1., uReveal) * solid; gl_Position = projectionMatrix * view; }`,
         fragmentShader: `varying vec2 vP; varying float vA; void main(){ float r = length(vP); if (r > 1.) discard; float a = pow(1. - r, 2.2) * .5 * vA; gl_FragColor = vec4(vec3(1., .62, .28) * a, a);
           #include <colorspace_fragment>
         }` });
@@ -356,8 +359,10 @@ export async function createCell({ world, cluster, item, top, topAtlas, round, k
       if (cubes) {                                          // ray against each leaf's cube (slabs), in interior units
         object.updateWorldMatrix(true, false); inv.copy(object.matrixWorld).invert();
         ray.o.copy(worldRay.origin).applyMatrix4(inv); ray.d.copy(worldRay.origin).add(worldRay.direction).applyMatrix4(inv).sub(ray.o);
+        const reach = nearField.value * 0.6 / Math.max(1e-6, object.matrixWorld.getMaxScaleOnAxis());        // vanished cubes cannot be clicked
         for (let l = 0; l < L; l++) {
           const h = cubeSide[l] / 2; if (!h) continue; let t0 = -Infinity, t1 = Infinity;
+          const q = leafItem[l] * 3; if (Math.hypot(positions[q] - ray.o.x, positions[q + 1] - ray.o.y, positions[q + 2] - ray.o.z) < reach) continue;
           for (const a of ['x', 'y', 'z']) {
             const c = positions[leafItem[l] * 3 + (a === 'x' ? 0 : a === 'y' ? 1 : 2)], o = ray.o[a] - c, d = ray.d[a];
             if (Math.abs(d) < 1e-12) { if (Math.abs(o) > h) { t0 = Infinity; break; } continue; }
@@ -393,6 +398,8 @@ export async function createCell({ world, cluster, item, top, topAtlas, round, k
       halo.material.uniforms.uRadius.value = leafReach[l] + U.uSize.value * 0.85;
     },
     setHaloWarm(v) { halo.material.uniforms.uWarm.value = v; },
+    /** the see-through field follows the leaf spacing knob */
+    setField() { nearField.value = (knobs.field ?? 1) * knobs.spacing * 1.25; },
     setPointSize() { const s = baseSize(); for (const p of parts) { p.interior.uniforms.uSize.value = s; p.interior.uniforms.uSizeStart.value = s * 1.6; } },
     leafPosition: (l, out = new THREE.Vector3()) => out.set(leafCentre[l * 3], leafCentre[l * 3 + 1], leafCentre[l * 3 + 2]),
     /** where image i (index into the cluster's points) sits, in interior units */

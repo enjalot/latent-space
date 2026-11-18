@@ -38,22 +38,30 @@ export function createSignposts({ items, onName = it => it.cluster.label }) {
   const centre = new THREE.Vector3(); let mass = 0, meanReach = 0;
   for (const it of items) { centre.x += it.position[0] * it.count; centre.y += it.position[1] * it.count; centre.z += it.position[2] * it.count; mass += it.count; meanReach += it.reach / n; }
   centre.divideScalar(mass || 1);
-  const H = meanReach * 0.5, W = H * CW / CH, postLen = H * 0.7, postW = H * 0.06;
+  const H = meanReach * 0.2, W = H * CW / CH, postLen = H * 0.9, postW = H * 0.07;     // small until aimed: you fly close to read one
   const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(postW, 1, postW), new THREE.MeshBasicMaterial({ color: 0xb9ab92, fog: false }), n); posts.frustumCulled = false;
   const m4 = new THREE.Matrix4(), signs = [];
   items.forEach((it, i) => {
-    let topY = it.position[1] + it.reach;
-    if (it.vox) { let my = 0; const { g, cells } = it.vox; for (let k = 1; k < cells.length; k += 4) my = Math.max(my, cells[k]); topY = it.position[1] + ((my + 1) / g * 2 - 1) * it.size; }
+    // stand on the cluster's top surface: the voxel of its highest layer nearest the middle of that layer
+    let topY = it.position[1] + it.reach, px = it.position[0], pz = it.position[2];
+    if (it.vox) {
+      const { g, cells } = it.vox; let my = 0; for (let k = 1; k < cells.length; k += 4) my = Math.max(my, cells[k]);
+      let sx = 0, sz = 0, cnt = 0; for (let k = 0; k < cells.length; k += 4) if (cells[k + 1] === my) { sx += cells[k]; sz += cells[k + 2]; cnt++; }
+      sx /= cnt; sz /= cnt; let bx = 0, bz = 0, bd = Infinity;
+      for (let k = 0; k < cells.length; k += 4) if (cells[k + 1] === my) { const d = (cells[k] - sx) ** 2 + (cells[k + 2] - sz) ** 2; if (d < bd) { bd = d; bx = cells[k]; bz = cells[k + 2]; } }
+      const u = c => ((c + .5) / g * 2 - 1) * it.size;
+      px = it.position[0] + u(bx); pz = it.position[2] + u(bz); topY = it.position[1] + ((my + 1) / g * 2 - 1) * it.size;
+    }
     const geo = new THREE.PlaneGeometry(W, H), uv = geo.attributes.uv, cx = i % cols, cy = Math.floor(i / cols);
     for (let k = 0; k < uv.count; k++) uv.setXY(k, (cx + uv.getX(k)) / cols, 1 - (cy + 1 - uv.getY(k)) / rows);
     const front = new THREE.Mesh(geo, mat), back = new THREE.Mesh(geo, mat); back.rotation.y = Math.PI;       // the back reads correctly too
     const plate = new THREE.Group(); plate.add(front, back);
-    plate.position.set(it.position[0], topY + postLen + H / 2, it.position[2]);
+    plate.position.set(px, topY + postLen + H / 2, pz);
     const yaw = Math.atan2(it.position[0] - centre.x, it.position[2] - centre.z);
     const home = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw); plate.quaternion.copy(home);
     object.add(plate);
-    m4.makeScale(1, postLen + H * 0.1, 1).setPosition(it.position[0], topY + postLen / 2, it.position[2]); posts.setMatrixAt(i, m4);
-    signs.push({ plate, front, back, home, geo, turn: 0 });
+    m4.makeScale(1, postLen + H * 0.1, 1).setPosition(px, topY + postLen / 2, pz); posts.setMatrixAt(i, m4);
+    signs.push({ plate, front, back, home, geo, turn: 0, y0: plate.position.y, lift: H * 1.3 });       // an aimed plate rises as it grows, so it clears its post
   });
   posts.instanceMatrix.needsUpdate = true; object.add(posts);
 
@@ -69,7 +77,7 @@ export function createSignposts({ items, onName = it => it.cluster.label }) {
         const want = i === hot ? 1 : 0; if (s.turn === want && !want) return;
         s.turn += (want - s.turn) * (1 - Math.exp(-dt * 7)); if (Math.abs(want - s.turn) < 0.002) s.turn = want;
         p.copy(s.plate.position); look.lookAt(cam, p, up); q.setFromRotationMatrix(look);            // plate's +z toward the camera
-        s.plate.quaternion.slerpQuaternions(s.home, q, s.turn); s.plate.scale.setScalar(1 + 0.5 * s.turn);
+        s.plate.quaternion.slerpQuaternions(s.home, q, s.turn); s.plate.scale.setScalar(1 + 2.4 * s.turn); s.plate.position.y = s.y0 + s.lift * s.turn;
       });
     },
     dispose() { for (const s of signs) s.geo.dispose(); map.dispose(); mat.dispose(); hotMat.dispose(); posts.geometry.dispose(); posts.material.dispose(); },
