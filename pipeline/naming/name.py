@@ -2,14 +2,13 @@
 then exact duplicates are renamed against each other. Writes names.json. See README.md."""
 import argparse, json, re
 from pathlib import Path
-import anthropic
+from llm import complete, DEFAULT_MODEL
 
 OUT = Path('/data2/hunt-lab/naming')
 
 
-def ask(client, model, prompt):
-    r = client.messages.create(model=model, max_tokens=1200, messages=[{'role': 'user', 'content': prompt}])
-    text = ''.join(b.text for b in r.content if b.type == 'text'); m = re.search(r'\{.*\}', text, re.S)
+def ask(provider, model, prompt):
+    text, _, _ = complete(provider, model, prompt); m = re.search(r'\{.*\}', text, re.S)
     return json.loads(m.group(0)) if m else {}
 
 
@@ -19,14 +18,14 @@ def brief(c):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--run', required=True); ap.add_argument('--model', default='claude-haiku-5-5')
+    ap.add_argument('--run', required=True); ap.add_argument('--provider', default='openai'); ap.add_argument('--model', default=None); ap.add_argument('--limit', type=int, default=0)
     a = ap.parse_args()
     run = OUT / a.run; S = json.loads((run / 'samples.json').read_text()); groups = S['groups']
     cap = {}
     for g in groups:
         p = run / 'captions' / f"{g['id']}.json"
         if p.exists(): cap[g['id']] = json.loads(p.read_text())['caption']
-    client = anthropic.Anthropic(); names = {}
+    names = {}; groups = groups[:a.limit or None]
     part = run / 'names.partial.json'
     if part.exists(): names = {int(k): v for k, v in json.loads(part.read_text()).items()}
     for g in groups:
@@ -38,7 +37,7 @@ def main():
                   + "\n\nGive the group a name of 2 to 4 words. The name must say what is specific to this group compared with its neighbours: if they all share a medium or a subject, "
                     "leave that out and name the difference. Use plain words for what is depicted; no quotation marks, no 'collection of', no 'various'.\n"
                     'Reply with only JSON: {"name": "...", "description": "one sentence a visitor would find useful"}')
-        names[g['id']] = ask(client, a.model, prompt)
+        names[g['id']] = ask(a.provider, a.model, prompt)
         if len(names) % 25 == 0: part.write_text(json.dumps(names)); print(len(names), 'named', flush=True)
     part.write_text(json.dumps(names))
     # groups that ended up with the same name are renamed together, seeing each other
@@ -48,10 +47,10 @@ def main():
         if len(gids) < 2 or not name: continue
         prompt = (f'These {len(gids)} different groups of images were all named "{name}". Give each a distinct name of 2 to 4 words that says how it differs from the others.\n\n'
                   + '\n'.join(f"GROUP {gid}: {brief(cap[gid])}" for gid in gids) + '\n\nReply with only JSON: {"<group id>": "<name>", ...}')
-        new = ask(client, a.model, prompt)
+        new = ask(a.provider, a.model, prompt)
         for gid in gids:
             if str(gid) in new: names[gid]['name'] = new[str(gid)]; names[gid]['renamed'] = True
-    out = dict(dataset=S['dataset'], labels=S['labels'], models=dict(caption=json.loads((run / 'captions' / f"{groups[0]['id']}.json").read_text())['model'] if cap else None, name=a.model),
+    out = dict(dataset=S['dataset'], labels=S['labels'], models=dict(caption=json.loads((run / 'captions' / f"{groups[0]['id']}.json").read_text())['model'] if cap else None, name=a.model or DEFAULT_MODEL[a.provider], provider=a.provider),
                groups=[dict(id=g['id'], count=g['count'], name=names.get(g['id'], {}).get('name'), description=names.get(g['id'], {}).get('description'),
                             caption=cap.get(g['id']), rows=g['rows'], neighbours=[n['id'] for n in g['neighbours']]) for g in groups])
     (run / 'names.json').write_text(json.dumps(out, indent=1))

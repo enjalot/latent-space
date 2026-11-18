@@ -21,10 +21,11 @@ Run (British Library, EVoC cores):
 ```
 V=/data2/hunt-lab/cluster/venv/bin/python
 $V sample.py  --labels /data2/hunt-lab/cluster/work/names/core_of_image.i32.npy --run bl-cores
-$V caption.py --run bl-cores          # needs ANTHROPIC_API_KEY (or an `ant auth login` profile)
-$V name.py    --run bl-cores
+$V caption.py --run bl-cores [--provider openai|anthropic] [--model ...]
+$V name.py    --run bl-cores [--provider ...]
 ```
-Both model steps are resumable (one file per group) and default to `claude-haiku-5-5`.
-The contact sheets are sent to the Anthropic API: only run it on images that may leave the machine.
+Both model steps are resumable (one file per group). `llm.py` holds the two providers: `openai` (default, `gpt-5.4-mini`,
+reads `OPENAI_API_KEY`) and `anthropic` (`claude-haiku-5-5`, reads `ANTHROPIC_API_KEY`).
+The contact sheets are sent to that provider: only run it on images that may leave the machine.
 Datasets: `bl` is wired (thumbnails and vectors through `pipeline/cluster/common.py`). MONET needs an adapter
 in `sample.py` (`DATASETS`): its vectors, a thumbnail reader, and N.

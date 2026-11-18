@@ -1,7 +1,7 @@
 """Step 2 of naming: a vision model describes each group's contact sheet. Resumable: one JSON per group. See README.md."""
-import argparse, base64, json, re
+import argparse, json, re
 from pathlib import Path
-import anthropic
+from llm import complete, DEFAULT_MODEL
 
 OUT = Path('/data2/hunt-lab/naming')
 PROMPT = """This is a contact sheet of 12 images that a clustering algorithm put in one group.
@@ -23,28 +23,21 @@ def parse(text):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--run', required=True); ap.add_argument('--model', default='claude-haiku-5-5'); ap.add_argument('--limit', type=int, default=0)
+    ap.add_argument('--run', required=True); ap.add_argument('--provider', default='openai'); ap.add_argument('--model', default=None); ap.add_argument('--limit', type=int, default=0)
     a = ap.parse_args()
     run = OUT / a.run; (run / 'captions').mkdir(exist_ok=True)
     groups = json.loads((run / 'samples.json').read_text())['groups']
-    client = anthropic.Anthropic()                      # ANTHROPIC_API_KEY, or an `ant auth login` profile
     done = 0; tin = tout = 0
     for g in groups[:a.limit or None]:
         out = run / 'captions' / f"{g['id']}.json"
         if out.exists(): continue
-        data = base64.standard_b64encode((run / 'sheets' / f"{g['id']}.jpg").read_bytes()).decode()
         try:
-            r = client.messages.create(model=a.model, max_tokens=1500, messages=[{'role': 'user', 'content': [
-                {'type': 'image', 'source': {'type': 'base64', 'media_type': 'image/jpeg', 'data': data}}, {'type': 'text', 'text': PROMPT}]}])
-        except anthropic.RateLimitError:
-            raise
-        except anthropic.APIStatusError as e:
-            print('group', g['id'], 'failed:', e.status_code, e.message); continue
-        if r.stop_reason == 'refusal':
-            print('group', g['id'], 'declined'); continue
-        text = ''.join(b.text for b in r.content if b.type == 'text')
-        out.write_text(json.dumps(dict(id=g['id'], model=a.model, caption=parse(text), usage=dict(input=r.usage.input_tokens, output=r.usage.output_tokens)), indent=1))
-        tin += r.usage.input_tokens; tout += r.usage.output_tokens; done += 1
+            text, i, o = complete(a.provider, a.model, PROMPT, (run / 'sheets' / f"{g['id']}.jpg").read_bytes())
+        except Exception as e:                       # one bad group must not stop the run; rerun to retry it
+            print('group', g['id'], 'failed:', type(e).__name__, str(e)[:160]); continue
+        if not text: print('group', g['id'], 'no reply'); continue
+        out.write_text(json.dumps(dict(id=g['id'], provider=a.provider, model=a.model or DEFAULT_MODEL[a.provider], caption=parse(text), usage=dict(input=i, output=o)), indent=1))
+        tin += i; tout += o; done += 1
         if done % 25 == 0: print(done, 'captioned', flush=True)
     print('captioned', done, 'groups; tokens in', tin, 'out', tout)
 
