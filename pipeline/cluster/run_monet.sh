@@ -1,0 +1,13 @@
+#!/bin/bash
+# MONET worlds (plan-hunt-monet-world-20261117, lab steps 3-7), once the ruler compute's outputs exist.
+set -uo pipefail
+cd /home/enjalot/code/latent-hunt-lab; export HF_HUB_OFFLINE=1
+PY=/data2/hunt-lab/cluster/venv/bin/python; M=/data2/latent-basemap-research/ruler-20261109/m/hunt-monet
+step() { echo "=== $(date -u +%H:%M:%S) $*"; "$@" || { echo "FAILED $*"; return 1; }; }
+until [ -e $M/labels-emeans150.i32.npy ]; do sleep 30; done
+step $PY pipeline/cluster/monet_world.py v0 --workers 12
+until [ -e $M/leaves-16.json ] && [ -e $M/leaves-18.json ]; do sleep 30; done
+step $PY pipeline/cluster/monet_world.py v1 16 --workers 12
+step $PY pipeline/cluster/monet_world.py v1 18 --workers 12
+for w in world-monet-v0 world-monet-v1-leaf16 world-monet-v1-leaf18; do AUX_WORKERS=8 step $PY proto/cluster/build_monet_aux.py $w; done
+echo "=== $(date -u +%H:%M:%S) MONET worlds done"

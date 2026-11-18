@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { createStage } from 'shared/stage.js';
 import { createEnterTransition } from 'shared/enter-transition.js';
 import { createFlyControls } from 'shared/fly-controls.js';
-import { loadWorld, loadTopAtlas, loadMosaic, loadHulls, loadShapes, loadFaceAtlas, BUNDLES, BUNDLE_SHORT } from './world.js';
+import { loadWorld, loadTopAtlas, loadMosaic, loadHulls, loadShapes, loadFaceAtlas, BUNDLES, BUNDLE_SHORT, MONET_WORLDS, bundleOf } from './world.js';
 import { createTop } from './top.js';
 import { createCell } from './cell.js';
 import { createKnobs } from './knobs.js';
@@ -37,7 +37,7 @@ $('knob-toggle').addEventListener('click', syncKnobClass); syncKnobClass();
 // the bundle switch: the way to compare clustering methods by feel, so it sits on the playfield, not in the panel
 for (const [key, name] of Object.entries(BUNDLE_SHORT)) {
   const b = Object.assign(document.createElement('button'), { type: 'button', textContent: name, title: BUNDLES[key] });
-  b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', key === state.world); b.dataset.world = key;
+  b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', key === bundleOf(state.world)); b.dataset.world = key;
   b.onclick = () => knobs.set('world', key);
   $('bundles').append(b);
 }
@@ -64,12 +64,25 @@ function toast(text, ms = 2600) { const t = $('toast'); t.textContent = text; t.
 
 // ---- world -----------------------------------------------------------------------------------------------
 let world, atlas, faceAtlas = null;
-try { world = await loadWorld(state.world); atlas = await loadTopAtlas(world); await Promise.all([loadHulls(world).catch(err => console.warn('hull shapes unavailable', err.message)), loadShapes(world).catch(err => console.warn('voxel shapes unavailable', err.message)),
-  loadFaceAtlas(world).then(a => { faceAtlas = a; }, err => console.warn('face atlas unavailable', err.message))]); }
+/** a world with everything its top level draws: atlas, hulls (the map layouts), voxel shapes, face atlas */
+async function loadAll(name) {
+  const w = await loadWorld(name), a = await loadTopAtlas(w); let fa = null;
+  await Promise.all([loadHulls(w).catch(err => console.warn('hull shapes unavailable', err.message)), loadShapes(w).catch(err => console.warn('voxel shapes unavailable', err.message)),
+    loadFaceAtlas(w).then(x => { fa = x; }, err => console.warn('face atlas unavailable', err.message))]);
+  return { w, a, fa };
+}
+try { ({ w: world, a: atlas, fa: faceAtlas } = await loadAll(state.world)); }
 catch (err) { $('loading').textContent = `could not load ${state.world}: ${err.message}`; throw err; }
-const things = world.kinds.mote ? `${fmt(world.kinds.cluster)} clusters, ${fmt(world.kinds.mote)} motes` : `${fmt(world.count)} clusters`;
-$('crumb-top-name').textContent = `Meadow · ${things}`;
-knobs.row('wild')?.classList.toggle('off', !world.kinds.mote);
+const isMonet = () => world.top.thumbs === 'monet';
+// MONET worlds open in the spaced map layout unless the URL says otherwise
+if (isMonet() && !new URLSearchParams(location.hash.slice(1)).has('layout')) knobs.set('layout', 'spaced', { silent: true });
+function setCrumb() {
+  const par = world.top.parent;
+  const things = world.kinds.mote ? `${fmt(world.kinds.cluster)} clusters, ${fmt(world.kinds.mote)} motes` : `${fmt(world.count)} ${par ? 'sub-containers' : world.top.levels === 3 ? 'containers' : 'clusters'}`;
+  $('crumb-top-name').textContent = par ? `${par.label} · ${things}` : `Meadow · ${things}`;
+  knobs.row('wild')?.classList.toggle('off', !world.kinds.mote);
+}
+setCrumb();
 
 // ---- top level: every cluster, from the first frame ---------------------------------------------------------
 let top = null, topDirty = false, builtSpread = state.spread, builtLayout = null;
@@ -120,6 +133,7 @@ canvas.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') ret
 
 function enter(hit) {
   if (transition || glide) return;
+  if (hit.cluster.subworld) { descend(hit.cluster); return; }
   const c = hit.cluster, g = c.interior.grid, round = hit.containers.round >= 0.5;
   camera.near = 0.15; camera.updateProjectionMatrix();
   // a hull's interior is the ball inscribed in it (item.inner), so nothing pokes through a thin side
@@ -172,17 +186,72 @@ function enter(hit) {
         const g = hop; hop = -1; glide = null; transition = null;
         setTimeout(() => { if (!transition && top.items[g]) enter(top.hitFor(g, worldRoot.worldToLocal(camera.position.clone()), worldRoot)); }, 0);
       }
+      if (pending && !failed) { const f = pending; pending = null; glide = null; setTimeout(f, 0); }
     }
     refreshPlace();
   });
   t.play(); refreshPlace();
 }
 function leave(viaWall = false) { if (!isInside()) return; sheet.close(); exitViaWall = viaWall; cell?.setHover(-1); transition.reverse(); }
-$('exit').onclick = () => leave(); $('crumb-top').onclick = () => leave();
+$('exit').onclick = () => leave(); $('crumb-top').onclick = () => { if (isInside()) leave(); else if (!transition && world.top.parent) ascend(); };
+
+// ---- three levels (MONET v1): a container opens its sub-world; Esc at a sub-world's top goes back up ----------------
+let pending = null;                     // a world switch asked for while inside a cell: runs once we are back outside
+async function switchWorld(name, text) {
+  if (transition || glide) return false;
+  $('loading').textContent = text || `travelling to ${name}…`; $('loading').classList.remove('gone');
+  try { ({ w: world, a: atlas, fa: faceAtlas } = await loadAll(name)); }
+  catch (err) { toast(`could not open ${name} (${err.message})`); $('loading').classList.add('gone'); return false; }
+  knobs.set('world', name, { silent: true });
+  for (const b of $('bundles').children) b.setAttribute('aria-checked', b.dataset.world === bundleOf(name));
+  builtLayout = null; buildTop(); setCrumb(); refreshPlace();
+  requestAnimationFrame(() => requestAnimationFrame(() => $('loading').classList.add('gone')));
+  return true;
+}
+const descend = c => switchWorld(c.subworld, `into ${c.label} · ${fmt(c.subCount || 0)} sub-containers…`);
+async function ascend() {
+  const par = world.top.parent; if (!par) return;
+  if (await switchWorld(par.world, `back up to ${BUNDLE_SHORT[bundleOf(par.world)] || par.world}…`)) approachCluster(par.id, 3.2);
+}
+function approachCluster(id, radii = 4, from = [0.3, 0.2, 1]) {
+  const g = top.indexOf(id); if (g === undefined) return false;
+  const it = top.items[g], c = new THREE.Vector3(...it.position);
+  glide = null; camera.position.copy(c).addScaledVector(new THREE.Vector3(...from).normalize(), it.reach * radii); camera.lookAt(c); fly.sync(); hover.dirty = true; return true;
+}
+/** the cluster you are looking at, else the nearest one */
+function nearestCluster() {
+  if (hover.global >= 0) return top.items[hover.global].cluster;
+  let best = null, bd = Infinity; for (const it of top.items) { const d = Math.hypot(it.position[0] - camera.position.x, it.position[1] - camera.position.y, it.position[2] - camera.position.z) - it.reach; if (d < bd) { bd = d; best = it.cluster; } }
+  return best;
+}
+/** where you are, in terms every MONET world shares: a container (v1) or cluster (v0), and the sub-container you are in */
+function monetPlace() {
+  const b = bundleOf(world.name), par = world.top.parent, inId = transition?.cluster?.id;
+  if (par) return { bundle: b, container: par.id, twins: par.twins || {}, sub: inId ?? null };
+  const c = inId != null ? world.byId(inId) : nearestCluster();
+  return { bundle: b, container: c?.id, twins: c?.twins || {}, inside: inId != null, top: true };
+}
+async function goMonet(target) {
+  const here = monetPlace(); if (here.container == null || target === here.bundle) return;
+  const run = async () => {
+    const cid = here.bundle.startsWith('world-monet-v1') && target.startsWith('world-monet-v1') ? here.container : here.twins[target];
+    if (cid == null) { toast('no matching place in that world'); return; }
+    if (target === 'world-monet-v0') {
+      if (await switchWorld(target, `to ${BUNDLE_SHORT[target]}…`)) { if (here.sub != null || here.inside) proto.enterCluster(cid); else approachCluster(cid, 3.2); }
+    } else if (here.top && !here.inside) {
+      if (await switchWorld(target, `to ${BUNDLE_SHORT[target]}…`)) approachCluster(cid, 3.2);
+    } else if (await switchWorld(`${target}/sub/${cid}`, `to ${BUNDLE_SHORT[target]}…`) && here.sub != null) {
+      setTimeout(() => { if (!proto.enterCluster(here.sub)) toast('that sub-container is not in this world'); }, 120);
+    }
+  };
+  if (isInside()) { pending = run; leave(); } else if (!transition) run();
+}
 addEventListener('keydown', e => {
   if (e.target?.tagName === 'INPUT' || e.target?.tagName === 'SELECT') return;
   dismissHelp();
-  if (e.code === 'Escape') { if (sheet.open) sheet.close(); else leave(); }
+  if (e.code === 'Escape') { if (sheet.open) sheet.close(); else if (isInside()) leave(); else if (!transition && world.top.parent) ascend(); }
+  if (e.code === 'KeyN' && isMonet()) { const i = MONET_WORLDS.indexOf(bundleOf(world.name)); goMonet(MONET_WORLDS[(i + 1) % MONET_WORLDS.length]); }
+  if (e.code === 'KeyJ' && isMonet() && world.top.parent) goMonet(bundleOf(world.name) === 'world-monet-v1-leaf16' ? 'world-monet-v1-leaf18' : 'world-monet-v1-leaf16');
   if (e.code === 'Enter') {
     if (sheet.open || glide) return;
     if (!transition && hover.global >= 0) { raycaster.setFromCamera(hover.ndc, camera); const hit = top.pick(raycaster.ray); if (hit) enter(hit); }
@@ -197,7 +266,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyG') knobs.set('grid', !state.grid);
   if (e.code === 'KeyO') knobs.set('points', state.points === 'off' ? '300k' : state.points === '300k' ? 'all' : 'off');
   if (e.code === 'KeyB') knobs.set('inside', state.inside === 'cubes' ? 'pictures' : 'cubes');
-  const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7'].indexOf(e.code);
+  const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'].indexOf(e.code);
   if (n >= 0 && !transition) knobs.set('world', Object.keys(BUNDLES)[n]);
 });
 
@@ -256,9 +325,11 @@ function refreshPlace() {
     $('place-detail').textContent = `${ordinal(c)} · ${fmt(c.count)} images in ${fmt(lv)} lea${lv === 1 ? 'f' : 'ves'}${c.kind === 'mote' ? ' · wilderness' : ''}${transition.held ? ' · opening…' : ''}`;
   } else {
     const hs = world.hullStats;
-    const base = `${fmt(world.top.n)} British Library images · ${BUNDLES[world.name] || world.name}`;
+    const par = world.top.parent;
+    const base = par ? `${fmt(world.top.n)} MONET images in ${par.label} · ${fmt(world.count)} sub-containers · Esc goes back up${world.top.leafLevel ? ` · leaves from 2^${world.top.leafLevel} centroids (J switches)` : ''}`
+      : `${fmt(world.top.n)} ${isMonet() ? 'MONET' : 'British Library'} images · ${BUNDLES[world.name] || world.name}${world.top.levels === 3 ? ' · a container opens its sub-containers' : ''}`;
     $('place-detail').textContent = top?.mapped
-      ? `${fmt(world.top.n)} British Library images in their original map · ${top.hull && hs ? `each hull wraps the densest ${Math.round(hs.keep * 100)}% of a cluster` : 'each cluster drawn at its densest spot'}; aim at one to light up all of its images`
+      ? `${fmt(world.top.n)} ${isMonet() ? 'MONET' : 'British Library'} images in their original map · ${top.hull && hs ? `each hull wraps the densest ${Math.round(hs.keep * 100)}% of a cluster` : 'each cluster drawn at its densest spot'}; aim at one to light up all of its images`
       : state.layout === 'spaced' ? base + ' · placed as in the original map, then spaced apart' : base;
   }
   refreshAim();
@@ -359,7 +430,7 @@ for (const b of $('lift').children) {
 // ---- help ----------------------------------------------------------------------------------------------------------
 const help = $('help');
 help.textContent = touch ? 'Drag to look. Lower-left: move; ▲ ▼ rise and descend. Tap a cluster to shrink into it; tap a picture inside to open its leaf.'
-  : 'Drag to look · WASD to fly (Space / Shift up / down, Ctrl fast) · click a cluster to shrink into it · M layout: packed / map spaced / map (C shapes, O points, G grid) · B cube leaves · H hunt · K knobs · 1–7 clustering';
+  : 'Drag to look · WASD to fly (Space / Shift up / down, Ctrl fast) · click a cluster to shrink into it · M layout: packed / map spaced / map (C shapes, O points, G grid) · B cube leaves · H hunt · K knobs · 1–9, 0 clustering · MONET: N next world (keeps your place), J leaf size, Esc back up';
 let helpGone = false; function dismissHelp() { if (helpGone) return; helpGone = true; setTimeout(() => help.classList.add('gone'), 5000); }
 
 // ---- frame -----------------------------------------------------------------------------------------------------------
@@ -413,7 +484,7 @@ requestAnimationFrame(() => requestAnimationFrame(() => { net.top = bytesNow(); 
 
 // ---- handles for scripted flights / measurements (proto/cluster/shots.mjs) ---------------------------------------------
 window.proto = {
-  stage, state, knobs, world, net, fly, hunt, sheet, get top() { return top; }, get transition() { return transition; }, get cell() { return cell; }, get fps() { return fps; }, get hover() { return hover; },
+  stage, state, knobs, get world() { return world; }, net, fly, hunt, sheet, get top() { return top; }, switchWorld, descend, ascend, goMonet, approachCluster, get transition() { return transition; }, get cell() { return cell; }, get fps() { return fps; }, get hover() { return hover; },
   /** Enter cluster `id` from the side facing the camera. */
   enterCluster(id) {
     const global = top.indexOf(id); if (global === undefined) return false;

@@ -15,8 +15,18 @@ export const BUNDLES = {
   'world-v1-cleiden-umap': 'Leiden over 2,048 centroids · 153 clusters · interiors are a fresh UMAP per cluster',
   'world-v1-cleiden-blend': 'Leiden over 2,048 centroids · 153 clusters · global interiors blended half-way to equal mass',
   'world-v1-cleiden-refine': 'Leiden over 2,048 centroids · 153 clusters · global interiors refined by a short UMAP per cluster',
+  'world-monet-v0': 'MONET 19.3M images · e-means 150 · the 12M head\'s map · uniform grid leaves',
+  'world-monet-v1-leaf16': 'MONET 19.3M images · Leiden ~150 containers › ~2,048 sub-containers › 2^16 centroid leaves (~295 images) · the chained map',
+  'world-monet-v1-leaf18': 'MONET 19.3M images · Leiden ~150 containers › ~2,048 sub-containers › 2^18 centroid leaves (~74 images) · the chained map',
+  'world-v2-cleiden65k': 'Leiden over 65,536 centroids · 145 clusters · refined interiors · keeps 75.5% of true neighbours together (2,048 centroids: 70.8%)',
 };
-export const BUNDLE_SHORT = { 'world-v1': 'e-means', 'world-v1-leiden': 'Leiden', 'world-v1-alt': 'EVoC + wilderness', 'world-v1-cleiden': 'centroid Leiden · global', 'world-v1-cleiden-umap': '· fresh UMAP', 'world-v1-cleiden-blend': '· blended', 'world-v1-cleiden-refine': '· refined' };
+/** the MONET worlds, in the order the N key cycles them (same place kept where it can be) */
+export const MONET_WORLDS = ['world-monet-v0', 'world-monet-v1-leaf16', 'world-monet-v1-leaf18'];
+/** top-level bundle of a world name ("world-monet-v1-leaf16/sub/12" -> "world-monet-v1-leaf16") */
+export const bundleOf = name => name.split('/sub/')[0];
+export const BUNDLE_SHORT = { 'world-v1': 'e-means', 'world-v1-leiden': 'Leiden', 'world-v1-alt': 'EVoC + wilderness', 'world-v1-cleiden': 'centroid Leiden · global', 'world-v1-cleiden-umap': '· fresh UMAP', 'world-v1-cleiden-blend': '· blended', 'world-v1-cleiden-refine': '· refined', 'world-v2-cleiden65k': 'Leiden · 65K centroids',
+  'world-monet-v0': 'MONET v0', 'world-monet-v1-leaf16': 'MONET v1 · 2^16', 'world-monet-v1-leaf18': 'MONET v1 · 2^18' };
+export const MONET_THUMBS = '/hunt-lab/data/monet-thumbs256/';
 const SUBSETS = ['covers', 'medium', 'embellishments', 'plates'];
 
 async function texture(url, anisotropy = 4) {
@@ -102,13 +112,17 @@ export async function loadRefs(world, c, n) {
   if (!res.ok) throw new Error(`thumbnail refs: HTTP ${res.status}`);
   const buf = await res.arrayBuffer();
   if (buf.byteLength !== n * 8) throw new Error(`thumbnail refs: ${buf.byteLength} bytes for ${n} images`);
+  // MONET layout (build_monet_aux.py): u32 off | u16 len | u16 shard, shards are /hunt-lab/data/monet-thumbs256/<shard:04d>.blob
+  if (world.top.thumbs === 'monet') return { monet: true, off: new Uint32Array(buf, 0, n), len: new Uint16Array(buf, n * 4, n), shard: new Uint16Array(buf, n * 6, n), bytes: buf.byteLength };
   return { off: new Uint32Array(buf, 0, n), len: new Uint16Array(buf, n * 4, n), shard: new Uint8Array(buf, n * 6, n), subset: new Uint8Array(buf, n * 7, n), bytes: buf.byteLength };
 }
-export const thumbRef = (refs, i) => ({ subset: refs.subset[i], shard: refs.shard[i], off: refs.off[i], len: refs.len[i] });
+export const thumbRef = (refs, i) => (refs.monet ? { monet: true, shard: refs.shard[i], off: refs.off[i], len: refs.len[i] }
+  : { subset: refs.subset[i], shard: refs.shard[i], off: refs.off[i], len: refs.len[i] });
 
 /** One 256 px WebP by HTTP range. */
 export async function fetchThumb(ref, signal) {
-  const url = `${AUX_ROOT}thumbs/bl/${SUBSETS[ref.subset]}/${String(ref.shard).padStart(5, '0')}.blob`;
+  if (ref.monet && !ref.len) throw new Error('no thumbnail for this image');
+  const url = ref.monet ? `${MONET_THUMBS}${String(ref.shard).padStart(4, '0')}.blob` : `${AUX_ROOT}thumbs/bl/${SUBSETS[ref.subset]}/${String(ref.shard).padStart(5, '0')}.blob`;
   const res = await fetch(url, { headers: { Range: `bytes=${ref.off}-${ref.off + ref.len - 1}` }, signal });
   if (res.status !== 206) throw new Error(`thumb range: HTTP ${res.status}`);     // a 200 would be the whole 2,048-image shard
   return new Blob([await res.arrayBuffer()], { type: 'image/webp' });

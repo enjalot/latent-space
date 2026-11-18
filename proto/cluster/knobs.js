@@ -5,7 +5,7 @@ import { BUNDLES } from './world.js';
 
 export const SCHEMA = [
   { section: 'World' },
-  { key: 'world', label: 'clustering', type: 'select', options: Object.keys(BUNDLES), names: BUNDLES, def: 'world-v1', hint: 'reloads · keys 1–7' },
+  { key: 'world', label: 'clustering', type: 'select', options: Object.keys(BUNDLES), names: BUNDLES, def: 'world-v1-cleiden-refine', hint: 'reloads · keys 1–9, 0' },
   { key: 'wild', label: 'wilderness', type: 'select', options: ['dust', 'cells', 'hidden'], names: { dust: 'drifting dust (bubbles of pictures)', cells: 'same as clusters', hidden: 'left out' }, def: 'dust', hint: 'EVoC only: the 200 stray groups' },
   { key: 'layout', label: 'layout', type: 'select', options: ['packed', 'spaced', 'map'], names: { packed: 'packed: by similarity, spaced apart', spaced: 'map, spaced apart', map: 'map: true places (shapes overlap)' }, def: 'packed', hint: 'key M cycles' },
   { key: 'sizing', label: 'cluster size', type: 'select', options: ['population', 'equal', 'footprint'], names: { population: 'by population (volume = images)', equal: 'all the same', footprint: 'by spread in the original map' }, def: 'population' },
@@ -51,6 +51,7 @@ const ITEMS = SCHEMA.filter(s => s.key);
 function parse(item, raw) {
   if (item.type === 'toggle') return raw === '1' || raw === 'true';
   if (item.type === 'range') { const v = Number(raw); return Number.isFinite(v) ? Math.min(item.max, Math.max(item.min, v)) : item.def; }
+  if (item.key === 'world' && item.options.includes(raw.split('/sub/')[0])) return raw;      // a MONET sub-world: <bundle>/sub/<container>
   return item.options.includes(raw) ? raw : item.def;
 }
 const format = (item, v) => (item.type === 'toggle' ? (v ? '1' : '0') : String(v));
@@ -82,7 +83,7 @@ export function createKnobs({ panel, toggle, startOpen }) {
   function sync(key) {
     const el = inputs[key]; if (!el) return;
     const it = ITEMS.find(i => i.key === key);
-    if (it.type === 'toggle') el.input.checked = state[key]; else el.input.value = state[key];
+    if (it.type === 'toggle') el.input.checked = state[key]; else el.input.value = key === 'world' ? String(state[key]).split('/sub/')[0] : state[key];   // a MONET sub-world shows its bundle
     if (el.out) el.out.textContent = it.type === 'range' ? (+state[key]).toFixed(it.step < 0.1 ? 2 : it.step < 1 ? 1 : 0) : '';
   }
   // ---- panel DOM ----

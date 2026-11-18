@@ -29,7 +29,7 @@ M = Path('/data2/latent-basemap-research/ruler-20261109/m/hunt-monet')
 POOL = Path('/data2/monet/pool-20m')
 HEAD = Path('/data2/hunt-lab/scale/monet-19m/coords3d.f32.npy')
 ROOT = Path('/data2/hunt-lab/cluster')
-WORK = ROOT / 'work' / 'monet'
+WORK = ROOT / 'proto-aux' / 'monet-work'   # vocab and build records (the lab steps write only world-monet-* and proto-aux)
 SEED = 20261118
 TILE, PAGE = 64, 32
 TOP_GRID, TOP_TILE, TOP_SIDE = 4, 32, 16
@@ -140,15 +140,20 @@ def reps(pos, k, seed):
     return out
 
 
+def sub20k(pos):
+    """Up to 20,000 members, seeded: enough for a group's mean vector (names, neighbours) without reading every member."""
+    return pos if len(pos) <= 20000 else np.sort(np.random.default_rng(SEED + len(pos)).choice(pos, 20000, replace=False))
+
+
 def mean_clip(pos):
-    G = inputs(); rows = G['rows'][pos]; S = np.zeros(512)
+    G = inputs(); rows = G['rows'][sub20k(pos)]; S = np.zeros(512)
     for a in range(0, len(rows), 65536):
         r = np.sort(rows[a:a + 65536]); S += unit(np.asarray(G['clip'][r], np.float32)).sum(0)
     return S / max(np.linalg.norm(S), 1e-12)
 
 
 def mean_pca(pos):
-    G = inputs(); S = np.zeros(768)
+    G = inputs(); S = np.zeros(768); pos = sub20k(pos)
     for a in range(0, len(pos), 65536):
         S += np.asarray(G['pca'][np.sort(pos[a:a + 65536])], np.float32).sum(0)
     return S / max(np.linalg.norm(S), 1e-12)
@@ -176,7 +181,7 @@ def vocab():
     name = 'openai/clip-vit-base-patch32'; tok = CLIPTokenizer.from_pretrained(name, cache_dir='/data/hf/hub', local_files_only=True)
     model = CLIPModel.from_pretrained(name, cache_dir='/data/hf/hub', local_files_only=True).eval(); torch.set_num_threads(8)
     with torch.inference_mode():
-        t = model.get_text_features(**tok([f'a photo of {v}' for v in voc], padding=True, return_tensors='pt'))
+        o = model.text_model(**tok([f'a photo of {v}' for v in voc], padding=True, return_tensors='pt')); t = model.text_projection(o.pooler_output)
     t = torch.nn.functional.normalize(t, dim=-1).numpy().astype(np.float32); assert t.shape[1] == 512
     WORK.mkdir(parents=True, exist_ok=True); np.savez(WORK / 'vocab-clip.npz', text=t, vocab=np.array(voc)); log('vocab', len(voc))
 
@@ -211,7 +216,7 @@ def interior_v0(job):
 def place_cells(mean, g):
     """Leaf means (cube coords) to distinct grid cells: each to its own cell, or the nearest free one (Chebyshev rings)."""
     want = np.minimum(((mean + 1) / 2 * g).astype(np.int64), g - 1); taken = set(); out = []
-    for i in np.argsort(-np.linalg.norm(mean, axis=1) * 0):  # stable order: leaves in id order
+    for i in range(len(mean)):  # leaves in id order
         w = tuple(want[i])
         if w in taken:
             best = None
@@ -282,7 +287,7 @@ def top_doc(world, name, groups, P, frame_pos, title, n, extra, mos_grid, T, V, 
             cell.paste(th.image(rr, TOP_TILE), ((j % TOP_GRID) * TOP_TILE, (j // TOP_GRID) * TOP_TILE))
         top.paste(cell, ((cid % TOP_SIDE) * TOP_GRID * TOP_TILE, (cid // TOP_SIDE) * TOP_GRID * TOP_TILE))
         av = set(avoid or ()) | ({parent_names} if parent_names else set()); names = name_of(cm[i], T, V, av)
-        radius = 0.5 * (len(p) / N) ** (1 / 3) * (150 / max(k, 1)) ** 0 * 0.13 / 0.5 * (k / 150) ** (1 / 3) if False else round(0.09 * (len(p) / (N / k)) ** (1 / 3) * (150 / k) ** (1 / 3), 5)
+        radius = round(0.065 * (len(p) / (N / k)) ** (1 / 3) * (150 / k) ** (1 / 3), 5)   # BL's median at k = 150, volume by image count
         out.append({'id': int(cid), 'kind': 'cluster', 'count': int(len(p)), 'pos': [round(float(x), 5) for x in cen[i]], 'radius': radius,
                     'axes': [radius] * 3, 'rot': [[1, 0, 0], [0, 1, 0], [0, 0, 1]], 'blob': [1.0] * 42, 'color': oklch(0.60 + 0.20 * hgt[i], 0.11, ang[i]),
                     'label': names[0], 'labels': names, 'cohesion': None, 'reps': [int(x) for x in r[:16]], 'mosaicRows': [int(x) for x in r],
@@ -360,9 +365,9 @@ def build_v1(b, workers):
         else:
             pname = name_of(mean_clip(p), T, V)[0]
             extra = lambda s, q: {'interior': {'bin': f'clusters/{s}.bin', 'meta': f'clusters/{s}.json', 'grid': res2[s]['grid'], 'leaves': res2[s]['leaves'], 'atlasPages': res2[s]['atlasPages'], 'atlasTiles': res2[s]['atlasTiles']}}
-            cl, mb, tb = top_doc(SW, f'{name}/sub/{c}', [(s, p[q]) for s, q in sub], np.c_[y].astype(np.float32) if False else None, None, '', len(p), extra, 4, T, V, parent_names=pname, seed=SEED + 1000 * c) if False else top_sub(SW, name, c, sub, p, y, extra, T, V, pname)
+            cl, mb, tb = top_sub(SW, name, c, sub, p, y, extra, T, V, pname)
             mb2 += mb; tb2 += tb
-        dump(SW / 'top.json', doc(f'monet-v1-l2-{c}', f'sub-containers of container {c}', cl, len(p), 4, levels=3, parent={'world': name, 'id': int(c), 'label': pname}, leafLevel=int(b)))
+        dump(SW / 'top.json', doc(f'monet-v1-l2-{c}', f'sub-containers of container {c}', cl, len(p), 4, levels=3, parent={'world': name, 'id': int(c), 'label': pname, 'twins': {'world-monet-v0': int(tw[c])}}, leafLevel=int(b)))
         ylab[c] = pname
     # top level: the containers
     def extra1(c, p):
@@ -389,16 +394,12 @@ def build_v1(b, workers):
 
 def top_sub(SW, name, c, sub, p, y, extra, T, V, pname):
     """A sub-world's clusters: the container's sub-containers, placed at their mean positions in the container's cube."""
-    groups = [(s, q) for s, q in sub]; cl, mb, tb = [], 0, 0
-    Pl = y.astype(np.float32)
-    gq = [(s, p[q]) for s, q in groups]
-    # positions come from the container's cube (y, already [-1,1]); top_doc reads P[pos] so pass a map indexed like p
-    idx = {int(r): i for i, r in enumerate(p)}
-    class _P:
+    Pl = y.astype(np.float32); gq = [(s, p[q]) for s, q in sub]
+
+    class _P:  # top_doc reads P[positions]; here positions index the container's own cube (p is sorted)
         def __getitem__(self, pos):
-            return Pl[np.array([idx[int(r)] for r in pos])]
-    cl, mb, tb = top_doc(SW, f'{name}/sub/{c}', gq, _P(), lambda m: m, '', len(p), extra, 4, T, V, parent_names=pname, seed=SEED + 1000 * c)
-    return cl, mb, tb
+            return Pl[np.searchsorted(p, pos)]
+    return top_doc(SW, f'{name}/sub/{c}', gq, _P(), lambda m: m, '', len(p), extra, 4, T, V, parent_names=pname, seed=SEED + 1000 * c)
 
 
 def readme(W, kind):
@@ -417,6 +418,32 @@ Same format as `../world-v1/README.md`, with these additions:
 """)
 
 
+def add_travel():
+    """Step 6 (C8): copy travel_median, spread and home from m/hunt-monet/scores/travel.json into each
+    container's and sub-container's record (v0 from head/emeans150; v1 from chain/leiden150 and chain/leiden2048)."""
+    t = json.loads((M / 'scores' / 'travel.json').read_text())['cells']
+    per = {k: {x['id']: {f: round(float(x[f]), 4) for f in ('travel_median', 'spread', 'home')} for x in t[k]['per_container']} for k in t}
+    note = 'travel_median, spread, home: C8 of the plan (m/hunt-monet/scores/travel.json; {cell}); travel is in container spacings on the map, before any spacing apart'
+
+    def patch(f, cell):
+        d = json.loads(f.read_text())
+        for x in d['clusters']:
+            x.update(per[cell][x['id']])
+        d['travel'] = note.format(cell=cell); dump(f, d)
+    patch(ROOT / 'world-monet-v0' / 'top.json', 'head/emeans150')
+    for b in ('16', '18'):
+        W = ROOT / f'world-monet-v1-leaf{b}'; patch(W / 'top.json', 'chain/leiden150')
+        for SW in sorted((W / 'sub').iterdir()):
+            patch(SW / 'top.json', 'chain/leiden2048')
+        r = W / 'README.md'; txt = r.read_text()
+        if 'travel_median' not in txt:
+            r.write_text(txt + '- `clusters[i].travel_median`, `spread`, `home` (top level and every sub-world): how far the members sit from the group\'s center on the map (C8 of the plan; `top.json` `travel` names the cell).\n')
+    r = ROOT / 'world-monet-v0' / 'README.md'; txt = r.read_text()
+    if 'travel_median' not in txt:
+        r.write_text(txt + '- `clusters[i].travel_median`, `spread`, `home`: how far the members sit from the cluster\'s center on the map (C8 of the plan; `top.json` `travel` names the cell).\n')
+    log('travel fields added')
+
+
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(); ap.add_argument('what'); ap.add_argument('arg', nargs='?'); ap.add_argument('--workers', type=int, default=12); a = ap.parse_args()
     if a.what == 'vocab':
@@ -425,3 +452,5 @@ if __name__ == '__main__':
         build_v0(a.workers)
     elif a.what == 'v1':
         build_v1(a.arg, a.workers)
+    elif a.what == 'travel':
+        add_travel()
