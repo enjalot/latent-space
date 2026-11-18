@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-17",
+  "updated": "2026-11-18",
   "sections": [
     {
       "title": "Play",
@@ -35,6 +35,12 @@
       "title": "Articles",
       "note": "Figures for choosing the design parameters, with previews at MONET and OpenAlex scale.",
       "items": [
+        {
+          "name": "What we have for Latent Hunt",
+          "desc": "Inventory of the maps, clustering methods, shapes, interiors, names, worlds and pages, sorted into build on these, useful for one job, and passed on.",
+          "url": "http://{host}:5205/",
+          "status": "ready"
+        },
         {
           "name": "How big should a block be?",
           "desc": "Grid size, density threshold, absorbing small blocks, the grid inside a block.",
