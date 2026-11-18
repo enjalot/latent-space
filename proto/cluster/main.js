@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { createStage } from 'shared/stage.js';
 import { createEnterTransition } from 'shared/enter-transition.js';
 import { createFlyControls } from 'shared/fly-controls.js';
-import { loadWorld, loadTopAtlas, loadMosaic, loadHulls, loadShapes, loadFaceAtlas, BUNDLES, BUNDLE_SHORT, MONET_WORLDS, bundleOf } from './world.js';
+import { loadWorld, loadTopAtlas, loadMosaic, loadHulls, loadShapes, loadFaceAtlas, loadNames, applyNaming, BUNDLES, BUNDLE_SHORT, MONET_WORLDS, bundleOf } from './world.js';
 import { createTop } from './top.js';
 import { createCell } from './cell.js';
 import { createKnobs } from './knobs.js';
@@ -68,7 +68,9 @@ let world, atlas, faceAtlas = null;
 async function loadAll(name) {
   const w = await loadWorld(name), a = await loadTopAtlas(w); let fa = null;
   await Promise.all([loadHulls(w).catch(err => console.warn('hull shapes unavailable', err.message)), loadShapes(w).catch(err => console.warn('voxel shapes unavailable', err.message)),
-    loadFaceAtlas(w).then(x => { fa = x; }, err => console.warn('face atlas unavailable', err.message))]);
+    loadFaceAtlas(w).then(x => { fa = x; }, err => console.warn('face atlas unavailable', err.message)),
+    loadNames(w).catch(() => {})]);                    // place names exist for the British Library bundles only
+  applyNaming(w, state.naming);
   return { w, a, fa };
 }
 try { ({ w: world, a: atlas, fa: faceAtlas } = await loadAll(state.world)); }
@@ -298,6 +300,7 @@ knobs.onChange((key) => {
   if (key === 'pointSize') cell?.setPointSize();
   if (key === 'draw') stage.setMood(stage.mood.value);
   if (key === 'stats') $('stats').hidden = !state.stats;
+  if (key === 'naming') { applyNaming(world, state.naming); for (const t of tagPool) t.key = null; refreshPlace(); if (transition) topDirty = true; else buildTop(); }
   if (key === 'hunt' || key === 'target') syncHunt();
   if (['treatment', 'duration'].includes(key) && transition) toast('applies the next time you go in');
   if (isInside() && live) {
@@ -322,7 +325,7 @@ function refreshPlace() {
   if (c) {
     crumb.textContent = c.label;
     const lv = c.interior.leaves;
-    $('place-detail').textContent = `${ordinal(c)} · ${fmt(c.count)} images in ${fmt(lv)} lea${lv === 1 ? 'f' : 'ves'}${c.kind === 'mote' ? ' · wilderness' : ''}${transition.held ? ' · opening…' : ''}`;
+    $('place-detail').textContent = `${ordinal(c)} · ${fmt(c.count)} images in ${fmt(lv)} lea${lv === 1 ? 'f' : 'ves'}${c.kind === 'mote' ? ' · wilderness' : ''}${transition.held ? ' · opening…' : ''}` + (state.naming === 'places' && c.places?.length ? ` · places inside: ${c.places.filter(p => p.share >= 0.05).slice(0, 3).map(p => `${p.name} ${Math.round(p.share * 100)}%`).join(', ') || 'none over 5%'}` : '');
   } else {
     const hs = world.hullStats;
     const par = world.top.parent;
@@ -339,7 +342,8 @@ function refreshAim() {
   if (!transition && hover.global >= 0) {
     const c = top.items[hover.global].cluster;
     const h = top.mapped && top.hull && world.hulls?.[c.index];
-    text = `${c.label} · ${fmt(c.count)} images${c.kind === 'mote' ? ' · wilderness mote' : ''}${h ? ` · ${Math.round(h.purity * 100)}% of the images inside this hull are its own` : ''}`; cue = hunt.probeCluster(c);
+    const where = state.naming === 'places' && c.blurb ? ` — ${c.blurb}` : '';
+    text = `${c.label} · ${fmt(c.count)} images${where}${c.kind === 'mote' ? ' · wilderness mote' : ''}${h ? ` · ${Math.round(h.purity * 100)}% of the images inside this hull are its own` : ''}`; cue = hunt.probeCluster(c);
   } else if (isInside() && cell) {
     if (hover.leaf >= 0) { const k = cell.leaves[hover.leaf].count; text = `a leaf of ${k} image${k === 1 ? '' : 's'}`; cue = hunt.probeLeaf(cell, hover.leaf); }
     else if (hover.kin) text = `beyond the membrane: ${hover.kin.cluster.label} · ${fmt(hover.kin.cluster.count)} images`;
@@ -372,6 +376,8 @@ function updateHover() {
 const tagPool = Array.from({ length: 10 }, () => { const el = document.createElement('div'); el.className = 'tag'; $('tags').append(el); return { el, key: null }; });
 const proj = new THREE.Vector3(), fwd = new THREE.Vector3();
 function updateTags(pxPerUnit) {
+  // outside, names are signposts in the scene (signposts.js, owned by top.js); the flat tags below are for inside a cluster
+  if (!transition) { for (const t of tagPool) if (t.key) { t.key = null; t.el.style.opacity = 0; } return; }
   const want = [], W = innerWidth, H = innerHeight;
   const place = (key, world3, radiusPx, text, cls) => {
     proj.copy(world3).project(camera); if (proj.z > 1 || proj.z < -1) return;

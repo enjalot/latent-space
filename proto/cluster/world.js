@@ -168,6 +168,27 @@ export function palette(world, mode) {
   return world.few;
 }
 
+/** Names from looking at images (pipeline/naming: sample near the median -> caption -> name against neighbours), published by
+ *  pipeline/naming/publish.py. Sets on every cluster: .vocabLabel (the bundle's old phrase-list label), .place (its name),
+ *  .blurb (one sentence), .places ([{ name, share }]: the stable dense places, EVoC cores, found inside it) and .named
+ *  (share of its images inside any such place). */
+export async function loadNames(world) {
+  const res = await fetch(`${AUX_ROOT}names/${world.name}/names.json`);
+  if (!res.ok) throw new Error(`names.json: HTTP ${res.status}`);
+  const j = await res.json(); world.names = j;
+  world.clusters.forEach((c, i) => {
+    const rec = j.clusters[i] || { named: 0, cores: [] };
+    c.vocabLabel = c.label; c.named = rec.named;
+    c.places = rec.cores.map(([id, n]) => ({ name: j.cores[id].name, share: n / c.count }));
+    c.place = j.version === 2 ? rec.name : (c.places[0] && c.places[0].share >= 0.25 ? c.places[0].name : null);
+    c.blurb = rec.description || '';
+  });
+}
+/** Switch what a cluster is called everywhere: 'places' = the name made from its images, 'vocabulary' = the bundle's old label. */
+export function applyNaming(world, mode) {
+  for (const c of world.clusters) c.label = mode === 'places' && world.names ? (c.place || 'between places') : (c.vocabLabel ?? c.label);
+}
+
 /** Voxel shapes (build_shapes.py): per cluster, the cells its interior occupies. world.shapes[i] = { g, cells: Uint8Array } */
 export async function loadShapes(world) {
   const base = `${AUX_ROOT}shapes/${world.name}/`;

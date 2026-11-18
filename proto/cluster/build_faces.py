@@ -7,12 +7,12 @@
 Near a cluster the prototype swaps in the 512 px mosaic itself: the same images in the same places, twice as sharp.
 Usage: /data2/hunt-lab/cluster/venv/bin/python build_faces.py
 """
-import json, math
+import sys, json, math
 from pathlib import Path
 from PIL import Image
 
 ROOT = Path('/data2/hunt-lab/cluster'); OUT = ROOT / 'proto-aux' / 'faces'
-BUNDLES = ['world-v1', 'world-v1-leiden', 'world-v1-alt', 'world-v1-cleiden', 'world-v1-cleiden-umap', 'world-v1-cleiden-blend', 'world-v1-cleiden-refine']
+BUNDLES = sys.argv[1:] or ['world-v1', 'world-v1-leiden', 'world-v1-alt', 'world-v1-cleiden', 'world-v1-cleiden-umap', 'world-v1-cleiden-blend', 'world-v1-cleiden-refine', 'world-v2-cleiden65k']   # name bundles on the command line to build only those
 for bundle in BUNDLES:
     top = json.loads((ROOT / bundle / 'top.json').read_text()); cs = top['clusters']
     cols = math.ceil(math.sqrt(len(cs))); cell = min(256, 4096 // cols // 8 * 8); rows = math.ceil(len(cs) / cols)

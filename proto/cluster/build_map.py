@@ -16,14 +16,14 @@ The full membership is not convex in the map: hulls of all members overlap almos
 
 Usage: /data2/hunt-lab/cluster/venv/bin/python build_map.py
 """
-import json, os
+import sys, json, os
 from pathlib import Path
 import numpy as np
 from scipy import ndimage
 from scipy.spatial import ConvexHull
 
 ROOT = Path('/data2/hunt-lab/cluster'); OUT = ROOT / 'proto-aux' / 'map'
-BUNDLES = ['world-v1', 'world-v1-leiden', 'world-v1-alt', 'world-v1-cleiden', 'world-v1-cleiden-umap', 'world-v1-cleiden-blend', 'world-v1-cleiden-refine']
+BUNDLES = sys.argv[1:] or ['world-v1', 'world-v1-leiden', 'world-v1-alt', 'world-v1-cleiden', 'world-v1-cleiden-umap', 'world-v1-cleiden-blend', 'world-v1-cleiden-refine', 'world-v2-cleiden65k']   # name bundles on the command line to build only those
 KEEP, DIRS = 0.3, 96
 P = np.load('/data2/hunt-lab/scale/bl-1m/coords3d.f32.npy').astype(np.float64)      # [0,1]^3
 V = np.load('/data2/hunt-lab/scale/bl-1m/voxel160.u8.npy')

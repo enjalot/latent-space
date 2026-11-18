@@ -13,13 +13,13 @@ its interior occupies, so the shape evokes what is inside and the leaves fill it
 
 Usage: /data2/hunt-lab/cluster/venv/bin/python build_shapes.py
 """
-import json
+import sys, json
 from pathlib import Path
 import numpy as np
 from scipy import ndimage as ndi
 
 ROOT = Path('/data2/hunt-lab/cluster'); OUT = ROOT / 'proto-aux' / 'shapes'
-BUNDLES = ['world-v1', 'world-v1-leiden', 'world-v1-alt', 'world-v1-cleiden', 'world-v1-cleiden-umap', 'world-v1-cleiden-blend', 'world-v1-cleiden-refine']
+BUNDLES = sys.argv[1:] or ['world-v1', 'world-v1-leiden', 'world-v1-alt', 'world-v1-cleiden', 'world-v1-cleiden-umap', 'world-v1-cleiden-blend', 'world-v1-cleiden-refine', 'world-v2-cleiden65k']   # name bundles on the command line to build only those
 for bundle in BUNDLES:
     top = json.loads((ROOT / bundle / 'top.json').read_text()); out = OUT / bundle; out.mkdir(parents=True, exist_ok=True)
     index = []; blob = bytearray(); filled = 0; wblob = bytearray(); PAD = 3; S6 = ndi.generate_binary_structure(3, 1); S26 = np.ones((3, 3, 3), bool)

@@ -370,3 +370,48 @@ tail. The prototype therefore draws the hull of the densest 30% of each cluster 
 in no hull). Table, sidecar format and what was built: `proto/cluster/README.md`, section dated 2026-11-17;
 `proto/cluster/build_map.py`. A non-convex shape (the cluster's majority voxels of the 160³ grid) was not built;
 the prototype's fine-grid layer coloured by cluster shows what it would look like.
+
+## Leiden grain sweep and the 65,536-centroid world (2026-11-18)
+
+**Sweep** (`leiden-sweep/summary.json`, one JSON per arm and seed). Leiden (CPM, balanced, target 150) over finer and
+finer units of the BL 1,080,814 images: e-means centroids at 2,048 / 8,192 / 32,768, the 65,536 centroids of the
+centroid layer, and every image. Neighbour share = share of the exact 15 nearest in the query's container (20,000
+queries, as above). Seed ARI is between the two seeds' labellings. Time is the whole arm per seed (e-means fit and
+graph included); Leiden alone in brackets.
+
+| units | images per unit | k (seed 1 / 2) | neighbour share (seed 1 / 2) | Gini (seed 1 / 2) | seed ARI | time per seed (Leiden) |
+| --- | ---: | --- | --- | --- | ---: | --- |
+| 2,048 centroids | 528 | 153 / 150 | 70.8 / 71.4% | 0.27 / 0.26 | 0.52 | 73 / 78 s (0.4 / 0.2 s) |
+| 8,192 centroids | 132 | 150 / 148 | 72.8 / 73.5% | 0.23 / 0.26 | 0.50 | 251 / 230 s (4.3 / 2.2 s) |
+| 32,768 centroids (32,749 used) | 33 | 149 / 145 | 74.0 / 74.2% | 0.24 / 0.25 | 0.48 | 268 / 139 s (3.9 / 3.0 s) |
+| **65,536 layer centroids** | 16.5 | 145 / 145 | **75.5 / 76.1%** | 0.26 / 0.29 | **0.69** | 79 / 66 s (8.3 / 8.6 s) |
+| every image | 1 | 146 / 152 | 79.9 / 78.7% | 0.29 / 0.29 | 0.64 | 4,230 / 2,574 s (510 / 445 s) |
+
+Finer units keep more neighbours together, 1 to 2 points per step, and every image is 3 to 4 points above the
+65,536 layer at about 40 to 55 times the time. The 65,536 arm reuses the centroid layer's existing fit, so it is the
+cheapest of the fine arms and the most stable across seeds (ARI 0.69 against 0.48 to 0.64).
+
+**The 65K world** (`world-v2-cleiden65k`, key `8` in the cluster prototype; bundle `gsv:/data2/hunt-lab/cluster/world-v2-cleiden65k/`).
+Leiden over the 65,536 layer centroids, seed 1, 145 containers, interiors refined from global positions by a
+200-epoch UMAP per container, the same recipe as world 7 (`world-v1-cleiden-refine`). Built by
+`pipeline/cluster/run_world65k.sh` (finished 2026-11-17 10:24 PM Eastern), named by `pipeline/naming` with
+claude-haiku-5.5 through OpenRouter (145 names, $0.044, 46 s). Interiors, same score as the refinement table above
+(`interiors-cleiden_f65536_k150_s1-refine-e200.json`; mean over containers):
+
+| | world 7 (2,048 centroids, 153 containers) | world 8 (65,536 centroids, 145 containers) |
+| --- | ---: | ---: |
+| containers: neighbour share | 70.8% | 75.5% |
+| container sizes min / median / max | 1,863 / 6,744 / 17,633 | 2,115 / 7,259 / 17,260 |
+| interior score (true 15 among 15 nearest in 3D, global truth) | 25.4% | 29.4% |
+| same, truth among the 1,000 sampled members | 31.2% | 35.5% |
+| a true neighbour in the same or an adjacent leaf | 91.5% | 91.5% |
+| images in leaves over 300 / largest leaf | 5.0% / 623 | 3.4% / 630 |
+| leaves / leaves under 8 images | 18,566 / 3,799 | 18,742 / 3,119 |
+| landmark coherence in 3D | 82.7% | 80.4% |
+| interior build wall (workers) | 86 s (8) | 188 s (6) |
+
+Checked on studio (Chrome on Metal, 2026-11-18): 145 clusters at the top, 60 fps at the top and inside, entering
+the largest (17,260 images, 380 leaves) and the median container both reach the inside state, signposts and the
+aimed name plate draw, the inside header lists the places inside. No console errors (one 404 for `favicon.ico`).
+Screenshots `gsv:/data2/hunt-lab/cluster/shots/cleiden65k/`. The default world is still 7; the owner has not flown
+world 8 yet.
