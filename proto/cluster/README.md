@@ -391,3 +391,26 @@ layout, `03` near look, `04` breach at t = 0 … 1 and exit, `05` interiors, `06
 - Not done: the prototype's own shells are still the balloon kind. A tight shell there needs a new answer to "am I
   inside" (today that is the space enclosed by a skin two cells out) and the interior drawn smaller than its shell.
 - Checked in Chrome on studio; screenshots `gsv:/data2/hunt-lab/cluster/shots/tight/`.
+
+## 2026-11-19 (eighth round): story cubes, bridged shrink wrap with sliders, breach gallery
+
+- **Story cubes** (`story.js`, `cubes`): one instanced set of rounded cubes in the standard lit material from the first
+  stage to the last, replacing the cell layer, the parts layer and the flat voxel layer. A cube per cell of every
+  cluster's shape (19,316) starts in the map cell most of its images come from (`voxel-source.u16.bin`, from
+  `build_members.py`; 5,751 of the 14,688 map cells are some cube's source) and flies to its own cell. Cubes that share a
+  start cell nest inside each other, the majority cluster's outermost. The other 8,937 map cells get a cube too, which
+  flies to its majority cluster's cell and ends tucked inside the cube there. Nothing is swapped or popped on the way.
+- **Shrink wrap** (`build_hull.py`, `membrane.js` `wrapSurface`): the closed shape is the cluster's cells with dents up
+  to a third of the grid filled (round probe), pieces still apart tied by shortest bridges (42 of 145 clusters), holes
+  filled. Median 1.11 times the cluster's own cells, at most 3.65. Every corner of the surface carries which way is
+  out, so one mesh sits at any distance: 0 on the cubes, 1 one cube off, 3 about where the balloon was. Sliders: wrap
+  distance and wrap opacity. The old tight / balloon switch and the balloon glass layer are gone from the story page;
+  `shapes.html` still has them.
+- **Breach gallery** (`breach.html`, `breach.js`): the eight clusters of the shapes page. Outside: the wrap with the
+  cluster's 128 pictures (near strips of `build_faces2.py`), presets tight / one cube / balloon, distance, opacity,
+  pictures on or off. Breach: the camera goes through the wrap to just inside the wall (found by marching through the
+  closed shape) and the leaves, cubes with their own pictures from the interior atlas, are drawn at `room inside` of
+  their size about the cluster's centre of mass. From inside the wrap is glass. This is a study page: the prototype's
+  own shells and breach are unchanged.
+- Checked in Chrome on studio from screenshots: story stages 2 to 6 and three wrap distances; breach gallery outside at
+  three distances, glass, breached, expanded. Screenshots `gsv:/data2/hunt-lab/cluster/shots/{story3,breachg}/`.

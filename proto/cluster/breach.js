@@ -1,0 +1,155 @@
+/** A cluster from outside and breached, on the eight clusters of the shapes page (British Library, 65K-centroid world).
+ *  A place to judge the shrink-wrap displays and the breach before they go into the prototype:
+ *    outside   the shrink wrap (build_hull.py) carrying the cluster's 128 pictures (the near strip of build_faces2.py),
+ *              at any distance from the cubes (0 tight, 1 one cube, 3 the old balloon) and any opacity
+ *    breached  the camera goes through the wrap and stops just inside it; the leaves (cubes sized by image count, one of
+ *              the leaf's pictures on each face) are drawn at `room` of their real size about the middle, so there is
+ *              air between them and the wall however tight the wrap is; from inside the wrap is plain glass
+ *  One WebGL canvas behind the page, one scissored viewport per panel (as shapes.js). */
+import * as THREE from 'three';
+import { loadWorld, loadNames, applyNaming, AUX_ROOT } from './world.js';
+import { hullOf, wrapSurface, DIRS } from './membrane.js';
+
+const $ = id => document.getElementById(id);
+const fmt = n => Number(n).toLocaleString('en-US');
+const WORLD = new URLSearchParams(location.hash.slice(1)).get('world') || 'world-v2-cleiden65k';
+const ss = (a, b, x) => { const v = Math.min(1, Math.max(0, (x - a) / (b - a))); return v * v * (3 - 2 * v); };
+const get = (path, kind = 'arrayBuffer') => fetch(AUX_ROOT + path).then(r => { if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`); return r[kind](); });
+const tex = url => new THREE.TextureLoader().loadAsync(url).then(t => { t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; return t; });
+
+let world, gallery, hullIndex, hullCells, facesInfo;
+try {
+  world = await loadWorld(WORLD);
+  [gallery, hullIndex, hullCells, facesInfo] = await Promise.all([get(`members/${WORLD}/gallery.json`, 'json'), get(`shapes/${WORLD}/hull.json`, 'json'), get(`shapes/${WORLD}/hull.bin`).then(b => new Uint8Array(b)), get(`faces/${WORLD}/faces.json`, 'json'),
+    loadNames(world).then(() => applyNaming(world, 'places'), () => {})]);
+} catch (err) { $('loading').textContent = `could not load ${WORLD}: ${err.message}`; throw err; }
+
+const canvas = $('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setClearColor(0x000000, 0);
+const K = { dist: 0.3, alpha: 0.4, room: 0.6, pics: 1, breach: 0 };          // the shared knobs; breach 0 outside .. 1 inside
+let going = 0;                                                               // where breach is heading
+
+const wrapMat = (map, color) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  uniforms: { uDist: { value: 0 }, uOpacity: { value: 0.4 }, uPics: { value: 1 }, uIn: { value: 0 }, uMap: { value: map }, uColor: { value: color } },
+  vertexShader: `attribute vec3 aPush; attribute vec2 aPic; uniform float uDist; varying vec2 vUv, vPic; varying vec3 vN, vV;
+    void main(){ vUv = uv; vPic = aPic; vN = normalMatrix * normal; vec4 v = modelViewMatrix * vec4(position + aPush * uDist, 1.); vV = -v.xyz; gl_Position = projectionMatrix * v; }`,
+  fragmentShader: `uniform sampler2D uMap; uniform vec3 uColor; uniform float uOpacity, uPics, uIn; varying vec2 vUv, vPic; varying vec3 vN, vV;
+    void main(){ vec2 e = min(vUv, 1. - vUv); float line = 1. - smoothstep(.02, .06, min(e.x, e.y));
+      vec3 n = normalize(vN); float l = .62 + .38 * abs(dot(n, normalize(vec3(-.4, .75, .52)))); float fres = pow(1. - abs(dot(n, normalize(vV))), 2.);
+      float pics = uPics * (1. - uIn);                                          // from inside the wrap is glass, so the leaves are what you look at
+      vec3 glass = mix(uColor, vec3(1.), .5) * l, picture = texture2D(uMap, vPic).rgb * (.82 + .18 * l);
+      vec3 c = mix(mix(glass, picture, pics), uColor * (1.05 + .25 * l), line);
+      float a = mix(clamp(uOpacity + .2 * fres * uOpacity, 0., 1.), 1., pics); a = mix(a, clamp(uOpacity * 1.6 + .2, a, 1.), line); a = mix(a, min(a, .28 + .3 * line), uIn);
+      gl_FragColor = vec4(c, a);
+      #include <colorspace_fragment>
+    }` });
+// a leaf: a cube whose faces each show one of the leaf's pictures (tiles of the interior atlas), lit from the upper left
+const leafMat = map => new THREE.ShaderMaterial({ uniforms: { uMap: { value: map }, uPer: { value: 32 } },
+  vertexShader: `attribute vec3 aPos; attribute float aEdge, aTile, aTiles, aFull; uniform float uPer; varying vec2 vUv; varying vec3 vN; varying float vFull;
+    void main(){ float f = normal.x > .5 ? 0. : normal.x < -.5 ? 1. : normal.y > .5 ? 2. : normal.y < -.5 ? 3. : normal.z > .5 ? 4. : 5.;
+      float t = aTile + mod(f, max(1., aTiles)); vec2 ij = vec2(mod(t, uPer), floor(t / uPer));
+      vUv = (ij + vec2(uv.x, 1. - uv.y) * .96 + .02) / uPer; vN = normalMatrix * normal; vFull = aFull;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(aPos + position * aEdge, 1.); }`,
+  fragmentShader: `uniform sampler2D uMap; varying vec2 vUv; varying vec3 vN; varying float vFull;
+    void main(){ float l = .55 + .5 * max(dot(normalize(vN), normalize(vec3(-.4, .75, .52))), 0.);
+      gl_FragColor = vec4(texture2D(uMap, vUv).rgb * l * (.85 + .25 * vFull), 1.);
+      #include <colorspace_fragment>
+    }` });
+const frameGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(2, 2, 2));
+
+const tiles = [];
+async function build(pick) {
+  const c = world.clusters[pick.index], rec = gallery.clusters[pick.index], h = hullIndex.clusters[pick.index];
+  const meta = await fetch(world.base + c.interior.meta).then(r => r.json()), g = meta.grid, cell = 2 / g, per = meta.tilesPerSide, page = per * per;
+  const [near, ...pages] = await Promise.all([tex(`${AUX_ROOT}faces/${WORLD}/near/${c.id}.webp`), ...Array.from({ length: meta.atlasPages }, (_, p) => tex(`${world.base}atlas/${c.id}-${p}.webp`))]);
+  const scene = new THREE.Scene(), root = new THREE.Group(); scene.add(root);
+  // the wrap, in the cluster's unit space (its interior cube is [-1, 1]³)
+  const hull = hullOf(hullCells.subarray(h.off * 4, (h.off + h.n) * 4), h.G, h.pad), S = wrapSurface(hull), T = facesInfo.tiles, span = facesInfo.span || 1;
+  const pos = new Float32Array(S.faces * 12), push = new Float32Array(S.faces * 12), nor = new Float32Array(S.faces * 12), pic = new Float32Array(S.faces * 8), idx = [];
+  for (let f = 0; f < S.faces; f++) { const hsh = (f * 7 + 13) >>> 0, block = hsh % span, tile = (Math.imul(hsh, 2654435761) >>> 8) % (T * T);
+    for (let k = 0; k < 4; k++) { const o = f * 12 + k * 3; for (let a = 0; a < 3; a++) { pos[o + a] = S.pos[o + a] / g * 2 - 1; push[o + a] = S.push[o + a] * cell; nor[o + a] = DIRS[S.dir[f]][a]; }
+      pic[f * 8 + k * 2] = (block + ((tile % T) + 0.02 + S.uv[f * 8 + k * 2] * 0.96) / T) / span; pic[f * 8 + k * 2 + 1] = (Math.floor(tile / T) + 0.02 + S.uv[f * 8 + k * 2 + 1] * 0.96) / T; }
+    idx.push(f * 4, f * 4 + 1, f * 4 + 2, f * 4, f * 4 + 2, f * 4 + 3); }
+  const wg = new THREE.BufferGeometry(); wg.setIndex(idx);
+  for (const [k, arr, w] of [['position', pos, 3], ['aPush', push, 3], ['normal', nor, 3], ['uv', S.uv, 2], ['aPic', pic, 2]]) wg.setAttribute(k, new THREE.BufferAttribute(arr, w));
+  const wrap = new THREE.Mesh(wg, wrapMat(near, new THREE.Color().setHSL((pick.index * 0.61803398875) % 1, 0.62, 0.6))); wrap.frustumCulled = false; wrap.renderOrder = 2; root.add(wrap);
+  // the leaves, one mesh per page of the interior atlas, in a group that is drawn smaller once you are inside
+  const inside = new THREE.Group(); root.add(inside);
+  const top = meta.leaves.map(l => l.count).sort((a, b) => a - b)[Math.floor(meta.leaves.length * 0.95)] || 1, centre = new THREE.Vector3(); let mass = 0;
+  for (const l of meta.leaves) { for (let a = 0; a < 3; a++) centre.setComponent(a, centre.getComponent(a) + (-1 + (l.cell[a] + 0.5) * cell) * l.count); mass += l.count; } centre.divideScalar(mass);
+  pages.forEach((map, p) => {
+    const ls = meta.leaves.filter(l => l.tiles > 0 && Math.floor(l.tile / page) === p), n = ls.length; if (!n) return;
+    const aPos = new Float32Array(n * 3), aEdge = new Float32Array(n), aTile = new Float32Array(n), aTiles = new Float32Array(n), aFull = new Float32Array(n);
+    ls.forEach((l, j) => { for (let a = 0; a < 3; a++) aPos[j * 3 + a] = -1 + (l.cell[a] + 0.5) * cell - centre.getComponent(a);
+      const full = Math.min(1, l.count / top); aFull[j] = full; aEdge[j] = cell * (0.5 + 0.44 * Math.cbrt(full)); aTile[j] = l.tile % page; aTiles[j] = Math.min(l.tiles, 6, page - aTile[j]); });
+    const ig = new THREE.InstancedBufferGeometry().copy(new THREE.BoxGeometry(1, 1, 1)); ig.instanceCount = n;
+    for (const [k, arr, w] of [['aPos', aPos, 3], ['aEdge', aEdge, 1], ['aTile', aTile, 1], ['aTiles', aTiles, 1], ['aFull', aFull, 1]]) ig.setAttribute(k, new THREE.InstancedBufferAttribute(arr, w));
+    const mat = leafMat(map); mat.uniforms.uPer.value = per; const mesh = new THREE.Mesh(ig, mat); mesh.frustumCulled = false; inside.add(mesh);
+  });
+  inside.position.copy(centre);
+  const frame = new THREE.LineSegments(frameGeo, new THREE.LineBasicMaterial({ color: 0xf6c98b, transparent: true, opacity: 0.12, depthWrite: false })); root.add(frame);
+  // how far the wall is from the middle along a direction, in unit space: march through the closed shape
+  const G = hull.G, solidAt = p => { const x = Math.floor((p.x + 1) / cell + hull.pad), y = Math.floor((p.y + 1) / cell + hull.pad), z = Math.floor((p.z + 1) / cell + hull.pad); return x >= 0 && y >= 0 && z >= 0 && x < G && y < G && z < G && hull.solid[x + G * (y + G * z)]; };
+  const probe = new THREE.Vector3(), wallAlong = dir => { let t = 0; for (; t < 4; t += cell / 4) if (!solidAt(probe.copy(centre).addScaledVector(dir, t))) break; return t; };
+
+  const el = document.createElement('section'); el.className = 'tile';
+  el.innerHTML = `<div class="head"><div><div class="why"></div><div class="name"></div></div><button class="big" type="button" title="Fill the window with this panel">expand</button></div><div class="view"></div><div class="foot"></div>`;
+  el.querySelector('.why').textContent = pick.why; el.querySelector('.name').textContent = c.label;
+  const t = { el, view: el.querySelector('.view'), foot: el.querySelector('.foot'), scene, root, camera: new THREE.PerspectiveCamera(32, 1, 0.02, 400), wrap, inside, frame, rec, h, c, g, cell, centre, wallAlong, faces: S.faces, leaves: meta.leaves.length,
+    theta: 0.6 + tiles.length * 0.7, phi: 0.3, drag: null, idle: 0, reach: 1.9 };
+  el.querySelector('.big').onclick = () => { const on = !el.classList.contains('focus'); document.querySelectorAll('.tile.focus').forEach(x => x.classList.remove('focus')); el.classList.toggle('focus', on); document.body.classList.toggle('focused', on); el.querySelector('.big').textContent = on ? 'back to all' : 'expand'; if (on) document.body.style.setProperty('--bar', $('bar').offsetHeight + 'px'); };
+  t.view.addEventListener('pointerdown', e => { t.drag = { x: e.clientX, y: e.clientY }; t.view.setPointerCapture(e.pointerId); });
+  t.view.addEventListener('pointermove', e => { if (!t.drag) return; const k = K.breach > 0.5 ? -1 : 1; t.theta -= (e.clientX - t.drag.x) * 0.008 * k; t.phi = Math.max(-1.3, Math.min(1.3, t.phi + (e.clientY - t.drag.y) * 0.006 * k)); t.drag = { x: e.clientX, y: e.clientY }; t.idle = 0; });
+  for (const ev of ['pointerup', 'pointercancel']) t.view.addEventListener(ev, () => { t.drag = null; });
+  return t;
+}
+for (const t of await Promise.all(gallery.picks.map(build))) { tiles.push(t); $('grid').append(t.el); }
+$('loading').remove();
+
+function apply() {
+  const b = K.breach, inside = ss(0.45, 0.6, b);
+  for (const t of tiles) {
+    const u = t.wrap.material.uniforms; u.uDist.value = K.dist; u.uOpacity.value = K.alpha; u.uPics.value = K.pics; u.uIn.value = inside;
+    t.wrap.material.depthWrite = K.pics > 0.5 && inside < 0.5;
+    t.inside.scale.setScalar(1 + (K.room - 1) * ss(0.2, 0.9, b)); t.frame.material.opacity = 0.12 * (1 - b);
+    const br = t.h.bridges, state = b > 0.5 ? `Inside: ${fmt(t.leaves)} leaves drawn at ${Math.round(K.room * 100)}% of their size, so the nearest wall is never on top of you.` : `Outside: ${fmt(t.faces)} squares of wrap, each with one of ${facesInfo.tiles * facesInfo.tiles * (facesInfo.span || 1)} pictures.`;
+    t.foot.textContent = `${fmt(t.rec.count)} images. ${state}${b <= 0.5 && br ? ` The wrap bridges ${t.h.pieces} separate pieces.` : ''}`;
+  }
+  $('breach').setAttribute('aria-pressed', going > 0.5); $('breach').textContent = going > 0.5 ? 'back out' : 'breach';
+  $('pics').setAttribute('aria-pressed', K.pics > 0.5);
+  for (const [id, k] of [['dist', 'dist'], ['alpha', 'alpha'], ['room', 'room']]) { $(id).value = K[k]; $(id + '-v').textContent = Number(K[k]).toFixed(2); }
+  for (const bt of document.querySelectorAll('[data-dist]')) bt.setAttribute('aria-pressed', Math.abs(Number(bt.dataset.dist) - K.dist) < 0.01);
+  $('caption').textContent = b > 0.5 ? 'Inside. The wrap is glass from this side; the leaves are cubes sized by how many images they hold, with a few of those images on their faces. “Room inside” draws them smaller about the middle of the cluster.'
+    : `Outside. The wrap sits ${K.dist < 0.03 ? 'on the cubes' : `${K.dist.toFixed(2)} of a cube off the cubes`}${K.pics > 0.5 ? ', each square showing one picture inside a line of the cluster’s colour' : ' as tinted glass, with the leaves visible through it'}. Press breach to go in.`;
+}
+$('breach').onclick = () => { going = going > 0.5 ? 0 : 1; apply(); };
+$('pics').onclick = () => { K.pics = K.pics > 0.5 ? 0 : 1; apply(); };
+for (const [id, k] of [['dist', 'dist'], ['alpha', 'alpha'], ['room', 'room']]) $(id).oninput = e => { K[k] = Number(e.target.value); apply(); };
+for (const bt of document.querySelectorAll('[data-dist]')) bt.onclick = () => { K.dist = Number(bt.dataset.dist); apply(); };
+addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); $('breach').click(); } });
+
+const clock = new THREE.Timer(), still = matchMedia('(prefers-reduced-motion: reduce)').matches, dir = new THREE.Vector3(), out = new THREE.Vector3(), inn = new THREE.Vector3();
+function frame() {
+  requestAnimationFrame(frame);
+  clock.update(); const dt = Math.min(0.05, clock.getDelta());
+  if (K.breach !== going) { K.breach = going > K.breach ? Math.min(going, K.breach + dt / 1.5) : Math.max(going, K.breach - dt / 1.1); apply(); }
+  const w = innerWidth, h = innerHeight; if (canvas.width !== Math.floor(w * renderer.getPixelRatio()) || canvas.height !== Math.floor(h * renderer.getPixelRatio())) renderer.setSize(w, h, false);
+  renderer.setScissorTest(false); renderer.clear(); renderer.setScissorTest(true);
+  const e = ss(0, 1, K.breach);
+  for (const t of tiles) {
+    if (document.body.classList.contains('focused') && !t.el.classList.contains('focus')) continue;
+    const r = t.view.getBoundingClientRect(); if (r.bottom < 0 || r.top > h || r.width < 2) continue;
+    t.idle += dt; if (!t.drag && !still && t.idle > 1.5) t.theta += dt * (K.breach > 0.5 ? 0.05 : 0.12);
+    dir.set(Math.sin(t.theta) * Math.cos(t.phi), Math.sin(t.phi), Math.cos(t.theta) * Math.cos(t.phi));
+    // outside: far enough to take the wrap in. inside: just within the wall on the side you came from, looking across the room
+    const reach = (1.9 + K.dist * 2 / t.g * 1.6) / Math.tan(THREE.MathUtils.degToRad(16)) / Math.min(1, r.width / r.height);
+    out.copy(t.centre).addScaledVector(dir, reach); inn.copy(t.centre).addScaledVector(dir, Math.max(0.05, t.wallAlong(dir) + K.dist * t.cell - t.cell * 0.6));
+    t.camera.position.lerpVectors(out, inn, e); t.camera.lookAt(t.centre);
+    t.camera.fov = 32 + 38 * e; t.camera.aspect = r.width / r.height; t.camera.updateProjectionMatrix();
+    renderer.setViewport(r.left, h - r.bottom, r.width, r.height); renderer.setScissor(r.left, h - r.bottom, r.width, r.height);
+    renderer.render(t.scene, t.camera);
+  }
+}
+apply(); frame();
+window.breachLab = { tiles, K, set(k, v) { K[k] = v; if (k === 'breach') going = v; apply(); }, go(v) { going = v; apply(); } };
