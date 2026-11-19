@@ -12,7 +12,7 @@ import { createFlyControls } from 'shared/fly-controls.js';
 import { loadWorld, loadTopAtlas, loadHulls, loadShapes, loadFaceAtlas, loadMapGrid, AUX_ROOT } from './world.js';
 import { createTop } from './top.js';
 import { SCHEMA } from './knobs.js';
-import { hullOf, wrapSurface, DIRS } from './membrane.js';
+import { hullOf, growShape, wrapSurface, DIRS } from './membrane.js';
 
 const $ = id => document.getElementById(id);
 const fmt = n => Number(n).toLocaleString('en-US');
@@ -104,30 +104,16 @@ const cubes = (() => {
 })();
 
 // ---- the shrink wrap ------------------------------------------------------------------------------------------------------
-// One mesh for all clusters. Every corner knows which way is out (aPush, in metres per cell of distance), so the whole
-// surface can sit on the cubes (0), one cube off, or further, without being rebuilt. Squares keep lines in the cluster's
-// colour; with pictures on, each square's picture fades in where it is (from the cluster's blocks of the face atlas).
+// One mesh for all clusters, made only of flat unit squares at right angles: the surface of each cluster's closed shape
+// grown by a whole number of cubes (0 on the cubes, 1 one cube off, ... 3 about where the balloon was). Changing the
+// distance rebuilds the squares. Squares keep lines in the cluster's colour; with pictures on, each square's picture
+// fades in where it is (from the cluster's blocks of the face atlas).
 const wrapper = (() => {
-  const pos = [], push = [], nor = [], uv = [], pic = [], col = [], delta = [], idx = []; let faces = 0;
-  const F = world.faces, bu = F.cellPx / F.width, bv = F.cellPx / F.height, span = F.span > 1 ? F.span : 1, T = F.tiles;
-  hullIndex.clusters.forEach((h, c) => {
-    const it = loose.solidItems[c]; if (!it) return;
-    const S = wrapSurface(hullOf(hullCells.subarray(h.off * 4, (h.off + h.n) * 4), h.G, h.pad)), g = h.g, cell = 2 * it.size / g, d = [0, 1, 2].map(a => places.spaced[c * 3 + a] - places.map[c * 3 + a]);
-    for (let f = 0; f < S.faces; f++) {
-      const base = pos.length / 3, hsh = (f * 7 + c * 31) >>> 0, block = c * span + (hsh % span), tile = (Math.imul(hsh, 2654435761) >>> 8) % (T * T), x0 = (block % F.cols) * bu + (tile % T) * bu / T, y0 = Math.floor(block / F.cols) * bv + Math.floor(tile / T) * bv / T;
-      for (let k = 0; k < 4; k++) { const o = f * 12 + k * 3, u = S.uv[f * 8 + k * 2], v = S.uv[f * 8 + k * 2 + 1];
-        for (let a = 0; a < 3; a++) { pos.push(places.map[c * 3 + a] + (S.pos[o + a] / g * 2 - 1) * it.size); push.push(S.push[o + a] * cell); }
-        nor.push(...DIRS[S.dir[f]]); uv.push(u, v); pic.push(x0 + (0.02 + u * 0.96) * bu / T, y0 + (0.02 + v * 0.96) * bv / T); col.push(...it.color); delta.push(...d); }
-      idx.push(base, base + 1, base + 2, base, base + 2, base + 3); faces++;
-    }
-  });
-  const g = new THREE.BufferGeometry(); g.setIndex(idx);
-  for (const [k, arr, w] of [['position', pos, 3], ['aPush', push, 3], ['normal', nor, 3], ['uv', uv, 2], ['aPic', pic, 2], ['aColor', col, 3], ['aDelta', delta, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(arr, w));
-  const uniforms = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uShow: { value: 0 }, uPics: { value: 0 }, uSpace: { value: 0 }, uDist: { value: 0.3 }, uOpacity: { value: 0.4 }, uMap: { value: faceAtlas.texture } };
+  const uniforms = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uShow: { value: 0 }, uPics: { value: 0 }, uSpace: { value: 0 }, uOpacity: { value: 0.4 }, uMap: { value: faceAtlas.texture } };
   const mat = new THREE.ShaderMaterial({ uniforms, fog: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-    vertexShader: /* glsl */`attribute vec3 aColor, aDelta, aPush; attribute vec2 aPic; uniform float uSpace, uDist, uShow; varying vec2 vUv, vPic; varying vec3 vN, vV, vColor; varying float vViewZ;
+    vertexShader: /* glsl */`attribute vec3 aColor, aDelta; attribute vec2 aPic; uniform float uSpace; varying vec2 vUv, vPic; varying vec3 vN, vV, vColor; varying float vViewZ;
       void main(){ vUv = uv; vPic = aPic; vN = normalMatrix * normal; vColor = aColor;
-        vec4 v = modelViewMatrix * vec4(position + aPush * uDist * uShow + aDelta * uSpace, 1.); vV = -v.xyz; vViewZ = -v.z; gl_Position = projectionMatrix * v; }`,
+        vec4 v = modelViewMatrix * vec4(position + aDelta * uSpace, 1.); vV = -v.xyz; vViewZ = -v.z; gl_Position = projectionMatrix * v; }`,
     fragmentShader: /* glsl */`uniform vec3 fogColor; uniform float fogNear, fogFar, uShow, uPics, uOpacity; uniform sampler2D uMap; varying vec2 vUv, vPic; varying vec3 vN, vV, vColor; varying float vViewZ;
       void main(){ if (uShow < .01) discard; vec2 e = min(vUv, 1. - vUv); float line = 1. - smoothstep(.02, .06, min(e.x, e.y));
         vec3 n = normalize(vN); float l = .62 + .38 * abs(dot(n, normalize(vec3(-.45, .75, .35)))); float fres = pow(1. - abs(dot(n, normalize(vV))), 2.);
@@ -138,8 +124,31 @@ const wrapper = (() => {
         gl_FragColor = vec4(mix(c, fogColor, smoothstep(fogNear, fogFar, vViewZ)), a * uShow);
         #include <colorspace_fragment>
       }` });
-  const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = 3; mesh.visible = false; worldRoot.add(mesh);
-  return { mesh, mat, uniforms, faces };
+  const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat); mesh.frustumCulled = false; mesh.renderOrder = 3; mesh.visible = false; worldRoot.add(mesh);
+  const F = world.faces, bu = F.cellPx / F.width, bv = F.cellPx / F.height, span = F.span > 1 ? F.span : 1, T = F.tiles;
+  const closed = hullIndex.clusters.map(h => hullOf(hullCells.subarray(h.off * 4, (h.off + h.n) * 4), h.G, h.pad));
+  const api = { mesh, mat, uniforms, faces: 0, dist: -1,
+    /** rebuild the squares `d` cubes off the cubes */
+    setDist(d) {
+      d = Math.max(0, Math.min(3, Math.round(d))); if (d === api.dist) return; api.dist = d;
+      const pos = [], nor = [], uv = [], pic = [], col = [], delta = [], idx = []; let faces = 0;
+      hullIndex.clusters.forEach((h, c) => {
+        const it = loose.solidItems[c]; if (!it) return;
+        const S = wrapSurface(growShape(closed[c], d)), g = h.g, dl = [0, 1, 2].map(a => places.spaced[c * 3 + a] - places.map[c * 3 + a]);
+        for (let f = 0; f < S.faces; f++) {
+          const base = pos.length / 3, hsh = (f * 7 + c * 31) >>> 0, block = c * span + (hsh % span), tile = (Math.imul(hsh, 2654435761) >>> 8) % (T * T), x0 = (block % F.cols) * bu + (tile % T) * bu / T, y0 = Math.floor(block / F.cols) * bv + Math.floor(tile / T) * bv / T;
+          for (let k = 0; k < 4; k++) { const o = f * 12 + k * 3, u = S.uv[f * 8 + k * 2], v = S.uv[f * 8 + k * 2 + 1];
+            for (let a = 0; a < 3; a++) pos.push(places.map[c * 3 + a] + (S.pos[o + a] / g * 2 - 1) * it.size);
+            nor.push(...DIRS[S.dir[f]]); uv.push(u, v); pic.push(x0 + (0.02 + u * 0.96) * bu / T, y0 + (0.02 + v * 0.96) * bv / T); col.push(...it.color); delta.push(...dl); }
+          idx.push(base, base + 1, base + 2, base, base + 2, base + 3); faces++;
+        }
+      });
+      const g = new THREE.BufferGeometry(); g.setIndex(idx);
+      for (const [k, arr, w] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['aPic', pic, 2], ['aColor', col, 3], ['aDelta', delta, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(arr, w));
+      mesh.geometry.dispose(); mesh.geometry = g; api.faces = faces;
+    } };
+  api.setDist(1);
+  return api;
 })();
 
 // where to stand to take in a layout: its centre of mass and the distance that holds 95% of it
@@ -158,7 +167,7 @@ const off = new Float32Array(n * 3), ss = (a, b, x) => { const v = Math.min(1, M
 function apply() {
   const paint = pictures === null ? cur.paint : pictures ? 0 : 1, pics = (1 - paint) * ss(0.9, 1, cur.shell);
   U.uMove.value = cur.move; U.uTint.value = cur.tint; U.uSpace.value = cur.space;
-  // the wrap fades in and settles out to its distance; with pictures on they fade in where the wrap is
+  // the wrap fades in where it is; with pictures on they fade in on it
   wrapper.uniforms.uShow.value = ss(0, 0.9, cur.shell); wrapper.uniforms.uPics.value = pics; wrapper.uniforms.uSpace.value = cur.space;
   wrapper.mat.depthWrite = pics > 0.5 || wrapper.uniforms.uOpacity.value > 0.97; wrapper.mesh.visible = cur.shell > 0.002;
   for (let i = 0; i < n * 3; i++) off[i] = cur.pos[i] - places.map[i];
@@ -192,12 +201,10 @@ let playing = false, wait = 0;
 const sync = () => $('play').setAttribute('aria-pressed', playing);
 $('play').onclick = () => { playing = !playing; wait = 0; sync(); if (playing && index === STAGES.length - 1) go(0); };
 const syncPictures = () => $('pictures').setAttribute('aria-pressed', pictures === null ? STAGES[index].paint === 0 : pictures);
-// the wrap's two sliders: how far from the cubes (in cubes: 0 on them, 3 is the old balloon) and how solid
+// the wrap's two sliders: how far from the cubes, in whole cubes (0 on them, 3 about where the balloon was), and how solid
 const hash0 = new URLSearchParams(location.hash.slice(1));
-for (const [id, key, def] of [['wrap-dist', 'uDist', 0.3], ['wrap-alpha', 'uOpacity', 0.4]]) {
-  const el = $(id), out = $(id + '-v'), set = v => { wrapper.uniforms[key].value = v; out.textContent = Number(v).toFixed(2); apply(); };
-  el.value = hash0.get(id) ?? def; el.oninput = () => set(Number(el.value)); set(Number(el.value));
-}
+{ const el = $('wrap-dist'), out = $('wrap-dist-v'), set = v => { wrapper.setDist(v); out.textContent = String(wrapper.dist); apply(); }; el.value = hash0.get('wrap-dist') ?? 1; el.oninput = () => set(Number(el.value)); set(Number(el.value)); }
+{ const el = $('wrap-alpha'), out = $('wrap-alpha-v'), set = v => { wrapper.uniforms.uOpacity.value = v; out.textContent = v.toFixed(2); apply(); }; el.value = hash0.get('wrap-alpha') ?? 0.4; el.oninput = () => set(Number(el.value)); set(Number(el.value)); }
 $('pictures').onclick = () => { const on = pictures === null ? STAGES[index].paint === 0 : pictures; pictures = !on; syncPictures(); apply(); };
 
 const raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2(), touch = matchMedia('(pointer: coarse)').matches;

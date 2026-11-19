@@ -8,7 +8,7 @@
  *  One WebGL canvas behind the page, one scissored viewport per panel (as shapes.js). */
 import * as THREE from 'three';
 import { loadWorld, loadNames, applyNaming, AUX_ROOT } from './world.js';
-import { hullOf, wrapSurface, DIRS } from './membrane.js';
+import { hullOf, growShape, wrapSurface, DIRS } from './membrane.js';
 
 const $ = id => document.getElementById(id);
 const fmt = n => Number(n).toLocaleString('en-US');
@@ -27,13 +27,13 @@ try {
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setClearColor(0x000000, 0);
-const K = { dist: 0.3, alpha: 0.4, room: 0.6, pics: 1, breach: 0 };          // the shared knobs; breach 0 outside .. 1 inside
+const K = { dist: 1, alpha: 0.4, room: 0.3, pics: 1, breach: 0 };          // the shared knobs; breach 0 outside .. 1 inside
 let going = 0;                                                               // where breach is heading
 
 const wrapMat = (map, color) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-  uniforms: { uDist: { value: 0 }, uOpacity: { value: 0.4 }, uPics: { value: 1 }, uIn: { value: 0 }, uMap: { value: map }, uColor: { value: color } },
-  vertexShader: `attribute vec3 aPush; attribute vec2 aPic; uniform float uDist; varying vec2 vUv, vPic; varying vec3 vN, vV;
-    void main(){ vUv = uv; vPic = aPic; vN = normalMatrix * normal; vec4 v = modelViewMatrix * vec4(position + aPush * uDist, 1.); vV = -v.xyz; gl_Position = projectionMatrix * v; }`,
+  uniforms: { uOpacity: { value: 0.4 }, uPics: { value: 1 }, uIn: { value: 0 }, uMap: { value: map }, uColor: { value: color } },
+  vertexShader: `attribute vec2 aPic; varying vec2 vUv, vPic; varying vec3 vN, vV;
+    void main(){ vUv = uv; vPic = aPic; vN = normalMatrix * normal; vec4 v = modelViewMatrix * vec4(position, 1.); vV = -v.xyz; gl_Position = projectionMatrix * v; }`,
   fragmentShader: `uniform sampler2D uMap; uniform vec3 uColor; uniform float uOpacity, uPics, uIn; varying vec2 vUv, vPic; varying vec3 vN, vV;
     void main(){ vec2 e = min(vUv, 1. - vUv); float line = 1. - smoothstep(.02, .06, min(e.x, e.y));
       vec3 n = normalize(vN); float l = .62 + .38 * abs(dot(n, normalize(vec3(-.4, .75, .52)))); float fres = pow(1. - abs(dot(n, normalize(vV))), 2.);
@@ -64,16 +64,23 @@ async function build(pick) {
   const meta = await fetch(world.base + c.interior.meta).then(r => r.json()), g = meta.grid, cell = 2 / g, per = meta.tilesPerSide, page = per * per;
   const [near, ...pages] = await Promise.all([tex(`${AUX_ROOT}faces/${WORLD}/near/${c.id}.webp`), ...Array.from({ length: meta.atlasPages }, (_, p) => tex(`${world.base}atlas/${c.id}-${p}.webp`))]);
   const scene = new THREE.Scene(), root = new THREE.Group(); scene.add(root);
-  // the wrap, in the cluster's unit space (its interior cube is [-1, 1]³)
-  const hull = hullOf(hullCells.subarray(h.off * 4, (h.off + h.n) * 4), h.G, h.pad), S = wrapSurface(hull), T = facesInfo.tiles, span = facesInfo.span || 1;
-  const pos = new Float32Array(S.faces * 12), push = new Float32Array(S.faces * 12), nor = new Float32Array(S.faces * 12), pic = new Float32Array(S.faces * 8), idx = [];
-  for (let f = 0; f < S.faces; f++) { const hsh = (f * 7 + 13) >>> 0, block = hsh % span, tile = (Math.imul(hsh, 2654435761) >>> 8) % (T * T);
-    for (let k = 0; k < 4; k++) { const o = f * 12 + k * 3; for (let a = 0; a < 3; a++) { pos[o + a] = S.pos[o + a] / g * 2 - 1; push[o + a] = S.push[o + a] * cell; nor[o + a] = DIRS[S.dir[f]][a]; }
-      pic[f * 8 + k * 2] = (block + ((tile % T) + 0.02 + S.uv[f * 8 + k * 2] * 0.96) / T) / span; pic[f * 8 + k * 2 + 1] = (Math.floor(tile / T) + 0.02 + S.uv[f * 8 + k * 2 + 1] * 0.96) / T; }
-    idx.push(f * 4, f * 4 + 1, f * 4 + 2, f * 4, f * 4 + 2, f * 4 + 3); }
-  const wg = new THREE.BufferGeometry(); wg.setIndex(idx);
-  for (const [k, arr, w] of [['position', pos, 3], ['aPush', push, 3], ['normal', nor, 3], ['uv', S.uv, 2], ['aPic', pic, 2]]) wg.setAttribute(k, new THREE.BufferAttribute(arr, w));
-  const wrap = new THREE.Mesh(wg, wrapMat(near, new THREE.Color().setHSL((pick.index * 0.61803398875) % 1, 0.62, 0.6))); wrap.frustumCulled = false; wrap.renderOrder = 2; root.add(wrap);
+  // the wrap, in the cluster's unit space (its interior cube is [-1, 1]³): flat unit squares on the closed shape grown by
+  // a whole number of cubes. Rebuilt when the distance changes.
+  const closed = hullOf(hullCells.subarray(h.off * 4, (h.off + h.n) * 4), h.G, h.pad), T = facesInfo.tiles, span = facesInfo.span || 1;
+  const wrap = new THREE.Mesh(new THREE.BufferGeometry(), wrapMat(near, new THREE.Color().setHSL((pick.index * 0.61803398875) % 1, 0.62, 0.6))); wrap.frustumCulled = false; wrap.renderOrder = 2; root.add(wrap);
+  const shape = { now: closed, dist: -1, faces: 0 };
+  const setDist = d => {
+    d = Math.max(0, Math.min(3, Math.round(d))); if (d === shape.dist) return; shape.dist = d; shape.now = growShape(closed, d);
+    const S = wrapSurface(shape.now), pos = new Float32Array(S.faces * 12), nor = new Float32Array(S.faces * 12), pic = new Float32Array(S.faces * 8), idx = [];
+    for (let f = 0; f < S.faces; f++) { const hsh = (f * 7 + 13) >>> 0, block = hsh % span, tile = (Math.imul(hsh, 2654435761) >>> 8) % (T * T);
+      for (let k = 0; k < 4; k++) { const o = f * 12 + k * 3; for (let a = 0; a < 3; a++) { pos[o + a] = S.pos[o + a] / g * 2 - 1; nor[o + a] = DIRS[S.dir[f]][a]; }
+        pic[f * 8 + k * 2] = (block + ((tile % T) + 0.02 + S.uv[f * 8 + k * 2] * 0.96) / T) / span; pic[f * 8 + k * 2 + 1] = (Math.floor(tile / T) + 0.02 + S.uv[f * 8 + k * 2 + 1] * 0.96) / T; }
+      idx.push(f * 4, f * 4 + 1, f * 4 + 2, f * 4, f * 4 + 2, f * 4 + 3); }
+    const wg = new THREE.BufferGeometry(); wg.setIndex(idx);
+    for (const [k, arr, w] of [['position', pos, 3], ['normal', nor, 3], ['uv', S.uv, 2], ['aPic', pic, 2]]) wg.setAttribute(k, new THREE.BufferAttribute(arr, w));
+    wrap.geometry.dispose(); wrap.geometry = wg; shape.faces = S.faces;
+  };
+  setDist(K.dist);
   // the leaves, one mesh per page of the interior atlas, in a group that is drawn smaller once you are inside
   const inside = new THREE.Group(); root.add(inside);
   const top = meta.leaves.map(l => l.count).sort((a, b) => a - b)[Math.floor(meta.leaves.length * 0.95)] || 1, centre = new THREE.Vector3(); let mass = 0;
@@ -90,13 +97,13 @@ async function build(pick) {
   inside.position.copy(centre);
   const frame = new THREE.LineSegments(frameGeo, new THREE.LineBasicMaterial({ color: 0xf6c98b, transparent: true, opacity: 0.12, depthWrite: false })); root.add(frame);
   // how far the wall is from the middle along a direction, in unit space: march through the closed shape
-  const G = hull.G, solidAt = p => { const x = Math.floor((p.x + 1) / cell + hull.pad), y = Math.floor((p.y + 1) / cell + hull.pad), z = Math.floor((p.z + 1) / cell + hull.pad); return x >= 0 && y >= 0 && z >= 0 && x < G && y < G && z < G && hull.solid[x + G * (y + G * z)]; };
+  const solidAt = p => { const { G, pad, solid } = shape.now, x = Math.floor((p.x + 1) / cell + pad), y = Math.floor((p.y + 1) / cell + pad), z = Math.floor((p.z + 1) / cell + pad); return x >= 0 && y >= 0 && z >= 0 && x < G && y < G && z < G && solid[x + G * (y + G * z)]; };
   const probe = new THREE.Vector3(), wallAlong = dir => { let t = 0; for (; t < 4; t += cell / 4) if (!solidAt(probe.copy(centre).addScaledVector(dir, t))) break; return t; };
 
   const el = document.createElement('section'); el.className = 'tile';
   el.innerHTML = `<div class="head"><div><div class="why"></div><div class="name"></div></div><button class="big" type="button" title="Fill the window with this panel">expand</button></div><div class="view"></div><div class="foot"></div>`;
   el.querySelector('.why').textContent = pick.why; el.querySelector('.name').textContent = c.label;
-  const t = { el, view: el.querySelector('.view'), foot: el.querySelector('.foot'), scene, root, camera: new THREE.PerspectiveCamera(32, 1, 0.02, 400), wrap, inside, frame, rec, h, c, g, cell, centre, wallAlong, faces: S.faces, leaves: meta.leaves.length,
+  const t = { el, view: el.querySelector('.view'), foot: el.querySelector('.foot'), scene, root, camera: new THREE.PerspectiveCamera(32, 1, 0.02, 400), wrap, inside, frame, rec, h, c, g, cell, centre, wallAlong, shape, setDist, leaves: meta.leaves.length,
     theta: 0.6 + tiles.length * 0.7, phi: 0.3, drag: null, idle: 0, reach: 1.9 };
   el.querySelector('.big').onclick = () => { const on = !el.classList.contains('focus'); document.querySelectorAll('.tile.focus').forEach(x => x.classList.remove('focus')); el.classList.toggle('focus', on); document.body.classList.toggle('focused', on); el.querySelector('.big').textContent = on ? 'back to all' : 'expand'; if (on) document.body.style.setProperty('--bar', $('bar').offsetHeight + 'px'); };
   t.view.addEventListener('pointerdown', e => { t.drag = { x: e.clientX, y: e.clientY }; t.view.setPointerCapture(e.pointerId); });
@@ -110,18 +117,18 @@ $('loading').remove();
 function apply() {
   const b = K.breach, inside = ss(0.45, 0.6, b);
   for (const t of tiles) {
-    const u = t.wrap.material.uniforms; u.uDist.value = K.dist; u.uOpacity.value = K.alpha; u.uPics.value = K.pics; u.uIn.value = inside;
+    t.setDist(K.dist); const u = t.wrap.material.uniforms; u.uOpacity.value = K.alpha; u.uPics.value = K.pics; u.uIn.value = inside;
     t.wrap.material.depthWrite = K.pics > 0.5 && inside < 0.5;
     t.inside.scale.setScalar(1 + (K.room - 1) * ss(0.2, 0.9, b)); t.frame.material.opacity = 0.12 * (1 - b);
-    const br = t.h.bridges, state = b > 0.5 ? `Inside: ${fmt(t.leaves)} leaves drawn at ${Math.round(K.room * 100)}% of their size, so the nearest wall is never on top of you.` : `Outside: ${fmt(t.faces)} squares of wrap, each with one of ${facesInfo.tiles * facesInfo.tiles * (facesInfo.span || 1)} pictures.`;
+    const br = t.h.bridges, state = b > 0.5 ? `Inside: ${fmt(t.leaves)} leaves drawn at ${Math.round(K.room * 100)}% of their size, so the nearest wall is never on top of you.` : `Outside: ${fmt(t.shape.faces)} squares of wrap, each with one of ${facesInfo.tiles * facesInfo.tiles * (facesInfo.span || 1)} pictures.`;
     t.foot.textContent = `${fmt(t.rec.count)} images. ${state}${b <= 0.5 && br ? ` The wrap bridges ${t.h.pieces} separate pieces.` : ''}`;
   }
   $('breach').setAttribute('aria-pressed', going > 0.5); $('breach').textContent = going > 0.5 ? 'back out' : 'breach';
   $('pics').setAttribute('aria-pressed', K.pics > 0.5);
-  for (const [id, k] of [['dist', 'dist'], ['alpha', 'alpha'], ['room', 'room']]) { $(id).value = K[k]; $(id + '-v').textContent = Number(K[k]).toFixed(2); }
+  for (const [id, k] of [['dist', 'dist'], ['alpha', 'alpha'], ['room', 'room']]) { $(id).value = K[k]; $(id + '-v').textContent = k === 'dist' ? String(K[k]) : Number(K[k]).toFixed(2); }
   for (const bt of document.querySelectorAll('[data-dist]')) bt.setAttribute('aria-pressed', Math.abs(Number(bt.dataset.dist) - K.dist) < 0.01);
   $('caption').textContent = b > 0.5 ? 'Inside. The wrap is glass from this side; the leaves are cubes sized by how many images they hold, with a few of those images on their faces. “Room inside” draws them smaller about the middle of the cluster.'
-    : `Outside. The wrap sits ${K.dist < 0.03 ? 'on the cubes' : `${K.dist.toFixed(2)} of a cube off the cubes`}${K.pics > 0.5 ? ', each square showing one picture inside a line of the cluster’s colour' : ' as tinted glass, with the leaves visible through it'}. Press breach to go in.`;
+    : `Outside. The wrap sits ${K.dist < 0.5 ? 'on the cubes' : K.dist === 1 ? 'one cube off the cubes' : `${K.dist} cubes off the cubes`}${K.pics > 0.5 ? ', each square showing one picture inside a line of the cluster’s colour' : ' as tinted glass, with the leaves visible through it'}. Press breach to go in.`;
 }
 $('breach').onclick = () => { going = going > 0.5 ? 0 : 1; apply(); };
 $('pics').onclick = () => { K.pics = K.pics > 0.5 ? 0 : 1; apply(); };
@@ -143,8 +150,8 @@ function frame() {
     t.idle += dt; if (!t.drag && !still && t.idle > 1.5) t.theta += dt * (K.breach > 0.5 ? 0.05 : 0.12);
     dir.set(Math.sin(t.theta) * Math.cos(t.phi), Math.sin(t.phi), Math.cos(t.theta) * Math.cos(t.phi));
     // outside: far enough to take the wrap in. inside: just within the wall on the side you came from, looking across the room
-    const reach = (1.9 + K.dist * 2 / t.g * 1.6) / Math.tan(THREE.MathUtils.degToRad(16)) / Math.min(1, r.width / r.height);
-    out.copy(t.centre).addScaledVector(dir, reach); inn.copy(t.centre).addScaledVector(dir, Math.max(0.05, t.wallAlong(dir) + K.dist * t.cell - t.cell * 0.6));
+    const reach = (1.9 + K.dist * t.cell * 1.6) / Math.tan(THREE.MathUtils.degToRad(16)) / Math.min(1, r.width / r.height);
+    out.copy(t.centre).addScaledVector(dir, reach); inn.copy(t.centre).addScaledVector(dir, Math.max(0.05, t.wallAlong(dir) - t.cell * 0.6));
     t.camera.position.lerpVectors(out, inn, e); t.camera.lookAt(t.centre);
     t.camera.fov = 32 + 38 * e; t.camera.aspect = r.width / r.height; t.camera.updateProjectionMatrix();
     renderer.setViewport(r.left, h - r.bottom, r.width, r.height); renderer.setScissor(r.left, h - r.bottom, r.width, r.height);

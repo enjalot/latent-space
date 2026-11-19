@@ -30,18 +30,33 @@ export function hullOf(cells, G, pad) {
   const solid = new Uint8Array(G * G * G); for (let k = 0; k < cells.length; k += 4) solid[cells[k] + G * (cells[k + 1] + G * cells[k + 2])] = 1;
   return { G, pad, solid };
 }
-/** The surface of a closed shape as squares, with what is needed to move it off the cubes by any distance.
- *  @returns { faces, pos, push, uv, dir }: per face 4 corners; pos in cell units of the ORIGINAL grid (a cell spans
- *  [x, x+1]); push in {-1,0,1}³ per corner: moving every corner by push × d gives the shape grown by d cells, without gaps. */
+/** The shape grown by `d` whole cells in every direction (a cube-shaped probe, so it stays made of right angles),
+ *  with any pocket that growing sealed off filled in. d = 0 returns the shape itself. */
+export function growShape({ G, pad, solid }, d) {
+  d = Math.max(0, Math.round(d)); if (!d) return { G, pad, solid };
+  const H = G + 2 * d, P = pad + d; let s = new Uint8Array(H * H * H);
+  for (let z = 0; z < G; z++) for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) if (solid[x + G * (y + G * z)]) s[(x + d) + H * ((y + d) + H * (z + d))] = 1;
+  for (let step = 0; step < d; step++) for (let axis = 0; axis < 3; axis++) {      // a 3x3x3 cube is three passes of a 3-wide line
+    const o = new Uint8Array(s.length), st = axis === 0 ? 1 : axis === 1 ? H : H * H;
+    for (let z = 0; z < H; z++) for (let y = 0; y < H; y++) for (let x = 0; x < H; x++) { const i = x + H * (y + H * z), c = axis === 0 ? x : axis === 1 ? y : z;
+      o[i] = s[i] || (c > 0 && s[i - st]) || (c < H - 1 && s[i + st]) ? 1 : 0; }
+    s = o;
+  }
+  const open = new Uint8Array(s.length), q = [0]; open[0] = 1;
+  while (q.length) { const id = q.pop(), x = id % H, y = Math.floor(id / H) % H, z = Math.floor(id / H / H);
+    for (const [dx, dy, dz] of DIRS) { const X = x + dx, Y = y + dy, Z = z + dz; if (X < 0 || Y < 0 || Z < 0 || X >= H || Y >= H || Z >= H) continue; const j = X + H * (Y + H * Z); if (!open[j] && !s[j]) { open[j] = 1; q.push(j); } } }
+  for (let i = 0; i < s.length; i++) s[i] = open[i] ? 0 : 1;
+  return { G: H, pad: P, solid: s };
+}
+/** The surface of a shape as unit squares: every face of a cell that has no cell beyond it. All flat, all the same size,
+ *  all at right angles; nothing overlaps. @returns { faces, pos, uv, dir }: per face 4 corners; pos in cell units of the
+ *  ORIGINAL grid (a cell spans [x, x+1]); uv laid so a picture reads upright from outside. */
 export function wrapSurface({ G, pad, solid }) {
   const at = (x, y, z) => (x < 0 || y < 0 || z < 0 || x >= G || y >= G || z >= G) ? 0 : solid[x + G * (y + G * z)];
-  const list = [], corner = new Map(), key = (x, y, z) => x + (G + 1) * (y + (G + 1) * z), quads = [0, 1, 2, 3, 4, 5].map(faceQuad);
+  const list = [], quads = [0, 1, 2, 3, 4, 5].map(faceQuad);
   for (let z = 0; z < G; z++) for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) { if (!solid[x + G * (y + G * z)]) continue;
-    for (let d = 0; d < 6; d++) { if (at(x + DIRS[d][0], y + DIRS[d][1], z + DIRS[d][2])) continue; list.push([x, y, z, d]);
-      for (const q of quads[d]) { const k = key(Math.round(x + 0.5 + q[0]), Math.round(y + 0.5 + q[1]), Math.round(z + 0.5 + q[2])); let v = corner.get(k); if (!v) corner.set(k, v = [0, 0, 0]); for (let a = 0; a < 3; a++) v[a] += DIRS[d][a]; } } }
-  const F = list.length, pos = new Float32Array(F * 12), push = new Float32Array(F * 12), uv = new Float32Array(F * 8), dir = new Uint8Array(F);
-  list.forEach(([x, y, z, d], f) => { dir[f] = d; quads[d].forEach((q, c) => {
-    const X = x + 0.5 + q[0], Y = y + 0.5 + q[1], Z = z + 0.5 + q[2], v = corner.get(key(Math.round(X), Math.round(Y), Math.round(Z)));
-    pos.set([X - pad, Y - pad, Z - pad], f * 12 + c * 3); push.set([Math.sign(v[0]), Math.sign(v[1]), Math.sign(v[2])], f * 12 + c * 3); uv.set([q[3], q[4]], f * 8 + c * 2); }); });
-  return { faces: F, pos, push, uv, dir };
+    for (let d = 0; d < 6; d++) if (!at(x + DIRS[d][0], y + DIRS[d][1], z + DIRS[d][2])) list.push([x, y, z, d]); }
+  const F = list.length, pos = new Float32Array(F * 12), uv = new Float32Array(F * 8), dir = new Uint8Array(F);
+  list.forEach(([x, y, z, d], f) => { dir[f] = d; quads[d].forEach((q, c) => { pos.set([x + 0.5 + q[0] - pad, y + 0.5 + q[1] - pad, z + 0.5 + q[2] - pad], f * 12 + c * 3); uv.set([q[3], q[4]], f * 8 + c * 2); }); });
+  return { faces: F, pos, uv, dir };
 }

@@ -414,3 +414,12 @@ layout, `03` near look, `04` breach at t = 0 … 1 and exit, `05` interiors, `06
   own shells and breach are unchanged.
 - Checked in Chrome on studio from screenshots: story stages 2 to 6 and three wrap distances; breach gallery outside at
   three distances, glass, breached, expanded. Screenshots `gsv:/data2/hunt-lab/cluster/shots/{story3,breachg}/`.
+
+## 2026-11-19 (ninth round): the wrap is right-angled
+
+- The wrap is no longer pushed out corner by corner (which bent its squares and let it cross itself). `membrane.js`
+  `growShape` grows the closed shape by a whole number of cubes with a cube-shaped probe and fills any pocket that
+  seals; `wrapSurface` returns its surface as unit squares, all flat, all the same size. Distance is 0, 1, 2 or 3 cubes
+  and changing it rebuilds the squares (story page: all 145 clusters, 76,808 squares at one cube, 162,104 at three).
+- Defaults: one cube off; breach gallery `room inside` 0.30 (slider now 0.10 to 1). The gallery has a `two` preset.
+- Checked in Chrome on studio from screenshots (`gsv:/data2/hunt-lab/cluster/shots/cuboid/`).
