@@ -358,3 +358,23 @@ layout, `03` near look, `04` breach at t = 0 … 1 and exit, `05` interiors, `06
 - The page calls `http://<host>:8812`, so it works on the LAN and not through a published name that only forwards :8800.
 - Checked in Chrome on studio (with :8812 tunnelled): query, results, fly to the first and the 21st result, image
   marked in the leaf both times; 390 px touch viewport. Screenshots `gsv:/data2/hunt-lab/cluster/shots/search/`.
+
+## 2026-11-19 (sixth round): peek, photo viewer gestures, twice the pictures outside
+
+- **Peek** (`peek.js`, knob `peek into leaves`, on by default): the leaf you point at (pointer, or the centre reticle
+  on a phone) throws ten of its pictures into a ring on the screen and takes them back when you look away. Each
+  picture is drawn at once from the interior atlas tile the cell already holds and replaced by its 256 px thumbnail
+  when that arrives (the last 24 leaves' thumbnails are kept). 230 ms out with a small overshoot, 120 ms back.
+- **Photo sheet** (`sheet.js`): tapping a card opens a viewer over the sheet. Viewer: swipe left / right or arrow keys
+  for the next image, swipe up or down, tap outside, × or Esc to return. Sheet: pull down from the header or from the
+  top of the cards, tap outside the cards, close, Esc. The browser's back closes the viewer, then the sheet (each adds
+  a history entry and removes it when closed another way).
+- **Outer pictures doubled at the same sharpness** (`build_faces2.py`, `faces.json` `span: 2`): every cluster owns two
+  blocks of pictures and its faces take turns between them (`containers.js`, `atlas.span`). Block A is the old mosaic,
+  block B the members nearest the centroids of a k-means over the cluster. British Library 65K world: 128 pictures per
+  cluster, atlas 4096×4864, 5.09 MB (was 2.53 MB); near surfaces 17 MB in all, fetched for the nearest clusters only.
+  A device whose largest texture is 4096 gets the atlas scaled down by three.js. MONET v1: see the log
+  `gsv:/data2/hunt-lab/cluster/logs/faces2-monet.log`. The first version is kept as `faces.v1.{webp,json}`.
+- Checked in Chrome on studio with a mouse: peek (10 pictures, all sharp within 0.7 s), viewer, arrow keys, back twice,
+  both close buttons, doubled pictures at 60 fps. The touch gestures (swipes, pull-down) were not driven by a test and
+  nothing was tried on a phone. Screenshots `gsv:/data2/hunt-lab/cluster/shots/{peek,faces2}/`.

@@ -503,7 +503,7 @@ export function createVoxels({ items, atlas, tileOf, uniforms: extra = {}, empty
     const i = faces[j * 3], k = faces[j * 3 + 1], it = items[i], { g, cells } = it.vox, col = it.color || atlas.color(tiles[i]);
     const ux = (cells[k] + .5) / g * 2 - 1, uy = (cells[k + 1] + .5) / g * 2 - 1, uz = (cells[k + 2] + .5) / g * 2 - 1;
     unit.set([ux, uy, uz], j * 3); pos.set([it.position[0] + ux * it.size, it.position[1] + uy * it.size, it.position[2] + uz * it.size], j * 3);
-    color.set(col, j * 3); edge[j] = 2 * it.size / g; tile[j] = atlas.firstBlock(tiles[i]); full[j] = cells[k + 3] / 255; glow[j] = it.glow ?? 0;
+    color.set(col, j * 3); edge[j] = 2 * it.size / g; tile[j] = atlas.firstBlock(tiles[i]) + (atlas.span > 1 ? (k / 4 + faces[j * 3 + 2]) % atlas.span : 0); full[j] = cells[k + 3] / 255; glow[j] = it.glow ?? 0;
     seed[j] = ((k / 4 + (it.seed ?? i) * 131) * 0.61803398875) % 1; which[j] = i;     // it.seed: the same pictures on a copy of this item
     face.set(DIRS[faces[j * 3 + 2]], j * 3);
     // it.vox.from (optional): a unit-space start place per voxel, e.g. the leaf cell a shell voxel wraps (see uWrap)
