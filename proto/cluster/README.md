@@ -423,3 +423,21 @@ layout, `03` near look, `04` breach at t = 0 … 1 and exit, `05` interiors, `06
   and changing it rebuilds the squares (story page: all 145 clusters, 76,808 squares at one cube, 162,104 at three).
 - Defaults: one cube off; breach gallery `room inside` 0.30 (slider now 0.10 to 1). The gallery has a `two` preset.
 - Checked in Chrome on studio from screenshots (`gsv:/data2/hunt-lab/cluster/shots/cuboid/`).
+
+## 2026-11-19 (tenth round): breach effect in the gallery, shapes on the current wrap, one gallery bar, peek layout
+
+- **Breach gallery**: the breach itself is drawn. Around the point you will pass through the wrap swells toward you and
+  ripples (0.1 to 0.5 of the way), a ragged hole with a hot rim tears open so the leaves show before you pass (0.3 to
+  0.62), the camera goes up to the wall and then through, and the hole closes behind you (0.88 to 1). 2.6 s in, 1.6 s out.
+  The panels hold still while breaching so the tear stays in front of you.
+- **Shapes page**: its wrap is now the same one as the story and the breach gallery (`build_hull.py` shape, grown by
+  whole cubes, flat squares, lines in a colour per cluster). The tight / balloon switch and both old skins are gone.
+- **Defaults everywhere**: one cube off, opacity 0.15.
+- **One bar for both gallery pages** (`gallery.css`): round play button, stage track, scrubber; then `wrap` presets
+  (tight, one cube, two, balloon) and `opacity`; the breach page adds `room inside` and `pictures`. Every number, button,
+  caption and panel note has a fixed box. Measured on studio: the bar is 1440×188 at the same place on both pages, and
+  no control's rectangle changes between outside / breached or between wrap settings.
+- **Peek**: the pictures sit along a rounded rectangle near the screen edges (evenly spaced along a superellipse), not a
+  circle. When a leaf holds more than fits, one place is a photo stack reading "and N more"; pressing it opens the
+  leaf. Knob `“and N more”`: on the cube you point at (default), or at 3 o'clock.
+- Checked in Chrome on studio from screenshots: `gsv:/data2/hunt-lab/cluster/shots/{gal2,peek2}/`.

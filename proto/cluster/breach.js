@@ -2,7 +2,9 @@
  *  A place to judge the shrink-wrap displays and the breach before they go into the prototype:
  *    outside   the shrink wrap (build_hull.py) carrying the cluster's 128 pictures (the near strip of build_faces2.py),
  *              at any distance from the cubes (0 tight, 1 one cube, 3 the old balloon) and any opacity
- *    breached  the camera goes through the wrap and stops just inside it; the leaves (cubes sized by image count, one of
+ *    breach    as in the prototype: the wrap swells and ripples where you are heading, tears open with a hot rim so the
+ *              inside shows before you pass, and closes behind you
+ *    breached  the camera stops just inside the wrap; the leaves (cubes sized by image count, one of
  *              the leaf's pictures on each face) are drawn at `room` of their real size about the middle, so there is
  *              air between them and the wall however tight the wrap is; from inside the wrap is plain glass
  *  One WebGL canvas behind the page, one scissored viewport per panel (as shapes.js). */
@@ -27,20 +29,29 @@ try {
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setClearColor(0x000000, 0);
-const K = { dist: 1, alpha: 0.4, room: 0.3, pics: 1, breach: 0 };          // the shared knobs; breach 0 outside .. 1 inside
+const K = { dist: 1, alpha: 0.15, room: 0.3, pics: 1, breach: 0 };          // the shared knobs; breach 0 outside .. 1 inside
 let going = 0;                                                               // where breach is heading
 
 const wrapMat = (map, color) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-  uniforms: { uOpacity: { value: 0.4 }, uPics: { value: 1 }, uIn: { value: 0 }, uMap: { value: map }, uColor: { value: color } },
-  vertexShader: `attribute vec2 aPic; varying vec2 vUv, vPic; varying vec3 vN, vV;
-    void main(){ vUv = uv; vPic = aPic; vN = normalMatrix * normal; vec4 v = modelViewMatrix * vec4(position, 1.); vV = -v.xyz; gl_Position = projectionMatrix * v; }`,
-  fragmentShader: `uniform sampler2D uMap; uniform vec3 uColor; uniform float uOpacity, uPics, uIn; varying vec2 vUv, vPic; varying vec3 vN, vV;
-    void main(){ vec2 e = min(vUv, 1. - vUv); float line = 1. - smoothstep(.02, .06, min(e.x, e.y));
+  uniforms: { uOpacity: { value: 0.15 }, uPics: { value: 1 }, uIn: { value: 0 }, uMap: { value: map }, uColor: { value: color },
+    uHit: { value: new THREE.Vector3() }, uOpen: { value: 0 }, uBulge: { value: 0 }, uHot: { value: 1 }, uTime: { value: 0 }, uCell: { value: 0.2 } },
+  // the breach: around uHit (where you will pass) the wrap swells toward you and ripples, then a hole of radius uOpen tears open
+  vertexShader: `attribute vec2 aPic; uniform vec3 uHit; uniform float uBulge, uTime, uCell; varying vec2 vUv, vPic; varying vec3 vN, vV; varying float vD;
+    void main(){ vUv = uv; vPic = aPic; vN = normalMatrix * normal; vD = distance(position, uHit);
+      float swell = uBulge * exp(-vD * vD / (uCell * uCell * 10.)) * (1. + .25 * sin(uTime * 5.) + .2 * sin(vD / uCell * 3. - uTime * 7.));
+      vec4 v = modelViewMatrix * vec4(position + normal * swell * uCell * 1.4, 1.); vV = -v.xyz; gl_Position = projectionMatrix * v; }`,
+  fragmentShader: `uniform sampler2D uMap; uniform vec3 uColor; uniform float uOpacity, uPics, uIn, uOpen, uBulge, uHot, uTime, uCell; varying vec2 vUv, vPic; varying vec3 vN, vV; varying float vD;
+    void main(){ float edge = vD + uCell * .22 * sin(vUv.x * 9. + vD * 31.) * sin(vUv.y * 7. - vD * 17.);      // a ragged edge to the tear
+      if (edge < uOpen) discard;
+      vec2 e = min(vUv, 1. - vUv); float line = 1. - smoothstep(.02, .06, min(e.x, e.y));
       vec3 n = normalize(vN); float l = .62 + .38 * abs(dot(n, normalize(vec3(-.4, .75, .52)))); float fres = pow(1. - abs(dot(n, normalize(vV))), 2.);
       float pics = uPics * (1. - uIn);                                          // from inside the wrap is glass, so the leaves are what you look at
       vec3 glass = mix(uColor, vec3(1.), .5) * l, picture = texture2D(uMap, vPic).rgb * (.82 + .18 * l);
       vec3 c = mix(mix(glass, picture, pics), uColor * (1.05 + .25 * l), line);
       float a = mix(clamp(uOpacity + .2 * fres * uOpacity, 0., 1.), 1., pics); a = mix(a, clamp(uOpacity * 1.6 + .2, a, 1.), line); a = mix(a, min(a, .28 + .3 * line), uIn);
+      float rim = uOpen > .001 ? pow(smoothstep(uOpen + uCell * .5, uOpen, edge), 2.) * uHot : 0.;                // the hot rim of the tear: a thin band
+      float ring = uBulge * exp(-vD * vD / (uCell * uCell * 14.)) * pow(.5 + .5 * sin(vD / uCell * 6. - uTime * 8.), 3.);   // ripples before it gives
+      c = mix(c, vec3(1., .6, .24) * 1.5, clamp(rim + ring * .3, 0., 1.)); a = max(a, max(rim * .95, ring * .3));
       gl_FragColor = vec4(c, a);
       #include <colorspace_fragment>
     }` });
@@ -67,7 +78,7 @@ async function build(pick) {
   // the wrap, in the cluster's unit space (its interior cube is [-1, 1]³): flat unit squares on the closed shape grown by
   // a whole number of cubes. Rebuilt when the distance changes.
   const closed = hullOf(hullCells.subarray(h.off * 4, (h.off + h.n) * 4), h.G, h.pad), T = facesInfo.tiles, span = facesInfo.span || 1;
-  const wrap = new THREE.Mesh(new THREE.BufferGeometry(), wrapMat(near, new THREE.Color().setHSL((pick.index * 0.61803398875) % 1, 0.62, 0.6))); wrap.frustumCulled = false; wrap.renderOrder = 2; root.add(wrap);
+  const wrap = new THREE.Mesh(new THREE.BufferGeometry(), wrapMat(near, new THREE.Color().setHSL((pick.index * 0.61803398875) % 1, 0.62, 0.6))); wrap.frustumCulled = false; wrap.renderOrder = 2; wrap.material.uniforms.uCell.value = cell; root.add(wrap);
   const shape = { now: closed, dist: -1, faces: 0 };
   const setDist = d => {
     d = Math.max(0, Math.min(3, Math.round(d))); if (d === shape.dist) return; shape.dist = d; shape.now = growShape(closed, d);
@@ -114,46 +125,56 @@ async function build(pick) {
 for (const t of await Promise.all(gallery.picks.map(build))) { tiles.push(t); $('grid').append(t.el); }
 $('loading').remove();
 
+const STAGES = ['outside', 'breached'];
 function apply() {
-  const b = K.breach, inside = ss(0.45, 0.6, b);
+  const b = K.breach, inside = ss(0.82, 0.92, b);
   for (const t of tiles) {
     t.setDist(K.dist); const u = t.wrap.material.uniforms; u.uOpacity.value = K.alpha; u.uPics.value = K.pics; u.uIn.value = inside;
+    // the wrap swells (0.12-0.5), tears open (0.3-0.62) and closes once you are through (0.88-1)
+    u.uBulge.value = ss(0.1, 0.34, b) * (1 - ss(0.4, 0.62, b)); u.uOpen.value = Math.max(t.cell * 2.6, 0.5) * ss(0.3, 0.62, b) * (1 - ss(0.88, 1, b)); u.uHot.value = 1 - ss(0.6, 0.78, b);       // the rim cools as you go through
     t.wrap.material.depthWrite = K.pics > 0.5 && inside < 0.5;
-    t.inside.scale.setScalar(1 + (K.room - 1) * ss(0.2, 0.9, b)); t.frame.material.opacity = 0.12 * (1 - b);
-    const br = t.h.bridges, state = b > 0.5 ? `Inside: ${fmt(t.leaves)} leaves drawn at ${Math.round(K.room * 100)}% of their size, so the nearest wall is never on top of you.` : `Outside: ${fmt(t.shape.faces)} squares of wrap, each with one of ${facesInfo.tiles * facesInfo.tiles * (facesInfo.span || 1)} pictures.`;
+    t.inside.scale.setScalar(1 + (K.room - 1) * ss(0.25, 0.8, b)); t.frame.material.opacity = 0.12 * (1 - b);
+    const br = t.h.bridges, state = b > 0.5 ? `Inside: ${fmt(t.leaves)} leaves drawn at ${Math.round(K.room * 100)}% of their size, so no wall is on top of you.` : `Outside: ${fmt(t.shape.faces)} squares of wrap, each with one of ${facesInfo.tiles * facesInfo.tiles * (facesInfo.span || 1)} pictures.`;
     t.foot.textContent = `${fmt(t.rec.count)} images. ${state}${b <= 0.5 && br ? ` The wrap bridges ${t.h.pieces} separate pieces.` : ''}`;
   }
-  $('breach').setAttribute('aria-pressed', going > 0.5); $('breach').textContent = going > 0.5 ? 'back out' : 'breach';
+  const i = b > 0.5 ? 1 : 0;
+  $('play').setAttribute('aria-pressed', K.breach !== going); $('scrub').value = b;
+  for (const bt of $('steps').children) { bt.setAttribute('aria-checked', Number(bt.dataset.i) === i); bt.classList.toggle('done', Number(bt.dataset.i) < i); }
   $('pics').setAttribute('aria-pressed', K.pics > 0.5);
-  for (const [id, k] of [['dist', 'dist'], ['alpha', 'alpha'], ['room', 'room']]) { $(id).value = K[k]; $(id + '-v').textContent = k === 'dist' ? String(K[k]) : Number(K[k]).toFixed(2); }
-  for (const bt of document.querySelectorAll('[data-dist]')) bt.setAttribute('aria-pressed', Math.abs(Number(bt.dataset.dist) - K.dist) < 0.01);
-  $('caption').textContent = b > 0.5 ? 'Inside. The wrap is glass from this side; the leaves are cubes sized by how many images they hold, with a few of those images on their faces. “Room inside” draws them smaller about the middle of the cluster.'
-    : `Outside. The wrap sits ${K.dist < 0.5 ? 'on the cubes' : K.dist === 1 ? 'one cube off the cubes' : `${K.dist} cubes off the cubes`}${K.pics > 0.5 ? ', each square showing one picture inside a line of the cluster’s colour' : ' as tinted glass, with the leaves visible through it'}. Press breach to go in.`;
+  for (const k of ['alpha', 'room']) { $(k).value = K[k]; $(k + '-v').textContent = Number(K[k]).toFixed(2); }
+  for (const bt of document.querySelectorAll('[data-dist]')) bt.setAttribute('aria-pressed', Number(bt.dataset.dist) === K.dist);
+  $('caption').textContent = i ? 'Inside. The wrap is glass from this side; the leaves are cubes sized by how many images they hold, with a few of those images on their faces. “Room inside” draws them smaller about the middle of the cluster.'
+    : `Outside. The wrap sits ${K.dist === 0 ? 'on the cubes' : K.dist === 1 ? 'one cube off the cubes' : `${K.dist} cubes off the cubes`}${K.pics > 0.5 ? ', each square showing one picture inside a line of the cluster’s colour' : ' as tinted glass, with the leaves visible through it'}. Press play to breach.`;
 }
-$('breach').onclick = () => { going = going > 0.5 ? 0 : 1; apply(); };
+STAGES.forEach((name, i) => { const b = Object.assign(document.createElement('button'), { type: 'button', innerHTML: `<b>${i + 1}</b>${name}` }); b.setAttribute('role', 'radio'); b.dataset.i = i; b.onclick = () => { going = i; apply(); }; $('steps').append(b); });
+$('play').onclick = () => { going = K.breach !== going ? K.breach : (K.breach > 0.5 ? 0 : 1); apply(); };       // play: go to the other side; while travelling: stop where you are
+$('scrub').oninput = e => { K.breach = going = Number(e.target.value); apply(); };
 $('pics').onclick = () => { K.pics = K.pics > 0.5 ? 0 : 1; apply(); };
-for (const [id, k] of [['dist', 'dist'], ['alpha', 'alpha'], ['room', 'room']]) $(id).oninput = e => { K[k] = Number(e.target.value); apply(); };
+for (const k of ['alpha', 'room']) $(k).oninput = e => { K[k] = Number(e.target.value); apply(); };
 for (const bt of document.querySelectorAll('[data-dist]')) bt.onclick = () => { K.dist = Number(bt.dataset.dist); apply(); };
-addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); $('breach').click(); } });
+addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); $('play').click(); } if (e.code === 'Digit1') { going = 0; apply(); } if (e.code === 'Digit2') { going = 1; apply(); } });
 
-const clock = new THREE.Timer(), still = matchMedia('(prefers-reduced-motion: reduce)').matches, dir = new THREE.Vector3(), out = new THREE.Vector3(), inn = new THREE.Vector3();
+const clock = new THREE.Timer(), still = matchMedia('(prefers-reduced-motion: reduce)').matches, dir = new THREE.Vector3(), out = new THREE.Vector3(), mid = new THREE.Vector3(), inn = new THREE.Vector3();
 function frame() {
   requestAnimationFrame(frame);
   clock.update(); const dt = Math.min(0.05, clock.getDelta());
-  if (K.breach !== going) { K.breach = going > K.breach ? Math.min(going, K.breach + dt / 1.5) : Math.max(going, K.breach - dt / 1.1); apply(); }
+  if (K.breach !== going) { K.breach = going > K.breach ? Math.min(going, K.breach + dt / 2.6) : Math.max(going, K.breach - dt / 1.6); apply(); }
   const w = innerWidth, h = innerHeight; if (canvas.width !== Math.floor(w * renderer.getPixelRatio()) || canvas.height !== Math.floor(h * renderer.getPixelRatio())) renderer.setSize(w, h, false);
   renderer.setScissorTest(false); renderer.clear(); renderer.setScissorTest(true);
-  const e = ss(0, 1, K.breach);
+  const b = K.breach, time = clock.getElapsed();
   for (const t of tiles) {
     if (document.body.classList.contains('focused') && !t.el.classList.contains('focus')) continue;
     const r = t.view.getBoundingClientRect(); if (r.bottom < 0 || r.top > h || r.width < 2) continue;
-    t.idle += dt; if (!t.drag && !still && t.idle > 1.5) t.theta += dt * (K.breach > 0.5 ? 0.05 : 0.12);
+    t.idle += dt; if (!t.drag && !still && t.idle > 1.5 && (b < 0.02 || b > 0.98)) t.theta += dt * (b > 0.5 ? 0.05 : 0.12);       // still while breaching, so the tear stays in front of you
     dir.set(Math.sin(t.theta) * Math.cos(t.phi), Math.sin(t.phi), Math.cos(t.theta) * Math.cos(t.phi));
-    // outside: far enough to take the wrap in. inside: just within the wall on the side you came from, looking across the room
-    const reach = (1.9 + K.dist * t.cell * 1.6) / Math.tan(THREE.MathUtils.degToRad(16)) / Math.min(1, r.width / r.height);
-    out.copy(t.centre).addScaledVector(dir, reach); inn.copy(t.centre).addScaledVector(dir, Math.max(0.05, t.wallAlong(dir) - t.cell * 0.6));
-    t.camera.position.lerpVectors(out, inn, e); t.camera.lookAt(t.centre);
-    t.camera.fov = 32 + 38 * e; t.camera.aspect = r.width / r.height; t.camera.updateProjectionMatrix();
+    // outside: far enough to take the wrap in. Then two legs: up to the wall while it swells and tears (to 0.5), and through
+    // the tear to just within the wall, looking across the room (0.5 to 0.9)
+    const reach = (1.9 + K.dist * t.cell * 1.6) / Math.tan(THREE.MathUtils.degToRad(16)) / Math.min(1, r.width / r.height), wall = t.wallAlong(dir);
+    out.copy(t.centre).addScaledVector(dir, reach); mid.copy(t.centre).addScaledVector(dir, wall + Math.max(0.9, t.cell * 5)); inn.copy(t.centre).addScaledVector(dir, Math.max(0.05, wall - t.cell * 0.6));
+    if (b < 0.5) t.camera.position.lerpVectors(out, mid, ss(0, 0.5, b)); else t.camera.position.lerpVectors(mid, inn, ss(0.5, 0.9, b));
+    t.camera.lookAt(t.centre);
+    const u = t.wrap.material.uniforms; u.uHit.value.copy(t.centre).addScaledVector(dir, wall); u.uTime.value = time;
+    t.camera.fov = 32 + 38 * ss(0.35, 0.9, b); t.camera.aspect = r.width / r.height; t.camera.updateProjectionMatrix();
     renderer.setViewport(r.left, h - r.bottom, r.width, r.height); renderer.setScissor(r.left, h - r.bottom, r.width, r.height);
     renderer.render(t.scene, t.camera);
   }

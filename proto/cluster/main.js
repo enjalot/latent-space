@@ -483,6 +483,7 @@ knobs.onChange((key) => {
   if (key === 'pointSize') cell?.setPointSize();
   if (key === 'draw') stage.setMood(stage.mood.value);
   if (key === 'stats') $('stats').hidden = !state.stats;
+  if (key === 'peek' || key === 'peekMore') syncPeek();
   if (key === 'naming') { applyNaming(world, state.naming); for (const t of tagPool) t.key = null; refreshPlace(); if (transition) topDirty = true; else buildTop(); }
   if (key === 'hunt' || key === 'target') syncHunt();
   if (['treatment', 'duration'].includes(key) && transition) toast('applies the next time you go in');
@@ -564,9 +565,9 @@ function updateHover() {
 // ---- peek: the leaf you point at shows what is in it -----------------------------------------------------------------
 let peek = null;
 function syncPeek() {
-  if (!peek || peek.world !== world) { peek?.hide(); peek = Object.assign(createPeek({ root: $('peek'), world }), { world }); }
+  if (!peek || peek.world !== world) { peek?.hide(); peek = Object.assign(createPeek({ root: $('peek'), world, onOpen: l => { if (isInside() && cell) openLeaf(l); } }), { world }); }
   if (state.peek && isInside() && cell && hover.leaf >= 0 && !sheet.open && !glide)
-    peek.show(cell, hover.leaf, { x: (hover.ndc.x + 1) / 2 * innerWidth, y: (1 - hover.ndc.y) / 2 * innerHeight });
+    peek.show(cell, hover.leaf, { x: (hover.ndc.x + 1) / 2 * innerWidth, y: (1 - hover.ndc.y) / 2 * innerHeight }, state.peekMore);
   else peek.hide();
 }
 

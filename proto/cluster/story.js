@@ -109,7 +109,7 @@ const cubes = (() => {
 // distance rebuilds the squares. Squares keep lines in the cluster's colour; with pictures on, each square's picture
 // fades in where it is (from the cluster's blocks of the face atlas).
 const wrapper = (() => {
-  const uniforms = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uShow: { value: 0 }, uPics: { value: 0 }, uSpace: { value: 0 }, uOpacity: { value: 0.4 }, uMap: { value: faceAtlas.texture } };
+  const uniforms = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uShow: { value: 0 }, uPics: { value: 0 }, uSpace: { value: 0 }, uOpacity: { value: 0.15 }, uMap: { value: faceAtlas.texture } };
   const mat = new THREE.ShaderMaterial({ uniforms, fog: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     vertexShader: /* glsl */`attribute vec3 aColor, aDelta; attribute vec2 aPic; uniform float uSpace; varying vec2 vUv, vPic; varying vec3 vN, vV, vColor; varying float vViewZ;
       void main(){ vUv = uv; vPic = aPic; vN = normalMatrix * normal; vColor = aColor;
@@ -204,7 +204,7 @@ const syncPictures = () => $('pictures').setAttribute('aria-pressed', pictures =
 // the wrap's two sliders: how far from the cubes, in whole cubes (0 on them, 3 about where the balloon was), and how solid
 const hash0 = new URLSearchParams(location.hash.slice(1));
 { const el = $('wrap-dist'), out = $('wrap-dist-v'), set = v => { wrapper.setDist(v); out.textContent = String(wrapper.dist); apply(); }; el.value = hash0.get('wrap-dist') ?? 1; el.oninput = () => set(Number(el.value)); set(Number(el.value)); }
-{ const el = $('wrap-alpha'), out = $('wrap-alpha-v'), set = v => { wrapper.uniforms.uOpacity.value = v; out.textContent = v.toFixed(2); apply(); }; el.value = hash0.get('wrap-alpha') ?? 0.4; el.oninput = () => set(Number(el.value)); set(Number(el.value)); }
+{ const el = $('wrap-alpha'), out = $('wrap-alpha-v'), set = v => { wrapper.uniforms.uOpacity.value = v; out.textContent = v.toFixed(2); apply(); }; el.value = hash0.get('wrap-alpha') ?? 0.15; el.oninput = () => set(Number(el.value)); set(Number(el.value)); }
 $('pictures').onclick = () => { const on = pictures === null ? STAGES[index].paint === 0 : pictures; pictures = !on; syncPictures(); apply(); };
 
 const raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2(), touch = matchMedia('(pointer: coarse)').matches;

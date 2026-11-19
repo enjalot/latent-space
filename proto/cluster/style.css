@@ -189,3 +189,11 @@ body.sheet-open #peek { display: none; }
 .peek-card i { background-repeat: no-repeat; image-rendering: auto; }
 .peek-card img { object-fit: cover; opacity: 0; transition: opacity .15s; } .peek-card.sharp img { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .peek-card, .peek-ring.out .peek-card { transition: opacity 80ms; transform: translate(var(--x), var(--y)); } }
+
+/* the "and N more" card of a peek: a little stack of photos; the one thing in a peek you can press */
+.peek-more { pointer-events: auto; cursor: pointer; border: 0; font: inherit; color: #3a2a1c; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6%; background: #f6ecd6; box-shadow: 0 0 0 2px var(--amber), 0 8px 26px #000b; overflow: visible; }
+.peek-more .stack { position: relative; width: 46%; height: 40%; }
+.peek-more .stack i { position: absolute; inset: 0; width: auto; height: auto; border-radius: 4px; background: #fffaf0; border: 1px solid #b9a682; box-shadow: 0 2px 5px #0004; }
+.peek-more .stack i:nth-child(1) { transform: rotate(-9deg) translate(-9%, 3%); } .peek-more .stack i:nth-child(2) { transform: rotate(6deg) translate(8%, -2%); } .peek-more .stack i:nth-child(3) { background: linear-gradient(135deg, #e7d8b6, #cdb98f); }
+.peek-more .n { font-size: clamp(12px, 1.5vmin, 15px); line-height: 1.15; text-align: center; } .peek-more .n b { display: block; font-size: 1.35em; }
+.peek-more:hover { background: #fff6e2; }
