@@ -148,6 +148,15 @@ fly.sync(); camera.near = 1; camera.far = 60000; camera.updateProjectionMatrix()
 canvas.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; const r = canvas.getBoundingClientRect();
   hover.ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); hover.dirty = true; });
 
+/** Where to stop when going into a shell: on the line from where you are through the point you aimed at, one cube past
+ *  the wall of its room. So you come in the way you were flying and the contents are still ahead of you. Root-local. */
+function arrivalFor(hit) {
+  const C = hit.containers, it = hit.item; if (!C.contains || !it.vox) return null;
+  const start = worldRoot.worldToLocal(camera.position.clone()), E = worldRoot.worldToLocal(hit.point.clone()), dir = E.clone().sub(start), far = dir.length() + 2.5 * it.size; dir.normalize();
+  const cellW = 2 * it.size / it.vox.g, u = new THREE.Vector3(), P = new THREE.Vector3(...it.position);
+  for (let t = 0; t <= far; t += cellW / 4) if (C.contains(hit.index, u.copy(start).addScaledVector(dir, t).sub(P).divideScalar(it.size))) return start.addScaledVector(dir, t + (t === 0 ? 0.5 : 1) * cellW);
+  return null;
+}
 function enter(hit) {
   if (transition || glide) return;
   if (hit.cluster.subworld) { enterContainer(hit); return; }
@@ -176,7 +185,7 @@ function enter(hit) {
   entryBytes = net.data; exitViaWall = false; top.setAim(-1);
   let failed = false;
   const t = createEnterTransition({
-    stage, containers: hit.containers, hit, treatment: state.treatment, duration: Number(state.duration), scale, keepOutside: !!(shell && top.wrap),
+    stage, containers: hit.containers, hit, treatment: state.treatment, duration: Number(state.duration), scale, keepOutside: !!(shell && top.wrap), keepHeading: true, exitBack: true, arrive: arrivalFor(hit),
     interior: () => build().then(r => { cell = r; return r; }, err => {
       // the interior could not load: say so and back out; the top level keeps working
       console.error(`cluster ${c.id} interior failed to load`, err); toast(`${c.label} would not open (${err.message})`);
@@ -195,11 +204,7 @@ function enter(hit) {
       t.dispose(); transition = null; cell = null; live = null; camera.near = 1; camera.updateProjectionMatrix(); hover.item = -1; hover.leaf = -1; hover.kin = null;
       document.body.classList.remove('travelling');
       const centre = new THREE.Vector3(...hit.item.position), out = c0.clone().sub(centre).normalize();
-      if (!failed && !exitViaWall && savedPose && out.dot(savedPose.position.clone().sub(centre).normalize()) > 0.3) {
-        // Esc / button exit through the side you came in by: carry on back to where you were standing
-        const d = c0.distanceTo(savedPose.position);
-        if (d > 0.5) glide = { t: 0, time: Math.min(1.1, 0.35 + d / 160), p0: c0, q0: camera.quaternion.clone(), ...savedPose };
-      }       // otherwise stay where the shared exit put you: just off the membrane you left by, clear of any neighbour
+      // you backed straight out, facing the way you were facing: stay there
       fly.sync(); if (topDirty) buildTop(); hover.dirty = true;
       if (hop >= 0 && !failed) {                 // a cluster seen through the wall was clicked: carry straight on into it
         const g = hop; hop = -1; glide = null; transition = null;
@@ -278,7 +283,7 @@ function enterContainer(hit) {
   savedPose = { position: camera.position.clone(), quaternion: camera.quaternion.clone() }; top.setAim(-1); entryBytes = net.data;
   let sub = null;
   const t = createEnterTransition({
-    stage, containers: C, hit, treatment: state.treatment, duration: Number(state.duration), scale: 6, keepOutside: false,
+    stage, containers: C, hit, treatment: state.treatment, duration: Number(state.duration), scale: 6, keepOutside: false, keepHeading: true, exitBack: true, arrive: arrivalFor(hit),
     interior: () => loadAll(c.subworld).then(r => {
       const subTop = createTop({ world: r.w, atlas: r.a, faceAtlas: r.fa, state, onError: topError }), it = asInterior(subTop);
       sub = { r, it, subTop }; t.setScale(1 / (it.k * hit.item.size));          // so the sub-containers end at their real size
@@ -336,7 +341,7 @@ async function ascend() {
   const from = C.clone().addScaledVector(dir, item.reach * 3), S = 1 / (it.k * item.size);
   camera.position.copy(from); camera.near = 0.15; camera.updateProjectionMatrix();
   const hit = top.hitFor(g, from, worldRoot);
-  const t = createEnterTransition({ stage, containers: hit.containers, hit, treatment: state.treatment, duration: Number(state.duration), scale: S, keepOutside: true, interior: it });
+  const t = createEnterTransition({ stage, containers: hit.containers, hit, treatment: state.treatment, duration: Number(state.duration), scale: S, keepOutside: true, keepHeading: true, exitBack: true, interior: it });
   transition = t; t.cluster = world.byId(par.id); t.global = g; t.level = 2;
   t.scrub(1);
   camera.quaternion.copy(look); worldRoot.scale.setScalar(S); worldRoot.position.copy(camera.position).addScaledVector(local, -S);
@@ -349,7 +354,7 @@ async function ascend() {
       const stand = C.clone().addScaledVector(c0.clone().sub(C).normalize(), item.reach * 3.2), m = new THREE.Matrix4().lookAt(stand, C, new THREE.Vector3(0, 1, 0));
       if (hopTop >= 0 && top.items[hopTop]) {                           // a container seen through the wall was tapped: carry straight on into it
         const g2 = hopTop; hopTop = -1; setTimeout(() => { if (!transition) enter(top.hitFor(g2, worldRoot.worldToLocal(camera.position.clone()), worldRoot)); }, 0);
-      } else { hopTop = -1; glide = { t: 0, time: 0.9, p0: c0, q0: camera.quaternion.clone(), position: stand, quaternion: new THREE.Quaternion().setFromRotationMatrix(m) }; }
+      } else hopTop = -1;                                             // you backed straight out: stay there
       fly.sync(); hover.dirty = true;
     }
     refreshPlace();

@@ -33,7 +33,10 @@ export const TREATMENTS = ['breach', 'peel', 'dive', 'tunnel', 'fade'];
  * @returns {{t, state, ready, play(), reverse(), scrub(t), update(dt, time), onState(cb), dispose()}}
  *   state: 'outside' | 'entering' | 'inside' | 'exiting'. Call update() every frame (before rendering).
  */
-export function createEnterTransition({ stage, containers, hit, interior: buildInterior, treatment = 'breach', duration = 1.5, scale = 6, exitFactor = 0.6, exitDistance = null, heroAtlas = null, keepOutside = false }) {
+export function createEnterTransition({ stage, containers, hit, interior: buildInterior, treatment = 'breach', duration = 1.5, scale = 6, exitFactor = 0.6, exitDistance = null, heroAtlas = null, keepOutside = false, keepHeading = false, arrive = null, exitBack = false }) {
+  // keepHeading: go in facing the way you were facing (no turn toward the middle). arrive: where to stop, in root-local
+  // coordinates (default: a set depth past the wall, toward the middle). exitBack: leave by flying straight backwards
+  // from wherever you are, still facing the same way, until you are outside (needs containers.contains).
   const { camera, worldRoot, scene } = stage;
   const index = hit.index, item = containers.items[index];
   const M = itemMatrix(item), Minv = M.clone().invert();
@@ -78,9 +81,9 @@ export function createEnterTransition({ stage, containers, hit, interior: buildI
     worldRoot.updateWorldMatrix(true, false);
     const start = worldRoot.worldToLocal(camera.position.clone());
     const E = worldRoot.worldToLocal(hit.point.clone()), nIn = C.clone().sub(E).normalize();
-    const inside = E.clone().addScaledVector(nIn, item.size * (hit.depth ?? item.entryDepth ?? 0.22));       // entryDepth: how far past the wall you arrive
+    const inside = arrive ? arrive.clone() : E.clone().addScaledVector(nIn, item.size * (hit.depth ?? item.entryDepth ?? 0.22));       // entryDepth: how far past the wall you arrive
     look.lookAt(inside, C, UP);
-    setPath(start, inside, camera.quaternion.clone(), new THREE.Quaternion().setFromRotationMatrix(look), hit.local);
+    setPath(start, inside, camera.quaternion.clone(), keepHeading ? camera.quaternion.clone() : new THREE.Quaternion().setFromRotationMatrix(look), hit.local);
     camPlayer.copy(camera.position);
   }
 
@@ -139,6 +142,17 @@ export function createEnterTransition({ stage, containers, hit, interior: buildI
         // re-anchor the path on the player's current spot so the exit starts exactly here
         worldRoot.updateWorldMatrix(true, false);
         const now = worldRoot.worldToLocal(camera.position.clone());
+        if (exitBack && containers.contains && containers.contains(index, now.clone().applyMatrix4(Minv))) {      // (already through the wall: the ordinary way out below)
+          // straight backwards along the way you are facing, until you are out of the shell and a little beyond it
+          const back = camera.getWorldDirection(new THREE.Vector3()).transformDirection(new THREE.Matrix4().copy(worldRoot.matrixWorld).invert()).negate();
+          const p = now.clone(), u = new THREE.Vector3(), step = item.size * 0.03; let n = 0;
+          while (n++ < 600 && containers.contains(index, u.copy(p).applyMatrix4(Minv))) p.addScaledVector(back, step);
+          const hitU = u.clone(); let out = p.clone().addScaledVector(back, item.size * 0.6);
+          if (containers.containerAt && containers.containerAt(out, 1.08, index) >= 0) out = p.clone().addScaledVector(back, item.size * 0.15);
+          camPlayer.copy(camera.position);
+          setPath(out, now, camera.quaternion.clone(), camera.quaternion.clone(), hitU);
+          t = 1; dir = -1; setState('exiting'); return;
+        }
         const nOut = now.clone().sub(C); if (nOut.lengthSq() < 1e-8) nOut.copy(c0).sub(C); nOut.normalize();
         const u = nOut.clone().transformDirection(Minv);                           // direction in unit space
         const k = isSphere ? 1 : 1 / Math.max(Math.abs(u.x), Math.abs(u.y), Math.abs(u.z));

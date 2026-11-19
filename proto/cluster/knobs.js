@@ -34,7 +34,7 @@ export const SCHEMA = [
   { key: 'duration', label: 'duration', type: 'select', options: ['0.6', '1.5', '3'], names: { 0.6: '0.6 s', 1.5: '1.5 s', 3: '3 s' }, def: '1.5' },
   { section: 'Inside a cluster' },
   { key: 'spacing', label: 'leaf spacing', type: 'range', min: 3, max: 16, step: 0.5, def: 8, hint: 'metres per leaf cell' },
-  { key: 'pointSize', label: 'picture size', type: 'range', min: 0.2, max: 1, step: 0.01, def: 0.45, hint: 'picture ÷ leaf cell' },
+  { key: 'pointSize', label: 'leaf size', type: 'range', min: 0.15, max: 1, step: 0.01, def: 0.32, hint: 'how much of its cell a leaf fills (0.45 = the fullest leaf fills 90%)' },
   { key: 'inside', label: 'shows', type: 'select', options: ['pictures', 'leaves', 'cubes'], names: { pictures: 'up to 8 pictures per leaf, on the map', leaves: 'one face per leaf', cubes: 'a cube per leaf, sized by its images' }, def: 'cubes', hint: 'key B' },
   { key: 'ease', label: 'ease piles apart', type: 'toggle', def: true, hint: 'a leaf’s pictures stop overlapping' },
   { key: 'glass', label: 'wall opacity', type: 'range', min: 0, max: 1, step: 0.05, def: 0.75, hint: 'frosted glass: 0 clear, 1 solid (shells)' },
