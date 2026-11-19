@@ -275,3 +275,18 @@ layout, `03` near look, `04` breach at t = 0 … 1 and exit, `05` interiors, `06
 - Kin are the bundle's 5 nearest in embedding space; a spatially adjacent non-kin cluster gets no window.
 - Interiors wait for every atlas page (up to 3, 2.4 MB) before the reveal; page-by-page reveal is not built.
 - Hot/cold thresholds were set by reasoning, not tuned by play.
+
+## 2026-11-19: 65K world as the default, shape gallery page
+
+- The prototype and the story page now open on `world-v2-cleiden65k` (`knobs.js` default, `story.js` fallback).
+- `shapes.html` / `shapes.js`: eight clusters picked by `build_members.py` as the extreme of one measure each (largest,
+  smallest, most separate pieces, most stretched, flattest, most solid, most scattered and tightest on the map). One
+  sequence on a shared clock: images at their map places (zoomed so 90% of the cluster fits the panel, with 90,000
+  sampled map points behind), each image moving to its interior place, one cube per occupied interior cell, the
+  shrinkwrap skin from `wrap.bin` growing out of the nearest cube, then every shell scaled by the cube root of its
+  image count relative to the largest of the eight. `points / cubes / both`: in cubes mode a leaf's cube travels from
+  the mean map place of its images to its cell. One canvas, one scissored viewport per panel; `expand` fills the window.
+- New sidecar `proto-aux/members/<bundle>/<id>.i16.bin` (map place per image in the interior file's order, 6.5 MB for
+  the bundle) and `gallery.json` (per-cluster measures and the picks). `#world=` works for any bundle the sidecar was built for.
+- Checked in Chrome on studio (M2 Max): all five stages, the three draw modes, expand, and a 390 px touch viewport;
+  default world and MONET v1 at 60 fps. Screenshots `gsv:/data2/hunt-lab/cluster/shots/shapes1/`. Not tried on a phone.

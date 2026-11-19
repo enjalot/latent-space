@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-18",
+  "updated": "2026-11-19",
   "sections": [
     {
       "title": "Play",
@@ -13,14 +13,26 @@
         },
         {
           "name": "Cluster prototype",
-          "desc": "100–200 clusters as shrinkwrapped shells of pictures, sized by population. Fly in, see the neighbours through the glass walls, click one to hop. Seven worlds (keys 1–7), three layouts (M).",
+          "desc": "145 clusters as shrinkwrapped shells of pictures, sized by population. Opens on the best world so far (Leiden over 65,536 centroids). Eleven worlds in the bar, three of them MONET at 19.3M images; three layouts (M).",
           "url": "cluster-proto/",
           "status": "ready"
         },
         {
           "name": "From the map to the clusters",
-          "desc": "One animated sequence: the map as a fine grid, clusters as voxels, shrinkwrapped shells, spaced apart, packed by similarity.",
+          "desc": "One animated sequence: the map as a fine grid, clusters as voxels, shrinkwrapped shells, spaced apart, packed by similarity. Now on the 65K-centroid world.",
           "url": "cluster-proto/story.html",
+          "status": "ready"
+        },
+        {
+          "name": "How a cluster gets its shape",
+          "desc": "Eight clusters of different size and shape, side by side: each image moves from its place on the map to its place inside the cluster, the occupied cells become cubes, the shrinkwrap closes around them. Points, cubes or both.",
+          "url": "cluster-proto/shapes.html",
+          "status": "ready"
+        },
+        {
+          "name": "MONET world, 19.3M images",
+          "desc": "145 containers, 2,049 sub-containers, 2^16 leaves on the chained map. Click a container to go down a level, Esc to come back up.",
+          "url": "cluster-proto/#world=world-monet-v1-leaf16",
           "status": "ready"
         },
         {

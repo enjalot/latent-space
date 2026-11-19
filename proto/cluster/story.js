@@ -1,4 +1,4 @@
-/** The cluster world told as one animated sequence on the British Library images (Leiden over centroids, refined interiors):
+/** The cluster world told as one animated sequence on the British Library images (Leiden over 65,536 centroids, refined interiors):
  *    1 the map as the game's fine grid          2 each grid cell coloured by the cluster most of its images belong to
  *    3 the cells fly into their cluster's shape  4 each cluster shrinkwrapped        5 spaced apart       6 pictures on, colours off
  *  Nothing is rebuilt between stages. The grid cells are one instanced layer that interpolates between "where it is in
@@ -13,7 +13,7 @@ import { SCHEMA } from './knobs.js';
 
 const $ = id => document.getElementById(id);
 const fmt = n => Number(n).toLocaleString('en-US');
-const WORLD = new URLSearchParams(location.hash.slice(1)).get('world') || 'world-v1-cleiden-refine';
+const WORLD = new URLSearchParams(location.hash.slice(1)).get('world') || 'world-v2-cleiden65k';
 const DURATION = { 2: 3.6, 3: 3.4 };             // seconds for the change INTO a stage (default 2.2); the flight of the cells is slower
 
 const STAGES = [

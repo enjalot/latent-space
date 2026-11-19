@@ -5,7 +5,7 @@ import { BUNDLES } from './world.js';
 
 export const SCHEMA = [
   { section: 'World' },
-  { key: 'world', label: 'clustering', type: 'select', options: Object.keys(BUNDLES), names: BUNDLES, def: 'world-v1-cleiden-refine', hint: 'reloads · keys 1–9, 0' },
+  { key: 'world', label: 'clustering', type: 'select', options: Object.keys(BUNDLES), names: BUNDLES, def: 'world-v2-cleiden65k', hint: 'reloads · keys 1–9, 0' },
   { key: 'wild', label: 'wilderness', type: 'select', options: ['dust', 'cells', 'hidden'], names: { dust: 'drifting dust (bubbles of pictures)', cells: 'same as clusters', hidden: 'left out' }, def: 'dust', hint: 'EVoC only: the 200 stray groups' },
   { key: 'layout', label: 'layout', type: 'select', options: ['packed', 'spaced', 'map'], names: { packed: 'packed: by similarity, spaced apart', spaced: 'map, spaced apart', map: 'map: true places (shapes overlap)' }, def: 'packed', hint: 'key M cycles' },
   { key: 'sizing', label: 'cluster size', type: 'select', options: ['population', 'equal', 'footprint'], names: { population: 'by population (volume = images)', equal: 'all the same', footprint: 'by spread in the original map' }, def: 'population' },
