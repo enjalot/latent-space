@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { createStage } from 'shared/stage.js';
 import { createFlyControls } from 'shared/fly-controls.js';
-import { loadWorld, loadTopAtlas, loadHulls, loadShapes, loadFaceAtlas, loadMapGrid } from './world.js';
+import { loadWorld, loadTopAtlas, loadHulls, loadShapes, loadFaceAtlas, loadMapGrid, AUX_ROOT } from './world.js';
 import { createTop } from './top.js';
 import { SCHEMA } from './knobs.js';
 
@@ -19,7 +19,7 @@ const DURATION = { 2: 3.6, 3: 3.4 };             // seconds for the change INTO 
 const STAGES = [
   { name: 'the map', move: 0, tint: 0, loose: 0, shell: 0, paint: 1, layout: 'map', say: (n, k, m) => `Every image where it sits in the original map: ${fmt(n)} images in the ${fmt(m)} occupied cells of the game's fine grid. A bigger, brighter cell holds more images.` },
   { name: 'coloured by cluster', move: 0, tint: 1, loose: 0, shell: 0, paint: 1, layout: 'map', say: (n, k) => `Each cell takes the colour of the cluster most of its images belong to. There are ${k} clusters; neighbours in the map are often, not always, the same cluster.` },
-  { name: 'cells become clusters', move: 1, tint: 1, loose: 1, shell: 0, paint: 1, layout: 'map', say: () => 'Each cell flies into its cluster. A cluster is drawn at its densest spot in the map, shaped by the cells its own inside occupies, with a volume equal to its image count.' },
+  { name: 'cells become clusters', move: 1, tint: 1, loose: 1, shell: 0, paint: 1, layout: 'map', say: () => 'Each cell splits, and every part flies to the place its images hold inside their cluster. A cluster is drawn at its densest spot in the map, shaped by the cells its own inside occupies, with a volume equal to its image count.' },
   { name: 'shrinkwrapped', move: 1, tint: 1, loose: 0, shell: 1, paint: 1, layout: 'map', say: () => 'Each cluster wrapped in one closed shell of squares. In their true places the shells overlap.' },
   { name: 'spaced apart', move: 1, tint: 1, loose: 0, shell: 1, paint: 1, layout: 'spaced', say: () => 'Pushed apart from their map places until none touch.' },
   { name: 'pictures', move: 1, tint: 1, loose: 0, shell: 1, paint: 0, layout: 'spaced', say: () => 'The colours give way to the images: every square shows one picture from its cluster.' },
@@ -34,10 +34,10 @@ const { camera, worldRoot, scene } = stage;
 camera.near = 1; camera.far = 60000; camera.updateProjectionMatrix();
 scene.fog.near = base.spread * 2.5; scene.fog.far = base.spread * 14;
 
-let world, atlas, faceAtlas, grid;
+let world, atlas, faceAtlas, grid, partsRaw;
 try {
   world = await loadWorld(WORLD); atlas = await loadTopAtlas(world);
-  await Promise.all([loadHulls(world), loadShapes(world)]); [faceAtlas, grid] = await Promise.all([loadFaceAtlas(world), loadMapGrid(world)]);
+  await Promise.all([loadHulls(world), loadShapes(world)]); [faceAtlas, grid, partsRaw] = await Promise.all([loadFaceAtlas(world), loadMapGrid(world), fetch(`${AUX_ROOT}map/${WORLD}/grid-parts.bin`).then(r => { if (!r.ok) throw new Error(`grid-parts.bin: HTTP ${r.status}`); return r.arrayBuffer(); })]);
 } catch (err) { $('loading').textContent = `could not load ${WORLD}: ${err.message}`; throw err; }
 
 // one clearly different colour per cluster: hues stepped by the golden angle, three lightness bands
@@ -64,35 +64,22 @@ const places = { map: grab(shell) };
 const reach = shell.solidItems.map(it => it.bound ?? it.reach);
 worldRoot.add(loose.solid.object, shell.solid.object);
 
-// ---- the grid cells: at uMove 0 each sits in the map, at 1 it is a voxel of its cluster's shape ---------------------------
-const cells = (() => {
-  const m = grid.m, S = base.spread, cell = 2 / 160 * S;
-  const start = new Float32Array(m * 3), end = new Float32Array(m * 3), size = new Float32Array(m * 2), color = new Float32Array(m * 3), full = new Float32Array(m), seed = new Float32Array(m);
-  let top = 1; for (let i = 0; i < m; i++) top = Math.max(top, grid.count[i]);
-  const byCluster = Array.from({ length: n }, () => []);
-  for (let i = 0; i < m; i++) if (grid.label[i] < n) byCluster[grid.label[i]].push(i);
-  byCluster.forEach((list, c) => {
-    const it = loose.solidItems[c], { g, cells: vox } = it.vox, b = vox.length / 4, edge = 2 * it.size / g;
-    list.forEach((i, j) => {                             // the j-th cell of the cluster goes to the voxel the same share of the way through its shape
-      const k = Math.min(b - 1, Math.floor(j * b / list.length)) * 4;
-      for (let a = 0; a < 3; a++) end[i * 3 + a] = it.position[a] + ((vox[k + a] + 0.5) / g * 2 - 1) * it.size;
-      size[i * 2 + 1] = edge * 0.93; color.set(it.color, i * 3);
-    });
-  });
-  for (let i = 0; i < m; i++) {
-    for (let a = 0; a < 3; a++) start[i * 3 + a] = ((grid.xyz[i * 3 + a] + 0.5) / 160 * 2 - 1) * S;
-    full[i] = Math.log(1 + grid.count[i]) / Math.log(1 + top); size[i * 2] = cell * (0.45 + 0.5 * full[i]); seed[i] = (i * 0.61803398875) % 1;
-  }
+// ---- the grid cells -----------------------------------------------------------------------------------------------------
+// Two instanced layers of cubes with one shader. `cells`: one cube per occupied cell of the map grid, where it is in the map.
+// `parts`: when the flight starts each cell splits into its parts, one per (cluster, interior cell) that at least 3 of its
+// images belong to (proto-aux/map/<bundle>/grid-parts.bin, build_members.py), and each part flies to that interior cell of
+// that cluster's shape. So a cube lands where its images really are inside the cluster.
+function cubeLayer({ m, start, end, size, color, full, seed }) {
   const g = new THREE.InstancedBufferGeometry().copy(new THREE.BoxGeometry(1, 1, 1));
   for (const [name, arr, w] of [['aStart', start, 3], ['aEnd', end, 3], ['aSize', size, 2], ['aColor', color, 3], ['aFull', full, 1], ['aSeed', seed, 1]]) g.setAttribute(name, new THREE.InstancedBufferAttribute(arr, w));
   g.instanceCount = m;
-  const uniforms = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uMove: { value: 0 }, uTint: { value: 0 }, uGone: { value: 0 } };
+  const uniforms = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uMove: { value: 0 }, uTint: { value: 0 }, uGone: { value: 0 }, uShow: { value: 1 } };
   const mat = new THREE.ShaderMaterial({ uniforms, fog: true,
-    vertexShader: /* glsl */`attribute vec3 aStart, aEnd, aColor; attribute vec2 aSize; attribute float aFull, aSeed; uniform float uMove, uTint, uGone;
+    vertexShader: /* glsl */`attribute vec3 aStart, aEnd, aColor; attribute vec2 aSize; attribute float aFull, aSeed; uniform float uMove, uTint, uGone, uShow;
       varying vec3 vColor, vN; varying float vViewZ;
-      void main(){ float t = clamp(uMove * 1.5 - aSeed * .5, 0., 1.); t = t * t * (3. - 2. * t);       // cells leave one after another
+      void main(){ float t = clamp(uMove * 1.5 - aSeed * .5, 0., 1.); t = t * t * (3. - 2. * t);       // cubes leave one after another
         vec3 p = mix(aStart, aEnd, t); p += normalize(aEnd - aStart + vec3(1e-4)).yzx * sin(t * 3.14159) * .12 * distance(aStart, aEnd);   // a small arc on the way
-        float s = mix(aSize.x, aSize.y, t) * (1. - uGone);
+        float s = mix(aSize.x, aSize.y, t) * (1. - uGone) * uShow;
         vColor = mix(vec3(.86, .84, .8) * (.25 + .75 * aFull), aColor * (.55 + .45 * aFull + .45 * t * (1. - aFull)), uTint); vN = normal;
         vec4 view = modelViewMatrix * vec4(p + position * s, 1.); vViewZ = -view.z; gl_Position = projectionMatrix * view; }`,
     fragmentShader: /* glsl */`uniform vec3 fogColor; uniform float fogNear, fogFar; varying vec3 vColor, vN; varying float vViewZ;
@@ -102,6 +89,37 @@ const cells = (() => {
       }` });
   const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; worldRoot.add(mesh);
   return { mesh, uniforms, m };
+}
+const S0 = base.spread, CELL = 2 / 160 * S0;
+let topCount = 1; for (let i = 0; i < grid.m; i++) topCount = Math.max(topCount, grid.count[i]);
+const mapPlace = (i, a) => ((grid.xyz[i * 3 + a] + 0.5) / 160 * 2 - 1) * S0;
+const cells = (() => {
+  const m = grid.m, start = new Float32Array(m * 3), size = new Float32Array(m * 2), color = new Float32Array(m * 3), full = new Float32Array(m), seed = new Float32Array(m);
+  for (let i = 0; i < m; i++) {
+    for (let a = 0; a < 3; a++) start[i * 3 + a] = mapPlace(i, a);
+    full[i] = Math.log(1 + grid.count[i]) / Math.log(1 + topCount); size[i * 2] = size[i * 2 + 1] = CELL * (0.45 + 0.5 * full[i]); seed[i] = (i * 0.61803398875) % 1;
+    if (grid.label[i] < n) color.set(loose.solidItems[grid.label[i]].color, i * 3);
+  }
+  return cubeLayer({ m, start, end: start, size, color, full, seed });
+})();
+const parts = (() => {
+  const dv = new DataView(partsRaw), m = partsRaw.byteLength / 10;
+  const start = new Float32Array(m * 3), end = new Float32Array(m * 3), size = new Float32Array(m * 2), color = new Float32Array(m * 3), full = new Float32Array(m), seed = new Float32Array(m);
+  // how many images land in each interior cell, so parts sharing a cell share its room
+  const landed = new Map(), key = (c, o) => c * 16777216 + dv.getUint8(o + 4) * 65536 + dv.getUint8(o + 5) * 256 + dv.getUint8(o + 6);
+  for (let k = 0; k < m; k++) { const o = k * 10, id = key(dv.getUint16(o + 2, true), o); landed.set(id, (landed.get(id) || 0) + dv.getUint16(o + 8, true)); }
+  for (let k = 0; k < m; k++) {
+    const o = k * 10, v = dv.getUint16(o, true), c = dv.getUint16(o + 2, true), count = dv.getUint16(o + 8, true), it = loose.solidItems[c]; if (!it) continue;
+    const g = it.vox.g, edge = 2 * it.size / g, share = count / landed.get(key(c, o)), r = (k * 0.61803398875) % 1;
+    for (let a = 0; a < 3; a++) {
+      start[k * 3 + a] = mapPlace(v, a) + (((k * (a + 2) * 0.7548776662) % 1) - 0.5) * CELL * 0.5;          // parts of one cell start spread through it
+      end[k * 3 + a] = it.position[a] + ((dv.getUint8(o + 4 + a) + 0.5) / g * 2 - 1) * it.size;
+    }
+    full[k] = Math.log(1 + grid.count[v]) / Math.log(1 + topCount);
+    size[k * 2] = CELL * (0.45 + 0.5 * full[k]) * Math.max(0.3, Math.cbrt(count / Math.max(1, grid.count[v])));
+    size[k * 2 + 1] = edge * 0.93 * Math.max(0.35, Math.cbrt(share)); color.set(it.color, k * 3); seed[k] = r;
+  }
+  return cubeLayer({ m, start, end, size, color, full, seed });
 })();
 
 // where to stand to take in a layout: its centre of mass and the distance that holds 95% of it
@@ -119,9 +137,12 @@ let from = null, to = null, t = 1, index = 0, duration = 2.2, pictures = null;  
 const off = new Float32Array(n * 3), ss = (a, b, x) => { const v = Math.min(1, Math.max(0, (x - a) / (b - a))); return v * v * (3 - 2 * v); };
 function apply() {
   const paint = pictures === null ? cur.paint : pictures ? 0 : 1;
-  cells.uniforms.uMove.value = cur.move; cells.uniforms.uTint.value = cur.tint;
-  // hand-over: the cells arrive, then the cluster's own voxels grow in where they landed and the cells shrink away
-  const arrived = ss(0.72, 1, cur.move); cells.uniforms.uGone.value = Math.max(arrived, ss(0, 0.4, cur.shell)); cells.mesh.visible = cells.uniforms.uGone.value < 0.999;
+  // the split: as the flight starts each map cell gives way to its parts, which then travel
+  const split = ss(0, 0.08, cur.move);
+  cells.uniforms.uTint.value = cur.tint; cells.uniforms.uGone.value = split; cells.mesh.visible = split < 0.999;
+  parts.uniforms.uMove.value = ss(0.06, 1, cur.move) * cur.move; parts.uniforms.uTint.value = cur.tint; parts.uniforms.uShow.value = split;
+  // hand-over: the parts arrive, then the cluster's own voxels grow in where they landed and the parts shrink away
+  const arrived = ss(0.72, 1, cur.move); parts.uniforms.uGone.value = Math.max(arrived, ss(0, 0.4, cur.shell)); parts.mesh.visible = split > 0.001 && parts.uniforms.uGone.value < 0.999;
   // shrinkwrap: first the shell's squares appear on the cluster's own squares (covering them), then it expands to its place
   const covered = ss(0, 0.35, cur.shell), looseShown = cur.shell > 0 ? 1 - ss(0.35, 0.5, cur.shell) : cur.loose;
   loose.solid.uniforms.uGrow.value = Math.min(arrived, looseShown); shell.solid.uniforms.uGrow.value = covered; shell.solid.uniforms.uWrap.value = ss(0.3, 1, cur.shell);
@@ -204,4 +225,4 @@ addEventListener('keydown', e => { if (e.code === 'KeyR') reframe(); });
 go(0, true); reframe();
 stage.start();
 requestAnimationFrame(() => requestAnimationFrame(() => $('loading').classList.add('gone')));
-window.story = { stage, go, get index() { return index; }, get busy() { return !!to; }, cur, loose, shell, cells };
+window.story = { stage, go, get index() { return index; }, get busy() { return !!to; }, cur, loose, shell, cells, parts };

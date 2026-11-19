@@ -9,6 +9,13 @@ same order as the bundle's interior file, so a page can move every image from it
         long, flat = ratios of the interior point cloud's principal standard deviations (1st/2nd, 2nd/3rd);
         spread, core = distance from the cluster's median map place holding 90% / 50% of its images (map width = 1)
 
+  /data2/hunt-lab/cluster/proto-aux/map/<bundle>/grid-dest.u8.bin   for the story page: per occupied voxel of the game's
+        160^3 map grid (order of proto-aux/map/grid.bin), the interior cell (u8 x, y, z) of its majority cluster where
+        most of that voxel's images of that cluster sit; 255,255,255 where the voxel has no majority cluster in the bundle
+  /data2/hunt-lab/cluster/proto-aux/map/<bundle>/grid-parts.bin     the same in full: one 10-byte record per group of at least
+        3 images sharing a map voxel, a cluster and an interior cell: u16 voxel (index into grid.bin), u16 cluster index,
+        u8 x, y, z interior cell, u8 0, u16 image count
+
 Does not touch the world bundles. Usage: /data2/hunt-lab/cluster/venv/bin/python build_members.py [bundle ...]
 """
 import sys, json
@@ -19,14 +26,18 @@ from scipy import ndimage as ndi
 ROOT = Path('/data2/hunt-lab/cluster'); OUT = ROOT / 'proto-aux' / 'members'
 BUNDLES = sys.argv[1:] or ['world-v2-cleiden65k']
 P = np.load('/data2/hunt-lab/scale/bl-1m/coords3d.f32.npy').astype(np.float64)      # [0,1]^3, substrate row order
+V = np.load('/data2/hunt-lab/scale/bl-1m/voxel160.u8.npy'); KEY = V[:, 0].astype(np.int64) * 25600 + V[:, 1].astype(np.int64) * 160 + V[:, 2]
+VOX, VINV = np.unique(KEY, return_inverse=True)                                   # the order of proto-aux/map/grid.bin
 for bundle in BUNDLES:
     top = json.loads((ROOT / bundle / 'top.json').read_text()); out = OUT / bundle; out.mkdir(parents=True, exist_ok=True)
-    recs = []
+    recs = []; N = len(P); lab = np.full(N, 65535, np.int64); cellkey = np.zeros(N, np.int64)      # per image: cluster index, interior cell
     for c in top['clusters']:
         meta = json.loads((ROOT / bundle / c['interior']['meta']).read_text()); n = meta['count']; g = meta['grid']
         raw = (ROOT / bundle / c['interior']['bin']).read_bytes()
         rows = np.frombuffer(raw, '<u4', n); xyz = np.frombuffer(raw, '<i2', n * 3, n * 4).reshape(n, 3) / 32767
         m = P[rows]
+        ci = len(recs); lab[rows] = ci
+        for l in meta['leaves']: cellkey[rows[l['start']:l['start'] + l['count']]] = l['cell'][0] * 65536 + l['cell'][1] * 256 + l['cell'][2]
         np.clip((m * 2 - 1) * 32767, -32767, 32767).astype('<i2').tofile(out / f"{c['id']}.i16.bin")
         cells = np.array([l['cell'] for l in meta['leaves']], int).reshape(-1, 3)
         occ = np.zeros((g,) * 3, bool); occ[tuple(cells.T)] = True
@@ -35,6 +46,20 @@ for bundle in BUNDLES:
         recs.append(dict(id=c['id'], count=n, grid=g, leaves=len(cells), pieces=int(ndi.label(occ, np.ones((3, 3, 3)))[1]),
                          fill=round(len(cells) / g ** 3, 4), long=round(float(sd[0] / sd[1]), 3), flat=round(float(sd[1] / sd[2]), 3),
                          spread=round(float(np.quantile(d, .9)), 4), core=round(float(np.quantile(d, .5)), 4)))
+    # story page: where each map voxel's images go. Majority cluster per voxel (as build_map.py), then the commonest interior cell.
+    major = np.fromfile(ROOT / 'proto-aux' / 'map' / bundle / 'grid.u16.bin', '<u2').astype(np.int64)
+    ok = lab == major[VINV]; pair = VINV[ok] * (1 << 24) + cellkey[ok]
+    u, cnt = np.unique(pair, return_counts=True); vox = u >> 24; o = np.lexsort((-cnt, vox)); first = np.r_[True, vox[o][1:] != vox[o][:-1]]
+    dest = np.full((len(VOX), 3), 255, 'u1'); ck = (u[o][first] & 0xFFFFFF); dest[vox[o][first]] = np.stack([ck >> 16, (ck >> 8) & 255, ck & 255], 1)
+    dest.tofile(ROOT / 'proto-aux' / 'map' / bundle / 'grid-dest.u8.bin')
+    # every (map voxel, cluster, interior cell) group of images, so a map cell can split and each part go where its images go
+    pair = VINV * (1 << 32) + lab * (1 << 24) + cellkey; u2, c2 = np.unique(pair[lab < 65535], return_counts=True)
+    for k in (1, 2, 3, 5, 8): print('   parts with at least', k, 'images:', int((c2 >= k).sum()), 'holding', round(float(c2[c2 >= k].sum() / N), 3))
+    keep = c2 >= 3; u2 = u2[keep]; c2 = c2[keep]
+    rec = np.zeros(len(u2), dtype=[('vox', '<u2'), ('cluster', '<u2'), ('cell', 'u1', 3), ('pad', 'u1'), ('count', '<u2')])
+    rec['vox'] = u2 >> 32; rec['cluster'] = (u2 >> 24) & 255; ck = u2 & 0xFFFFFF; rec['cell'] = np.stack([ck >> 16, (ck >> 8) & 255, ck & 255], 1); rec['count'] = np.minimum(c2, 65535)
+    rec.tofile(ROOT / 'proto-aux' / 'map' / bundle / 'grid-parts.bin')
+    print('   grid-parts.bin', len(rec), 'parts,', rec.nbytes, 'bytes')
     # a small, varied set: each pick is the extreme of one measure among clusters not picked yet
     picks = []; used = set()
     def pick(key, why, sign=1):

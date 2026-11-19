@@ -308,3 +308,17 @@ layout, `03` near look, `04` breach at t = 0 … 1 and exit, `05` interiors, `06
 - Checked in Chrome on studio: in, in again, trail back to level 2, trail to the top, and all the way out from level 3
   in one tap; world scale back at 1 each time; 56 to 60 fps. A 390 px touch viewport for the trail. British Library
   enter and leave unchanged. Screenshots `gsv:/data2/hunt-lab/cluster/shots/breach2/`.
+
+## 2026-11-19 (third round): shape gallery restyled, story cubes go where their images go
+
+- `shapes.html`: the points / cubes / both switch is gone (images are always points; cubes appear at the cells stage).
+  Leaves are rounded cubes in a standard lit material: a warm key light that casts shadows (one 1024² shadow map per
+  panel), a cool fill, a sky light and a shadow-only floor; paler and bigger with more images. The skin is now only the
+  outward squares of the shell cells (found by flooding the open space around the shape), drawn as frosted glass that
+  turns more solid at the last stage. Page restyled: stage track instead of pills, panel backgrounds, type.
+- `story.html`: at the flight each map cell splits into parts, one per (cluster, interior cell) that at least 3 of its
+  images share, and each part flies to that interior cell of that cluster's shape. Before, the j-th cell of a cluster
+  went to an arbitrary voxel. Sidecar `proto-aux/map/<bundle>/grid-parts.bin` (70,534 parts covering 78.6% of images
+  for the 65K world; the rest are groups of one or two images and are not drawn), from `build_members.py`.
+- Checked in Chrome on studio; screenshots `gsv:/data2/hunt-lab/cluster/shots/shapes2/`. Frame rate with eight shadow
+  maps was not measured.
