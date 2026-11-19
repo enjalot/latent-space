@@ -12,6 +12,8 @@ same order as the bundle's interior file, so a page can move every image from it
   /data2/hunt-lab/cluster/proto-aux/map/<bundle>/grid-dest.u8.bin   for the story page: per occupied voxel of the game's
         160^3 map grid (order of proto-aux/map/grid.bin), the interior cell (u8 x, y, z) of its majority cluster where
         most of that voxel's images of that cluster sit; 255,255,255 where the voxel has no majority cluster in the bundle
+  /data2/hunt-lab/cluster/proto-aux/map/<bundle>/voxel-source.u16.bin   for the story page: per voxel of every cluster's shape
+        (order of proto-aux/shapes/<bundle>/shapes.bin), the index in grid.bin of the map voxel most of its images come from
   /data2/hunt-lab/cluster/proto-aux/map/<bundle>/grid-parts.bin     the same in full: one 10-byte record per group of at least
         3 images sharing a map voxel, a cluster and an interior cell: u16 voxel (index into grid.bin), u16 cluster index,
         u8 x, y, z interior cell, u8 0, u16 image count
@@ -60,6 +62,19 @@ for bundle in BUNDLES:
     rec['vox'] = u2 >> 32; rec['cluster'] = (u2 >> 24) & 255; ck = u2 & 0xFFFFFF; rec['cell'] = np.stack([ck >> 16, (ck >> 8) & 255, ck & 255], 1); rec['count'] = np.minimum(c2, 65535)
     rec.tofile(ROOT / 'proto-aux' / 'map' / bundle / 'grid-parts.bin')
     print('   grid-parts.bin', len(rec), 'parts,', rec.nbytes, 'bytes')
+    # story page, the other way round: for every voxel of every cluster's shape (order of proto-aux/shapes/<bundle>/shapes.bin),
+    # the map voxel most of its images come from. A gap cell (no images) takes the source of the nearest cell that has one.
+    sj = json.loads((ROOT / 'proto-aux' / 'shapes' / bundle / 'shapes.json').read_text())['clusters']; sb = np.fromfile(ROOT / 'proto-aux' / 'shapes' / bundle / 'shapes.bin', 'u1').reshape(-1, 4)
+    have = lab < 65535; pair3 = (lab[have] * (1 << 24) + cellkey[have]) * (1 << 16) + VINV[have]
+    u3, c3 = np.unique(pair3, return_counts=True); k3 = u3 >> 16; o3 = np.lexsort((-c3, k3)); f3 = np.r_[True, k3[o3][1:] != k3[o3][:-1]]
+    src_of = dict(zip(k3[o3][f3].tolist(), (u3[o3][f3] & 0xFFFF).tolist())); source = np.zeros(len(sb), '<u2'); gaps = 0
+    for ci, c in enumerate(sj):
+        cells = sb[c['off']:c['off'] + c['n'], :3].astype(np.int64); keys = ci * (1 << 24) + cells[:, 0] * 65536 + cells[:, 1] * 256 + cells[:, 2]
+        got = np.array([src_of.get(int(k), -1) for k in keys]); ok3 = got >= 0
+        for j in np.flatnonzero(~ok3): got[j] = got[ok3][np.argmin(((cells[ok3] - cells[j]) ** 2).sum(1))]; gaps += 1
+        source[c['off']:c['off'] + c['n']] = got
+    source.tofile(ROOT / 'proto-aux' / 'map' / bundle / 'voxel-source.u16.bin')
+    print('   voxel-source.u16.bin', len(source), 'cluster voxels from', len(np.unique(source)), 'of', len(VOX), 'map voxels;', gaps, 'gap cells')
     # a small, varied set: each pick is the extreme of one measure among clusters not picked yet
     picks = []; used = set()
     def pick(key, why, sign=1):

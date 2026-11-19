@@ -22,3 +22,26 @@ export function faceQuad(d) {
   const n = DIRS[d], up = n[1] === 0 ? [0, 1, 0] : [0, 0, -n[1]], r = n[1] === 0 ? [n[2], 0, -n[0]] : [1, 0, 0];
   return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [(n[0] + r[0] * a + up[0] * b) / 2, (n[1] + r[1] * a + up[1] * b) / 2, (n[2] + r[2] * a + up[2] * b) / 2, (a + 1) / 2, (1 - b) / 2]);
 }
+
+// ---- shrink wrap: one surface around all of a cluster's cubes -----------------------------------------------------------
+// The closed shape itself comes from build_hull.py (proto-aux/shapes/<bundle>/hull.bin): the cluster's cells with their
+// dents filled and their separate pieces tied together. loadHull turns one cluster's record into { G, pad, solid }.
+export function hullOf(cells, G, pad) {
+  const solid = new Uint8Array(G * G * G); for (let k = 0; k < cells.length; k += 4) solid[cells[k] + G * (cells[k + 1] + G * cells[k + 2])] = 1;
+  return { G, pad, solid };
+}
+/** The surface of a closed shape as squares, with what is needed to move it off the cubes by any distance.
+ *  @returns { faces, pos, push, uv, dir }: per face 4 corners; pos in cell units of the ORIGINAL grid (a cell spans
+ *  [x, x+1]); push in {-1,0,1}³ per corner: moving every corner by push × d gives the shape grown by d cells, without gaps. */
+export function wrapSurface({ G, pad, solid }) {
+  const at = (x, y, z) => (x < 0 || y < 0 || z < 0 || x >= G || y >= G || z >= G) ? 0 : solid[x + G * (y + G * z)];
+  const list = [], corner = new Map(), key = (x, y, z) => x + (G + 1) * (y + (G + 1) * z), quads = [0, 1, 2, 3, 4, 5].map(faceQuad);
+  for (let z = 0; z < G; z++) for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) { if (!solid[x + G * (y + G * z)]) continue;
+    for (let d = 0; d < 6; d++) { if (at(x + DIRS[d][0], y + DIRS[d][1], z + DIRS[d][2])) continue; list.push([x, y, z, d]);
+      for (const q of quads[d]) { const k = key(Math.round(x + 0.5 + q[0]), Math.round(y + 0.5 + q[1]), Math.round(z + 0.5 + q[2])); let v = corner.get(k); if (!v) corner.set(k, v = [0, 0, 0]); for (let a = 0; a < 3; a++) v[a] += DIRS[d][a]; } } }
+  const F = list.length, pos = new Float32Array(F * 12), push = new Float32Array(F * 12), uv = new Float32Array(F * 8), dir = new Uint8Array(F);
+  list.forEach(([x, y, z, d], f) => { dir[f] = d; quads[d].forEach((q, c) => {
+    const X = x + 0.5 + q[0], Y = y + 0.5 + q[1], Z = z + 0.5 + q[2], v = corner.get(key(Math.round(X), Math.round(Y), Math.round(Z)));
+    pos.set([X - pad, Y - pad, Z - pad], f * 12 + c * 3); push.set([Math.sign(v[0]), Math.sign(v[1]), Math.sign(v[2])], f * 12 + c * 3); uv.set([q[3], q[4]], f * 8 + c * 2); }); });
+  return { faces: F, pos, push, uv, dir };
+}
