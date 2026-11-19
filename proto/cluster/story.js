@@ -20,9 +20,9 @@ const STAGES = [
   { name: 'the map', move: 0, tint: 0, loose: 0, shell: 0, paint: 1, layout: 'map', say: (n, k, m) => `Every image where it sits in the original map: ${fmt(n)} images in the ${fmt(m)} occupied cells of the game's fine grid. A bigger, brighter cell holds more images.` },
   { name: 'coloured by cluster', move: 0, tint: 1, loose: 0, shell: 0, paint: 1, layout: 'map', say: (n, k) => `Each cell takes the colour of the cluster most of its images belong to. There are ${k} clusters; neighbours in the map are often, not always, the same cluster.` },
   { name: 'cells become clusters', move: 1, tint: 1, loose: 1, shell: 0, paint: 1, layout: 'map', say: () => 'Each cell splits, and every part flies to the place its images hold inside their cluster. A cluster is drawn at its densest spot in the map, shaped by the cells its own inside occupies, with a volume equal to its image count.' },
-  { name: 'shrinkwrapped', move: 1, tint: 1, loose: 0, shell: 1, paint: 1, layout: 'map', say: () => 'Each cluster wrapped in one closed shell of squares. In their true places the shells overlap.' },
+  { name: 'shrinkwrapped', move: 1, tint: 1, loose: 0, shell: 1, paint: 1, layout: 'map', say: () => 'Each cluster wrapped in one closed shell: squares of glass that start on its cubes and swell out like a balloon. In their true places the shells overlap.' },
   { name: 'spaced apart', move: 1, tint: 1, loose: 0, shell: 1, paint: 1, layout: 'spaced', say: () => 'Pushed apart from their map places until none touch.' },
-  { name: 'pictures', move: 1, tint: 1, loose: 0, shell: 1, paint: 0, layout: 'spaced', say: () => 'The colours give way to the images: every square shows one picture from its cluster.' },
+  { name: 'pictures', move: 1, tint: 1, loose: 0, shell: 1, paint: 0, layout: 'spaced', say: () => 'The glass gives way to the images: every square of a shell shows one picture from its cluster.' },
 ];
 
 const base = {}; for (const it of SCHEMA) if (it.key) base[it.key] = it.def;
@@ -63,6 +63,51 @@ const places = { map: grab(shell) };
 { const t = make({ shape: 'wrap', layout: 'spaced' }); places.spaced = grab(t); t.dispose(); }
 const reach = shell.solidItems.map(it => it.bound ?? it.reach);
 worldRoot.add(loose.solid.object, shell.solid.object);
+
+// ---- the shrinkwrap as glass ------------------------------------------------------------------------------------------
+// The cells of a cluster are solid cubes; its shrinkwrap is drawn differently so the two can be told apart: only the
+// outward squares of the shell, as tinted glass with bright edges in the cluster's colour. Every square starts on the
+// face of the nearest cube and they all swell out together. The picture shell (`shell`) takes over at the last stage.
+const glass = (() => {
+  const pos = [], start = [], nor = [], uv = [], col = [], delta = [], idx = []; let faces = 0;
+  const DIR = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+  world.wraps.forEach((w, c) => {
+    const it = shell.solidItems[c]; if (!it) return;
+    const G = w.g, E = G + 2, m = w.cells.length / 4, cell = 2 * it.size / G, at = (x, y, z) => (x + 1) + E * ((y + 1) + E * (z + 1));
+    const inShell = new Uint8Array(E * E * E); for (let k = 0; k < m; k++) inShell[at(w.cells[k * 4], w.cells[k * 4 + 1], w.cells[k * 4 + 2])] = 1;
+    const open = new Uint8Array(E * E * E), queue = [0]; open[0] = 1;                    // the open space around the shape, flooded from a corner
+    while (queue.length) { const id = queue.pop(), x = id % E, y = Math.floor(id / E) % E, z = Math.floor(id / E / E);
+      for (const [dx, dy, dz] of DIR) { const X = x + dx, Y = y + dy, Z = z + dz; if (X < 0 || Y < 0 || Z < 0 || X >= E || Y >= E || Z >= E) continue; const j = X + E * (Y + E * Z); if (!open[j] && !inShell[j]) { open[j] = 1; queue.push(j); } } }
+    const tint = it.color, d = [0, 1, 2].map(a => places.spaced[c * 3 + a] - places.map[c * 3 + a]);
+    for (let k = 0; k < m; k++) {
+      const cc = [w.cells[k * 4], w.cells[k * 4 + 1], w.cells[k * 4 + 2]];
+      const ctr = cc.map((v, a) => places.map[c * 3 + a] + ((v + 0.5) / G * 2 - 1) * it.size), from = [0, 1, 2].map(a => places.map[c * 3 + a] + w.from[k * 3 + a] * it.size);
+      for (const [dx, dy, dz] of DIR) {
+        if (!open[at(cc[0] + dx, cc[1] + dy, cc[2] + dz)]) continue;
+        const nrm = [dx, dy, dz], ax = nrm.findIndex(v => v !== 0), u = (ax + 1) % 3, v2 = (ax + 2) % 3, base = pos.length / 3;
+        for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const p = ctr.slice(); p[ax] += nrm[ax] * cell / 2; p[u] += a * cell / 2; p[v2] += b * cell / 2;
+          pos.push(...p); for (let q = 0; q < 3; q++) start.push(from[q] + (p[q] - ctr[q]) * 0.96); nor.push(...nrm); uv.push((a + 1) / 2, (b + 1) / 2); col.push(...tint); delta.push(...d); }
+        idx.push(base, base + 1, base + 2, base, base + 2, base + 3); faces++;
+      }
+    }
+  });
+  const g = new THREE.BufferGeometry(); g.setIndex(idx);
+  for (const [k, arr, w] of [['position', pos, 3], ['aStart', start, 3], ['normal', nor, 3], ['uv', uv, 2], ['aColor', col, 3], ['aDelta', delta, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(arr, w));
+  const uniforms = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uWrap: { value: 0 }, uSpace: { value: 0 }, uAlpha: { value: 1 } };
+  const mat = new THREE.ShaderMaterial({ uniforms, fog: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    vertexShader: /* glsl */`attribute vec3 aStart, aColor, aDelta; uniform float uWrap, uSpace; varying vec2 vUv; varying vec3 vN, vV, vColor; varying float vT, vViewZ;
+      void main(){ vT = smoothstep(0., .28, uWrap); float t = smoothstep(.25, 1., uWrap); t = t + sin(t * 3.14159) * .05; vUv = uv; vN = normalMatrix * normal; vColor = aColor;
+        vec4 v = modelViewMatrix * vec4(mix(aStart, position, t) + aDelta * uSpace, 1.); vV = -v.xyz; vViewZ = -v.z; gl_Position = projectionMatrix * v; }`,
+    fragmentShader: /* glsl */`uniform vec3 fogColor; uniform float fogNear, fogFar, uAlpha; varying vec2 vUv; varying vec3 vN, vV, vColor; varying float vT, vViewZ;
+      void main(){ float show = vT * uAlpha; if (show < .01) discard; vec2 e = min(vUv, 1. - vUv); float edge = 1. - smoothstep(.0, .07, min(e.x, e.y));
+        vec3 n = normalize(vN); float l = .55 + .45 * abs(dot(n, normalize(vec3(-.45, .75, .35)))); float fres = pow(1. - abs(dot(n, normalize(vV))), 2.);
+        vec3 c = mix(vColor, vec3(1.), .25 * edge) * l * (1. + .6 * edge);
+        gl_FragColor = vec4(mix(c, fogColor, smoothstep(fogNear, fogFar, vViewZ)), min(.9, (.1 + .62 * edge + .2 * fres) * show));
+        #include <colorspace_fragment>
+      }` });
+  const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = 3; worldRoot.add(mesh);
+  return { mesh, uniforms, faces };
+})();
 
 // ---- the grid cells -----------------------------------------------------------------------------------------------------
 // Two instanced layers of cubes with one shader. `cells`: one cube per occupied cell of the map grid, where it is in the map.
@@ -131,8 +176,8 @@ function frameOf(pos) {
 }
 const frames = { map: frameOf(places.map), spaced: frameOf(places.spaced) };
 
-const KEYS = ['move', 'tint', 'loose', 'shell', 'paint'];
-const cur = { move: 0, tint: 0, loose: 0, shell: 0, paint: 1, pos: places.map.slice() };
+const KEYS = ['move', 'tint', 'loose', 'shell', 'paint', 'space'];
+const cur = { move: 0, tint: 0, loose: 0, shell: 0, paint: 1, space: 0, pos: places.map.slice() };
 let from = null, to = null, t = 1, index = 0, duration = 2.2, pictures = null;   // pictures: null = follow the stage, true / false = the button's override
 const off = new Float32Array(n * 3), ss = (a, b, x) => { const v = Math.min(1, Math.max(0, (x - a) / (b - a))); return v * v * (3 - 2 * v); };
 function apply() {
@@ -143,11 +188,13 @@ function apply() {
   parts.uniforms.uMove.value = ss(0.06, 1, cur.move) * cur.move; parts.uniforms.uTint.value = cur.tint; parts.uniforms.uShow.value = split;
   // hand-over: the parts arrive, then the cluster's own voxels grow in where they landed and the parts shrink away
   const arrived = ss(0.72, 1, cur.move); parts.uniforms.uGone.value = Math.max(arrived, ss(0, 0.4, cur.shell)); parts.mesh.visible = split > 0.001 && parts.uniforms.uGone.value < 0.999;
-  // shrinkwrap: first the shell's squares appear on the cluster's own squares (covering them), then it expands to its place
-  const covered = ss(0, 0.35, cur.shell), looseShown = cur.shell > 0 ? 1 - ss(0.35, 0.5, cur.shell) : cur.loose;
-  loose.solid.uniforms.uGrow.value = Math.min(arrived, looseShown); shell.solid.uniforms.uGrow.value = covered; shell.solid.uniforms.uWrap.value = ss(0.3, 1, cur.shell);
+  // shrinkwrap: glass squares appear on the cubes, then swell out together; the cubes stay inside it.
+  // Only with pictures on does the picture shell replace both.
+  const pics = (1 - paint) * ss(0.9, 1, cur.shell), cubesShown = Math.min(1, cur.loose + cur.shell) * (1 - pics);
+  loose.solid.uniforms.uGrow.value = Math.min(arrived, cubesShown); loose.solid.object.visible = loose.solid.uniforms.uGrow.value > 0.002;
+  glass.uniforms.uWrap.value = cur.shell; glass.uniforms.uSpace.value = cur.space; glass.uniforms.uAlpha.value = 1 - pics; glass.mesh.visible = cur.shell > 0.002 && pics < 0.998;
+  shell.solid.uniforms.uGrow.value = pics; shell.solid.uniforms.uWrap.value = 1; shell.solid.object.visible = pics > 0.002;
   loose.solid.uniforms.uPaint.value = paint; shell.solid.uniforms.uPaint.value = paint;
-  loose.solid.object.visible = loose.solid.uniforms.uGrow.value > 0.002; shell.solid.object.visible = cur.shell > 0.002;
   for (let i = 0; i < n * 3; i++) off[i] = cur.pos[i] - places.map[i];
   loose.solid.setOffsets(off); shell.solid.setOffsets(off);
 }
@@ -156,7 +203,7 @@ function settle() {                                   // picking reads item posi
 }
 function go(i, instant = false) {
   index = Math.max(0, Math.min(STAGES.length - 1, i)); const s = STAGES[index];
-  from = { ...Object.fromEntries(KEYS.map(k => [k, cur[k]])), pos: cur.pos.slice() }; to = { ...Object.fromEntries(KEYS.map(k => [k, s[k]])), pos: places[s.layout] };
+  from = { ...Object.fromEntries(KEYS.map(k => [k, cur[k]])), pos: cur.pos.slice() }; to = { ...Object.fromEntries(KEYS.map(k => [k, s[k]])), space: s.layout === 'spaced' ? 1 : 0, pos: places[s.layout] };
   t = instant ? 1 : 0; duration = DURATION[index] ?? 2.2; pictures = null; syncPictures();
   $('caption').textContent = s.say(world.top.n, n, cells.m);
   for (const b of $('steps').children) b.setAttribute('aria-checked', Number(b.dataset.i) === index);
@@ -199,7 +246,7 @@ $('place-detail').textContent = `${fmt(world.top.n)} British Library images · $
 
 function updateHover() {
   hoverDirty = false; if (to) return;
-  const layer = cur.shell > 0.5 ? shell : cur.loose > 0.5 ? loose : null; let hit = null;
+  const layer = cur.shell > 0.5 ? (shell.solid.object.visible ? shell : null) : cur.loose > 0.5 ? loose : null; let hit = null;
   if (layer) { raycaster.setFromCamera(ndc, camera); hit = layer.solid.pick(raycaster.ray); }
   loose.solid.setHot(hit && layer === loose ? hit.index : -1); shell.solid.setHot(hit && layer === shell ? hit.index : -1);
   $('aim').textContent = hit ? `${hit.item.cluster.label} · ${fmt(hit.item.count)} images` : '';
@@ -225,4 +272,4 @@ addEventListener('keydown', e => { if (e.code === 'KeyR') reframe(); });
 go(0, true); reframe();
 stage.start();
 requestAnimationFrame(() => requestAnimationFrame(() => $('loading').classList.add('gone')));
-window.story = { stage, go, get index() { return index; }, get busy() { return !!to; }, cur, loose, shell, cells, parts };
+window.story = { stage, go, get index() { return index; }, get busy() { return !!to; }, cur, loose, shell, cells, parts, glass };

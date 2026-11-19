@@ -59,7 +59,7 @@ const pointMat = () => new THREE.ShaderMaterial({ transparent: true, depthWrite:
     void main(){ if (uAlpha < .01) discard; float d = length(gl_PointCoord - .5) * 2.; float a = smoothstep(1., .15, d);
       gl_FragColor = vec4(uColor * a * uAlpha * .5, 1.); }` });
 // a cube with rounded edges: a subdivided box whose corners are pulled in onto a sphere of radius r
-const cubeGeo = (() => { const r = 0.09, g = new THREE.BoxGeometry(1, 1, 1, 4, 4, 4), p = g.attributes.position, nrm = g.attributes.normal, v = new THREE.Vector3(), c = new THREE.Vector3();
+const cubeGeo = (() => { const r = 0.028, g = new THREE.BoxGeometry(1, 1, 1, 4, 4, 4), p = g.attributes.position, nrm = g.attributes.normal, v = new THREE.Vector3(), c = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); c.set(Math.max(-0.5 + r, Math.min(0.5 - r, v.x)), Math.max(-0.5 + r, Math.min(0.5 - r, v.y)), Math.max(-0.5 + r, Math.min(0.5 - r, v.z)));
     const d = v.clone().sub(c); if (d.lengthSq() > 1e-10) { d.normalize(); v.copy(c).addScaledVector(d, r); nrm.setXYZ(i, d.x, d.y, d.z); p.setXYZ(i, v.x, v.y, v.z); } }
   return g; })();
@@ -67,8 +67,9 @@ const cubeGeo = (() => { const r = 0.09, g = new THREE.BoxGeometry(1, 1, 1, 4, 4
 const cubeMat = new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0.0 });
 // the skin: frosted glass squares with a brighter rim, lit from the same side as the cubes
 const skinMat = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uWrap: { value: 0 }, uSolid: { value: 0 }, uColor: { value: GOLD } },
-  vertexShader: `attribute vec3 aStart; attribute float aSeed; uniform float uWrap; varying vec2 vUv; varying vec3 vN, vV; varying float vT;
-    void main(){ float t = clamp(uWrap * 1.5 - aSeed * .5, 0., 1.); t = t * t * (3. - 2. * t); vT = t; vUv = uv; vN = normalMatrix * normal;
+  vertexShader: `attribute vec3 aStart; uniform float uWrap; varying vec2 vUv; varying vec3 vN, vV; varying float vT;
+    // like a balloon: every square appears at once on the face of its nearest cube, then they all swell out together
+    void main(){ vT = smoothstep(0., .28, uWrap); float t = smoothstep(.25, 1., uWrap); t = t + sin(t * 3.14159) * .05; vUv = uv; vN = normalMatrix * normal;
       vec4 v = modelViewMatrix * vec4(mix(aStart, position, t), 1.); vV = -v.xyz; gl_Position = projectionMatrix * v; }`,
   fragmentShader: `uniform vec3 uColor; uniform float uSolid; varying vec2 vUv; varying vec3 vN, vV; varying float vT;
     void main(){ if (vT < .01) discard; vec2 e = min(vUv, 1. - vUv); float edge = 1. - smoothstep(.0, .055, min(e.x, e.y));
@@ -113,7 +114,7 @@ async function build(pick) {
     cubes.instanceMatrix.needsUpdate = true; };
   grow(0);
   // the skin: the outward faces of the shell cells (those that touch the open space around the shape), as squares.
-  // Each square starts on the nearest leaf cube and moves out to its place.
+  // Every square starts on the face of the nearest leaf cube; they all move out to their places together.
   const G = wrap.g, E = G + 2, inShell = new Uint8Array(E * E * E), at = (x, y, z) => (x + 1) + E * ((y + 1) + E * (z + 1));
   const m = wrap.cells.length / 4; for (let k = 0; k < m; k++) inShell[at(wrap.cells[k * 4], wrap.cells[k * 4 + 1], wrap.cells[k * 4 + 2])] = 1;
   const open = new Uint8Array(E * E * E), queue = [0]; open[0] = 1; const DIR = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
@@ -127,7 +128,7 @@ async function build(pick) {
       if (!open[at(cx + dx, cy + dy, cz + dz)]) continue;
       const nrm = [dx, dy, dz], ax = nrm.findIndex(v => v !== 0), u = (ax + 1) % 3, w = (ax + 2) % 3, base = pos.length / 3, r = (faces * 0.61803398875) % 1;
       for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const p = ctr.slice(); p[ax] += nrm[ax] * cell / 2; p[u] += a * cell / 2; p[w] += b * cell / 2;
-        pos.push(...p); start.push(en[best * 3], en[best * 3 + 1], en[best * 3 + 2]); nor.push(...nrm); uv.push((a + 1) / 2, (b + 1) / 2); sd.push(r); }
+        pos.push(...p); for (let q = 0; q < 3; q++) start.push(en[best * 3 + q] + (p[q] - ctr[q]) * (edge[best] / cell) * 1.03); nor.push(...nrm); uv.push((a + 1) / 2, (b + 1) / 2); sd.push(r); }
       idx.push(base, base + 1, base + 2, base, base + 2, base + 3); faces++;
     }
   }
