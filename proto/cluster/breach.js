@@ -104,9 +104,9 @@ async function build(pick) {
   });
   inside.position.copy(centre);
   const frame = new THREE.LineSegments(frameGeo, new THREE.LineBasicMaterial({ color: 0xf6c98b, transparent: true, opacity: 0.12, depthWrite: false })); root.add(frame);
-  // how far the wall is from the middle along a direction, in unit space: march through the closed shape
+  // how far the wall is from the middle along a direction, in unit space: come in from outside until the shape is met
   const solidAt = (p, L) => { const { G, pad, solid } = L.now, x = Math.floor((p.x + 1) / cell + pad), y = Math.floor((p.y + 1) / cell + pad), z = Math.floor((p.z + 1) / cell + pad); return x >= 0 && y >= 0 && z >= 0 && x < G && y < G && z < G && solid[x + G * (y + G * z)]; };
-  const probe = new THREE.Vector3(), wallAlong = (dir, L) => { let t = 0; for (; t < 6; t += cell / 4) if (!solidAt(probe.copy(centre).addScaledVector(dir, t), L)) break; return t; };
+  const probe = new THREE.Vector3(), wallAlong = (dir, L) => { let t = 6; for (; t > 0; t -= cell / 4) if (solidAt(probe.copy(centre).addScaledVector(dir, t), L)) break; return Math.max(0, t) + cell / 4; };      // the OUTERMOST wall on the way in: the middle of a cluster can be empty, so do not march out from it
 
   const el = document.createElement('section'); el.className = 'tile';
   el.innerHTML = `<div class="head"><div><div class="why"></div><div class="name"></div></div><button class="big" type="button" title="Fill the window with this panel">expand</button></div><div class="view"></div><div class="foot"></div>`;
@@ -170,16 +170,18 @@ function frame() {
     if (b < 0.9) { t.yaw *= Math.max(0, 1 - dt * 6); t.pitch *= Math.max(0, 1 - dt * 6); }                   // on the way out, face the way you came in again
     dir.set(Math.sin(t.theta) * Math.cos(t.phi), Math.sin(t.phi), Math.cos(t.theta) * Math.cos(t.phi));
     // One steady move from far enough to take the wrap in, to just within the inner wall. The tear follows the camera, not
-    // the clock: it starts when you are APPROACH from the wrap, is just wide enough as you reach it, and goes on growing
-    // behind you until none of the picture wrap is left. So the hole is opening as you go through it.
+    // the clock: it starts a set distance before where you will stop, is wide enough to pass half way there, and goes on
+    // growing until none of the picture wrap is left as you arrive. So the hole is opening as you go through it.
     const reach = (1.9 + K.dist * t.cell * 1.6) / Math.tan(THREE.MathUtils.degToRad(16)) / Math.min(1, r.width / r.height), wall = t.wallAlong(dir, t.outer), wallIn = t.wallAlong(dir, t.inner);
-    const rIn = Math.max(0.05, wallIn - t.cell * 0.6), rCam = reach + (rIn - reach) * ss(0, 1, b), d = rCam - wall, APPROACH = 1.5, pass = Math.max(t.cell * 2.4, 0.45);
+    const rIn = Math.max(0.05, wallIn - t.cell * 1.0);                // one cube past the inner wall, as in the prototype
+    const rCam = reach + (rIn - reach) * ss(0, 1, b), d = rCam - wall, pass = Math.max(t.cell * 2.4, 0.45);
     t.camera.position.copy(t.centre).addScaledVector(dir, rCam); t.camera.lookAt(t.centre);
     if (t.yaw || t.pitch) { t.camera.rotateOnWorldAxis(UP, -t.yaw); t.camera.rotateX(-t.pitch); }
-    // how far through the breach you are: 0 when the tear starts (APPROACH from the wrap), 1 where you stop. With a tight wrap
+    // how far through the breach you are: 0 when the tear starts (`lead` before where you stop), 1 where you stop. With a tight wrap
     // and a roomier wall you stop short of the old surface, so the tear has to finish on the way: wide enough to pass by
     // 0.55, then on across the whole picture wrap by the time you arrive.
-    const dEnd = rIn - wall, p = Math.min(1, Math.max(0, (APPROACH - d) / Math.max(0.2, APPROACH - dEnd))), all = 3.6 + K.dist * t.cell * 3.5;
+    // (measured back from where you stop, in the cluster's own cubes, so a cluster of few large cubes tears as early as one of many small ones)
+    const dEnd = rIn - wall, lead = Math.max(1.3, t.cell * 4.5), p = Math.min(1, Math.max(0, (dEnd + lead - d) / lead)), all = 3.6 + K.dist * t.cell * 3.5;
     const uo = t.outer.mesh.material.uniforms, open = p < 0.55 ? pass * Math.pow(p / 0.55, 1.3) : pass + (all - pass) * Math.pow((p - 0.55) / 0.45, 1.5);
     uo.uHit.value.copy(t.centre).addScaledVector(dir, wall); uo.uOpen.value = open; uo.uHot.value = 1 - ss(0.7, 0.95, p);
     t.outer.mesh.visible = p < 0.995; t.inner.mesh.material.uniforms.uShow.value = ss(0, 0.6, p); t.inner.mesh.visible = p > 0;

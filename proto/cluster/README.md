@@ -492,3 +492,18 @@ layout, `03` near look, `04` breach at t = 0 … 1 and exit, `05` interiors, `06
   itself in `setCrumb`, so it also shows after a direct link or a knob rebuild), in the same corner as inside a
   cluster. With the knobs open it moves left of the panel instead of sitting under it.
 - The row of worlds along the bottom is hidden. Worlds are chosen from `clustering` in the knobs, or keys 1 to 9 and 0.
+
+## 2026-11-19 (fifteenth round): breach keeps your heading; gallery breaches every cluster the same way
+
+- **Prototype** (`enter-transition.js` options `keepHeading`, `arrive`, `exitBack`; `main.js` `arrivalFor`): going in no
+  longer turns you toward the middle. You stop on your own line of flight, one cube past the wall of the room, so the
+  contents are ahead of you. Leaving (Esc, `grow back out`, the trail, level 2 as well) flies straight backwards from
+  where you are, facing the same way, until you are out; there is no glide back to where you stood before. Flying
+  forward out through the wall keeps the old way out. `leaf size` (was `picture size`) defaults to 0.32 (was 0.45).
+- **Breach gallery**: two clusters did not really breach because the wall was found by marching OUT from the cluster's
+  centre of mass, which is empty in some clusters; the wall is now found coming in from outside. The tear starts a set
+  lead before where you stop, measured in the cluster's own cubes, so a cluster of few large cubes tears on the way in
+  like one of many small ones. You stop one cube past the inner wall, as in the prototype.
+- The gallery and the prototype now agree on the rules (tight outside, two-cube room, same stopping point, same heading)
+  but still draw the tear differently: the gallery burns a ragged hole, the prototype's squares melt away from the
+  point you pass. Checked on studio: `gsv:/data2/hunt-lab/cluster/shots/{heading,breach4}/`.
