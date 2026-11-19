@@ -130,7 +130,6 @@ let live = null;                        // while inside: how to rebuild this clu
 let transition = null, cell = null, savedPose = null, exitViaWall = false, glide = null, entryBytes = 0;
 const raycaster = new THREE.Raycaster();
 const NEXT_LAYOUT = { packed: 'spaced', spaced: 'map', map: 'packed' };
-const INSIDE_SPEED = 9;                 // m/s inside a cluster (one leaf cell is 8 m)
 const isInside = () => transition?.state === 'inside';
 fly = createFlyControls({ camera, domElement: canvas, speed: state.speed, onTap(ndc) {
   dismissHelp();
@@ -187,7 +186,7 @@ function enter(hit) {
   document.body.classList.add('travelling');
   t.onState(s => {
     document.body.classList.toggle('inside', s === 'inside');
-    if (s === 'inside') { fly.sync(); fly.speed = INSIDE_SPEED; top.fogScale.value = 7; hunt.entered(); net.marks[`cluster ${c.id}`] = net.data - entryBytes;
+    if (s === 'inside') { fly.sync(); fly.speed = state.speedIn; top.fogScale.value = 7; hunt.entered(); net.marks[`cluster ${c.id}`] = net.data - entryBytes;
       if (wanted && wanted.cluster === c.index) { const f = wanted; wanted = null; setTimeout(() => showFound(f), 500); } }
     if (s === 'outside') {
       const c0 = camera.position.clone();
@@ -486,6 +485,8 @@ knobs.onChange((key) => {
   if (key === 'draw') stage.setMood(stage.mood.value);
   if (key === 'stats') $('stats').hidden = !state.stats;
   if (key === 'peek') syncPeek();
+  if (key === 'bigLeaf') { cell?.setField(); hover.dirty = true; }
+  if (key === 'speedIn' && isInside()) fly.speed = state.speedIn;
   if (key === 'naming') { applyNaming(world, state.naming); for (const t of tagPool) t.key = null; refreshPlace(); if (transition) topDirty = true; else buildTop(); }
   if (key === 'hunt' || key === 'target') syncHunt();
   if (['treatment', 'duration'].includes(key) && transition) toast('applies the next time you go in');
@@ -582,7 +583,7 @@ const stack = (() => {
   let at = null; const m4 = new THREE.Matrix4(), cam = new THREE.Vector3(), r = new THREE.Vector3(), up = new THREE.Vector3(), n = new THREE.Vector3();
   function draw(c, L, shown) {
     ctx.clearRect(0, 0, SIZE, SIZE);
-    ctx.fillStyle = 'rgba(18, 13, 11, .62)'; ctx.beginPath(); ctx.roundRect(10, 10, SIZE - 20, SIZE - 20, 26); ctx.fill();
+    ctx.fillStyle = 'rgba(18, 13, 11, .62)'; ctx.fillRect(0, 0, SIZE, SIZE);                    // the plate covers the whole face
     const pics = L.sample.slice(0, Math.min(L.tiles, 6)).slice(-3), fan = [[-0.2, -46, 6], [0.15, 46, 0], [-0.03, 0, -8]];          // three of the leaf's own pictures, fanned
     pics.forEach((_, k) => { const t = c.tileImage(L.tile + (L.sample.indexOf(pics[k]))), [rot, dx, dy] = fan[k + (3 - pics.length)];
       ctx.save(); ctx.translate(SIZE / 2 + dx, 150 + dy); ctx.rotate(rot); ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 14; ctx.fillStyle = '#f4ead6'; ctx.fillRect(-82, -82, 164, 164); ctx.shadowBlur = 0;
@@ -605,8 +606,8 @@ const stack = (() => {
       const ax = Math.abs(cam.x) > Math.abs(cam.y) ? (Math.abs(cam.x) > Math.abs(cam.z) ? 0 : 2) : (Math.abs(cam.y) > Math.abs(cam.z) ? 1 : 2), sign = Math.sign(cam.getComponent(ax)) || 1;
       n.set(0, 0, 0).setComponent(ax, sign);
       if (ax === 1) { up.set(0, 0, -sign); r.set(1, 0, 0); } else { up.set(0, 1, 0); r.set(n.z, 0, -n.x); }
-      m4.makeBasis(r, up, n); mesh.quaternion.setFromRotationMatrix(m4); mesh.scale.setScalar(box.side * 0.94);
-      mesh.position.set(box.centre[0], box.centre[1], box.centre[2]).addScaledVector(n, box.side * 0.505);
+      m4.makeBasis(r, up, n); mesh.quaternion.setFromRotationMatrix(m4); mesh.scale.setScalar(box.side);                  // exactly the face: it grows and shrinks with the cube as you move
+      mesh.position.set(box.centre[0], box.centre[1], box.centre[2]).addScaledVector(n, box.side * 0.502);
     } };
 })();
 

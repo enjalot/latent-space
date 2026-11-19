@@ -102,7 +102,7 @@ export async function createCell({ world, cluster, item, top, topAtlas, round, k
 
   // ---- leaves as cubes: one cube per leaf; its size is the cube root of its image count (so volume = count), and its
   // edges glow in proportion to the count. Up to six of the leaf's sampled pictures, one per face.
-  const cubeSide = new Float32Array(L), cubeMeshes = [], hoverLeaf = { value: -1 }, nearField = { value: (knobs.field ?? 1) * knobs.spacing * 1.25 };   // metres
+  const cubeSide = new Float32Array(L), cubeMeshes = [], hoverLeaf = { value: -1 }, nearField = { value: knobs.bigLeaf ?? 0.6 };   // a cube taller than this share of the screen fades away (see uNear)
   if (cubes) {
     for (const p of parts) p.interior.object.children[0].visible = false;        // the billboards; motes stay
     const sorted = leaves.map(l => l.count).sort((a, b) => a - b), ref = Math.max(1, sorted[Math.floor(sorted.length * 0.95)]);
@@ -130,8 +130,10 @@ export async function createCell({ world, cluster, item, top, topAtlas, round, k
           void main(){ vec3 n = normal; float f = n.x > .5 ? 0. : n.x < -.5 ? 1. : n.y > .5 ? 2. : n.y < -.5 ? 3. : n.z > .5 ? 4. : 5.;
             vTile = aTile + mod(f, aFaces); vUv = uv; vN = normalize(mat3(modelMatrix) * n); vFull = aFull; vHover = step(abs(aLeaf - uHoverLeaf), .5);
             float grow = smoothstep(.45, 1., uReveal - .25 * fract(aTile * .618));
-            // the field around you: a cube whose centre is nearer than uNear metres thins out and vanishes, so you see past it
-            vSolid = smoothstep(uNear * .45, uNear, length((modelViewMatrix * vec4(aCentre, 1.)).xyz));
+            // too close: a cube thins out and vanishes as its height on screen passes uNear of the screen's height, so you see past it.
+            // share = its side / the height of the view at its distance (projectionMatrix[1][1] is 1 / tan(half the field of view))
+            float share = aSide * min(uGrow, 1.25) * length(modelViewMatrix[0].xyz) * projectionMatrix[1][1] / (2. * max(1e-4, length((modelViewMatrix * vec4(aCentre, 1.)).xyz)));
+            vSolid = 1. - smoothstep(uNear * .7, uNear, share);
             vec4 world = modelMatrix * vec4(aCentre + position * aSide * min(uGrow, 1.25) * grow * (1. + .07 * vHover), 1.); vWorld = world.xyz;
             vec4 view = viewMatrix * world; vViewZ = -view.z; gl_Position = projectionMatrix * view; }`,
         fragmentShader: /* glsl */`uniform vec3 fogColor; uniform float fogNear, fogFar, uTime; varying vec2 vUv; varying vec3 vN, vWorld; varying float vViewZ, vFull, vHover; flat varying float vTile, vSolid;
@@ -161,7 +163,7 @@ export async function createCell({ world, cluster, item, top, topAtlas, round, k
       hg.setAttribute('aCentre', new THREE.InstancedBufferAttribute(centre, 3)); hg.setAttribute('aSide', new THREE.InstancedBufferAttribute(sz, 1)); hg.setAttribute('aFull', new THREE.InstancedBufferAttribute(full, 1)); hg.instanceCount = m;
       const hmat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uReveal: U.uReveal, uNear: nearField },
         vertexShader: `attribute vec3 aCentre; attribute float aSide, aFull; uniform float uReveal, uNear; varying vec2 vP; varying float vA;
-          void main(){ vec4 view = modelViewMatrix * vec4(aCentre, 1.); float solid = smoothstep(uNear * .45, uNear, length(view.xyz)); view.xy += position.xy * aSide * (2.1 + 1.6 * aFull) * length(modelMatrix[0].xyz); view.z -= aSide * .6 * length(modelMatrix[0].xyz);
+          void main(){ vec4 view = modelViewMatrix * vec4(aCentre, 1.); float solid = 1. - smoothstep(uNear * .7, uNear, aSide * length(modelViewMatrix[0].xyz) * projectionMatrix[1][1] / (2. * max(1e-4, length(view.xyz)))); view.xy += position.xy * aSide * (2.1 + 1.6 * aFull) * length(modelMatrix[0].xyz); view.z -= aSide * .6 * length(modelMatrix[0].xyz);
             vP = position.xy * 2.; vA = aFull * smoothstep(.7, 1., uReveal) * solid; gl_Position = projectionMatrix * view; }`,
         fragmentShader: `varying vec2 vP; varying float vA; void main(){ float r = length(vP); if (r > 1.) discard; float a = pow(1. - r, 2.2) * .5 * vA; gl_FragColor = vec4(vec3(1., .62, .28) * a, a);
           #include <colorspace_fragment>
@@ -275,7 +277,9 @@ export async function createCell({ world, cluster, item, top, topAtlas, round, k
     finally { inflight--; }
   }
   const local = new THREE.Vector3(), inv = new THREE.Matrix4(), near = [];
+  let viewK = 1.43;                     // 1 / tan(half the field of view), kept from the last frame for pick()
   function cameraLocal(camera, out) {
+    viewK = camera.projectionMatrix.elements[5];
     object.updateWorldMatrix(true, false); inv.copy(object.matrixWorld).invert();
     return out.copy(camera.position).applyMatrix4(inv);
   }
@@ -364,10 +368,10 @@ export async function createCell({ world, cluster, item, top, topAtlas, round, k
       if (cubes) {                                          // ray against each leaf's cube (slabs), in interior units
         object.updateWorldMatrix(true, false); inv.copy(object.matrixWorld).invert();
         ray.o.copy(worldRay.origin).applyMatrix4(inv); ray.d.copy(worldRay.origin).add(worldRay.direction).applyMatrix4(inv).sub(ray.o);
-        const reach = nearField.value * 0.6 / Math.max(1e-6, object.matrixWorld.getMaxScaleOnAxis());        // vanished cubes cannot be clicked
+        const tooBig = nearField.value * 0.85 * 2 / (viewK * Math.min(knobs.pointSize / 0.45, 1.25));        // side / distance beyond which a cube has all but vanished: it cannot be clicked
         for (let l = 0; l < L; l++) {
           const h = cubeSide[l] / 2; if (!h) continue; let t0 = -Infinity, t1 = Infinity;
-          const q = leafItem[l] * 3; if (Math.hypot(positions[q] - ray.o.x, positions[q + 1] - ray.o.y, positions[q + 2] - ray.o.z) < reach) continue;
+          const q = leafItem[l] * 3; if (cubeSide[l] > tooBig * Math.hypot(positions[q] - ray.o.x, positions[q + 1] - ray.o.y, positions[q + 2] - ray.o.z)) continue;
           for (const a of ['x', 'y', 'z']) {
             const c = positions[leafItem[l] * 3 + (a === 'x' ? 0 : a === 'y' ? 1 : 2)], o = ray.o[a] - c, d = ray.d[a];
             if (Math.abs(d) < 1e-12) { if (Math.abs(o) > h) { t0 = Infinity; break; } continue; }
@@ -404,7 +408,7 @@ export async function createCell({ world, cluster, item, top, topAtlas, round, k
     },
     setHaloWarm(v) { halo.material.uniforms.uWarm.value = v; },
     /** the see-through field follows the leaf spacing knob */
-    setField() { nearField.value = (knobs.field ?? 1) * knobs.spacing * 1.25; },
+    setField() { nearField.value = knobs.bigLeaf ?? 0.6; },
     setPointSize() { const s = baseSize(); for (const p of parts) { p.interior.uniforms.uSize.value = s; p.interior.uniforms.uSizeStart.value = s * 1.6; } },
     leafPosition: (l, out = new THREE.Vector3()) => out.set(leafCentre[l * 3], leafCentre[l * 3 + 1], leafCentre[l * 3 + 2]),
     /** where image i (index into the cluster's points) sits, in interior units */

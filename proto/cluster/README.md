@@ -463,3 +463,15 @@ layout, `03` near look, `04` breach at t = 0 … 1 and exit, `05` interiors, `06
 - Checked in Chrome on studio: British Library enter / fly / leave, MONET container, sub-container and trail back out
   (60 fps, world scale back at 1), gallery breach, story and shapes loading tight. Screenshots
   `gsv:/data2/hunt-lab/cluster/shots/port/`. Not tried on a phone.
+
+## 2026-11-19 (twelfth round): face-sized stack, faster flight, cubes that are too close fade by screen share
+
+- The "+N more images" plate is exactly the aimed cube's face (it was 94% of it, on a rounded plate), so it grows and
+  shrinks with the cube as you move.
+- Flight: `fly speed` default 120 m/s (was 60, range now to 300); new knob `fly speed inside`, default 18 m/s (was a
+  fixed 9), live.
+- Close cubes: the old rule hid a cube nearer than a fixed number of metres. Now a cube fades out as its height on
+  screen passes a share of the screen's height (`cell.js`: side ÷ the height of the view at its distance), from 70% of
+  the threshold to the threshold. Knob `hide leaves larger than`, default 0.60, range 0.15 to 2, live. A cube that has
+  all but gone (85% of the threshold) cannot be aimed at or clicked. The count halo follows the same rule.
+- Checked in Chrome on studio at thresholds 0.25, 0.6 and 1.5, 60 fps. Screenshots `gsv:/data2/hunt-lab/cluster/shots/near/`.
