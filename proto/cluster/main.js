@@ -12,6 +12,7 @@ import { createTop } from './top.js';
 import { createCell } from './cell.js';
 import { createKnobs } from './knobs.js';
 import { createSheet } from './sheet.js';
+import { createPeek } from './peek.js';
 import { createHunt } from './hunt.js';
 
 const $ = id => document.getElementById(id);
@@ -209,7 +210,7 @@ function enter(hit) {
   });
   t.play(); refreshPlace();
 }
-function leave(viaWall = false) { if (!isInside()) return; sheet.close(); exitViaWall = viaWall; cell?.setHover(-1); transition.reverse(); }
+function leave(viaWall = false) { if (!isInside()) return; peek?.hide(); sheet.close(); exitViaWall = viaWall; cell?.setHover(-1); transition.reverse(); }
 $('exit').onclick = () => { if (isInside()) leave(); else if (!transition && world.top.parent) ascend(); };
 // the trail: the first part goes all the way out, the middle part (a container's name) goes out of the sub-container you are in
 $('crumb-top').onclick = () => { if (isInside()) { if (world.top.parent) pending = () => ascend(); leave(); } else if (!transition && world.top.parent) ascend(); };
@@ -415,7 +416,7 @@ const sheet = createSheet({ root: $('sheet'), onClose: () => { hover.dirty = tru
   if (!hunt.active) return;
   if (hunt.pick(row)) { card.classList.add('hit'); toast('that is the one ✦', 3200); } else { card.classList.remove('miss'); void card.offsetWidth; card.classList.add('miss'); }
 } });
-function openLeaf(l, found = -1) { if (!cell) return; hunt.opened(); sheet.show(cell, l, found); document.body.classList.add('sheet-open'); }
+function openLeaf(l, found = -1) { if (!cell) return; peek?.hide(); hunt.opened(); sheet.show(cell, l, found); document.body.classList.add('sheet-open'); }
 
 // ---- search (British Library worlds): describe an image, get the nearest ones, go to where one lives ----------------
 // The service (pipeline/search/server.py, port 8812) embeds the text with SigLIP 2 and looks it up in the release's FAISS
@@ -556,7 +557,17 @@ function updateHover() {
     cell.setHaloWarm(leaf >= 0 && hunt.probeLeaf(cell, leaf) === 'hot' ? 1 : 0);
   }
   hover.kin = kin;
+  syncPeek();
   refreshAim();
+}
+
+// ---- peek: the leaf you point at shows what is in it -----------------------------------------------------------------
+let peek = null;
+function syncPeek() {
+  if (!peek || peek.world !== world) { peek?.hide(); peek = Object.assign(createPeek({ root: $('peek'), world }), { world }); }
+  if (state.peek && isInside() && cell && hover.leaf >= 0 && !sheet.open && !glide)
+    peek.show(cell, hover.leaf, { x: (hover.ndc.x + 1) / 2 * innerWidth, y: (1 - hover.ndc.y) / 2 * innerHeight });
+  else peek.hide();
 }
 
 // ---- name tags: a few quiet labels so the constellation can be read (outside) and the kin found (inside) ------------

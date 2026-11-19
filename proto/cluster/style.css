@@ -81,8 +81,23 @@ body.touch #exit kbd { display: none; }
 .card.ready img { opacity: 1; }
 .card.missing::after { content: 'unavailable'; color: #7a6d5c; font-size: 11px; }
 .card:hover { transform: rotate(0) scale(1.05); box-shadow: 0 0 0 2px var(--amber), 0 8px 26px #000c; }
-.spread.holding .card:not(.held) { opacity: .28; }
-.card.held { position: fixed; left: 50%; top: 50%; width: min(86vw, 74vh, 620px); z-index: 2; cursor: zoom-out; transform: translate(-50%, -50%); box-shadow: 0 0 0 2px var(--amber), 0 0 80px #000; }
+.card.at { box-shadow: 0 0 0 2px var(--amber), 0 8px 26px #000c; }
+/* the viewer: one image, large, over the sheet */
+#sheet .viewer { position: absolute; inset: 0; z-index: 3; background: rgba(8, 5, 10, .93); touch-action: none; animation: viewer-in .16s ease-out; }
+#sheet .viewer.going { opacity: 0; transition: opacity .16s; pointer-events: none; }
+@keyframes viewer-in { from { opacity: 0; } }
+.viewer .frame.card.held { position: absolute; left: 50%; top: 50%; width: min(92vw, 78vh, 680px); cursor: default; transform: translate(-50%, -50%); transition: transform .22s cubic-bezier(.2, .9, .3, 1), opacity .18s; box-shadow: 0 0 0 2px var(--amber), 0 0 80px #000; touch-action: none; }
+.viewer .frame.card.held:hover { transform: translate(-50%, -50%); }
+.viewer .frame img { width: 100%; height: 100%; object-fit: contain; opacity: 1; -webkit-user-drag: none; user-select: none; pointer-events: none; }
+.viewer .count { position: absolute; left: 0; right: 0; bottom: max(18px, env(safe-area-inset-bottom)); text-align: center; color: var(--dim); font-size: 14px; pointer-events: none; }
+.viewer .x { position: absolute; right: 14px; top: 12px; width: 44px; height: 44px; padding: 0; font-size: 22px; line-height: 1; }
+.viewer .nav { position: absolute; top: 50%; transform: translateY(-50%); width: 48px; height: 72px; border: 0; border-radius: 10px; background: #1a142099; color: var(--amber); font-size: 30px; cursor: pointer; }
+.viewer .nav:disabled { opacity: .2; cursor: default; } .viewer .prev { left: 8px; } .viewer .next { right: 8px; }
+@media (pointer: coarse) { .viewer .nav { display: none; } }
+#sheet { transition: transform .22s cubic-bezier(.2, .9, .3, 1), opacity .22s; }
+#sheet .spread { overscroll-behavior: contain; }
+#sheet header .grab { display: none; }
+@media (pointer: coarse) { #sheet header { position: relative; padding-top: 20px; touch-action: none; } #sheet header .grab { display: block; position: absolute; left: 50%; top: 7px; width: 44px; height: 5px; margin-left: -22px; border-radius: 3px; background: #f3c98b66; } }
 .card.held img { width: 100%; height: 100%; object-fit: contain; }
 .card.held.hit { box-shadow: 0 0 0 4px #ffd88f, 0 0 90px #ffb85a; }
 .card.held.miss { animation: shake .35s; }
@@ -163,3 +178,14 @@ body.sheet-open #lift { display: none; }
 body.sheet-open #find { display: none; }
 #sheet .card.found { outline: 3px solid var(--amber); outline-offset: 3px; box-shadow: 0 0 34px #f6a54acc; }
 @media (max-width: 700px) { #find { top: 96px; } #find-results button { width: 76px; } #find-results img { width: 72px; height: 72px; } }
+
+/* peek: pictures that pop out of the leaf you point at */
+#peek { position: fixed; inset: 0; z-index: 4; pointer-events: none; overflow: hidden; }
+body.sheet-open #peek { display: none; }
+.peek-card { position: absolute; left: 0; top: 0; padding: 5px; border-radius: 7px; background: #efe6d2; box-shadow: 0 8px 26px #000b; overflow: hidden;
+  transform: translate(var(--x0), var(--y0)) scale(.12) rotate(0deg); opacity: 0; transition: transform var(--ms) cubic-bezier(.5, 0, .9, .5), opacity var(--ms); will-change: transform; }
+.peek-ring.out .peek-card { transform: translate(var(--x), var(--y)) scale(1) rotate(var(--tilt)); opacity: 1; transition: transform var(--ms) cubic-bezier(.2, 1.35, .4, 1) var(--d), opacity 90ms var(--d); }
+.peek-card i, .peek-card img { position: absolute; inset: 5px; width: calc(100% - 10px); height: calc(100% - 10px); border-radius: 3px; }
+.peek-card i { background-repeat: no-repeat; image-rendering: auto; }
+.peek-card img { object-fit: cover; opacity: 0; transition: opacity .15s; } .peek-card.sharp img { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .peek-card, .peek-ring.out .peek-card { transition: opacity 80ms; transform: translate(var(--x), var(--y)); } }

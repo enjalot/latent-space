@@ -24,6 +24,7 @@ export const SCHEMA = [
   { key: 'size', label: 'size multiplier', type: 'range', min: 0.4, max: 1.3, step: 0.05, def: 1, hint: '1 = the bundle’s radii (no overlap)' },
   { key: 'lines', label: 'constellation lines', type: 'toggle', def: true },
   { key: 'tags', label: 'name tags', type: 'toggle', def: true },
+  { key: 'peek', label: 'peek into leaves', type: 'toggle', def: true, hint: 'pictures pop out of the leaf you point at' },
   { key: 'naming', label: 'names from', type: 'select', options: ['places', 'vocabulary'], names: { places: 'from its images (captioned, then named)', vocabulary: 'best phrase from a fixed list (first version)' }, def: 'places' },
   { key: 'glow', label: 'count halo', type: 'range', min: 0, max: 1.5, step: 0.05, def: 0.7, hint: 'halo size and brightness = number of images' },
   { key: 'rim', label: 'count light', type: 'range', min: 0, max: 1.5, step: 0.05, def: 0.5, hint: 'fuller clusters are lit from within' },
