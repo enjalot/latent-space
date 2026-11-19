@@ -176,6 +176,7 @@ export async function loadNames(world) {
   const res = await fetch(`${AUX_ROOT}names/${world.name}/names.json`);
   if (!res.ok) throw new Error(`names.json: HTTP ${res.status}`);
   const j = await res.json(); world.names = j;
+  if (j.parent && world.top.parent) world.top.parent.label = j.parent;      // a sub-world: its container's own name
   world.clusters.forEach((c, i) => {
     const rec = j.clusters[i] || { named: 0, cores: [] };
     c.vocabLabel = c.label; c.named = rec.named;

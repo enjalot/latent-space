@@ -5,7 +5,7 @@
  *  One draw for the posts, one small mesh per plate. Does not own the names or what "aimed" means. */
 import * as THREE from 'three';
 
-const CW = 512, CH = 128;
+const CW = 512, CH = 168, NAME = 122;      // a plate: the name in the upper NAME pixels, the image count under it
 
 export function createSignposts({ items, onName = it => it.cluster.label }) {
   const object = new THREE.Group(), n = items.length;
@@ -29,7 +29,8 @@ export function createSignposts({ items, onName = it => it.cluster.label }) {
     let widest = Math.max(...lines.map(l => ctx.measureText(l).width));
     while (widest > CW - 48 && px > 16) { px -= 2; ctx.font = font(px); widest = Math.max(...lines.map(l => ctx.measureText(l).width)); }
     ctx.fillStyle = '#f4ead8'; ctx.letterSpacing = '2px';
-    lines.forEach((l, k) => ctx.fillText(l, x + CW / 2, y + CH / 2 + (k - (lines.length - 1) / 2) * px * 1.12 + 2));
+    lines.forEach((l, k) => ctx.fillText(l, x + CW / 2, y + 8 + NAME / 2 + (k - (lines.length - 1) / 2) * px * 1.12 + 2));
+    ctx.fillStyle = '#f0bf78'; ctx.letterSpacing = '1px'; ctx.font = font(27); ctx.fillText(`${Number(it.count).toLocaleString('en-US')} images`, x + CW / 2, y + CH - 30);
   });
   const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; map.generateMipmaps = true; map.minFilter = THREE.LinearMipmapLinearFilter;
   const mat = new THREE.MeshBasicMaterial({ map, fog: false }), hotMat = new THREE.MeshBasicMaterial({ map, fog: false, color: new THREE.Color(1.25, 1.05, 0.8) });
@@ -38,7 +39,7 @@ export function createSignposts({ items, onName = it => it.cluster.label }) {
   const centre = new THREE.Vector3(); let mass = 0, meanReach = 0;
   for (const it of items) { centre.x += it.position[0] * it.count; centre.y += it.position[1] * it.count; centre.z += it.position[2] * it.count; mass += it.count; meanReach += it.reach / n; }
   centre.divideScalar(mass || 1);
-  const H = meanReach * 0.2, W = H * CW / CH, postLen = H * 0.9, postW = H * 0.07;     // small until aimed: you fly close to read one
+  const H = meanReach * 0.2 * CH / 128, W = H * CW / CH, postLen = H * 0.9, postW = H * 0.07;     // small until aimed: you fly close to read one
   const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(postW, 1, postW), new THREE.MeshBasicMaterial({ color: 0xb9ab92, fog: false }), n); posts.frustumCulled = false;
   const m4 = new THREE.Matrix4(), signs = [];
   items.forEach((it, i) => {

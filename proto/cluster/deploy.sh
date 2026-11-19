@@ -7,5 +7,8 @@ cd "$(dirname "$0")"
 OUT=~/.agent/hunt-lab/cluster-proto
 mkdir -p "$OUT"
 rsync -aL --delete --exclude '*.mjs' --exclude '*.py' --exclude '*.sh' --exclude '*.md' --exclude node_modules --exclude measurements.json ./ "$OUT/"
+# every deploy gets its own script directory, so a browser (phones especially) can never mix old cached modules with new ones
+STAMP=$(date +%Y%m%d%H%M%S); mkdir -p "$OUT/v/$STAMP"; cp "$OUT"/*.js "$OUT/v/$STAMP/"; cp -r "$OUT/shared" "$OUT/v/$STAMP/shared"
+sed -i -E "s#\"\./shared/#\"./v/$STAMP/shared/#g; s#src=\"\./([a-z]+\.js)\"#src=\"./v/$STAMP/\1\"#; s#href=\"\./style\.css\"#href=\"./style.css?v=$STAMP\"#" "$OUT"/*.html
 chmod -R a+rX "$OUT"
 echo "deployed to $OUT  ->  http://gsv.local:8800/hunt-lab/cluster-proto/"

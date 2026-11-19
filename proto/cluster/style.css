@@ -67,7 +67,7 @@ body.hunting #ember-wrap { display: flex; }
 #stick::after { content: 'move'; position: absolute; inset: 0; display: grid; place-items: center; color: #f6c98b99; font-size: 12px; }
 body.touch #stick { display: block; } body.touch #help { left: 130px; bottom: 44px; max-width: 46vw; }
 #exit { position: fixed; right: 14px; bottom: 16px; display: none; z-index: 3; }
-body.inside #exit { display: block; }
+body.inside #exit, body.nested #exit { display: block; }
 body.touch #exit kbd { display: none; }
 
 /* an opened leaf */

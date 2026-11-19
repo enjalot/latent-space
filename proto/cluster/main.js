@@ -90,8 +90,14 @@ setCrumb();
 
 // ---- top level: every cluster, from the first frame ---------------------------------------------------------
 let top = null, topDirty = false, builtSpread = state.spread, builtLayout = null;
+let backdrop = null, hopTop = -1, arrivedAt = 0;        // level 2 of a three-level world: see dropBackdrop
 const hover = { global: -1, item: -1, leaf: -1, kin: null, ndc: new THREE.Vector2(0, 0), dirty: true };
+function dropBackdrop() {
+  if (!backdrop) return; const b = backdrop; backdrop = null;
+  worldRoot.remove(b.group); b.wall.dispose?.(); b.top.dispose(); document.body.classList.remove('nested');
+}
 function buildTop() {
+  dropBackdrop();
   if (top) { worldRoot.remove(top.object); top.dispose(); }
   top = createTop({ world, atlas, faceAtlas, state, onError: (what, err) => console.warn(`${what} unavailable`, err.message) });
   worldRoot.add(top.object);
@@ -127,7 +133,11 @@ fly = createFlyControls({ camera, domElement: canvas, speed: state.speed, onTap(
   dismissHelp();
   if (sheet.open || glide) return;
   raycaster.setFromCamera(ndc, camera);
-  if (!transition) { const hit = top.pick(raycaster.ray); if (hit) enter(hit); }
+  if (!transition) { const hit = top.pick(raycaster.ray); if (hit) enter(hit);
+    else if (backdrop) {                                              // through the wall: another container of the world outside
+      const o = raycaster.ray.origin.clone().sub(backdrop.group.position).divideScalar(backdrop.sigma), far = backdrop.top.pick(new THREE.Ray(o, raycaster.ray.direction.clone()));
+      if (far && far.global !== backdrop.global) { hopTop = far.global; toast(`flying to ${far.cluster.label}`); ascend(); }
+    } }
   else if (isInside() && cell) { const hit = cell.pick(raycaster.ray); if (hit) openLeaf(hit.leaf);
     else if (top.wrap) { const far = top.pick(raycaster.ray); if (far) { hop = far.global; toast(`flying to ${far.cluster.label}`); leave(); } } }
 } });
@@ -197,7 +207,7 @@ function enter(hit) {
   t.play(); refreshPlace();
 }
 function leave(viaWall = false) { if (!isInside()) return; sheet.close(); exitViaWall = viaWall; cell?.setHover(-1); transition.reverse(); }
-$('exit').onclick = () => leave();
+$('exit').onclick = () => { if (isInside()) leave(); else if (!transition && world.top.parent) ascend(); };
 // the trail: the first part goes all the way out, the middle part (a container's name) goes out of the sub-container you are in
 $('crumb-top').onclick = () => { if (isInside()) { if (world.top.parent) pending = () => ascend(); leave(); } else if (!transition && world.top.parent) ascend(); };
 $('crumb-mid').onclick = () => { if (isInside()) leave(); };
@@ -231,7 +241,7 @@ function asInterior(subTop) {
   const { centre, extent } = frameOfTop(subTop), k = SUB_FILL / extent, object = new THREE.Group();
   object.scale.setScalar(k); object.position.copy(centre).multiplyScalar(-k); object.add(subTop.object);
   let kept = false;
-  return { object, k, inner: 1, uniforms: { uShellRound: { value: 0 } }, setHit() {}, setReveal() {},
+  return { object, k, centre, inner: 1, uniforms: { uShellRound: { value: 0 } }, setHit() {}, setReveal() {},
     update(dt, time) { subTop.solid.uniforms.uTime.value = time; },
     keep() { kept = true; object.remove(subTop.object); },
     dispose() { if (!kept) { object.remove(subTop.object); subTop.dispose(); } } };
@@ -245,6 +255,11 @@ function adoptWorld(r, newTop) {         // make an already built top level the 
   for (const b of $('bundles').children) b.setAttribute('aria-checked', b.dataset.world === bundleOf(world.name));
   setCrumb();
 }
+// Level 2 stays nested: once you are among a container's sub-containers, the world you came from is still around you,
+// scaled up, behind the container's glass wall (`backdrop`). The sub-world is the world at scale 1, so going into a
+// sub-container is the ordinary transition, and everything outside rides along with it.
+/** where the camera is inside the container you are in, in its unit space (level 2 only) */
+const inContainer = (out = new THREE.Vector3()) => out.copy(camera.position).multiplyScalar(backdrop.k).add(backdrop.off);
 const topError = (what, err) => console.warn(`${what} unavailable`, err.message);
 function enterContainer(hit) {
   const c = hit.cluster, C = hit.containers;
@@ -273,7 +288,16 @@ function enterContainer(hit) {
       const here = sub.subTop.object.worldToLocal(camera.position.clone());    // where you are, in the sub-world's own coordinates
       sub.it.keep(); t.dispose(); transition = null;
       worldRoot.position.set(0, 0, 0); worldRoot.scale.setScalar(1);
-      adoptWorld(sub.r, sub.subTop);
+      // the world you came from stays, drawn around the sub-world: the same picture as the last frame of the breach
+      const sigma = 1 / (sub.it.k * hit.item.size), group = new THREE.Group(), parentTop = top, parentRec = { w: world, a: atlas, fa: faceAtlas };
+      group.scale.setScalar(sigma); group.position.copy(sub.it.centre).addScaledVector(new THREE.Vector3(...hit.item.position), -sigma);
+      worldRoot.remove(parentTop.object); group.add(parentTop.object); C.setHidden(hit.index, true);
+      const wall = C.hero(hit.index, { side: THREE.BackSide }); wall.uniforms.uInside.value = 1; wall.uniforms.uRim.value = 0; wall.uniforms.uTintLod.value = 99; group.add(wall.object);
+      parentTop.posts?.setVisible(false); parentTop.setAim(-1); parentTop.fogScale.value = Math.max(7, sigma * 1.5);
+      if (sub.r.w.top.parent) sub.r.w.top.parent.label = c.label;
+      top = null; adoptWorld(sub.r, sub.subTop); worldRoot.add(group);
+      backdrop = { group, top: parentTop, r: parentRec, wall, containers: C, index: hit.index, global: hit.global, sigma, k: sub.it.k, off: sub.it.object.position.clone() };
+      document.body.classList.add('nested'); arrivedAt = performance.now();
       camera.position.copy(here); camera.near = 1; camera.updateProjectionMatrix(); fly.sync();
       document.body.classList.remove('travelling', 'inside'); net.marks[`container ${c.id}`] = net.data - entryBytes; refreshPlace();
     }, 0);
@@ -286,9 +310,16 @@ function enterContainer(hit) {
 }
 async function ascend() {
   const par = world.top.parent; if (!par || transition || glide) return;
-  let r; try { r = await loadAll(par.world); } catch (err) { toast(`could not go back up (${err.message})`); return; }
-  if (transition || glide) return;
-  const upTop = createTop({ world: r.w, atlas: r.a, faceAtlas: r.fa, state, onError: topError }), g = upTop.indexOf(par.id);
+  let r, upTop;
+  if (backdrop) {                                                     // the world outside is already here: put it back at scale 1
+    const b = backdrop; backdrop = null; worldRoot.remove(b.group); b.group.remove(b.top.object); b.wall.dispose?.();
+    b.containers.setHidden(b.index, false); b.top.fogScale.value = 1; r = b.r; upTop = b.top; document.body.classList.remove('nested');
+  } else {                                                            // arrived by a direct link: build it
+    try { r = await loadAll(par.world); } catch (err) { toast(`could not go back up (${err.message})`); return; }
+    if (transition || glide) return;
+    upTop = createTop({ world: r.w, atlas: r.a, faceAtlas: r.fa, state, onError: topError });
+  }
+  const g = upTop.indexOf(par.id);
   if (g === undefined) { upTop.dispose(); if (await switchWorld(par.world)) approachCluster(par.id, 3.2); return; }
   const here = camera.position.clone(), look = camera.quaternion.clone();
   const it = asInterior(top); top = null;                             // the sub-world's top level becomes the inside of its container
@@ -310,7 +341,9 @@ async function ascend() {
       t.dispose(); transition = null; camera.near = 1; camera.updateProjectionMatrix(); document.body.classList.remove('travelling', 'inside');
       // carry on back to a place where the whole container is in view
       const stand = C.clone().addScaledVector(c0.clone().sub(C).normalize(), item.reach * 3.2), m = new THREE.Matrix4().lookAt(stand, C, new THREE.Vector3(0, 1, 0));
-      glide = { t: 0, time: 0.9, p0: c0, q0: camera.quaternion.clone(), position: stand, quaternion: new THREE.Quaternion().setFromRotationMatrix(m) };
+      if (hopTop >= 0 && top.items[hopTop]) {                           // a container seen through the wall was tapped: carry straight on into it
+        const g2 = hopTop; hopTop = -1; setTimeout(() => { if (!transition) enter(top.hitFor(g2, worldRoot.worldToLocal(camera.position.clone()), worldRoot)); }, 0);
+      } else { hopTop = -1; glide = { t: 0, time: 0.9, p0: c0, q0: camera.quaternion.clone(), position: stand, quaternion: new THREE.Quaternion().setFromRotationMatrix(m) }; }
       fly.sync(); hover.dirty = true;
     }
     refreshPlace();
@@ -569,6 +602,11 @@ stage.onFrame((dt, time) => {
   top.update(dt, time, camera, pxPerUnit, worldRoot);
   if (transition && transition.held !== wasHeld) { wasHeld = transition.held; refreshPlace(); }
   if (isInside() && cell && cell.outside(cell.cameraLocal(camera, local))) leave(true);      // flew out through the membrane
+  if (backdrop) {
+    if (backdrop.wall.uniforms.uTime) backdrop.wall.uniforms.uTime.value = time;
+    // flew out through the container's wall: breach back out (not in the first second, while you are still arriving)
+    if (!transition && !glide && frame % 6 === 0 && backdrop.containers.contains && performance.now() - arrivedAt > 1000 && !backdrop.containers.contains(backdrop.index, inContainer(local))) ascend();
+  }
   if (!camera.position.equals(lastCam) || !camera.quaternion.equals(lastQuat)) { hover.dirty = true; lastCam.copy(camera.position); lastQuat.copy(camera.quaternion); }
   if (hover.dirty && frame % 3 === 0) updateHover();
   if (frame % 2 === 0) updateTags(pxPerUnit / stage.renderer.getPixelRatio());
