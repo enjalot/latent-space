@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { createStage } from 'shared/stage.js';
 import { createEnterTransition } from 'shared/enter-transition.js';
+import { createVoxels } from 'shared/containers.js';
 import { createFlyControls } from 'shared/fly-controls.js';
 import { loadWorld, loadTopAtlas, loadMosaic, loadHulls, loadShapes, loadFaceAtlas, loadNames, applyNaming, BUNDLES, BUNDLE_SHORT, MONET_WORLDS, bundleOf } from './world.js';
 import { createTop } from './top.js';
@@ -98,7 +99,7 @@ let backdrop = null, hopTop = -1, arrivedAt = 0;        // level 2 of a three-le
 const hover = { global: -1, item: -1, leaf: -1, kin: null, ndc: new THREE.Vector2(0, 0), dirty: true };
 function dropBackdrop() {
   if (!backdrop) return; const b = backdrop; backdrop = null;
-  worldRoot.remove(b.group); b.wall.dispose?.(); b.top.dispose();
+  worldRoot.remove(b.group); worldRoot.remove(b.wall.object); b.wall.dispose(); b.top.dispose();
 }
 function buildTop() {
   dropBackdrop();
@@ -270,6 +271,34 @@ function adoptWorld(r, newTop) {         // make an already built top level the 
 // sub-container is the ordinary transition, and everything outside rides along with it.
 /** where the camera is inside the container you are in, in its unit space (level 2 only) */
 const inContainer = (out = new THREE.Vector3()) => out.copy(camera.position).multiplyScalar(backdrop.k).add(backdrop.off);
+/** The room you are in at level 2: one convex space around every sub-container that is drawn, two cubes of air beyond
+ *  them, with a glass wall of squares. Convex, so nothing of the wall can come between two sub-containers, and built
+ *  from the sub-containers as they are laid out, so none can be left outside it. (The container's own shell comes from
+ *  a different picture of the same things, its grid, and does not fit their layout.)
+ *  Inside = for each of 102 directions, no farther out than the farthest sub-container in that direction, plus the air. */
+function convexRoom(subTop) {
+  const dirs = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]], N = 96;
+  for (let i = 0; i < N; i++) { const y = 1 - 2 * (i + 0.5) / N, r = Math.sqrt(1 - y * y), a = i * 2.399963229728653; dirs.push([Math.cos(a) * r, y, Math.sin(a) * r]); }
+  const h = new Float64Array(dirs.length).fill(-Infinity), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const it of subTop.items) { const r = it.bound ?? it.reach;         // a sub-container is a ball here: its support in direction d is d·centre + r
+    dirs.forEach((d, k) => { h[k] = Math.max(h[k], d[0] * it.position[0] + d[1] * it.position[1] + d[2] * it.position[2] + r); });
+    for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], it.position[a] - r); hi[a] = Math.max(hi[a], it.position[a] + r); } }
+  const AIR = 2, extent = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]), cell = extent / 20, G = 20 + 2 * (AIR + 2), air = AIR * cell;
+  const mid = [0, 1, 2].map(a => (lo[a] + hi[a]) / 2), origin = mid.map(m => m - G * cell / 2);
+  const inside = (x, y, z, more = 0) => { for (let k = 0; k < dirs.length; k++) if (dirs[k][0] * x + dirs[k][1] * y + dirs[k][2] * z > h[k] + air + more) return false; return true; };
+  const solid = new Uint8Array(G * G * G), at = (x, y, z) => (x * G + y) * G + z;
+  for (let x = 0; x < G; x++) for (let y = 0; y < G; y++) for (let z = 0; z < G; z++) if (inside(origin[0] + (x + .5) * cell, origin[1] + (y + .5) * cell, origin[2] + (z + .5) * cell)) solid[at(x, y, z)] = 1;
+  const cells = [];                                                    // the wall: the one-cell skin around that space
+  for (let x = 0; x < G; x++) for (let y = 0; y < G; y++) for (let z = 0; z < G; z++) { if (solid[at(x, y, z)]) continue; let touch = false;
+    for (let dx = -1; dx <= 1 && !touch; dx++) for (let dy = -1; dy <= 1 && !touch; dy++) for (let dz = -1; dz <= 1; dz++) { const X = x + dx, Y = y + dy, Z = z + dz; if (X >= 0 && Y >= 0 && Z >= 0 && X < G && Y < G && Z < G && solid[at(X, Y, Z)]) { touch = true; break; } }
+    if (touch) cells.push(x, y, z, 128); }
+  const item = { id: 'room', position: mid, size: G * cell / 2, count: 1, color: [0.5, 0.45, 0.4], glow: 0, seed: 0, vox: { g: G, cells: Uint8Array.from(cells), pad: 1 } };
+  const wall = createVoxels({ items: [item], atlas, tileOf: () => 0, offset: 2, glass: true });
+  wall.uniforms.uInside.value = 1; wall.uniforms.uRim.value = 0; wall.uniforms.uTintLod.value = 99; wall.uniforms.uGlass.value = state.glass; wall.uniforms.uFogScale.value = 7;
+  wall.uniforms.uWallDark.value.setRGB(0.012, 0.008, 0.007); wall.uniforms.uWallLight.value.setRGB(0.05, 0.036, 0.028);
+  // out of the room: past the wall as well (one cell more than the air)
+  return { object: wall.object, uniforms: wall.uniforms, cells: cells.length / 4, cell, span: G * cell, contains: p => inside(p.x, p.y, p.z, cell), dispose() { wall.dispose(); } };
+}
 const topError = (what, err) => console.warn(`${what} unavailable`, err.message);
 function enterContainer(hit) {
   const c = hit.cluster, C = hit.containers;
@@ -283,7 +312,7 @@ function enterContainer(hit) {
   savedPose = { position: camera.position.clone(), quaternion: camera.quaternion.clone() }; top.setAim(-1); entryBytes = net.data;
   let sub = null;
   const t = createEnterTransition({
-    stage, containers: C, hit, treatment: state.treatment, duration: Number(state.duration), scale: 6, keepOutside: false, keepHeading: true, exitBack: true, arrive: arrivalFor(hit),
+    stage, containers: C, hit, treatment: state.treatment, duration: Number(state.duration), scale: 6, keepOutside: false, keepHeading: true, exitBack: true, arrive: arrivalFor(hit), innerWall: false,
     interior: () => loadAll(c.subworld).then(r => {
       const subTop = createTop({ world: r.w, atlas: r.a, faceAtlas: r.fa, state, onError: topError }), it = asInterior(subTop);
       sub = { r, it, subTop }; t.setScale(1 / (it.k * hit.item.size));          // so the sub-containers end at their real size
@@ -303,10 +332,15 @@ function enterContainer(hit) {
       const sigma = 1 / (sub.it.k * hit.item.size), group = new THREE.Group(), parentTop = top, parentRec = { w: world, a: atlas, fa: faceAtlas };
       group.scale.setScalar(sigma); group.position.copy(sub.it.centre).addScaledVector(new THREE.Vector3(...hit.item.position), -sigma);
       worldRoot.remove(parentTop.object); group.add(parentTop.object); C.setHidden(hit.index, true);
-      const wall = C.hero(hit.index, { side: THREE.BackSide }); wall.uniforms.uInside.value = 1; wall.uniforms.uRim.value = 0; wall.uniforms.uTintLod.value = 99; group.add(wall.object);
       parentTop.posts?.setVisible(false); parentTop.setAim(-1); parentTop.fogScale.value = Math.max(7, sigma * 1.5);
       if (sub.r.w.top.parent) sub.r.w.top.parent.label = c.label;
       top = null; adoptWorld(sub.r, sub.subTop); worldRoot.add(group);
+      const wall = convexRoom(sub.subTop); worldRoot.add(wall.object);          // the room: built around the sub-containers that are here
+      if (!wall.contains(here)) {                                        // you stopped short of it: carry on the way you are facing, to one cube inside its wall
+        const f = camera.getWorldDirection(new THREE.Vector3()), p = new THREE.Vector3(); let d = 0;
+        for (; d < wall.span * 3; d += wall.cell / 2) if (wall.contains(p.copy(here).addScaledVector(f, d))) break;
+        if (d < wall.span * 3) glide = { t: 0, time: Math.min(1.4, 0.4 + d / (wall.span * 0.8)), p0: here.clone(), q0: camera.quaternion.clone(), position: here.clone().addScaledVector(f, d + wall.cell), quaternion: camera.quaternion.clone() };
+      }
       backdrop = { group, top: parentTop, r: parentRec, wall, containers: C, index: hit.index, global: hit.global, sigma, k: sub.it.k, off: sub.it.object.position.clone() };
       arrivedAt = performance.now();
       camera.position.copy(here); camera.near = 1; camera.updateProjectionMatrix(); fly.sync();
@@ -323,7 +357,7 @@ async function ascend() {
   const par = world.top.parent; if (!par || transition || glide) return;
   let r, upTop;
   if (backdrop) {                                                     // the world outside is already here: put it back at scale 1
-    const b = backdrop; backdrop = null; worldRoot.remove(b.group); b.group.remove(b.top.object); b.wall.dispose?.();
+    const b = backdrop; backdrop = null; worldRoot.remove(b.group); b.group.remove(b.top.object); worldRoot.remove(b.wall.object); b.wall.dispose();
     b.containers.setHidden(b.index, false); b.top.fogScale.value = 1; r = b.r; upTop = b.top;
   } else {                                                            // arrived by a direct link: build it
     try { r = await loadAll(par.world); } catch (err) { toast(`could not go back up (${err.message})`); return; }
@@ -341,7 +375,7 @@ async function ascend() {
   const from = C.clone().addScaledVector(dir, item.reach * 3), S = 1 / (it.k * item.size);
   camera.position.copy(from); camera.near = 0.15; camera.updateProjectionMatrix();
   const hit = top.hitFor(g, from, worldRoot);
-  const t = createEnterTransition({ stage, containers: hit.containers, hit, treatment: state.treatment, duration: Number(state.duration), scale: S, keepOutside: true, keepHeading: true, exitBack: true, interior: it });
+  const t = createEnterTransition({ stage, containers: hit.containers, hit, treatment: state.treatment, duration: Number(state.duration), scale: S, keepOutside: true, keepHeading: true, exitBack: true, innerWall: false, interior: it });
   transition = t; t.cluster = world.byId(par.id); t.global = g; t.level = 2;
   t.scrub(1);
   camera.quaternion.copy(look); worldRoot.scale.setScalar(S); worldRoot.position.copy(camera.position).addScaledVector(local, -S);
@@ -711,7 +745,8 @@ stage.onFrame((dt, time) => {
   if (backdrop) {
     if (backdrop.wall.uniforms.uTime) backdrop.wall.uniforms.uTime.value = time;
     // flew out through the container's wall: breach back out (not in the first second, while you are still arriving)
-    if (!transition && !glide && frame % 6 === 0 && backdrop.containers.contains && performance.now() - arrivedAt > 1000 && !backdrop.containers.contains(backdrop.index, inContainer(local))) ascend();
+    // flew out through the room's wall: breach back out (only once you have been in it)
+    if (!transition && !glide && frame % 6 === 0) { const inRoom = backdrop.wall.contains(camera.position); if (inRoom) backdrop.entered = true; else if (backdrop.entered && performance.now() - arrivedAt > 1000) ascend(); }
   }
   if (!camera.position.equals(lastCam) || !camera.quaternion.equals(lastQuat)) { hover.dirty = true; lastCam.copy(camera.position); lastQuat.copy(camera.quaternion); }
   if (hover.dirty && frame % 3 === 0) updateHover();
@@ -742,6 +777,10 @@ requestAnimationFrame(() => requestAnimationFrame(() => { net.top = bytesNow(); 
 // ---- handles for scripted flights / measurements (proto/cluster/shots.mjs) ---------------------------------------------
 window.proto = {
   stage, state, knobs, get world() { return world; }, net, fly, hunt, sheet, get top() { return top; }, switchWorld, descend, ascend, goMonet, approachCluster, get transition() { return transition; }, get cell() { return cell; }, get fps() { return fps; }, get hover() { return hover; },
+  /** level 2: is every sub-container wholly inside the room (centre and six points on its bound), and are you? */
+  backdropInfo() { if (!backdrop) return null; const w = backdrop.wall, v = new THREE.Vector3(); let out = 0;
+    for (const it of top.items) { const r = it.bound ?? it.reach; for (const [x, y, z] of [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) if (!w.contains(v.set(it.position[0] + x * r, it.position[1] + y * r, it.position[2] + z * r))) { out++; break; } }
+    return { subContainers: top.items.length, notContained: out, wallCells: w.cells, youInside: w.contains(camera.position) }; },
   /** Enter cluster `id` from the side facing the camera. */
   enterCluster(id) {
     const global = top.indexOf(id); if (global === undefined) return false;

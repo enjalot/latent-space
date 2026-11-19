@@ -33,7 +33,8 @@ export const TREATMENTS = ['breach', 'peel', 'dive', 'tunnel', 'fade'];
  * @returns {{t, state, ready, play(), reverse(), scrub(t), update(dt, time), onState(cb), dispose()}}
  *   state: 'outside' | 'entering' | 'inside' | 'exiting'. Call update() every frame (before rendering).
  */
-export function createEnterTransition({ stage, containers, hit, interior: buildInterior, treatment = 'breach', duration = 1.5, scale = 6, exitFactor = 0.6, exitDistance = null, heroAtlas = null, keepOutside = false, keepHeading = false, arrive = null, exitBack = false }) {
+export function createEnterTransition({ stage, containers, hit, interior: buildInterior, treatment = 'breach', duration = 1.5, scale = 6, exitFactor = 0.6, exitDistance = null, heroAtlas = null, keepOutside = false, keepHeading = false, arrive = null, exitBack = false, innerWall = true }) {
+  // innerWall false: do not draw the shell's inside wall (the caller draws its own room around what is inside).
   // keepHeading: go in facing the way you were facing (no turn toward the middle). arrive: where to stop, in root-local
   // coordinates (default: a set depth past the wall, toward the middle). exitBack: leave by flying straight backwards
   // from wherever you are, still facing the same way, until you are outside (needs containers.contains).
@@ -125,7 +126,7 @@ export function createEnterTransition({ stage, containers, hit, interior: buildI
     const hidePeak = tunnel ? t >= tCross : veil ? t >= 0.5 : false;
     containers.object.visible = keepOutside || !(insideNow || hidePeak);       // keepOutside: the rest of the world stays visible through the walls
     outer.object.visible = !insideNow;
-    inner.object.visible = t > 0.001;
+    inner.object.visible = innerWall && t > 0.001;
     if (interior) { interior.object.visible = t > 0.001; interior.setReveal(reveal); }
   }
   apply();

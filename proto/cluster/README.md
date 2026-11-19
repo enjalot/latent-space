@@ -507,3 +507,18 @@ layout, `03` near look, `04` breach at t = 0 … 1 and exit, `05` interiors, `06
 - The gallery and the prototype now agree on the rules (tight outside, two-cube room, same stopping point, same heading)
   but still draw the tear differently: the gallery burns a ragged hole, the prototype's squares melt away from the
   point you pass. Checked on studio: `gsv:/data2/hunt-lab/cluster/shots/{heading,breach4}/`.
+
+## 2026-11-19 (sixteenth round): the room at level 2 is built around the sub-containers that are drawn
+
+- The problem: at level 2 the glass wall was the container's own room shell, which comes from the container's grid.
+  The sub-containers are laid out separately (the sub-world's own layout) and scaled into the container, so the wall
+  could pass between them and leave some outside ("Snowy mountain scenic photos", 24 sub-containers).
+- Now (`main.js` `convexRoom`): the room is one convex space around every sub-container as drawn, each taken as a ball
+  of its bound, with two cubes of air (a cube is a twentieth of the widest extent). Inside means: in each of 102
+  directions (the six axes and 96 spread over the sphere), no farther out than the farthest sub-container. Convex, so
+  no wall can come between two sub-containers. The wall is the one-cell skin around it, in the same glass squares.
+- The container's own inside wall is no longer drawn during its breach (`innerWall: false`). If you stop short of the
+  new room you carry on the way you are facing to one cube inside it. Flying out of the room breaches back out, once
+  you have been in it. Level 3 (a sub-container and its leaves) is unchanged: its room is built from the leaves' cells.
+- Checked on studio for that container: 24 of 24 sub-containers wholly inside (`proto.backdropInfo()`), 60 fps.
+  Screenshots `gsv:/data2/hunt-lab/cluster/shots/room2/`. Not checked: every one of the 145 containers.
