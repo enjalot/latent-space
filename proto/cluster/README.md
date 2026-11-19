@@ -522,3 +522,10 @@ layout, `03` near look, `04` breach at t = 0 … 1 and exit, `05` interiors, `06
   you have been in it. Level 3 (a sub-container and its leaves) is unchanged: its room is built from the leaves' cells.
 - Checked on studio for that container: 24 of 24 sub-containers wholly inside (`proto.backdropInfo()`), 60 fps.
   Screenshots `gsv:/data2/hunt-lab/cluster/shots/room2/`. Not checked: every one of the 145 containers.
+
+## 2026-11-19 (seventeenth round): which worlds have the current shells and pictures
+
+- `world-v1-cleiden-refine` (Leiden over 2,048 centroids, refined interiors) now has `wrap2` (tight shell, two-cube
+  room) and 128 pictures per cluster (`build_hull.py`, `build_faces2.py bl`; atlas 4096×5120, 5.36 MB).
+- Have both: `world-v2-cleiden65k`, `world-v1-cleiden-refine`, MONET v1 at both leaf sizes. MONET v0 has the shells
+  but 64 pictures. The other six British Library worlds still have the old balloon shell and 64 pictures.
