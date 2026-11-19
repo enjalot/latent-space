@@ -203,4 +203,9 @@ export async function loadShapes(world) {
   // shrinkwrapped shells: a one-cell skin around the closed, air-padded leaves, in a grid of G = g + 2 * pad
   if (j.clusters[0]?.w) { const w = new Uint8Array(await bin(base + 'wrap.bin'));
     world.wraps = j.clusters.map(c => ({ g: c.w.G, pad: c.w.pad, leaves: c.n, inner: c.g / c.w.G, cells: w.subarray(c.w.off * 4, (c.w.off + c.w.n) * 4) })); }
+  // The current shrink wrap (build_hull.py), when the bundle has it: per cluster a TIGHT shell, drawn from outside (its
+  // outward faces lie on the cluster's cubes), and inside it as `room` the shell you are in once breached, two cubes off.
+  const j2 = await fetch(base + 'wrap2.json').then(r => (r.ok ? r.json() : null), () => null);
+  if (j2) { const w2 = new Uint8Array(await bin(base + 'wrap2.bin')), cut = r => w2.subarray(r.off * 4, (r.off + r.n) * 4);
+    world.wraps = j2.clusters.map(c => ({ g: c.t.G, pad: c.t.pad, leaves: c.n, inner: c.g / c.t.G, cells: cut(c.t), room: { g: c.r.G, pad: c.r.pad, cells: cut(c.r) } })); world.wrapRoom = j2.room; }
 }

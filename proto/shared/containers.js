@@ -472,7 +472,7 @@ void main(){
   if (vHot > .5) {                                                     // the aimed cluster shimmers: bands of light sweep across every face
     float band = dot(vWorld, vec3(.52, .74, .43));
     float s = pow(.5 + .5 * sin(band * uShimmer - uTime * 2.6), 6.) + .35 * pow(.5 + .5 * sin(band * uShimmer * 2.7 + uTime * 4.1), 12.);
-    col += vec3(1., .82, .52) * (.1 + .55 * s);
+    col += vec3(1., .82, .52) * (.05 + .26 * s);          // kept faint: the pictures on the faces should still read
   }
   if (uInside > 0.) col = mix(col, col * .32 + vec3(.02, .014, .01), uInside);      // seen from inside: a dim wall, so the leaves stand out
   col = mix(col, fogColor, smoothstep(fogNear * uFogScale, fogFar * uFogScale, vViewZ) * (1. - .6 * uInside));
@@ -570,9 +570,12 @@ export function createVoxels({ items, atlas, tileOf, uniforms: extra = {}, empty
     setOffsets(arr) { for (let i = 0; i < n; i++) { offsets[i * 4] = arr[i * 3]; offsets[i * 4 + 1] = arr[i * 3 + 1]; offsets[i * 4 + 2] = arr[i * 3 + 2]; } offTex.needsUpdate = true; },
     /** every face of item i shimmers (-1: none) */
     setHot(i) { uniforms.uHot.value = i; if (i >= 0) uniforms.uShimmer.value = 14 / Math.max(1e-6, items[i].size); },
-    /** shells only (item.vox.pad): is a unit-space point inside the shell or in its skin? Flood-fills the outside once per item. */
+    /** shells only (item.vox.pad): is a unit-space point inside the shell or in its skin? Flood-fills the outside once per item.
+     *  A shell with a `room` (item.vox.room: a second, larger shell around the same leaves) is asked about its room: what
+     *  you see from outside is tight on the cubes, where you are once inside has air around them. */
     contains: items.some(it => it.vox.pad) ? (i, u) => {
-      const v = items[i].vox, G = v.g; if (!v.pad) return Math.max(Math.abs(u.x), Math.abs(u.y), Math.abs(u.z)) <= 1;
+      const v0 = items[i].vox; if (!v0.pad) return Math.max(Math.abs(u.x), Math.abs(u.y), Math.abs(u.z)) <= 1;
+      const v = v0.room || v0, G = v.g, shift = v0.room ? v.pad - v0.pad : 0;
       if (!v.outside) {
         const skin = new Uint8Array(G * G * G), out = new Uint8Array(G * G * G), at = (x, y, z) => (x * G + y) * G + z;
         for (let k = 0; k < v.cells.length; k += 4) skin[at(v.cells[k], v.cells[k + 1], v.cells[k + 2])] = 1;
@@ -583,7 +586,8 @@ export function createVoxels({ items, atlas, tileOf, uniforms: extra = {}, empty
             if (X < 0 || Y < 0 || Z < 0 || X >= G || Y >= G || Z >= G || skin[at(X, Y, Z)] || out[at(X, Y, Z)]) continue; out[at(X, Y, Z)] = 1; stack.push(X, Y, Z); } }
         v.outside = out;
       }
-      const q = t => Math.floor((t + 1) / 2 * G), x = q(u.x), y = q(u.y), z = q(u.z);
+      // unit space spans the drawn shell's grid; the room's grid is the same cells with a wider margin
+      const q = t => Math.floor((t + 1) / 2 * v0.g) + shift, x = q(u.x), y = q(u.y), z = q(u.z);
       if (x < 0 || y < 0 || z < 0 || x >= G || y >= G || z >= G) return false;
       return !v.outside[(x * G + y) * G + z];
     } : null,
@@ -593,7 +597,9 @@ export function createVoxels({ items, atlas, tileOf, uniforms: extra = {}, empty
     hero(i, { side: heroSide = THREE.FrontSide, atlas: heroAtlas = atlas } = {}) {
       const ai = tileOf ? tileOf(items[i], i) : atlas.indexOf(items[i].id);
       const back = heroSide === THREE.BackSide;                // a shell keeps its wall once you are inside it; loose voxels do not
-      return createVoxels({ items: [items[i]], atlas: heroAtlas, tileOf: () => (ai < 0 ? i : ai), empty: back && !items[i].vox.pad, offset: back ? 2 : 0, glass: back });
+      // the wall you are inside is the room, when there is one: the same centre, a grid with a wider margin
+      const room = back && items[i].vox.room, it = room ? { ...items[i], size: items[i].size * room.g / items[i].vox.g, vox: room } : items[i];
+      return createVoxels({ items: [it], atlas: heroAtlas, tileOf: () => (ai < 0 ? i : ai), empty: back && !items[i].vox.pad, offset: back ? 2 : 0, glass: back });
     },
     dispose() { geometry.dispose(); material.dispose(); offTex.dispose(); },
   };

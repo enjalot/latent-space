@@ -441,3 +441,25 @@ layout, `03` near look, `04` breach at t = 0 … 1 and exit, `05` interiors, `06
   circle. When a leaf holds more than fits, one place is a photo stack reading "and N more"; pressing it opens the
   leaf. Knob `“and N more”`: on the cube you point at (default), or at 3 o'clock.
 - Checked in Chrome on studio from screenshots: `gsv:/data2/hunt-lab/cluster/shots/{gal2,peek2}/`.
+
+## 2026-11-19 (eleventh round): the prototype on the new shrink wrap; hole-only breach; stack on the cube
+
+- **Prototype shells** (`build_hull.py` writes `wrap2.{json,bin}`; `world.js` prefers it; `containers.js` `vox.room`):
+  what you see from outside is the TIGHT shell, the closed shape's own outer cells, so its pictures lie on the cubes.
+  Once breached you are in the ROOM, a one-cell glass skin two cubes off the same closed shape (the same grid with a
+  wider margin): `contains`, the fly-out test and the inside wall all use the room. You arrive one cube inside the
+  room's wall. Built for the British Library 65K world, MONET v0, and MONET v1 at both leaf sizes with all their
+  sub-worlds. MONET containers are sparse, so their wrap is mostly bridge: median 4.2 times the container's own cells.
+- **Pictures outside**: 128 per cluster on British Library 65K and the MONET v1 containers, 32 per sub-container
+  (`faces.json` `span: 2`, from the sixth round). MONET v0 still has 64.
+- **Hover shimmer outside** is about half as strong, so the pictures stay readable under it.
+- **Breach gallery**: no swelling or ripples. A ragged hole with a hot rim opens where you pass and keeps growing until
+  the whole picture wrap is gone (by 0.85 of the way), while the glass wall you will be inside fades in. Defaults: wrap
+  tight outside, two cubes inside (new `inside` presets), `room inside` 1.00. Story and shapes default to tight.
+- **"And N more" on the cube** (`main.js` `stack`, `cell.leafBox` / `tileImage`): the 2D card and its knob are gone.
+  The aimed leaf's cube carries, on the face that looks at you, a plate with three of the leaf's own pictures fanned
+  and "+N more images". It is drawn in the scene and catches no clicks; pressing the cube opens the leaf as before.
+  The ring shows ten pictures again.
+- Checked in Chrome on studio: British Library enter / fly / leave, MONET container, sub-container and trail back out
+  (60 fps, world scale back at 1), gallery breach, story and shapes loading tight. Screenshots
+  `gsv:/data2/hunt-lab/cluster/shots/port/`. Not tried on a phone.

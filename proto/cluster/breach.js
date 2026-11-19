@@ -29,30 +29,27 @@ try {
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setClearColor(0x000000, 0);
-const K = { dist: 1, alpha: 0.15, room: 0.3, pics: 1, breach: 0 };          // the shared knobs; breach 0 outside .. 1 inside
+const K = { dist: 0, distIn: 2, alpha: 0.15, room: 1, pics: 1, breach: 0 };     // dist: the wrap you see from outside; distIn: the wall once inside          // the shared knobs; breach 0 outside .. 1 inside
 let going = 0;                                                               // where breach is heading
 
+// One material for both wraps of a panel. The outer one carries the pictures and is torn away by the breach: a ragged hole
+// of radius uOpen grows from uHit (where you pass) with a hot rim until nothing of it is left. The inner one (uPics 0) is
+// plain glass with the lines of its squares, and fades in (uShow) as the outer one goes.
 const wrapMat = (map, color) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-  uniforms: { uOpacity: { value: 0.15 }, uPics: { value: 1 }, uIn: { value: 0 }, uMap: { value: map }, uColor: { value: color },
-    uHit: { value: new THREE.Vector3() }, uOpen: { value: 0 }, uBulge: { value: 0 }, uHot: { value: 1 }, uTime: { value: 0 }, uCell: { value: 0.2 } },
-  // the breach: around uHit (where you will pass) the wrap swells toward you and ripples, then a hole of radius uOpen tears open
-  vertexShader: `attribute vec2 aPic; uniform vec3 uHit; uniform float uBulge, uTime, uCell; varying vec2 vUv, vPic; varying vec3 vN, vV; varying float vD;
-    void main(){ vUv = uv; vPic = aPic; vN = normalMatrix * normal; vD = distance(position, uHit);
-      float swell = uBulge * exp(-vD * vD / (uCell * uCell * 10.)) * (1. + .25 * sin(uTime * 5.) + .2 * sin(vD / uCell * 3. - uTime * 7.));
-      vec4 v = modelViewMatrix * vec4(position + normal * swell * uCell * 1.4, 1.); vV = -v.xyz; gl_Position = projectionMatrix * v; }`,
-  fragmentShader: `uniform sampler2D uMap; uniform vec3 uColor; uniform float uOpacity, uPics, uIn, uOpen, uBulge, uHot, uTime, uCell; varying vec2 vUv, vPic; varying vec3 vN, vV; varying float vD;
-    void main(){ float edge = vD + uCell * .22 * sin(vUv.x * 9. + vD * 31.) * sin(vUv.y * 7. - vD * 17.);      // a ragged edge to the tear
+  uniforms: { uOpacity: { value: 0.15 }, uPics: { value: 1 }, uShow: { value: 1 }, uMap: { value: map }, uColor: { value: color }, uHit: { value: new THREE.Vector3() }, uOpen: { value: 0 }, uHot: { value: 1 }, uCell: { value: 0.2 } },
+  vertexShader: `attribute vec2 aPic; uniform vec3 uHit; varying vec2 vUv, vPic; varying vec3 vN, vV; varying float vD;
+    void main(){ vUv = uv; vPic = aPic; vN = normalMatrix * normal; vD = distance(position, uHit); vec4 v = modelViewMatrix * vec4(position, 1.); vV = -v.xyz; gl_Position = projectionMatrix * v; }`,
+  fragmentShader: `uniform sampler2D uMap; uniform vec3 uColor; uniform float uOpacity, uPics, uShow, uOpen, uHot, uCell; varying vec2 vUv, vPic; varying vec3 vN, vV; varying float vD;
+    void main(){ if (uShow < .01) discard; float edge = vD + uCell * .22 * sin(vUv.x * 9. + vD * 31.) * sin(vUv.y * 7. - vD * 17.);      // a ragged edge to the tear
       if (edge < uOpen) discard;
       vec2 e = min(vUv, 1. - vUv); float line = 1. - smoothstep(.02, .06, min(e.x, e.y));
       vec3 n = normalize(vN); float l = .62 + .38 * abs(dot(n, normalize(vec3(-.4, .75, .52)))); float fres = pow(1. - abs(dot(n, normalize(vV))), 2.);
-      float pics = uPics * (1. - uIn);                                          // from inside the wrap is glass, so the leaves are what you look at
       vec3 glass = mix(uColor, vec3(1.), .5) * l, picture = texture2D(uMap, vPic).rgb * (.82 + .18 * l);
-      vec3 c = mix(mix(glass, picture, pics), uColor * (1.05 + .25 * l), line);
-      float a = mix(clamp(uOpacity + .2 * fres * uOpacity, 0., 1.), 1., pics); a = mix(a, clamp(uOpacity * 1.6 + .2, a, 1.), line); a = mix(a, min(a, .28 + .3 * line), uIn);
+      vec3 c = mix(mix(glass, picture, uPics), uColor * (1.05 + .25 * l), line);
+      float a = mix(clamp(uOpacity + .2 * fres * uOpacity, 0., 1.), 1., uPics); a = mix(a, clamp(uOpacity * 1.6 + .2, a, 1.), line);
       float rim = uOpen > .001 ? pow(smoothstep(uOpen + uCell * .5, uOpen, edge), 2.) * uHot : 0.;                // the hot rim of the tear: a thin band
-      float ring = uBulge * exp(-vD * vD / (uCell * uCell * 14.)) * pow(.5 + .5 * sin(vD / uCell * 6. - uTime * 8.), 3.);   // ripples before it gives
-      c = mix(c, vec3(1., .6, .24) * 1.5, clamp(rim + ring * .3, 0., 1.)); a = max(a, max(rim * .95, ring * .3));
-      gl_FragColor = vec4(c, a);
+      c = mix(c, vec3(1., .6, .24) * 1.5, rim); a = max(a, rim * .95);
+      gl_FragColor = vec4(c, a * uShow);
       #include <colorspace_fragment>
     }` });
 // a leaf: a cube whose faces each show one of the leaf's pictures (tiles of the interior atlas), lit from the upper left
@@ -75,23 +72,23 @@ async function build(pick) {
   const meta = await fetch(world.base + c.interior.meta).then(r => r.json()), g = meta.grid, cell = 2 / g, per = meta.tilesPerSide, page = per * per;
   const [near, ...pages] = await Promise.all([tex(`${AUX_ROOT}faces/${WORLD}/near/${c.id}.webp`), ...Array.from({ length: meta.atlasPages }, (_, p) => tex(`${world.base}atlas/${c.id}-${p}.webp`))]);
   const scene = new THREE.Scene(), root = new THREE.Group(); scene.add(root);
-  // the wrap, in the cluster's unit space (its interior cube is [-1, 1]³): flat unit squares on the closed shape grown by
-  // a whole number of cubes. Rebuilt when the distance changes.
-  const closed = hullOf(hullCells.subarray(h.off * 4, (h.off + h.n) * 4), h.G, h.pad), T = facesInfo.tiles, span = facesInfo.span || 1;
-  const wrap = new THREE.Mesh(new THREE.BufferGeometry(), wrapMat(near, new THREE.Color().setHSL((pick.index * 0.61803398875) % 1, 0.62, 0.6))); wrap.frustumCulled = false; wrap.renderOrder = 2; wrap.material.uniforms.uCell.value = cell; root.add(wrap);
-  const shape = { now: closed, dist: -1, faces: 0 };
-  const setDist = d => {
-    d = Math.max(0, Math.min(3, Math.round(d))); if (d === shape.dist) return; shape.dist = d; shape.now = growShape(closed, d);
-    const S = wrapSurface(shape.now), pos = new Float32Array(S.faces * 12), nor = new Float32Array(S.faces * 12), pic = new Float32Array(S.faces * 8), idx = [];
+  // two wraps in the cluster's unit space (its interior cube is [-1, 1]³), each the closed shape grown by a whole number of
+  // cubes, as flat unit squares: `outer` is what you see from outside (pictures), `inner` the wall once you are in (glass)
+  const closed = hullOf(hullCells.subarray(h.off * 4, (h.off + h.n) * 4), h.G, h.pad), T = facesInfo.tiles, span = facesInfo.span || 1, tint = new THREE.Color().setHSL((pick.index * 0.61803398875) % 1, 0.62, 0.6);
+  const layer = order => { const m = new THREE.Mesh(new THREE.BufferGeometry(), wrapMat(near, tint)); m.frustumCulled = false; m.renderOrder = order; m.material.uniforms.uCell.value = cell; root.add(m); return { mesh: m, now: closed, dist: -1, faces: 0 }; };
+  const outer = layer(3), inner = layer(2); inner.mesh.material.uniforms.uPics.value = 0;
+  const setDist = (L, d) => {
+    d = Math.max(0, Math.min(3, Math.round(d))); if (d === L.dist) return; L.dist = d; L.now = growShape(closed, d);
+    const S = wrapSurface(L.now), pos = new Float32Array(S.faces * 12), nor = new Float32Array(S.faces * 12), pic = new Float32Array(S.faces * 8), idx = [];
     for (let f = 0; f < S.faces; f++) { const hsh = (f * 7 + 13) >>> 0, block = hsh % span, tile = (Math.imul(hsh, 2654435761) >>> 8) % (T * T);
       for (let k = 0; k < 4; k++) { const o = f * 12 + k * 3; for (let a = 0; a < 3; a++) { pos[o + a] = S.pos[o + a] / g * 2 - 1; nor[o + a] = DIRS[S.dir[f]][a]; }
         pic[f * 8 + k * 2] = (block + ((tile % T) + 0.02 + S.uv[f * 8 + k * 2] * 0.96) / T) / span; pic[f * 8 + k * 2 + 1] = (Math.floor(tile / T) + 0.02 + S.uv[f * 8 + k * 2 + 1] * 0.96) / T; }
       idx.push(f * 4, f * 4 + 1, f * 4 + 2, f * 4, f * 4 + 2, f * 4 + 3); }
     const wg = new THREE.BufferGeometry(); wg.setIndex(idx);
     for (const [k, arr, w] of [['position', pos, 3], ['normal', nor, 3], ['uv', S.uv, 2], ['aPic', pic, 2]]) wg.setAttribute(k, new THREE.BufferAttribute(arr, w));
-    wrap.geometry.dispose(); wrap.geometry = wg; shape.faces = S.faces;
+    L.mesh.geometry.dispose(); L.mesh.geometry = wg; L.faces = S.faces;
   };
-  setDist(K.dist);
+  setDist(outer, K.dist); setDist(inner, K.distIn);
   // the leaves, one mesh per page of the interior atlas, in a group that is drawn smaller once you are inside
   const inside = new THREE.Group(); root.add(inside);
   const top = meta.leaves.map(l => l.count).sort((a, b) => a - b)[Math.floor(meta.leaves.length * 0.95)] || 1, centre = new THREE.Vector3(); let mass = 0;
@@ -108,13 +105,13 @@ async function build(pick) {
   inside.position.copy(centre);
   const frame = new THREE.LineSegments(frameGeo, new THREE.LineBasicMaterial({ color: 0xf6c98b, transparent: true, opacity: 0.12, depthWrite: false })); root.add(frame);
   // how far the wall is from the middle along a direction, in unit space: march through the closed shape
-  const solidAt = p => { const { G, pad, solid } = shape.now, x = Math.floor((p.x + 1) / cell + pad), y = Math.floor((p.y + 1) / cell + pad), z = Math.floor((p.z + 1) / cell + pad); return x >= 0 && y >= 0 && z >= 0 && x < G && y < G && z < G && solid[x + G * (y + G * z)]; };
-  const probe = new THREE.Vector3(), wallAlong = dir => { let t = 0; for (; t < 4; t += cell / 4) if (!solidAt(probe.copy(centre).addScaledVector(dir, t))) break; return t; };
+  const solidAt = (p, L) => { const { G, pad, solid } = L.now, x = Math.floor((p.x + 1) / cell + pad), y = Math.floor((p.y + 1) / cell + pad), z = Math.floor((p.z + 1) / cell + pad); return x >= 0 && y >= 0 && z >= 0 && x < G && y < G && z < G && solid[x + G * (y + G * z)]; };
+  const probe = new THREE.Vector3(), wallAlong = (dir, L) => { let t = 0; for (; t < 6; t += cell / 4) if (!solidAt(probe.copy(centre).addScaledVector(dir, t), L)) break; return t; };
 
   const el = document.createElement('section'); el.className = 'tile';
   el.innerHTML = `<div class="head"><div><div class="why"></div><div class="name"></div></div><button class="big" type="button" title="Fill the window with this panel">expand</button></div><div class="view"></div><div class="foot"></div>`;
   el.querySelector('.why').textContent = pick.why; el.querySelector('.name').textContent = c.label;
-  const t = { el, view: el.querySelector('.view'), foot: el.querySelector('.foot'), scene, root, camera: new THREE.PerspectiveCamera(32, 1, 0.02, 400), wrap, inside, frame, rec, h, c, g, cell, centre, wallAlong, shape, setDist, leaves: meta.leaves.length,
+  const t = { el, view: el.querySelector('.view'), foot: el.querySelector('.foot'), scene, root, camera: new THREE.PerspectiveCamera(32, 1, 0.02, 400), outer, inner, inside, frame, rec, h, c, g, cell, centre, wallAlong, setDist, leaves: meta.leaves.length,
     theta: 0.6 + tiles.length * 0.7, phi: 0.3, drag: null, idle: 0, reach: 1.9 };
   el.querySelector('.big').onclick = () => { const on = !el.classList.contains('focus'); document.querySelectorAll('.tile.focus').forEach(x => x.classList.remove('focus')); el.classList.toggle('focus', on); document.body.classList.toggle('focused', on); el.querySelector('.big').textContent = on ? 'back to all' : 'expand'; if (on) document.body.style.setProperty('--bar', $('bar').offsetHeight + 'px'); };
   t.view.addEventListener('pointerdown', e => { t.drag = { x: e.clientX, y: e.clientY }; t.view.setPointerCapture(e.pointerId); });
@@ -127,14 +124,17 @@ $('loading').remove();
 
 const STAGES = ['outside', 'breached'];
 function apply() {
-  const b = K.breach, inside = ss(0.82, 0.92, b);
+  const b = K.breach;
   for (const t of tiles) {
-    t.setDist(K.dist); const u = t.wrap.material.uniforms; u.uOpacity.value = K.alpha; u.uPics.value = K.pics; u.uIn.value = inside;
-    // the wrap swells (0.12-0.5), tears open (0.3-0.62) and closes once you are through (0.88-1)
-    u.uBulge.value = ss(0.1, 0.34, b) * (1 - ss(0.4, 0.62, b)); u.uOpen.value = Math.max(t.cell * 2.6, 0.5) * ss(0.3, 0.62, b) * (1 - ss(0.88, 1, b)); u.uHot.value = 1 - ss(0.6, 0.78, b);       // the rim cools as you go through
-    t.wrap.material.depthWrite = K.pics > 0.5 && inside < 0.5;
+    t.setDist(t.outer, K.dist); t.setDist(t.inner, K.distIn);
+    // the tear: a hole opens where you are heading (from 0.3) and keeps growing until none of the picture wrap is left (0.85);
+    // the glass wall you will be inside fades in meanwhile
+    const uo = t.outer.mesh.material.uniforms, ui = t.inner.mesh.material.uniforms;
+    uo.uOpacity.value = K.alpha; uo.uPics.value = K.pics; uo.uOpen.value = (3.2 + K.dist * t.cell * 3.5) * Math.pow(ss(0.3, 0.85, b), 1.6); uo.uHot.value = 1 - ss(0.62, 0.82, b);
+    t.outer.mesh.visible = b < 0.86; t.outer.mesh.material.depthWrite = K.pics > 0.5;
+    ui.uOpacity.value = K.alpha; ui.uShow.value = ss(0.3, 0.75, b); t.inner.mesh.visible = b > 0.3;
     t.inside.scale.setScalar(1 + (K.room - 1) * ss(0.25, 0.8, b)); t.frame.material.opacity = 0.12 * (1 - b);
-    const br = t.h.bridges, state = b > 0.5 ? `Inside: ${fmt(t.leaves)} leaves drawn at ${Math.round(K.room * 100)}% of their size, so no wall is on top of you.` : `Outside: ${fmt(t.shape.faces)} squares of wrap, each with one of ${facesInfo.tiles * facesInfo.tiles * (facesInfo.span || 1)} pictures.`;
+    const br = t.h.bridges, state = b > 0.5 ? `Inside: ${fmt(t.leaves)} leaves${K.room < 0.99 ? ` drawn at ${Math.round(K.room * 100)}% of their size` : ''}, behind a glass wall ${K.distIn === 0 ? 'on the cubes' : `${K.distIn} cube${K.distIn === 1 ? '' : 's'} off`}.` : `Outside: ${fmt(t.outer.faces)} squares of wrap, each with one of ${facesInfo.tiles * facesInfo.tiles * (facesInfo.span || 1)} pictures.`;
     t.foot.textContent = `${fmt(t.rec.count)} images. ${state}${b <= 0.5 && br ? ` The wrap bridges ${t.h.pieces} separate pieces.` : ''}`;
   }
   const i = b > 0.5 ? 1 : 0;
@@ -143,7 +143,8 @@ function apply() {
   $('pics').setAttribute('aria-pressed', K.pics > 0.5);
   for (const k of ['alpha', 'room']) { $(k).value = K[k]; $(k + '-v').textContent = Number(K[k]).toFixed(2); }
   for (const bt of document.querySelectorAll('[data-dist]')) bt.setAttribute('aria-pressed', Number(bt.dataset.dist) === K.dist);
-  $('caption').textContent = i ? 'Inside. The wrap is glass from this side; the leaves are cubes sized by how many images they hold, with a few of those images on their faces. “Room inside” draws them smaller about the middle of the cluster.'
+  for (const bt of document.querySelectorAll('[data-in]')) bt.setAttribute('aria-pressed', Number(bt.dataset.in) === K.distIn);
+  $('caption').textContent = i ? 'Inside. The pictures went with the tear; the wall around you is glass. The leaves are cubes sized by how many images they hold, with a few of those images on their faces.'
     : `Outside. The wrap sits ${K.dist === 0 ? 'on the cubes' : K.dist === 1 ? 'one cube off the cubes' : `${K.dist} cubes off the cubes`}${K.pics > 0.5 ? ', each square showing one picture inside a line of the cluster’s colour' : ' as tinted glass, with the leaves visible through it'}. Press play to breach.`;
 }
 STAGES.forEach((name, i) => { const b = Object.assign(document.createElement('button'), { type: 'button', innerHTML: `<b>${i + 1}</b>${name}` }); b.setAttribute('role', 'radio'); b.dataset.i = i; b.onclick = () => { going = i; apply(); }; $('steps').append(b); });
@@ -152,6 +153,7 @@ $('scrub').oninput = e => { K.breach = going = Number(e.target.value); apply(); 
 $('pics').onclick = () => { K.pics = K.pics > 0.5 ? 0 : 1; apply(); };
 for (const k of ['alpha', 'room']) $(k).oninput = e => { K[k] = Number(e.target.value); apply(); };
 for (const bt of document.querySelectorAll('[data-dist]')) bt.onclick = () => { K.dist = Number(bt.dataset.dist); apply(); };
+for (const bt of document.querySelectorAll('[data-in]')) bt.onclick = () => { K.distIn = Number(bt.dataset.in); apply(); };
 addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); $('play').click(); } if (e.code === 'Digit1') { going = 0; apply(); } if (e.code === 'Digit2') { going = 1; apply(); } });
 
 const clock = new THREE.Timer(), still = matchMedia('(prefers-reduced-motion: reduce)').matches, dir = new THREE.Vector3(), out = new THREE.Vector3(), mid = new THREE.Vector3(), inn = new THREE.Vector3();
@@ -161,7 +163,7 @@ function frame() {
   if (K.breach !== going) { K.breach = going > K.breach ? Math.min(going, K.breach + dt / 2.6) : Math.max(going, K.breach - dt / 1.6); apply(); }
   const w = innerWidth, h = innerHeight; if (canvas.width !== Math.floor(w * renderer.getPixelRatio()) || canvas.height !== Math.floor(h * renderer.getPixelRatio())) renderer.setSize(w, h, false);
   renderer.setScissorTest(false); renderer.clear(); renderer.setScissorTest(true);
-  const b = K.breach, time = clock.getElapsed();
+  const b = K.breach;
   for (const t of tiles) {
     if (document.body.classList.contains('focused') && !t.el.classList.contains('focus')) continue;
     const r = t.view.getBoundingClientRect(); if (r.bottom < 0 || r.top > h || r.width < 2) continue;
@@ -169,11 +171,11 @@ function frame() {
     dir.set(Math.sin(t.theta) * Math.cos(t.phi), Math.sin(t.phi), Math.cos(t.theta) * Math.cos(t.phi));
     // outside: far enough to take the wrap in. Then two legs: up to the wall while it swells and tears (to 0.5), and through
     // the tear to just within the wall, looking across the room (0.5 to 0.9)
-    const reach = (1.9 + K.dist * t.cell * 1.6) / Math.tan(THREE.MathUtils.degToRad(16)) / Math.min(1, r.width / r.height), wall = t.wallAlong(dir);
-    out.copy(t.centre).addScaledVector(dir, reach); mid.copy(t.centre).addScaledVector(dir, wall + Math.max(0.9, t.cell * 5)); inn.copy(t.centre).addScaledVector(dir, Math.max(0.05, wall - t.cell * 0.6));
+    const reach = (1.9 + K.dist * t.cell * 1.6) / Math.tan(THREE.MathUtils.degToRad(16)) / Math.min(1, r.width / r.height), wall = t.wallAlong(dir, t.outer), wallIn = t.wallAlong(dir, t.inner);
+    out.copy(t.centre).addScaledVector(dir, reach); mid.copy(t.centre).addScaledVector(dir, wall + Math.max(0.9, t.cell * 5)); inn.copy(t.centre).addScaledVector(dir, Math.max(0.05, wallIn - t.cell * 0.6));
     if (b < 0.5) t.camera.position.lerpVectors(out, mid, ss(0, 0.5, b)); else t.camera.position.lerpVectors(mid, inn, ss(0.5, 0.9, b));
     t.camera.lookAt(t.centre);
-    const u = t.wrap.material.uniforms; u.uHit.value.copy(t.centre).addScaledVector(dir, wall); u.uTime.value = time;
+    t.outer.mesh.material.uniforms.uHit.value.copy(t.centre).addScaledVector(dir, wall);
     t.camera.fov = 32 + 38 * ss(0.35, 0.9, b); t.camera.aspect = r.width / r.height; t.camera.updateProjectionMatrix();
     renderer.setViewport(r.left, h - r.bottom, r.width, r.height); renderer.setScissor(r.left, h - r.bottom, r.width, r.height);
     renderer.render(t.scene, t.camera);

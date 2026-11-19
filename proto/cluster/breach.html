@@ -15,7 +15,7 @@
 <header class="wrap">
   <p class="kicker"><a href="/hunt-lab/">Latent Hunt lab</a> · British Library, 1,080,814 images</p>
   <h1>A cluster from outside, and breached</h1>
-  <p class="lede">The same eight clusters as the <a href="./shapes.html">shapes</a> page. Outside, each is its shrink wrap carrying 128 of its pictures. Breach, and the wrap tears open onto the leaves inside. Drag a panel to turn it, or to look around once inside.</p>
+  <p class="lede">The same eight clusters as the <a href="./shapes.html">shapes</a> page. Outside, each is its shrink wrap carrying 128 of its pictures. Breach, and the wrap tears away onto the leaves inside, leaving a glass wall around you. Drag a panel to turn it, or to look around once inside.</p>
 </header>
 <div id="bar"><div class="wrap">
   <div class="seq">
@@ -26,8 +26,10 @@
   <div class="knobs">
     <div class="group" role="group" aria-label="How far the wrap sits from the cubes"><span class="lbl">wrap</span>
       <button class="pill" data-dist="0" type="button">tight</button><button class="pill" data-dist="1" type="button">one cube</button><button class="pill" data-dist="2" type="button">two</button><button class="pill" data-dist="3" type="button">balloon</button></div>
+    <div class="group" role="group" aria-label="How far the glass wall is once you are inside"><span class="lbl">inside</span>
+      <button class="pill" data-in="0" type="button">tight</button><button class="pill" data-in="1" type="button">one cube</button><button class="pill" data-in="2" type="button">two</button><button class="pill" data-in="3" type="button">balloon</button></div>
     <div class="group"><span class="lbl">opacity</span><input id="alpha" type="range" min="0.05" max="1" step="0.05" value="0.15" aria-label="Wrap opacity"><output id="alpha-v"></output></div>
-    <div class="group"><span class="lbl">room inside</span><input id="room" type="range" min="0.1" max="1" step="0.05" value="0.3" aria-label="How large the leaves are drawn once inside"><output id="room-v"></output></div>
+    <div class="group"><span class="lbl">room inside</span><input id="room" type="range" min="0.1" max="1" step="0.05" value="1" aria-label="How large the leaves are drawn once inside"><output id="room-v"></output></div>
     <button id="pics" type="button" class="pill" aria-pressed="true" title="Pictures on the wrap">pictures</button>
   </div>
   <div id="caption" role="status"></div>

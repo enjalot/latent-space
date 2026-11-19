@@ -166,6 +166,7 @@ function enter(hit) {
     const cellU = 2 / hit.item.vox.g, dir = hit.local.clone().normalize().negate(), p = new THREE.Vector3(); let t = 0;
     while (t < 2 && !shell.contains(p.copy(hit.local).addScaledVector(dir, t))) t += cellU / 4;
     hit.depth = Math.min(hit.local.length() * 0.9, t + 2.0 * cellU);
+    if (hit.item.vox.room) hit.depth = t + 1.0 * cellU;             // a tight shell with a room around it: one cube inside the room's wall, in its air, short of the cubes
   }
   const scaleFor = () => Math.max(1.5, Math.max(state.spacing * 3.5, state.spacing * g / 2) / (hit.item.size * inner)), scale = scaleFor();
   roomSpan = 2 * scale * hit.item.size * inner;
@@ -210,7 +211,7 @@ function enter(hit) {
   });
   t.play(); refreshPlace();
 }
-function leave(viaWall = false) { if (!isInside()) return; peek?.hide(); sheet.close(); exitViaWall = viaWall; cell?.setHover(-1); transition.reverse(); }
+function leave(viaWall = false) { if (!isInside()) return; peek?.hide(); stack.hide(); sheet.close(); exitViaWall = viaWall; cell?.setHover(-1); transition.reverse(); }
 $('exit').onclick = () => { if (isInside()) leave(); else if (!transition && world.top.parent) ascend(); };
 // the trail: the first part goes all the way out, the middle part (a container's name) goes out of the sub-container you are in
 $('crumb-top').onclick = () => { if (isInside()) { if (world.top.parent) pending = () => ascend(); leave(); } else if (!transition && world.top.parent) ascend(); };
@@ -272,6 +273,7 @@ function enterContainer(hit) {
     const cellU = 2 / hit.item.vox.g, dir = hit.local.clone().normalize().negate(), p = new THREE.Vector3(); let d = 0;
     while (d < 2 && !C.contains(hit.index, p.copy(hit.local).addScaledVector(dir, d))) d += cellU / 4;
     hit.depth = Math.min(hit.local.length() * 0.9, d + 2.0 * cellU);
+    if (hit.item.vox.room) hit.depth = d + 1.0 * cellU;
   }
   savedPose = { position: camera.position.clone(), quaternion: camera.quaternion.clone() }; top.setAim(-1); entryBytes = net.data;
   let sub = null;
@@ -416,7 +418,7 @@ const sheet = createSheet({ root: $('sheet'), onClose: () => { hover.dirty = tru
   if (!hunt.active) return;
   if (hunt.pick(row)) { card.classList.add('hit'); toast('that is the one ✦', 3200); } else { card.classList.remove('miss'); void card.offsetWidth; card.classList.add('miss'); }
 } });
-function openLeaf(l, found = -1) { if (!cell) return; peek?.hide(); hunt.opened(); sheet.show(cell, l, found); document.body.classList.add('sheet-open'); }
+function openLeaf(l, found = -1) { if (!cell) return; peek?.hide(); stack.hide(); hunt.opened(); sheet.show(cell, l, found); document.body.classList.add('sheet-open'); }
 
 // ---- search (British Library worlds): describe an image, get the nearest ones, go to where one lives ----------------
 // The service (pipeline/search/server.py, port 8812) embeds the text with SigLIP 2 and looks it up in the release's FAISS
@@ -483,7 +485,7 @@ knobs.onChange((key) => {
   if (key === 'pointSize') cell?.setPointSize();
   if (key === 'draw') stage.setMood(stage.mood.value);
   if (key === 'stats') $('stats').hidden = !state.stats;
-  if (key === 'peek' || key === 'peekMore') syncPeek();
+  if (key === 'peek') syncPeek();
   if (key === 'naming') { applyNaming(world, state.naming); for (const t of tagPool) t.key = null; refreshPlace(); if (transition) topDirty = true; else buildTop(); }
   if (key === 'hunt' || key === 'target') syncHunt();
   if (['treatment', 'duration'].includes(key) && transition) toast('applies the next time you go in');
@@ -565,11 +567,48 @@ function updateHover() {
 // ---- peek: the leaf you point at shows what is in it -----------------------------------------------------------------
 let peek = null;
 function syncPeek() {
-  if (!peek || peek.world !== world) { peek?.hide(); peek = Object.assign(createPeek({ root: $('peek'), world, onOpen: l => { if (isInside() && cell) openLeaf(l); } }), { world }); }
+  if (!peek || peek.world !== world) { peek?.hide(); peek = Object.assign(createPeek({ root: $('peek'), world }), { world }); }
   if (state.peek && isInside() && cell && hover.leaf >= 0 && !sheet.open && !glide)
-    peek.show(cell, hover.leaf, { x: (hover.ndc.x + 1) / 2 * innerWidth, y: (1 - hover.ndc.y) / 2 * innerHeight }, state.peekMore);
-  else peek.hide();
+    { peek.show(cell, hover.leaf, { x: (hover.ndc.x + 1) / 2 * innerWidth, y: (1 - hover.ndc.y) / 2 * innerHeight }); stack.show(cell, hover.leaf); }
+  else { peek.hide(); stack.hide(); }
 }
+// The rest of the leaf, on the leaf: a little stack of its own pictures and "and N more", drawn on the face of the cube
+// that looks at you. It is part of the scene, not a button: pressing the cube opens the leaf, as it always did.
+const stack = (() => {
+  const SIZE = 384, canvas = Object.assign(document.createElement('canvas'), { width: SIZE, height: SIZE }), ctx = canvas.getContext('2d');
+  const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+  mesh.renderOrder = 6; mesh.visible = false; mesh.frustumCulled = false;
+  let at = null; const m4 = new THREE.Matrix4(), cam = new THREE.Vector3(), r = new THREE.Vector3(), up = new THREE.Vector3(), n = new THREE.Vector3();
+  function draw(c, L, shown) {
+    ctx.clearRect(0, 0, SIZE, SIZE);
+    ctx.fillStyle = 'rgba(18, 13, 11, .62)'; ctx.beginPath(); ctx.roundRect(10, 10, SIZE - 20, SIZE - 20, 26); ctx.fill();
+    const pics = L.sample.slice(0, Math.min(L.tiles, 6)).slice(-3), fan = [[-0.2, -46, 6], [0.15, 46, 0], [-0.03, 0, -8]];          // three of the leaf's own pictures, fanned
+    pics.forEach((_, k) => { const t = c.tileImage(L.tile + (L.sample.indexOf(pics[k]))), [rot, dx, dy] = fan[k + (3 - pics.length)];
+      ctx.save(); ctx.translate(SIZE / 2 + dx, 150 + dy); ctx.rotate(rot); ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 14; ctx.fillStyle = '#f4ead6'; ctx.fillRect(-82, -82, 164, 164); ctx.shadowBlur = 0;
+      ctx.drawImage(t.image, t.x, t.y, t.px, t.px, -74, -74, 148, 148); ctx.restore(); });
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#f6c98b'; ctx.font = '600 58px Georgia, serif'; ctx.fillText(`+${(L.count - shown).toLocaleString('en-US')}`, SIZE / 2, 286);
+    ctx.fillStyle = '#efe6d2'; ctx.font = '30px Georgia, serif'; ctx.fillText('more images', SIZE / 2, 334);
+    tex.needsUpdate = true;
+  }
+  return {
+    show(c, leaf) {
+      const L = c.leaves[leaf], box = c.leafBox?.(leaf), shown = Math.min(10, L.count);
+      if (!box || L.count <= shown) { this.hide(); return; }
+      if (at && at.c === c && at.leaf === leaf) return;
+      draw(c, L, shown); if (mesh.parent !== c.object) c.object.add(mesh); at = { c, leaf, box }; mesh.visible = true; this.place();
+    },
+    hide() { if (!at) return; at = null; mesh.visible = false; mesh.parent?.remove(mesh); },
+    /** keep it on the face of the cube that looks at the camera, upright */
+    place() {
+      if (!at) return; const { c, box } = at; c.cameraLocal(camera, cam); cam.x -= box.centre[0]; cam.y -= box.centre[1]; cam.z -= box.centre[2];
+      const ax = Math.abs(cam.x) > Math.abs(cam.y) ? (Math.abs(cam.x) > Math.abs(cam.z) ? 0 : 2) : (Math.abs(cam.y) > Math.abs(cam.z) ? 1 : 2), sign = Math.sign(cam.getComponent(ax)) || 1;
+      n.set(0, 0, 0).setComponent(ax, sign);
+      if (ax === 1) { up.set(0, 0, -sign); r.set(1, 0, 0); } else { up.set(0, 1, 0); r.set(n.z, 0, -n.x); }
+      m4.makeBasis(r, up, n); mesh.quaternion.setFromRotationMatrix(m4); mesh.scale.setScalar(box.side * 0.94);
+      mesh.position.set(box.centre[0], box.centre[1], box.centre[2]).addScaledVector(n, box.side * 0.505);
+    } };
+})();
 
 // ---- name tags: a few quiet labels so the constellation can be read (outside) and the kin found (inside) ------------
 const tagPool = Array.from({ length: 10 }, () => { const el = document.createElement('div'); el.className = 'tag'; $('tags').append(el); return { el, key: null }; });
@@ -660,6 +699,7 @@ stage.onFrame((dt, time) => {
   const pxPerUnit = stage.renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
   top.update(dt, time, camera, pxPerUnit, worldRoot);
   if (transition && transition.held !== wasHeld) { wasHeld = transition.held; refreshPlace(); }
+  stack.place();
   if (isInside() && cell && cell.outside(cell.cameraLocal(camera, local))) leave(true);      // flew out through the membrane
   if (backdrop) {
     if (backdrop.wall.uniforms.uTime) backdrop.wall.uniforms.uTime.value = time;

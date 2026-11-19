@@ -147,7 +147,7 @@ const wrapper = (() => {
       for (const [k, arr, w] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['aPic', pic, 2], ['aColor', col, 3], ['aDelta', delta, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(arr, w));
       mesh.geometry.dispose(); mesh.geometry = g; api.faces = faces;
     } };
-  api.setDist(1);
+  api.setDist(0);
   return api;
 })();
 
@@ -203,7 +203,7 @@ $('play').onclick = () => { playing = !playing; wait = 0; sync(); if (playing &&
 const syncPictures = () => $('pictures').setAttribute('aria-pressed', pictures === null ? STAGES[index].paint === 0 : pictures);
 // the wrap's two sliders: how far from the cubes, in whole cubes (0 on them, 3 about where the balloon was), and how solid
 const hash0 = new URLSearchParams(location.hash.slice(1));
-{ const el = $('wrap-dist'), out = $('wrap-dist-v'), set = v => { wrapper.setDist(v); out.textContent = String(wrapper.dist); apply(); }; el.value = hash0.get('wrap-dist') ?? 1; el.oninput = () => set(Number(el.value)); set(Number(el.value)); }
+{ const el = $('wrap-dist'), out = $('wrap-dist-v'), set = v => { wrapper.setDist(v); out.textContent = String(wrapper.dist); apply(); }; el.value = hash0.get('wrap-dist') ?? 0; el.oninput = () => set(Number(el.value)); set(Number(el.value)); }
 { const el = $('wrap-alpha'), out = $('wrap-alpha-v'), set = v => { wrapper.uniforms.uOpacity.value = v; out.textContent = v.toFixed(2); apply(); }; el.value = hash0.get('wrap-alpha') ?? 0.15; el.oninput = () => set(Number(el.value)); set(Number(el.value)); }
 $('pictures').onclick = () => { const on = pictures === null ? STAGES[index].paint === 0 : pictures; pictures = !on; syncPictures(); apply(); };
 

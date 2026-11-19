@@ -27,7 +27,7 @@ const STAGES = [
   { name: 'sized by images', say: 'Each shell is scaled so its volume follows its image count. The panels now share one scale, so a small cluster is drawn small.' },
 ];
 let s = 0, playing = true, hold = 0;
-const K = { dist: 1, alpha: 0.15 };               // the wrap: cubes off the leaves, and how solid
+const K = { dist: 0, alpha: 0.15 };               // the wrap: cubes off the leaves, and how solid
 
 let world, gallery, context, hullIndex, hullCells;
 try {

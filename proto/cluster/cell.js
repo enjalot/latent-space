@@ -351,6 +351,11 @@ export async function createCell({ world, cluster, item, top, topAtlas, round, k
     cluster, data: D, meta, rows, refs, refsReady, g, L, cellSize, leaves, kin, marks, wall: WALL, round, itemLeaf, itemBin,
     bytes: { get interior() { return D.bytes.meta + D.bytes.bin; }, get refs() { return refs.data ? refs.data.bytes : 0; }, get sharp() { return sharpBytes; }, get sharpCount() { return sharpCount; } },
     cameraLocal,
+    /** the aimed leaf's cube in interior space ({ centre: [x, y, z], side }), or null when leaves are not drawn as cubes */
+    leafBox: l => (cubes && cubeSide[l] > 0 ? { centre: Array.from(positions.subarray(leafItem[l] * 3, leafItem[l] * 3 + 3)), side: cubeSide[l] * Math.min(knobs.pointSize / 0.45, 1.25) * 1.07 } : null),      // as drawn while aimed at (the size knob, and the 7% it swells)
+    /** the image of the interior atlas page that holds tile `t`, and the tile's place on it in pixels */
+    tileImage: t => { const pg = D.pages[Math.floor(t / D.perPage)], k = t % D.perPage, px = pg.blockPx; return { image: pg.texture.image, x: (k % pg.cols) * px, y: Math.floor(k / pg.cols) * px, px }; },
+    object,
     /** has an interior-space point left through the membrane? */
     outside: p => (shell ? !shell.contains(ray.p.copy(p).multiplyScalar(INNER), 1.03) : (round ? p.length() : Math.max(Math.abs(p.x), Math.abs(p.y), Math.abs(p.z))) > WALL + 0.02),
     /** World ray -> { index (picture), leaf, distance } */
