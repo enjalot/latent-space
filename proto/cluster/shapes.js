@@ -8,6 +8,7 @@
  *  One WebGL canvas behind the page; each panel is a scissored viewport with its own camera. */
 import * as THREE from 'three';
 import { loadWorld, loadShapes, loadNames, applyNaming, DATA_ROOT, AUX_ROOT } from './world.js';
+import { outerFaces, faceQuad, DIRS as FACE_DIRS } from './membrane.js';
 
 const $ = id => document.getElementById(id);
 const fmt = n => Number(n).toLocaleString('en-US');
@@ -25,7 +26,8 @@ const STAGES = [
   { name: 'shrinkwrap', say: 'The shape you see from outside is a skin around those cubes: gaps between pieces are closed, holes filled, two cells of air left, and the surface around that is kept.' },
   { name: 'sized by images', say: 'Each shell is scaled so its volume follows its image count. The panels now share one scale, so a small cluster is drawn small.' },
 ];
-let s = 0, playing = true, hold = 0;
+let s = 0, playing = true, hold = 0, wrapStyle = q.get('wrap') === 'balloon' ? 'balloon' : 'tight';
+const TIGHT_SAY = 'The shape you see from outside is a membrane lying exactly on those cubes: every face of an occupied cell that looks onto open space.';
 
 let world, gallery, context;
 try {
@@ -76,6 +78,15 @@ const skinMat = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: 
       vec3 n = normalize(vN); float l = .45 + .55 * abs(dot(n, normalize(vec3(-.4, .75, .52)))); float fres = pow(1. - abs(dot(n, normalize(vV))), 2.);
       float a = (mix(.2, .62, uSolid) + .2 * edge + .22 * fres) * vT;
       gl_FragColor = vec4(uColor * l * (1. + .25 * edge), min(a, .95)); }` });
+
+// the tight shrinkwrap: a light film on the faces of the occupied cells, with the lines of its squares drawn
+const tightMat = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: { uShow: { value: 0 }, uSolid: { value: 0 }, uColor: { value: GOLD } },
+  vertexShader: `varying vec2 vUv; varying vec3 vN, vV; void main(){ vUv = uv; vN = normalMatrix * normal; vec4 v = modelViewMatrix * vec4(position, 1.); vV = -v.xyz; gl_Position = projectionMatrix * v; }`,
+  fragmentShader: `uniform vec3 uColor; uniform float uShow, uSolid; varying vec2 vUv; varying vec3 vN, vV;
+    void main(){ if (uShow < .01) discard; vec2 e = min(vUv, 1. - vUv); float line = 1. - smoothstep(.02, .06, min(e.x, e.y));
+      vec3 n = normalize(vN); float l = .6 + .4 * abs(dot(n, normalize(vec3(-.4, .75, .52)))); float fres = pow(1. - abs(dot(n, normalize(vV))), 2.);
+      vec3 c = mix(mix(uColor, vec3(1.), .5) * l, uColor * (1. + .3 * l), line);
+      gl_FragColor = vec4(c, (mix(mix(.2, .55, uSolid) + .22 * fres, .9, line)) * uShow); }` });
 
 // ---- one panel per picked cluster ---------------------------------------------------------------------------------------
 const most = Math.max(...gallery.picks.map(p => gallery.clusters[p.index].count));
@@ -135,6 +146,14 @@ async function build(pick) {
   const sg = new THREE.BufferGeometry(); sg.setIndex(idx);
   for (const [k, arr, w] of [['position', pos, 3], ['aStart', start, 3], ['normal', nor, 3], ['uv', uv, 2], ['aSeed', sd, 1]]) sg.setAttribute(k, new THREE.Float32BufferAttribute(arr, w));
   const skin = new THREE.Mesh(sg, skinMat()); skin.frustumCulled = false; skin.renderOrder = 2; root.add(skin);
+  // the tight version of the skin: the outward faces of the leaf cells themselves
+  const lc = new Uint8Array(L * 3); meta.leaves.forEach((l, j) => lc.set(l.cell, j * 3));
+  const tp = [], tn = [], tu = [], ti = [], quads = [0, 1, 2, 3, 4, 5].map(faceQuad); let tfaces = 0;
+  for (const [k, d] of outerFaces(lc, 3, g)) { const base = tp.length / 3;
+    for (const qd of quads[d]) { tp.push(en[k * 3] + qd[0] * cell, en[k * 3 + 1] + qd[1] * cell, en[k * 3 + 2] + qd[2] * cell); tn.push(...FACE_DIRS[d]); tu.push(qd[3], qd[4]); }
+    ti.push(base, base + 1, base + 2, base, base + 2, base + 3); tfaces++; }
+  const tg = new THREE.BufferGeometry(); tg.setIndex(ti); for (const [k, arr, w] of [['position', tp, 3], ['normal', tn, 3], ['uv', tu, 2]]) tg.setAttribute(k, new THREE.Float32BufferAttribute(arr, w));
+  const tight = new THREE.Mesh(tg, tightMat()); tight.frustumCulled = false; tight.renderOrder = 2; tight.visible = false; root.add(tight);
   // a floor that only shows the shadow, so the shape sits on something
   const floor = new THREE.Mesh(new THREE.CircleGeometry(reach0 * 1.4, 48), new THREE.ShadowMaterial({ opacity: 0.38 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -(1 + 2 * (wrap.pad + 1) / g) - 0.02; floor.receiveShadow = true; root.add(floor);
   const frameEdges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(2, 2, 2)), new THREE.LineBasicMaterial({ color: 0xf6c98b, transparent: true, opacity: 0, depthWrite: false })); root.add(frameEdges);
@@ -143,7 +162,7 @@ async function build(pick) {
   el.innerHTML = `<div class="head"><div><div class="why"></div><div class="name"></div></div><button class="big" type="button" title="Fill the window with this panel">expand</button></div><div class="view"></div><div class="foot"></div>`;
   el.querySelector('.why').textContent = pick.why; el.querySelector('.name').textContent = c.label;
   const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 400);
-  const t = { el, view: el.querySelector('.view'), foot: el.querySelector('.foot'), scene, root, camera, points, cubes, grow, skin, floor, ctx, frameEdges, rec, c, g, L, m, faces, wrap, K,
+  const t = { el, view: el.querySelector('.view'), foot: el.querySelector('.foot'), scene, root, camera, points, cubes, grow, skin, tight, tfaces, floor, ctx, frameEdges, rec, c, g, L, m, faces, wrap, K,
     theta: 0.6 + tiles.length * 0.7, phi: 0.32, outer: 1 + 2 * (wrap.pad + 1) / g, final: Math.cbrt(rec.count / most), drag: null, idle: 0 };
   el.querySelector('.big').onclick = () => { const on = !el.classList.contains('focus'); document.querySelectorAll('.tile.focus').forEach(x => x.classList.remove('focus')); el.classList.toggle('focus', on); document.body.classList.toggle('focused', on); el.querySelector('.big').textContent = on ? 'back to all' : 'expand'; if (on) document.body.style.setProperty('--bar', $('bar').offsetHeight + 'px'); };
   t.view.addEventListener('pointerdown', e => { t.drag = { x: e.clientX, y: e.clientY }; t.view.setPointerCapture(e.pointerId); });
@@ -160,7 +179,7 @@ function foot(t) {
   if (i === 0) return `${fmt(r.count)} images. Half of them sit within ${pct(r.core)} of the map’s width, 90% within ${pct(r.spread)}. Shown at ${Math.round(t.K)}× the map’s scale.`;
   if (i === 1) return `${fmt(r.count)} images in their own space. The frame is the cluster’s interior, the room you enter in the prototype.`;
   if (i === 2) return `A ${r.grid}×${r.grid}×${r.grid} grid: ${fmt(r.leaves)} of ${fmt(r.grid ** 3)} cells hold images, in ${r.pieces} separate piece${r.pieces === 1 ? '' : 's'}.`;
-  if (i === 3) return `A skin of ${fmt(t.faces)} squares around ${fmt(r.leaves)} leaves.`;
+  if (i === 3) return wrapStyle === 'tight' ? `A membrane of ${fmt(t.tfaces)} squares on ${fmt(r.leaves)} leaves.` : `A skin of ${fmt(t.faces)} squares around ${fmt(r.leaves)} leaves.`;
   return `${fmt(r.count)} images: ${Math.round(t.final * 100)}% of the width of the largest cluster here.`;
 }
 function apply() {
@@ -169,18 +188,22 @@ function apply() {
   for (const t of tiles) {
     t.points.material.uniforms.uAlpha.value = 1 - 0.8 * cellsIn - 0.2 * wrapIn;
     t.grow(cellsIn); t.cubes.visible = cellsIn > 0.001; t.floor.visible = cellsIn > 0.001;
-    t.skin.visible = wrapIn > 0.001; t.skin.material.uniforms.uWrap.value = wrapIn; t.skin.material.uniforms.uSolid.value = sized;
+    const tightOn = wrapStyle === 'tight';
+    t.skin.visible = !tightOn && wrapIn > 0.001; t.skin.material.uniforms.uWrap.value = wrapIn; t.skin.material.uniforms.uSolid.value = sized;
+    t.tight.visible = tightOn && wrapIn > 0.001; t.tight.material.uniforms.uShow.value = ss(0, 0.8, wrapIn); t.tight.material.uniforms.uSolid.value = sized;
     t.frameEdges.material.opacity = 0.35 * ss(0.6, 1, s) * (1 - 0.6 * wrapIn);
     t.root.scale.setScalar(1 + (t.final - 1) * sized);
-    t.reach = 1.75 + (t.outer * 1.5 - 1.75) * ss(2, 2.6, s);        // how much the camera must take in
+    t.reach = 1.75 + (wrapStyle === 'tight' ? 0 : (t.outer * 1.5 - 1.75) * ss(2, 2.6, s));        // how much the camera must take in
     t.foot.textContent = foot(t);
   }
   const i = Math.min(4, Math.round(s));
-  $('caption').textContent = STAGES[i].say; $('scrub').value = s;
+  $('caption').textContent = i === 3 && wrapStyle === 'tight' ? TIGHT_SAY : STAGES[i].say; $('scrub').value = s;
   for (const b of $('steps').children) { b.setAttribute('aria-checked', Number(b.dataset.i) === i); b.classList.toggle('done', Number(b.dataset.i) < i); }
 }
 STAGES.forEach((st, i) => { const b = Object.assign(document.createElement('button'), { type: 'button', innerHTML: `<b>${i + 1}</b>${st.name}` }); b.setAttribute('role', 'radio'); b.dataset.i = i; b.onclick = () => { target = i; playing = false; sync(); }; $('steps').append(b); });
 const sync = () => $('play').setAttribute('aria-pressed', playing);
+const syncWrap = () => { $('wrap').textContent = wrapStyle === 'tight' ? 'wrap: tight' : 'wrap: balloon'; };
+$('wrap').onclick = () => { wrapStyle = wrapStyle === 'tight' ? 'balloon' : 'tight'; syncWrap(); apply(); }; syncWrap();
 let target = null;                                    // a stage the sequence is travelling to after a pill was pressed
 $('play').onclick = () => { playing = !playing; target = null; hold = 0; if (playing && s >= 3.999) s = 0; sync(); };
 $('scrub').oninput = e => { s = Number(e.target.value); playing = false; target = null; sync(); apply(); };

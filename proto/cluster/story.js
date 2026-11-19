@@ -10,6 +10,7 @@ import { createFlyControls } from 'shared/fly-controls.js';
 import { loadWorld, loadTopAtlas, loadHulls, loadShapes, loadFaceAtlas, loadMapGrid, AUX_ROOT } from './world.js';
 import { createTop } from './top.js';
 import { SCHEMA } from './knobs.js';
+import { outerFaces, faceQuad } from './membrane.js';
 
 const $ = id => document.getElementById(id);
 const fmt = n => Number(n).toLocaleString('en-US');
@@ -20,9 +21,11 @@ const STAGES = [
   { name: 'the map', move: 0, tint: 0, loose: 0, shell: 0, paint: 1, layout: 'map', say: (n, k, m) => `Every image where it sits in the original map: ${fmt(n)} images in the ${fmt(m)} occupied cells of the game's fine grid. A bigger, brighter cell holds more images.` },
   { name: 'coloured by cluster', move: 0, tint: 1, loose: 0, shell: 0, paint: 1, layout: 'map', say: (n, k) => `Each cell takes the colour of the cluster most of its images belong to. There are ${k} clusters; neighbours in the map are often, not always, the same cluster.` },
   { name: 'cells become clusters', move: 1, tint: 1, loose: 1, shell: 0, paint: 1, layout: 'map', say: () => 'Each cell splits, and every part flies to the place its images hold inside their cluster. A cluster is drawn at its densest spot in the map, shaped by the cells its own inside occupies, with a volume equal to its image count.' },
-  { name: 'shrinkwrapped', move: 1, tint: 1, loose: 0, shell: 1, paint: 1, layout: 'map', say: () => 'Each cluster wrapped in one closed shell: squares of glass that start on its cubes and swell out like a balloon. In their true places the shells overlap.' },
+  { name: 'shrinkwrapped', move: 1, tint: 1, loose: 0, shell: 1, paint: 1, layout: 'map', say: () => 'Each cluster wrapped in one closed shell: squares of glass that start on its cubes and swell out like a balloon. In their true places the shells overlap.',
+    tight: () => 'Each cluster wrapped in a membrane that lies exactly on its cubes. The lines of its squares keep the cluster’s colour.' },
   { name: 'spaced apart', move: 1, tint: 1, loose: 0, shell: 1, paint: 1, layout: 'spaced', say: () => 'Pushed apart from their map places until none touch.' },
-  { name: 'pictures', move: 1, tint: 1, loose: 0, shell: 1, paint: 0, layout: 'spaced', say: () => 'The glass gives way to the images: every square of a shell shows one picture from its cluster.' },
+  { name: 'pictures', move: 1, tint: 1, loose: 0, shell: 1, paint: 0, layout: 'spaced', say: () => 'The glass gives way to the images: every square of a shell shows one picture from its cluster.',
+    tight: () => 'The pictures fade in where the membrane is: every square shows one image from its cluster, inside lines of the cluster’s colour.' },
 ];
 
 const base = {}; for (const it of SCHEMA) if (it.key) base[it.key] = it.def;
@@ -176,6 +179,48 @@ function frameOf(pos) {
 }
 const frames = { map: frameOf(places.map), spaced: frameOf(places.spaced) };
 
+// ---- the tight shrinkwrap: a membrane lying exactly on each cluster's cubes -----------------------------------------
+// One mesh for all clusters: the outward faces of every cluster's cells, as a light translucent surface with the grid
+// of squares drawn in the cluster's colour. With pictures on, each square's picture fades in where it is (from the
+// cluster's face atlas); the coloured lines stay.
+const skin = (() => {
+  const pos = [], nor = [], uv = [], pic = [], col = [], delta = [], idx = []; let faces = 0;
+  const F = world.faces, bu = F.cellPx / F.width, bv = F.cellPx / F.height, span = F.span > 1 ? F.span : 1, T = F.tiles;
+  const quads = [0, 1, 2, 3, 4, 5].map(faceQuad);
+  world.shapes.forEach((sh, c) => {
+    const it = loose.solidItems[c]; if (!it) return;
+    const g = sh.g, cell = 2 * it.size / g, d = [0, 1, 2].map(a => places.spaced[c * 3 + a] - places.map[c * 3 + a]);
+    for (const [k, dir] of outerFaces(sh.cells, 4, g)) {
+      const ctr = [0, 1, 2].map(a => places.map[c * 3 + a] + ((sh.cells[k * 4 + a] + 0.5) / g * 2 - 1) * it.size), base = pos.length / 3;
+      // which picture: one of the cluster's blocks, one tile of it, fixed for this square
+      const h = (k * 7 + dir * 13 + c * 31) >>> 0, block = c * span + (h % span), tile = (h * 2654435761 >>> 8) % (T * T), x0 = (block % F.cols) * bu + (tile % T) * bu / T, y0 = Math.floor(block / F.cols) * bv + Math.floor(tile / T) * bv / T;
+      for (const q of quads[dir]) { pos.push(ctr[0] + q[0] * cell, ctr[1] + q[1] * cell, ctr[2] + q[2] * cell); nor.push(...[[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]][dir]);
+        uv.push(q[3], q[4]); pic.push(x0 + (0.02 + q[3] * 0.96) * bu / T, y0 + (0.02 + q[4] * 0.96) * bv / T); col.push(...it.color); delta.push(...d); }
+      idx.push(base, base + 1, base + 2, base, base + 2, base + 3); faces++;
+    }
+  });
+  const g = new THREE.BufferGeometry(); g.setIndex(idx);
+  for (const [k, arr, w] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['aPic', pic, 2], ['aColor', col, 3], ['aDelta', delta, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(arr, w));
+  const uniforms = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uShow: { value: 0 }, uPics: { value: 0 }, uSpace: { value: 0 }, uMap: { value: faceAtlas.texture } };
+  const mat = new THREE.ShaderMaterial({ uniforms, fog: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    vertexShader: /* glsl */`attribute vec3 aColor, aDelta; attribute vec2 aPic; uniform float uSpace; varying vec2 vUv, vPic; varying vec3 vN, vV, vColor; varying float vViewZ;
+      void main(){ vUv = uv; vPic = aPic; vN = normalMatrix * normal; vColor = aColor;
+        vec4 v = modelViewMatrix * vec4(position + aDelta * uSpace, 1.); vV = -v.xyz; vViewZ = -v.z; gl_Position = projectionMatrix * v; }`,
+    fragmentShader: /* glsl */`uniform vec3 fogColor; uniform float fogNear, fogFar, uShow, uPics; uniform sampler2D uMap; varying vec2 vUv, vPic; varying vec3 vN, vV, vColor; varying float vViewZ;
+      void main(){ if (uShow < .01) discard; vec2 e = min(vUv, 1. - vUv); float line = 1. - smoothstep(.02, .06, min(e.x, e.y));
+        vec3 n = normalize(vN); float l = .62 + .38 * abs(dot(n, normalize(vec3(-.45, .75, .35)))); float fres = pow(1. - abs(dot(n, normalize(vV))), 2.);
+        vec3 glass = mix(vColor, vec3(1.), .55) * l;                                  // a light film tinted by the cluster
+        vec3 picture = texture2D(uMap, vPic).rgb * (.8 + .2 * l);
+        vec3 c = mix(mix(glass, picture, uPics), vColor * (1.05 + .25 * l), line);    // the lines of the squares keep the cluster's colour
+        float a = mix(.2 + .22 * fres, 1., uPics); a = mix(a, max(a, .85), line);
+        gl_FragColor = vec4(mix(c, fogColor, smoothstep(fogNear, fogFar, vViewZ)), a * uShow);
+        #include <colorspace_fragment>
+      }` });
+  const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = 3; mesh.visible = false; worldRoot.add(mesh);
+  return { mesh, mat, uniforms, faces };
+})();
+let wrapStyle = new URLSearchParams(location.hash.slice(1)).get('wrap') === 'balloon' ? 'balloon' : 'tight';
+
 const KEYS = ['move', 'tint', 'loose', 'shell', 'paint', 'space'];
 const cur = { move: 0, tint: 0, loose: 0, shell: 0, paint: 1, space: 0, pos: places.map.slice() };
 let from = null, to = null, t = 1, index = 0, duration = 2.2, pictures = null;   // pictures: null = follow the stage, true / false = the button's override
@@ -188,13 +233,23 @@ function apply() {
   parts.uniforms.uMove.value = ss(0.06, 1, cur.move) * cur.move; parts.uniforms.uTint.value = cur.tint; parts.uniforms.uShow.value = split;
   // hand-over: the parts arrive, then the cluster's own voxels grow in where they landed and the parts shrink away
   const arrived = ss(0.72, 1, cur.move); parts.uniforms.uGone.value = Math.max(arrived, ss(0, 0.4, cur.shell)); parts.mesh.visible = split > 0.001 && parts.uniforms.uGone.value < 0.999;
-  // shrinkwrap: glass squares appear on the cubes, then swell out together; the cubes stay inside it.
-  // Only with pictures on does the picture shell replace both.
-  const pics = (1 - paint) * ss(0.9, 1, cur.shell), cubesShown = Math.min(1, cur.loose + cur.shell) * (1 - pics);
-  loose.solid.uniforms.uGrow.value = Math.min(arrived, cubesShown); loose.solid.object.visible = loose.solid.uniforms.uGrow.value > 0.002;
-  glass.uniforms.uWrap.value = cur.shell; glass.uniforms.uSpace.value = cur.space; glass.uniforms.uAlpha.value = 1 - pics; glass.mesh.visible = cur.shell > 0.002 && pics < 0.998;
-  shell.solid.uniforms.uGrow.value = pics; shell.solid.uniforms.uWrap.value = 1; shell.solid.object.visible = pics > 0.002;
-  loose.solid.uniforms.uPaint.value = paint; shell.solid.uniforms.uPaint.value = paint;
+  const wrapped = ss(0.9, 1, cur.shell), tight = wrapStyle === 'tight';
+  if (tight) {
+    // tight: the membrane fades in on the cubes; with pictures on they fade in where they are, the cubes stay underneath
+    const pics = (1 - paint) * wrapped;
+    loose.solid.uniforms.uGrow.value = Math.min(arrived, Math.min(1, cur.loose + cur.shell)); loose.solid.object.visible = loose.solid.uniforms.uGrow.value > 0.002 && pics < 0.995;
+    skin.uniforms.uShow.value = ss(0, 0.8, cur.shell); skin.uniforms.uPics.value = pics; skin.uniforms.uSpace.value = cur.space; skin.mat.depthWrite = pics > 0.5; skin.mesh.visible = cur.shell > 0.002;
+    glass.mesh.visible = false; shell.solid.object.visible = false; shell.solid.uniforms.uGrow.value = 0;
+    loose.solid.uniforms.uPaint.value = cur.shell > 0.5 ? 1 : paint;               // before there is a membrane, the pictures button paints the cubes themselves
+  } else {
+    // balloon: glass squares appear on the cubes, then swell out together; the cubes stay inside it.
+    // Only with pictures on does the picture shell replace both.
+    const pics = (1 - paint) * wrapped, cubesShown = Math.min(1, cur.loose + cur.shell) * (1 - pics);
+    loose.solid.uniforms.uGrow.value = Math.min(arrived, cubesShown); loose.solid.object.visible = loose.solid.uniforms.uGrow.value > 0.002;
+    glass.uniforms.uWrap.value = cur.shell; glass.uniforms.uSpace.value = cur.space; glass.uniforms.uAlpha.value = 1 - pics; glass.mesh.visible = cur.shell > 0.002 && pics < 0.998;
+    shell.solid.uniforms.uGrow.value = pics; shell.solid.uniforms.uWrap.value = 1; shell.solid.object.visible = pics > 0.002;
+    loose.solid.uniforms.uPaint.value = paint; shell.solid.uniforms.uPaint.value = paint; skin.mesh.visible = false;
+  }
   for (let i = 0; i < n * 3; i++) off[i] = cur.pos[i] - places.map[i];
   loose.solid.setOffsets(off); shell.solid.setOffsets(off);
 }
@@ -205,7 +260,7 @@ function go(i, instant = false) {
   index = Math.max(0, Math.min(STAGES.length - 1, i)); const s = STAGES[index];
   from = { ...Object.fromEntries(KEYS.map(k => [k, cur[k]])), pos: cur.pos.slice() }; to = { ...Object.fromEntries(KEYS.map(k => [k, s[k]])), space: s.layout === 'spaced' ? 1 : 0, pos: places[s.layout] };
   t = instant ? 1 : 0; duration = DURATION[index] ?? 2.2; pictures = null; syncPictures();
-  $('caption').textContent = s.say(world.top.n, n, cells.m);
+  $('caption').textContent = (wrapStyle === 'tight' && s.tight ? s.tight : s.say)(world.top.n, n, cells.m);
   for (const b of $('steps').children) b.setAttribute('aria-checked', Number(b.dataset.i) === index);
   if (instant) step(0);
 }
@@ -227,6 +282,9 @@ let playing = false, wait = 0;
 const sync = () => $('play').setAttribute('aria-pressed', playing);
 $('play').onclick = () => { playing = !playing; wait = 0; sync(); if (playing && index === STAGES.length - 1) go(0); };
 const syncPictures = () => $('pictures').setAttribute('aria-pressed', pictures === null ? STAGES[index].paint === 0 : pictures);
+const syncWrap = () => { $('wrap').textContent = wrapStyle === 'tight' ? 'wrap: tight' : 'wrap: balloon'; };
+$('wrap').onclick = () => { wrapStyle = wrapStyle === 'tight' ? 'balloon' : 'tight'; syncWrap(); $('caption').textContent = (wrapStyle === 'tight' && STAGES[index].tight ? STAGES[index].tight : STAGES[index].say)(world.top.n, n, cells.m); apply(); };
+syncWrap();
 $('pictures').onclick = () => { const on = pictures === null ? STAGES[index].paint === 0 : pictures; pictures = !on; syncPictures(); apply(); };
 
 const raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2(), touch = matchMedia('(pointer: coarse)').matches;
@@ -239,6 +297,7 @@ addEventListener('keydown', e => {
   if (e.code === 'BracketRight' || e.code === 'KeyN') { playing = false; sync(); go(index + 1); }
   if (e.code === 'BracketLeft' || e.code === 'KeyP') { playing = false; sync(); go(index - 1); }
   if (e.code === 'KeyT') $('pictures').click();
+  if (e.code === 'KeyB') $('wrap').click();
 });
 $('help').textContent = touch ? 'Tap a stage below. Drag to look; lower-left to move.' : 'Keys 1–6 or [ ] change stage · T pictures on / off · R reframe · drag to look · WASD to fly (Ctrl fast) · the camera stays where you put it';
 setTimeout(() => $('help').classList.add('gone'), 9000);
@@ -272,4 +331,4 @@ addEventListener('keydown', e => { if (e.code === 'KeyR') reframe(); });
 go(0, true); reframe();
 stage.start();
 requestAnimationFrame(() => requestAnimationFrame(() => $('loading').classList.add('gone')));
-window.story = { stage, go, get index() { return index; }, get busy() { return !!to; }, cur, loose, shell, cells, parts, glass };
+window.story = { stage, go, get index() { return index; }, get busy() { return !!to; }, cur, loose, shell, cells, parts, glass, skin, get wrap() { return wrapStyle; } };

@@ -378,3 +378,16 @@ layout, `03` near look, `04` breach at t = 0 … 1 and exit, `05` interiors, `06
 - Checked in Chrome on studio with a mouse: peek (10 pictures, all sharp within 0.7 s), viewer, arrow keys, back twice,
   both close buttons, doubled pictures at 60 fps. The touch gestures (swipes, pull-down) were not driven by a test and
   nothing was tried on a phone. Screenshots `gsv:/data2/hunt-lab/cluster/shots/{peek,faces2}/`.
+
+## 2026-11-19 (seventh round): tight shrinkwrap as an option on the animation pages
+
+- `membrane.js`: the tight shrinkwrap is the set of faces of a cluster's occupied cells that look onto the open space
+  around it (flooded from outside, so faces between cells and sealed pockets are left out), drawn as one translucent
+  surface with the lines of its squares. `faceQuad` lays picture coordinates so an image reads upright from outside.
+- Both pages have a `wrap: tight | balloon` button (`#wrap=balloon` in the URL; key `B` on the story page). Tight is
+  the default. `shapes.html`: the membrane fades in on the leaf cells and the camera no longer pulls back.
+  `story.html`: one mesh for all 145 clusters (37,588 squares), lines in the cluster's colour; at the pictures stage
+  each square's picture fades in where it is, from the cluster's face atlas, and the lines stay. Balloon is unchanged.
+- Not done: the prototype's own shells are still the balloon kind. A tight shell there needs a new answer to "am I
+  inside" (today that is the space enclosed by a skin two cells out) and the interior drawn smaller than its shell.
+- Checked in Chrome on studio; screenshots `gsv:/data2/hunt-lab/cluster/shots/tight/`.
