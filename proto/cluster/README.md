@@ -484,3 +484,11 @@ layout, `03` near look, `04` breach at t = 0 … 1 and exit, `05` interiors, `06
 - Inside, you stand where you came in and dragging turns your head (yaw and pitch). Before, dragging moved you along
   the wall, whose distance from the middle changes with direction, so the leaves grew and shrank as you turned.
 - `room inside` defaults to 0.50.
+
+## 2026-11-19 (fourteenth round): defaults, `grow back out` at level 2, no world bar
+
+- `fly speed inside` defaults to 60 m/s (range 5 to 200); `hide leaves larger than` defaults to 0.50.
+- `grow back out` shows whenever you are among a container's sub-containers (`body.nested` is now set from the world
+  itself in `setCrumb`, so it also shows after a direct link or a knob rebuild), in the same corner as inside a
+  cluster. With the knobs open it moves left of the panel instead of sitting under it.
+- The row of worlds along the bottom is hidden. Worlds are chosen from `clustering` in the knobs, or keys 1 to 9 and 0.

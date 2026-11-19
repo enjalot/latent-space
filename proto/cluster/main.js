@@ -87,6 +87,7 @@ function setCrumb() {
   $('crumb-top-name').textContent = par ? 'Meadow' : `Meadow · ${things}`;
   const mid = $('crumb-mid'); mid.hidden = !par; if (par) mid.textContent = `${par.label} · ${things}`;
   knobs.row('wild')?.classList.toggle('off', !world.kinds.mote);
+  document.body.classList.toggle('nested', !!par);          // level 2 of a three-level world: `grow back out` shows, as it does inside a cluster
   syncFind?.();
 }
 setCrumb();
@@ -97,7 +98,7 @@ let backdrop = null, hopTop = -1, arrivedAt = 0;        // level 2 of a three-le
 const hover = { global: -1, item: -1, leaf: -1, kin: null, ndc: new THREE.Vector2(0, 0), dirty: true };
 function dropBackdrop() {
   if (!backdrop) return; const b = backdrop; backdrop = null;
-  worldRoot.remove(b.group); b.wall.dispose?.(); b.top.dispose(); document.body.classList.remove('nested');
+  worldRoot.remove(b.group); b.wall.dispose?.(); b.top.dispose();
 }
 function buildTop() {
   dropBackdrop();
@@ -302,7 +303,7 @@ function enterContainer(hit) {
       if (sub.r.w.top.parent) sub.r.w.top.parent.label = c.label;
       top = null; adoptWorld(sub.r, sub.subTop); worldRoot.add(group);
       backdrop = { group, top: parentTop, r: parentRec, wall, containers: C, index: hit.index, global: hit.global, sigma, k: sub.it.k, off: sub.it.object.position.clone() };
-      document.body.classList.add('nested'); arrivedAt = performance.now();
+      arrivedAt = performance.now();
       camera.position.copy(here); camera.near = 1; camera.updateProjectionMatrix(); fly.sync();
       document.body.classList.remove('travelling', 'inside'); net.marks[`container ${c.id}`] = net.data - entryBytes; refreshPlace();
     }, 0);
@@ -318,7 +319,7 @@ async function ascend() {
   let r, upTop;
   if (backdrop) {                                                     // the world outside is already here: put it back at scale 1
     const b = backdrop; backdrop = null; worldRoot.remove(b.group); b.group.remove(b.top.object); b.wall.dispose?.();
-    b.containers.setHidden(b.index, false); b.top.fogScale.value = 1; r = b.r; upTop = b.top; document.body.classList.remove('nested');
+    b.containers.setHidden(b.index, false); b.top.fogScale.value = 1; r = b.r; upTop = b.top;
   } else {                                                            // arrived by a direct link: build it
     try { r = await loadAll(par.world); } catch (err) { toast(`could not go back up (${err.message})`); return; }
     if (transition || glide) return;

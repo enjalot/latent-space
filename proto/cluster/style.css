@@ -189,3 +189,8 @@ body.sheet-open #peek { display: none; }
 .peek-card i { background-repeat: no-repeat; image-rendering: auto; }
 .peek-card img { object-fit: cover; opacity: 0; transition: opacity .15s; } .peek-card.sharp img { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .peek-card, .peek-ring.out .peek-card { transition: opacity 80ms; transform: translate(var(--x), var(--y)); } }
+
+/* the row of worlds is gone from the screen: the world is chosen from the knobs (clustering), or with keys 1-9, 0 */
+#bundles { display: none !important; }
+/* `grow back out` stays reachable when the knobs are open beside it */
+@media (min-width: 701px) { body.knobs-open #exit { right: 292px; } }

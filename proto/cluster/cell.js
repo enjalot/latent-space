@@ -102,7 +102,7 @@ export async function createCell({ world, cluster, item, top, topAtlas, round, k
 
   // ---- leaves as cubes: one cube per leaf; its size is the cube root of its image count (so volume = count), and its
   // edges glow in proportion to the count. Up to six of the leaf's sampled pictures, one per face.
-  const cubeSide = new Float32Array(L), cubeMeshes = [], hoverLeaf = { value: -1 }, nearField = { value: knobs.bigLeaf ?? 0.6 };   // a cube taller than this share of the screen fades away (see uNear)
+  const cubeSide = new Float32Array(L), cubeMeshes = [], hoverLeaf = { value: -1 }, nearField = { value: knobs.bigLeaf ?? 0.5 };   // a cube taller than this share of the screen fades away (see uNear)
   if (cubes) {
     for (const p of parts) p.interior.object.children[0].visible = false;        // the billboards; motes stay
     const sorted = leaves.map(l => l.count).sort((a, b) => a - b), ref = Math.max(1, sorted[Math.floor(sorted.length * 0.95)]);
@@ -408,7 +408,7 @@ export async function createCell({ world, cluster, item, top, topAtlas, round, k
     },
     setHaloWarm(v) { halo.material.uniforms.uWarm.value = v; },
     /** the see-through field follows the leaf spacing knob */
-    setField() { nearField.value = knobs.bigLeaf ?? 0.6; },
+    setField() { nearField.value = knobs.bigLeaf ?? 0.5; },
     setPointSize() { const s = baseSize(); for (const p of parts) { p.interior.uniforms.uSize.value = s; p.interior.uniforms.uSizeStart.value = s * 1.6; } },
     leafPosition: (l, out = new THREE.Vector3()) => out.set(leafCentre[l * 3], leafCentre[l * 3 + 1], leafCentre[l * 3 + 2]),
     /** where image i (index into the cluster's points) sits, in interior units */
