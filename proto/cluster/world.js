@@ -74,20 +74,24 @@ export async function loadTopAtlas(world) {
 export async function loadFaceAtlas(world) {
   const base = `${AUX_ROOT}faces/${world.name}/`, j = await fetch(base + 'faces.json').then(r => { if (!r.ok) throw new Error(`faces.json: HTTP ${r.status}`); return r.json(); });
   const tex = await texture(base + 'faces.webp');
-  return wrapAtlas(tex, { width: j.width, height: j.height, blockPx: j.cellPx, cols: j.cols, n: j.tiles, faces: 1, ids: world.clusters.map(c => String(c.id)), colors: world.clusters.map(c => c.linear) });
+  const atlas = wrapAtlas(tex, { width: j.width, height: j.height, blockPx: j.cellPx, cols: j.cols, n: j.tiles, faces: 1, ids: world.clusters.map(c => String(c.id)), colors: world.clusters.map(c => c.linear) });
+  // span (build_faces2.py): each cluster owns `span` blocks in a row and its faces take turns among them, so it shows span x tiles² images
+  world.faces = j; if (j.span > 1) { atlas.span = j.span; atlas.firstBlock = i => i * j.span; }
+  return atlas;
 }
 
 /** A cluster's own 512 px surface (8×8 thumbnails). Wrapped as a one-block atlas: every lookup lands on block 0. */
-const mosaics = new Map();
+const mosaics = new WeakMap();               // keyed by the cluster object, so two worlds' cluster 7 never share a surface
 export function loadMosaic(world, c) {
-  if (!mosaics.has(c.id)) mosaics.set(c.id, texture(world.base + c.mosaic).then(tex => {
-    const atlas = wrapAtlas(tex, { width: tex.image.width, height: tex.image.height, blockPx: tex.image.width, cols: 1, n: world.top.mosaic.tilesPerSide, faces: 1 });
-    atlas.firstBlock = () => 0; atlas.ready = true; mosaics.get(c.id).atlas = atlas;
+  const span = world.faces?.span > 1 ? world.faces.span : 1;      // with span, the near surface is the sidecar's strip of `span` blocks
+  if (!mosaics.has(c)) mosaics.set(c, texture(span > 1 ? `${AUX_ROOT}faces/${world.name}/near/${c.id}.webp` : world.base + c.mosaic).then(tex => {
+    const atlas = wrapAtlas(tex, { width: tex.image.width, height: tex.image.height, blockPx: tex.image.height, cols: span, n: world.top.mosaic.tilesPerSide, faces: 1 });
+    atlas.firstBlock = () => 0; atlas.span = span; atlas.ready = true; mosaics.get(c).atlas = atlas;
     return atlas;
-  }, err => { mosaics.delete(c.id); throw err; }));
-  return mosaics.get(c.id);
+  }, err => { mosaics.delete(c); throw err; }));
+  return mosaics.get(c);
 }
-export const mosaicNow = c => mosaics.get(c.id)?.atlas || null;
+export const mosaicNow = c => mosaics.get(c)?.atlas || null;
 
 /** Interior of a cluster: metadata, points and its thumbnail atlas pages (64 px tiles, 1,024 per page). */
 export async function loadInterior(world, c) {
