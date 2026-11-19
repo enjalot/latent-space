@@ -5,7 +5,7 @@
  *    breach    as in the prototype: the wrap swells and ripples where you are heading, tears open with a hot rim so the
  *              inside shows before you pass, and closes behind you
  *    breached  the camera stops just inside the wrap; the leaves (cubes sized by image count, one of
- *              the leaf's pictures on each face) are drawn at `room` of their real size about the middle, so there is
+ *              the leaf's pictures on each face) are always drawn at `room` of their real size about the middle, so there is
  *              air between them and the wall however tight the wrap is; from inside the wrap is plain glass
  *  One WebGL canvas behind the page, one scissored viewport per panel (as shapes.js). */
 import * as THREE from 'three';
@@ -183,7 +183,7 @@ function frame() {
     const uo = t.outer.mesh.material.uniforms, open = p < 0.55 ? pass * Math.pow(p / 0.55, 1.3) : pass + (all - pass) * Math.pow((p - 0.55) / 0.45, 1.5);
     uo.uHit.value.copy(t.centre).addScaledVector(dir, wall); uo.uOpen.value = open; uo.uHot.value = 1 - ss(0.7, 0.95, p);
     t.outer.mesh.visible = p < 0.995; t.inner.mesh.material.uniforms.uShow.value = ss(0, 0.6, p); t.inner.mesh.visible = p > 0;
-    t.inside.scale.setScalar(1 + (K.room - 1) * ss(0, 0.9, p));
+    t.inside.scale.setScalar(K.room);                  // the leaves are their inside size all along: nothing shrinks away from the wall as you come in
     t.camera.fov = 32 + 38 * ss(0.3, 1, p); t.camera.aspect = r.width / r.height; t.camera.updateProjectionMatrix();
     renderer.setViewport(r.left, h - r.bottom, r.width, r.height); renderer.setScissor(r.left, h - r.bottom, r.width, r.height);
     renderer.render(t.scene, t.camera);
