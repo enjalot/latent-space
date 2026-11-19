@@ -13,8 +13,8 @@ export function createSheet({ root, onPick, onClose }) {
     open.abort.abort(); open.observer.disconnect(); for (const u of open.urls) URL.revokeObjectURL(u);
     root.classList.remove('open'); root.replaceChildren(); const was = open; open = null; onClose?.(was);
   }
-  /** @param cell from createCell()  @param leaf leaf index */
-  function show(cell, leaf) {
+  /** @param cell from createCell()  @param leaf leaf index  @param found optional: position (in the cluster's interior file) of an image to point out */
+  function show(cell, leaf, found = -1) {
     close();
     const { start, count } = cell.leaves[leaf], a = start, b = start + count;
     const abort = new AbortController(), urls = [];
@@ -47,10 +47,12 @@ export function createSheet({ root, onPick, onClose }) {
         card.classList.add('held'); spread.classList.add('holding');
         onPick?.({ row: cell.rows[i], index: i, leaf, card });
       };
+      if (i === found) card.classList.add('found');
       spread.append(card); observer.observe(card);
     }
     root.append(head, spread); root.classList.add('open');
     open = { cell, leaf, abort, observer, urls, stats }; openedAt = performance.now();
+    spread.querySelector('.found')?.scrollIntoView({ block: 'center' });
   }
   return { show, close, get open() { return open; } };
 }

@@ -28,6 +28,7 @@
 <div id="buttons">
   <button id="layout-toggle" type="button" class="pill" aria-pressed="false" title="Clusters in the original map of all images (key M)">map</button>
   <button id="hunt-toggle" type="button" class="pill" aria-pressed="false">hunt</button>
+  <button id="find-toggle" type="button" class="pill" aria-controls="find" aria-expanded="false" title="Search the images by description (key /)" hidden>search</button>
   <button id="knob-toggle" type="button" class="pill" aria-controls="knobs" aria-expanded="false">knobs</button>
 </div>
 <div id="bundles" role="radiogroup" aria-label="Clustering method"></div>
@@ -46,6 +47,12 @@
 <div id="stick" aria-hidden="true"></div>
 <div id="lift" aria-label="Rise and descend"><button type="button" data-code="KeyE" aria-label="rise">▲</button><button type="button" data-code="KeyQ" aria-label="descend">▼</button></div>
 <button id="exit" type="button" class="pill">grow back out <kbd>Esc</kbd></button>
+<section id="find" aria-label="Search the images" hidden>
+  <form id="find-form"><input id="find-q" type="search" placeholder="describe an image: a map of London, an owl, a ship in a storm…" autocomplete="off" enterkeyhint="search" aria-label="Describe an image"><button class="pill" type="submit">search</button><button id="find-close" class="pill" type="button" aria-label="Close search">×</button></form>
+  <div id="find-note" role="status"></div>
+  <div id="find-where"></div>
+  <div id="find-results"></div>
+</section>
 <div id="sheet" role="dialog" aria-label="Images in this leaf"></div>
 <div id="toast" role="status"></div>
 <div id="loading">gathering the meadow…</div>

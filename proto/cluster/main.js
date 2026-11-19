@@ -78,6 +78,7 @@ catch (err) { $('loading').textContent = `could not load ${state.world}: ${err.m
 const isMonet = () => world.top.thumbs === 'monet';
 // MONET worlds open in the spaced map layout unless the URL says otherwise
 if (isMonet() && !new URLSearchParams(location.hash.slice(1)).has('layout')) knobs.set('layout', 'spaced', { silent: true });
+let syncFind = null;                    // set by the search section further down
 function setCrumb() {
   const par = world.top.parent;
   const things = world.kinds.mote ? `${fmt(world.kinds.cluster)} clusters, ${fmt(world.kinds.mote)} motes` : `${fmt(world.count)} ${par ? 'sub-containers' : world.top.levels === 3 ? 'containers' : 'clusters'}`;
@@ -85,6 +86,7 @@ function setCrumb() {
   $('crumb-top-name').textContent = par ? 'Meadow' : `Meadow · ${things}`;
   const mid = $('crumb-mid'); mid.hidden = !par; if (par) mid.textContent = `${par.label} · ${things}`;
   knobs.row('wild')?.classList.toggle('off', !world.kinds.mote);
+  syncFind?.();
 }
 setCrumb();
 
@@ -183,7 +185,8 @@ function enter(hit) {
   document.body.classList.add('travelling');
   t.onState(s => {
     document.body.classList.toggle('inside', s === 'inside');
-    if (s === 'inside') { fly.sync(); fly.speed = INSIDE_SPEED; top.fogScale.value = 7; hunt.entered(); net.marks[`cluster ${c.id}`] = net.data - entryBytes; }
+    if (s === 'inside') { fly.sync(); fly.speed = INSIDE_SPEED; top.fogScale.value = 7; hunt.entered(); net.marks[`cluster ${c.id}`] = net.data - entryBytes;
+      if (wanted && wanted.cluster === c.index) { const f = wanted; wanted = null; setTimeout(() => showFound(f), 500); } }
     if (s === 'outside') {
       const c0 = camera.position.clone();
       top.fogScale.value = 1; top.setAim(-1); hover.beyond = -1;
@@ -412,7 +415,51 @@ const sheet = createSheet({ root: $('sheet'), onClose: () => { hover.dirty = tru
   if (!hunt.active) return;
   if (hunt.pick(row)) { card.classList.add('hit'); toast('that is the one ✦', 3200); } else { card.classList.remove('miss'); void card.offsetWidth; card.classList.add('miss'); }
 } });
-function openLeaf(l) { if (!cell) return; hunt.opened(); sheet.show(cell, l); document.body.classList.add('sheet-open'); }
+function openLeaf(l, found = -1) { if (!cell) return; hunt.opened(); sheet.show(cell, l, found); document.body.classList.add('sheet-open'); }
+
+// ---- search (British Library worlds): describe an image, get the nearest ones, go to where one lives ----------------
+// The service (pipeline/search/server.py, port 8812) embeds the text with SigLIP 2 and looks it up in the release's FAISS
+// index; for this world it also says which cluster and leaf each result is in.
+const SEARCH = `http://${location.hostname}:8812`;
+let wanted = null, findSeq = 0, findOnly = -1;
+const showFound = f => { if (cell && transition?.cluster?.index === f.cluster && f.leaf >= 0) openLeaf(f.leaf, f.at); };
+function goToResult(r) {
+  if (r.cluster < 0) { toast('that image is not in this world'); return; }
+  const c = world.clusters[r.cluster], g = top.indexOf(c.id); if (g === undefined || glide) return;
+  if (isInside() && transition.cluster === c) { showFound(r); return; }
+  if (transition && !isInside()) return;
+  wanted = r; toast(`flying to ${c.label}`);
+  if (isInside()) { hop = g; leave(); return; }
+  approachCluster(c.id, 3); enter(top.hitFor(g, worldRoot.worldToLocal(camera.position.clone()), worldRoot));
+}
+function renderFound(res) {
+  const where = new Map(); for (const r of res.results) if (r.cluster >= 0) where.set(r.cluster, (where.get(r.cluster) || 0) + 1);
+  const order = [...where].sort((a, b) => b[1] - a[1]);
+  $('find-note').textContent = res.results.length ? `${res.results.length} nearest images to “${res.query}”, in ${order.length} cluster${order.length === 1 ? '' : 's'} · tap a picture to fly to it` : 'nothing found';
+  const chips = order.map(([ci, k]) => { const b = Object.assign(document.createElement('button'), { type: 'button', textContent: `${world.clusters[ci].label} · ${k}` }); b.setAttribute('aria-pressed', findOnly === ci);
+    b.onclick = () => { findOnly = findOnly === ci ? -1 : ci; renderFound(res); if (!transition) top.setAim(findOnly >= 0 ? top.indexOf(world.clusters[findOnly].id) : -1); }; return b; });
+  $('find-where').replaceChildren(...chips);
+  $('find-results').replaceChildren(...res.results.map(r => {
+    const b = Object.assign(document.createElement('button'), { type: 'button', title: r.cluster >= 0 ? world.clusters[r.cluster].label : '' }); if (findOnly >= 0 && r.cluster !== findOnly) b.className = 'off';
+    b.append(Object.assign(document.createElement('img'), { loading: 'lazy', alt: '', src: `${SEARCH}/api/thumb?row=${r.row}&s=176` }));
+    b.onmouseenter = () => { if (!transition && r.cluster >= 0) top.setAim(top.indexOf(world.clusters[r.cluster].id)); };
+    b.onclick = () => goToResult(r); return b; }));
+}
+async function runSearch(q) {
+  const seq = ++findSeq; findOnly = -1; $('find-note').textContent = 'searching…';
+  try {
+    const res = await fetch(`${SEARCH}/api/search?q=${encodeURIComponent(q)}&world=${encodeURIComponent(bundleOf(world.name))}&k=48`).then(r => r.json());
+    if (seq !== findSeq) return; if (res.error) throw new Error(res.error);
+    renderFound(res);
+  } catch (err) { if (seq === findSeq) $('find-note').textContent = `search is not available (${err.message})`; }
+}
+function setFind(open) { $('find').hidden = !open; $('find-toggle').setAttribute('aria-expanded', open); if (open) $('find-q').focus(); else $('find-q').blur(); }
+$('find-toggle').onclick = () => setFind($('find').hidden); $('find-close').onclick = () => setFind(false);
+$('find-form').onsubmit = e => { e.preventDefault(); const q = $('find-q').value.trim(); if (q) { runSearch(q); if (touch) $('find-q').blur(); } };
+// typing in the box must not fly the camera or switch worlds
+for (const ev of ['keydown', 'keyup', 'keypress']) $('find-q').addEventListener(ev, e => { if (ev === 'keydown' && e.code === 'Escape') setFind(false); e.stopPropagation(); });
+addEventListener('keydown', e => { if (e.key === '/' && !$('find-toggle').hidden) { e.preventDefault(); setFind(true); } });
+syncFind = () => { const ok = world.top.thumbs !== 'monet'; $('find-toggle').hidden = !ok; if (!ok) setFind(false); }; syncFind();
 
 // ---- hunt ----------------------------------------------------------------------------------------------------------
 const targets = await fetch('./targets.json').then(r => r.json()).then(j => j[world.name] || [], err => { console.warn('targets.json unavailable', err.message); return []; });

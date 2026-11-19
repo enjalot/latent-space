@@ -143,3 +143,23 @@ body.touch #lift { display: flex; }
 body.sheet-open #lift { display: none; }
 /* seven worlds and three pills no longer fit one row: the world switch sits on its own line under the pills on narrow desktops */
 @media (min-width: 701px) and (max-width: 1500px) { #bundles { top: auto; bottom: 12px; left: auto; right: 12px; transform: none; max-width: calc(100vw - 24px); overflow-x: auto; } body.knobs-open #bundles { right: 292px; max-width: calc(100vw - 304px); } }
+
+/* search: a panel under the top bar; results are a strip of pictures, grouped by the cluster each one lives in */
+#find { position: fixed; left: 50%; top: 58px; transform: translateX(-50%); width: min(760px, calc(100vw - 20px)); z-index: 6; padding: 10px 12px 12px; border-radius: 14px; border: 1px solid var(--line); background: #140f19ee; backdrop-filter: blur(6px); }
+#find[hidden] { display: none; }
+#find-form { display: flex; gap: 8px; }
+#find-q { flex: 1; min-width: 0; font: inherit; font-size: 16px; color: var(--ink); background: #0b0a10; border: 1px solid var(--line); border-radius: 999px; padding: 8px 14px; outline: none; }
+#find-q:focus { border-color: #f6c98bcc; }
+#find-note { color: var(--dim); font-size: 13px; margin-top: 8px; min-height: 1.3em; }
+#find-where { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; max-height: 5.4em; overflow: auto; }
+#find-where button { font: inherit; font-size: 13px; color: var(--amber); background: none; border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; cursor: pointer; }
+#find-where button[aria-pressed="true"] { background: #5a3418cc; }
+#find-results { display: flex; gap: 8px; overflow-x: auto; margin-top: 8px; padding-bottom: 4px; }
+#find-results:empty { display: none; }
+#find-results button { flex: none; width: 92px; padding: 0; border: 2px solid transparent; border-radius: 8px; background: #efe6d2; cursor: pointer; overflow: hidden; }
+#find-results button:hover, #find-results button:focus-visible { border-color: var(--amber); }
+#find-results button.off { opacity: .25; }
+#find-results img { display: block; width: 88px; height: 88px; object-fit: cover; }
+body.sheet-open #find { display: none; }
+#sheet .card.found { outline: 3px solid var(--amber); outline-offset: 3px; box-shadow: 0 0 34px #f6a54acc; }
+@media (max-width: 700px) { #find { top: 96px; } #find-results button { width: 76px; } #find-results img { width: 72px; height: 72px; } }

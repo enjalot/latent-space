@@ -344,3 +344,17 @@ layout, `03` near look, `04` breach at t = 0 … 1 and exit, `05` interiors, `06
   `proto-aux/names/world-monet-*/names.json` and one per sub-world with the container's name as `parent`.
 - Checked in Chrome on studio: in, in again, back, out by button, back in and out by flying through the wall, 58 to
   60 fps, world scale back at 1. Screenshots `gsv:/data2/hunt-lab/cluster/shots/{nested,shapes3}/`. Not tried on a phone.
+
+## 2026-11-19 (fifth round): search on the British Library worlds
+
+- `search` button (key `/`) opens a panel: describe an image, get the 48 nearest images. Results are a strip of
+  pictures with a chip per cluster they fall in (tap a chip to keep only that cluster and aim at it). Tapping a
+  picture flies to its cluster, goes in, opens its leaf and marks the image; from inside another cluster it leaves
+  first. Hidden on MONET worlds.
+- Service: `pipeline/search/server.py`, user unit `hunt-lab-search.service` (enabled, port 8812, CPU). The same search
+  latent-craft's BL demo uses: SigLIP 2 text tower and the release's FAISS SQ8 index, read from
+  `gsv:/data/latent-craft/releases/bl-search-20260907b/`. For the asked world it adds each result's cluster, leaf and
+  position in the interior file. About 0.2 s per query. Thumbnails for the strip come from the same service.
+- The page calls `http://<host>:8812`, so it works on the LAN and not through a published name that only forwards :8800.
+- Checked in Chrome on studio (with :8812 tunnelled): query, results, fly to the first and the 21st result, image
+  marked in the leaf both times; 390 px touch viewport. Screenshots `gsv:/data2/hunt-lab/cluster/shots/search/`.
