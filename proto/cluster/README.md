@@ -475,3 +475,12 @@ layout, `03` near look, `04` breach at t = 0 … 1 and exit, `05` interiors, `06
   the threshold to the threshold. Knob `hide leaves larger than`, default 0.60, range 0.15 to 2, live. A cube that has
   all but gone (85% of the threshold) cannot be aimed at or clicked. The count halo follows the same rule.
 - Checked in Chrome on studio at thresholds 0.25, 0.6 and 1.5, 60 fps. Screenshots `gsv:/data2/hunt-lab/cluster/shots/near/`.
+
+## 2026-11-19 (thirteenth round): breach gallery timing and the inside view
+
+- The tear follows the camera, not the clock. One steady move from far away to where you stop; the hole starts when you
+  are 1.5 units from the wrap, is wide enough to pass at 55% of the way from there, and has crossed the whole picture
+  wrap by the time you arrive. Before, the camera waited at the wall while the hole burned, then went in.
+- Inside, you stand where you came in and dragging turns your head (yaw and pitch). Before, dragging moved you along
+  the wall, whose distance from the middle changes with direction, so the leaves grew and shrank as you turned.
+- `room inside` defaults to 0.50.

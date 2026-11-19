@@ -29,7 +29,7 @@ try {
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setClearColor(0x000000, 0);
-const K = { dist: 0, distIn: 2, alpha: 0.15, room: 1, pics: 1, breach: 0 };     // dist: the wrap you see from outside; distIn: the wall once inside          // the shared knobs; breach 0 outside .. 1 inside
+const K = { dist: 0, distIn: 2, alpha: 0.15, room: 0.5, pics: 1, breach: 0 };     // dist: the wrap you see from outside; distIn: the wall once inside          // the shared knobs; breach 0 outside .. 1 inside
 let going = 0;                                                               // where breach is heading
 
 // One material for both wraps of a panel. The outer one carries the pictures and is torn away by the breach: a ragged hole
@@ -112,10 +112,14 @@ async function build(pick) {
   el.innerHTML = `<div class="head"><div><div class="why"></div><div class="name"></div></div><button class="big" type="button" title="Fill the window with this panel">expand</button></div><div class="view"></div><div class="foot"></div>`;
   el.querySelector('.why').textContent = pick.why; el.querySelector('.name').textContent = c.label;
   const t = { el, view: el.querySelector('.view'), foot: el.querySelector('.foot'), scene, root, camera: new THREE.PerspectiveCamera(32, 1, 0.02, 400), outer, inner, inside, frame, rec, h, c, g, cell, centre, wallAlong, setDist, leaves: meta.leaves.length,
-    theta: 0.6 + tiles.length * 0.7, phi: 0.3, drag: null, idle: 0, reach: 1.9 };
+    theta: 0.6 + tiles.length * 0.7, phi: 0.3, yaw: 0, pitch: 0, drag: null, idle: 0, reach: 1.9 };
   el.querySelector('.big').onclick = () => { const on = !el.classList.contains('focus'); document.querySelectorAll('.tile.focus').forEach(x => x.classList.remove('focus')); el.classList.toggle('focus', on); document.body.classList.toggle('focused', on); el.querySelector('.big').textContent = on ? 'back to all' : 'expand'; if (on) document.body.style.setProperty('--bar', $('bar').offsetHeight + 'px'); };
   t.view.addEventListener('pointerdown', e => { t.drag = { x: e.clientX, y: e.clientY }; t.view.setPointerCapture(e.pointerId); });
-  t.view.addEventListener('pointermove', e => { if (!t.drag) return; const k = K.breach > 0.5 ? -1 : 1; t.theta -= (e.clientX - t.drag.x) * 0.008 * k; t.phi = Math.max(-1.3, Math.min(1.3, t.phi + (e.clientY - t.drag.y) * 0.006 * k)); t.drag = { x: e.clientX, y: e.clientY }; t.idle = 0; });
+  // outside, dragging turns the cluster. Inside, you stand where you came in and dragging turns your head (yaw, pitch):
+  // moving you along the wall instead would bring you nearer and farther as the wall's distance changes.
+  t.view.addEventListener('pointermove', e => { if (!t.drag) return; const dx = e.clientX - t.drag.x, dy = e.clientY - t.drag.y; t.drag = { x: e.clientX, y: e.clientY }; t.idle = 0;
+    if (K.breach > 0.9) { t.yaw += dx * 0.005; t.pitch = Math.max(-1.2, Math.min(1.2, t.pitch + dy * 0.004)); }
+    else { t.theta -= dx * 0.008; t.phi = Math.max(-1.3, Math.min(1.3, t.phi + dy * 0.006)); } });
   for (const ev of ['pointerup', 'pointercancel']) t.view.addEventListener(ev, () => { t.drag = null; });
   return t;
 }
@@ -127,13 +131,8 @@ function apply() {
   const b = K.breach;
   for (const t of tiles) {
     t.setDist(t.outer, K.dist); t.setDist(t.inner, K.distIn);
-    // the tear: a hole opens where you are heading (from 0.3) and keeps growing until none of the picture wrap is left (0.85);
-    // the glass wall you will be inside fades in meanwhile
     const uo = t.outer.mesh.material.uniforms, ui = t.inner.mesh.material.uniforms;
-    uo.uOpacity.value = K.alpha; uo.uPics.value = K.pics; uo.uOpen.value = (3.2 + K.dist * t.cell * 3.5) * Math.pow(ss(0.3, 0.85, b), 1.6); uo.uHot.value = 1 - ss(0.62, 0.82, b);
-    t.outer.mesh.visible = b < 0.86; t.outer.mesh.material.depthWrite = K.pics > 0.5;
-    ui.uOpacity.value = K.alpha; ui.uShow.value = ss(0.3, 0.75, b); t.inner.mesh.visible = b > 0.3;
-    t.inside.scale.setScalar(1 + (K.room - 1) * ss(0.25, 0.8, b)); t.frame.material.opacity = 0.12 * (1 - b);
+    uo.uOpacity.value = K.alpha; uo.uPics.value = K.pics; t.outer.mesh.material.depthWrite = K.pics > 0.5; ui.uOpacity.value = K.alpha; t.frame.material.opacity = 0.12 * (1 - b);       // the tear itself follows the camera: see frame()
     const br = t.h.bridges, state = b > 0.5 ? `Inside: ${fmt(t.leaves)} leaves${K.room < 0.99 ? ` drawn at ${Math.round(K.room * 100)}% of their size` : ''}, behind a glass wall ${K.distIn === 0 ? 'on the cubes' : `${K.distIn} cube${K.distIn === 1 ? '' : 's'} off`}.` : `Outside: ${fmt(t.outer.faces)} squares of wrap, each with one of ${facesInfo.tiles * facesInfo.tiles * (facesInfo.span || 1)} pictures.`;
     t.foot.textContent = `${fmt(t.rec.count)} images. ${state}${b <= 0.5 && br ? ` The wrap bridges ${t.h.pieces} separate pieces.` : ''}`;
   }
@@ -156,27 +155,36 @@ for (const bt of document.querySelectorAll('[data-dist]')) bt.onclick = () => { 
 for (const bt of document.querySelectorAll('[data-in]')) bt.onclick = () => { K.distIn = Number(bt.dataset.in); apply(); };
 addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); $('play').click(); } if (e.code === 'Digit1') { going = 0; apply(); } if (e.code === 'Digit2') { going = 1; apply(); } });
 
-const clock = new THREE.Timer(), still = matchMedia('(prefers-reduced-motion: reduce)').matches, dir = new THREE.Vector3(), out = new THREE.Vector3(), mid = new THREE.Vector3(), inn = new THREE.Vector3();
+const clock = new THREE.Timer(), still = matchMedia('(prefers-reduced-motion: reduce)').matches, dir = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 function frame() {
   requestAnimationFrame(frame);
   clock.update(); const dt = Math.min(0.05, clock.getDelta());
-  if (K.breach !== going) { K.breach = going > K.breach ? Math.min(going, K.breach + dt / 2.6) : Math.max(going, K.breach - dt / 1.6); apply(); }
+  if (K.breach !== going) { K.breach = going > K.breach ? Math.min(going, K.breach + dt / 2.4) : Math.max(going, K.breach - dt / 1.6); apply(); }
   const w = innerWidth, h = innerHeight; if (canvas.width !== Math.floor(w * renderer.getPixelRatio()) || canvas.height !== Math.floor(h * renderer.getPixelRatio())) renderer.setSize(w, h, false);
   renderer.setScissorTest(false); renderer.clear(); renderer.setScissorTest(true);
   const b = K.breach;
   for (const t of tiles) {
     if (document.body.classList.contains('focused') && !t.el.classList.contains('focus')) continue;
     const r = t.view.getBoundingClientRect(); if (r.bottom < 0 || r.top > h || r.width < 2) continue;
-    t.idle += dt; if (!t.drag && !still && t.idle > 1.5 && (b < 0.02 || b > 0.98)) t.theta += dt * (b > 0.5 ? 0.05 : 0.12);       // still while breaching, so the tear stays in front of you
+    t.idle += dt; if (!t.drag && !still && t.idle > 1.5) { if (b < 0.02) t.theta += dt * 0.12; else if (b > 0.98) t.yaw += dt * 0.05; }       // still while breaching, so the tear stays in front of you
+    if (b < 0.9) { t.yaw *= Math.max(0, 1 - dt * 6); t.pitch *= Math.max(0, 1 - dt * 6); }                   // on the way out, face the way you came in again
     dir.set(Math.sin(t.theta) * Math.cos(t.phi), Math.sin(t.phi), Math.cos(t.theta) * Math.cos(t.phi));
-    // outside: far enough to take the wrap in. Then two legs: up to the wall while it swells and tears (to 0.5), and through
-    // the tear to just within the wall, looking across the room (0.5 to 0.9)
+    // One steady move from far enough to take the wrap in, to just within the inner wall. The tear follows the camera, not
+    // the clock: it starts when you are APPROACH from the wrap, is just wide enough as you reach it, and goes on growing
+    // behind you until none of the picture wrap is left. So the hole is opening as you go through it.
     const reach = (1.9 + K.dist * t.cell * 1.6) / Math.tan(THREE.MathUtils.degToRad(16)) / Math.min(1, r.width / r.height), wall = t.wallAlong(dir, t.outer), wallIn = t.wallAlong(dir, t.inner);
-    out.copy(t.centre).addScaledVector(dir, reach); mid.copy(t.centre).addScaledVector(dir, wall + Math.max(0.9, t.cell * 5)); inn.copy(t.centre).addScaledVector(dir, Math.max(0.05, wallIn - t.cell * 0.6));
-    if (b < 0.5) t.camera.position.lerpVectors(out, mid, ss(0, 0.5, b)); else t.camera.position.lerpVectors(mid, inn, ss(0.5, 0.9, b));
-    t.camera.lookAt(t.centre);
-    t.outer.mesh.material.uniforms.uHit.value.copy(t.centre).addScaledVector(dir, wall);
-    t.camera.fov = 32 + 38 * ss(0.35, 0.9, b); t.camera.aspect = r.width / r.height; t.camera.updateProjectionMatrix();
+    const rIn = Math.max(0.05, wallIn - t.cell * 0.6), rCam = reach + (rIn - reach) * ss(0, 1, b), d = rCam - wall, APPROACH = 1.5, pass = Math.max(t.cell * 2.4, 0.45);
+    t.camera.position.copy(t.centre).addScaledVector(dir, rCam); t.camera.lookAt(t.centre);
+    if (t.yaw || t.pitch) { t.camera.rotateOnWorldAxis(UP, -t.yaw); t.camera.rotateX(-t.pitch); }
+    // how far through the breach you are: 0 when the tear starts (APPROACH from the wrap), 1 where you stop. With a tight wrap
+    // and a roomier wall you stop short of the old surface, so the tear has to finish on the way: wide enough to pass by
+    // 0.55, then on across the whole picture wrap by the time you arrive.
+    const dEnd = rIn - wall, p = Math.min(1, Math.max(0, (APPROACH - d) / Math.max(0.2, APPROACH - dEnd))), all = 3.6 + K.dist * t.cell * 3.5;
+    const uo = t.outer.mesh.material.uniforms, open = p < 0.55 ? pass * Math.pow(p / 0.55, 1.3) : pass + (all - pass) * Math.pow((p - 0.55) / 0.45, 1.5);
+    uo.uHit.value.copy(t.centre).addScaledVector(dir, wall); uo.uOpen.value = open; uo.uHot.value = 1 - ss(0.7, 0.95, p);
+    t.outer.mesh.visible = p < 0.995; t.inner.mesh.material.uniforms.uShow.value = ss(0, 0.6, p); t.inner.mesh.visible = p > 0;
+    t.inside.scale.setScalar(1 + (K.room - 1) * ss(0, 0.9, p));
+    t.camera.fov = 32 + 38 * ss(0.3, 1, p); t.camera.aspect = r.width / r.height; t.camera.updateProjectionMatrix();
     renderer.setViewport(r.left, h - r.bottom, r.width, r.height); renderer.setScissor(r.left, h - r.bottom, r.width, r.height);
     renderer.render(t.scene, t.camera);
   }
