@@ -322,3 +322,25 @@ layout, `03` near look, `04` breach at t = 0 … 1 and exit, `05` interiors, `06
   for the 65K world; the rest are groups of one or two images and are not drawn), from `build_members.py`.
 - Checked in Chrome on studio; screenshots `gsv:/data2/hunt-lab/cluster/shots/shapes2/`. Frame rate with eight shadow
   maps was not measured.
+
+## 2026-11-19 (fourth round): nested level 2, counts on signs, balloon shrinkwrap, MONET names
+
+- **Level 2 stays nested** (`main.js`, `backdrop`). On arriving among a container's sub-containers the world outside is
+  no longer thrown away: the parent top level is re-parented into a group scaled by the breach's scale and placed so
+  it is exactly where the last frame of the breach showed it, with the container's own glass wall (`hero` with
+  `BackSide`) around you. The sub-world is the world at scale 1, so entering a sub-container is the ordinary
+  transition and the backdrop rides along. Tapping another container through the wall breaches out and carries on
+  into it; flying out through the wall breaches out; `grow back out` shows at level 2. Going up reuses the kept top
+  level instead of rebuilding it. A knob that rebuilds the top level, or `N` / `J`, drops the backdrop (the next way
+  up rebuilds it). A sub-world opened by a direct link has no backdrop.
+- **Signs** carry the image count under the name (`signposts.js`, plate 512×168).
+- **Deploys are versioned**: `deploy.sh` copies the scripts into `v/<timestamp>/` and points the pages at it, so a
+  browser cannot mix cached old modules with new ones.
+- **Shapes page**: bevel radius 0.028 (was 0.09); the skin's squares all appear on the face of their nearest cube and
+  swell out together. **Story page**: the shrinkwrap is its own layer of tinted glass squares in the cluster colour
+  (152,062 outward faces), the cubes stay solid inside it, and the picture shell only replaces both at the last stage.
+- **MONET names**: `pipeline/naming/sample.py --dataset monet` (image i = row i of the ruler's `rows.npy`, PCA-768
+  vectors, at most 4,000 sampled members per group for the median), `run_monet_names.sh`, `publish_monet.py` writes
+  `proto-aux/names/world-monet-*/names.json` and one per sub-world with the container's name as `parent`.
+- Checked in Chrome on studio: in, in again, back, out by button, back in and out by flying through the wall, 58 to
+  60 fps, world scale back at 1. Screenshots `gsv:/data2/hunt-lab/cluster/shots/{nested,shapes3}/`. Not tried on a phone.
