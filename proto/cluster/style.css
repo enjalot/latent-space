@@ -12,7 +12,9 @@ kbd { font: 11px/1 ui-monospace, monospace; border: 1px solid var(--line); borde
 #place .crumbs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .crumb { background: none; border: 0; padding: 2px 0; font-size: 17px; letter-spacing: .01em; color: var(--ink); pointer-events: auto; }
 button.crumb { cursor: default; }
-body.inside button.crumb { cursor: pointer; color: var(--amber); text-decoration: underline dotted; text-underline-offset: 4px; }
+button.crumb.link { cursor: pointer; color: var(--amber); text-decoration: underline dotted; text-underline-offset: 4px; }
+/* on touch screens each part of the trail is a finger-sized target */
+@media (pointer: coarse) { button.crumb { min-height: 40px; padding: 8px 6px; } #place .crumbs { gap: 2px; } }
 .crumb.here::before { content: '›'; margin-right: 6px; color: var(--dim); }
 #place-detail { color: var(--dim); font-size: 13px; }
 #aim { margin-top: 6px; min-height: 1.4em; font-size: 14px; color: var(--amber); }

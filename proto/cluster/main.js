@@ -81,7 +81,9 @@ if (isMonet() && !new URLSearchParams(location.hash.slice(1)).has('layout')) kno
 function setCrumb() {
   const par = world.top.parent;
   const things = world.kinds.mote ? `${fmt(world.kinds.cluster)} clusters, ${fmt(world.kinds.mote)} motes` : `${fmt(world.count)} ${par ? 'sub-containers' : world.top.levels === 3 ? 'containers' : 'clusters'}`;
-  $('crumb-top-name').textContent = par ? `${par.label} · ${things}` : `Meadow · ${things}`;
+  // the trail: Meadow › container › sub-container. Every part before the last is a way back out (tap it).
+  $('crumb-top-name').textContent = par ? 'Meadow' : `Meadow · ${things}`;
+  const mid = $('crumb-mid'); mid.hidden = !par; if (par) mid.textContent = `${par.label} · ${things}`;
   knobs.row('wild')?.classList.toggle('off', !world.kinds.mote);
 }
 setCrumb();
@@ -135,7 +137,7 @@ canvas.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') ret
 
 function enter(hit) {
   if (transition || glide) return;
-  if (hit.cluster.subworld) { descend(hit.cluster); return; }
+  if (hit.cluster.subworld) { enterContainer(hit); return; }
   const c = hit.cluster, g = c.interior.grid, round = hit.containers.round >= 0.5;
   camera.near = 0.15; camera.updateProjectionMatrix();
   // a hull's interior is the ball inscribed in it (item.inner), so nothing pokes through a thin side
@@ -195,7 +197,10 @@ function enter(hit) {
   t.play(); refreshPlace();
 }
 function leave(viaWall = false) { if (!isInside()) return; sheet.close(); exitViaWall = viaWall; cell?.setHover(-1); transition.reverse(); }
-$('exit').onclick = () => leave(); $('crumb-top').onclick = () => { if (isInside()) leave(); else if (!transition && world.top.parent) ascend(); };
+$('exit').onclick = () => leave();
+// the trail: the first part goes all the way out, the middle part (a container's name) goes out of the sub-container you are in
+$('crumb-top').onclick = () => { if (isInside()) { if (world.top.parent) pending = () => ascend(); leave(); } else if (!transition && world.top.parent) ascend(); };
+$('crumb-mid').onclick = () => { if (isInside()) leave(); };
 
 // ---- three levels (MONET v1): a container opens its sub-world; Esc at a sub-world's top goes back up ----------------
 let pending = null;                     // a world switch asked for while inside a cell: runs once we are back outside
@@ -210,10 +215,107 @@ async function switchWorld(name, text) {
   requestAnimationFrame(() => requestAnimationFrame(() => $('loading').classList.add('gone')));
   return true;
 }
-const descend = c => switchWorld(c.subworld, `into ${c.label} · ${fmt(c.subCount || 0)} sub-containers…`);
+const descend = c => switchWorld(c.subworld, `into ${c.label} · ${fmt(c.subCount || 0)} sub-containers…`);       // no flight: for scripts and direct links
+
+// Going into a container is the same breach as going into a cluster: the wall tears open on its sub-containers, which are
+// the sub-world's own top level drawn small inside the shell. On arrival that top level becomes the world, at the size
+// and place it already appears, so nothing jumps. Going back up is the same thing run backwards.
+function frameOfTop(t) {
+  const c = new THREE.Vector3(); let w = 0;
+  for (const it of t.items) { c.x += it.position[0] * it.count; c.y += it.position[1] * it.count; c.z += it.position[2] * it.count; w += it.count; } c.divideScalar(w || 1);
+  const far = t.items.map(it => Math.hypot(it.position[0] - c.x, it.position[1] - c.y, it.position[2] - c.z) + it.reach).sort((a, b) => a - b);
+  return { centre: c, extent: Math.max(state.spread * 0.5, far[Math.floor(far.length * 0.95)] || far[far.length - 1] || 1) };
+}
+const SUB_FILL = 0.6;                    // how much of a container's shell its sub-containers span while seen from outside
+function asInterior(subTop) {
+  const { centre, extent } = frameOfTop(subTop), k = SUB_FILL / extent, object = new THREE.Group();
+  object.scale.setScalar(k); object.position.copy(centre).multiplyScalar(-k); object.add(subTop.object);
+  let kept = false;
+  return { object, k, inner: 1, uniforms: { uShellRound: { value: 0 } }, setHit() {}, setReveal() {},
+    update(dt, time) { subTop.solid.uniforms.uTime.value = time; },
+    keep() { kept = true; object.remove(subTop.object); },
+    dispose() { if (!kept) { object.remove(subTop.object); subTop.dispose(); } } };
+}
+function adoptWorld(r, newTop) {         // make an already built top level the world (what buildTop + switchWorld do, without building)
+  if (top && top !== newTop) { worldRoot.remove(top.object); top.dispose(); }
+  ({ w: world, a: atlas, fa: faceAtlas } = r); top = newTop; worldRoot.add(top.object);
+  topDirty = false; hover.global = -1; hover.dirty = true; builtLayout = state.layout;
+  for (const k of ['hulls', 'points', 'dot', 'grid']) knobs.row(k)?.classList.toggle('off', !top.mapped);
+  knobs.set('world', world.name, { silent: true });
+  for (const b of $('bundles').children) b.setAttribute('aria-checked', b.dataset.world === bundleOf(world.name));
+  setCrumb();
+}
+const topError = (what, err) => console.warn(`${what} unavailable`, err.message);
+function enterContainer(hit) {
+  const c = hit.cluster, C = hit.containers;
+  camera.near = 0.15; camera.updateProjectionMatrix();
+  if (C.contains && hit.item.vox?.pad) {                              // arrive just inside the skin, as for a cluster
+    const cellU = 2 / hit.item.vox.g, dir = hit.local.clone().normalize().negate(), p = new THREE.Vector3(); let d = 0;
+    while (d < 2 && !C.contains(hit.index, p.copy(hit.local).addScaledVector(dir, d))) d += cellU / 4;
+    hit.depth = Math.min(hit.local.length() * 0.9, d + 2.0 * cellU);
+  }
+  savedPose = { position: camera.position.clone(), quaternion: camera.quaternion.clone() }; top.setAim(-1); entryBytes = net.data;
+  let sub = null;
+  const t = createEnterTransition({
+    stage, containers: C, hit, treatment: state.treatment, duration: Number(state.duration), scale: 6, keepOutside: false,
+    interior: () => loadAll(c.subworld).then(r => {
+      const subTop = createTop({ world: r.w, atlas: r.a, faceAtlas: r.fa, state, onError: topError }), it = asInterior(subTop);
+      sub = { r, it, subTop }; t.setScale(1 / (it.k * hit.item.size));          // so the sub-containers end at their real size
+      return it;
+    }, err => { console.error(`container ${c.id} failed to open`, err); toast(`${c.label} would not open (${err.message})`); t.reverse(); return new Promise(() => {}); }),
+  });
+  transition = t; t.cluster = c; t.global = hit.global; t.level = 2;
+  document.body.classList.add('travelling');
+  t.onState(s => {
+    if (s === 'inside') setTimeout(() => {                             // after the transition's own last frame
+      if (transition !== t || !sub) return;
+      worldRoot.updateWorldMatrix(true, true);
+      const here = sub.subTop.object.worldToLocal(camera.position.clone());    // where you are, in the sub-world's own coordinates
+      sub.it.keep(); t.dispose(); transition = null;
+      worldRoot.position.set(0, 0, 0); worldRoot.scale.setScalar(1);
+      adoptWorld(sub.r, sub.subTop);
+      camera.position.copy(here); camera.near = 1; camera.updateProjectionMatrix(); fly.sync();
+      document.body.classList.remove('travelling', 'inside'); net.marks[`container ${c.id}`] = net.data - entryBytes; refreshPlace();
+    }, 0);
+    if (s === 'outside') {                                            // only when it would not open
+      t.dispose(); transition = null; camera.near = 1; camera.updateProjectionMatrix(); document.body.classList.remove('travelling'); fly.sync(); hover.dirty = true;
+    }
+    refreshPlace();
+  });
+  t.play(); refreshPlace();
+}
 async function ascend() {
-  const par = world.top.parent; if (!par) return;
-  if (await switchWorld(par.world, `back up to ${BUNDLE_SHORT[bundleOf(par.world)] || par.world}…`)) approachCluster(par.id, 3.2);
+  const par = world.top.parent; if (!par || transition || glide) return;
+  let r; try { r = await loadAll(par.world); } catch (err) { toast(`could not go back up (${err.message})`); return; }
+  if (transition || glide) return;
+  const upTop = createTop({ world: r.w, atlas: r.a, faceAtlas: r.fa, state, onError: topError }), g = upTop.indexOf(par.id);
+  if (g === undefined) { upTop.dispose(); if (await switchWorld(par.world)) approachCluster(par.id, 3.2); return; }
+  const here = camera.position.clone(), look = camera.quaternion.clone();
+  const it = asInterior(top); top = null;                             // the sub-world's top level becomes the inside of its container
+  adoptWorld(r, upTop);
+  const item = top.items[g], C = new THREE.Vector3(...item.position);
+  const unit = here.multiplyScalar(it.k).add(it.object.position), local = C.clone().addScaledVector(unit, item.size);   // the same spot, inside the container
+  const dir = unit.lengthSq() > 1e-8 ? unit.clone().normalize() : new THREE.Vector3(0.3, 0.2, 1).normalize();
+  const from = C.clone().addScaledVector(dir, item.reach * 3), S = 1 / (it.k * item.size);
+  camera.position.copy(from); camera.near = 0.15; camera.updateProjectionMatrix();
+  const hit = top.hitFor(g, from, worldRoot);
+  const t = createEnterTransition({ stage, containers: hit.containers, hit, treatment: state.treatment, duration: Number(state.duration), scale: S, keepOutside: true, interior: it });
+  transition = t; t.cluster = world.byId(par.id); t.global = g; t.level = 2;
+  t.scrub(1);
+  camera.quaternion.copy(look); worldRoot.scale.setScalar(S); worldRoot.position.copy(camera.position).addScaledVector(local, -S);
+  document.body.classList.add('travelling');
+  t.onState(s => {
+    if (s === 'outside') {
+      const c0 = camera.position.clone();
+      t.dispose(); transition = null; camera.near = 1; camera.updateProjectionMatrix(); document.body.classList.remove('travelling', 'inside');
+      // carry on back to a place where the whole container is in view
+      const stand = C.clone().addScaledVector(c0.clone().sub(C).normalize(), item.reach * 3.2), m = new THREE.Matrix4().lookAt(stand, C, new THREE.Vector3(0, 1, 0));
+      glide = { t: 0, time: 0.9, p0: c0, q0: camera.quaternion.clone(), position: stand, quaternion: new THREE.Quaternion().setFromRotationMatrix(m) };
+      fly.sync(); hover.dirty = true;
+    }
+    refreshPlace();
+  });
+  t.reverse(); refreshPlace();
 }
 function approachCluster(id, radii = 4, from = [0.3, 0.2, 1]) {
   const g = top.indexOf(id); if (g === undefined) return false;
@@ -320,16 +422,21 @@ function ordinal(c) {
   return `${kindWord(c)} ${same.indexOf(c) + 1} of ${fmt(same.length)}`;
 }
 function refreshPlace() {
-  const c = transition?.cluster, crumb = $('crumb-block');
+  const c = transition?.cluster, crumb = $('crumb-block'), par0 = world.top.parent;
   crumb.hidden = !c;
-  if (c) {
+  // which parts of the trail lead somewhere
+  $('crumb-top').classList.toggle('link', !!par0 || isInside()); $('crumb-mid').classList.toggle('link', isInside());
+  if (c && transition.level === 2) {
+    crumb.textContent = c.label;
+    $('place-detail').textContent = `${fmt(c.count)} images in ${fmt(c.subCount || 0)} sub-containers${transition.held ? ' · opening…' : ''}`;
+  } else if (c) {
     crumb.textContent = c.label;
     const lv = c.interior.leaves;
     $('place-detail').textContent = `${ordinal(c)} · ${fmt(c.count)} images in ${fmt(lv)} lea${lv === 1 ? 'f' : 'ves'}${c.kind === 'mote' ? ' · wilderness' : ''}${transition.held ? ' · opening…' : ''}` + (state.naming === 'places' && c.places?.length ? ` · places inside: ${c.places.filter(p => p.share >= 0.05).slice(0, 3).map(p => `${p.name} ${Math.round(p.share * 100)}%`).join(', ') || 'none over 5%'}` : '');
   } else {
     const hs = world.hullStats;
     const par = world.top.parent;
-    const base = par ? `${fmt(world.top.n)} MONET images in ${par.label} · ${fmt(world.count)} sub-containers · Esc goes back up${world.top.leafLevel ? ` · leaves from 2^${world.top.leafLevel} centroids (J switches)` : ''}`
+    const base = par ? `${fmt(world.top.n)} MONET images in ${par.label} · ${fmt(world.count)} sub-containers · tap the trail above (or Esc) to go back up${world.top.leafLevel ? ` · leaves from 2^${world.top.leafLevel} centroids (J switches)` : ''}`
       : `${fmt(world.top.n)} ${isMonet() ? 'MONET' : 'British Library'} images · ${BUNDLES[world.name] || world.name}${world.top.levels === 3 ? ' · a container opens its sub-containers' : ''}`;
     $('place-detail').textContent = top?.mapped
       ? `${fmt(world.top.n)} ${isMonet() ? 'MONET' : 'British Library'} images in their original map · ${top.hull && hs ? `each hull wraps the densest ${Math.round(hs.keep * 100)}% of a cluster` : 'each cluster drawn at its densest spot'}; aim at one to light up all of its images`

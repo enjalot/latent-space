@@ -290,3 +290,21 @@ layout, `03` near look, `04` breach at t = 0 … 1 and exit, `05` interiors, `06
   the bundle) and `gallery.json` (per-cluster measures and the picks). `#world=` works for any bundle the sidecar was built for.
 - Checked in Chrome on studio (M2 Max): all five stages, the three draw modes, expand, and a 390 px touch viewport;
   default world and MONET v1 at 60 fps. Screenshots `gsv:/data2/hunt-lab/cluster/shots/shapes1/`. Not tried on a phone.
+
+## 2026-11-19 (later): breach into a container, trail at every level
+
+- Three-level worlds (MONET v1): going into a container is now the same breach as going into a cluster (`enterContainer`
+  in `main.js`). The interior shown through the tear is the sub-world's own top level, built with `createTop` and drawn
+  small inside the shell (`asInterior`, spanning 0.6 of the shell). The transition's scale is set so the sub-containers
+  end at their real size; on arrival that top level is adopted as the world at the camera's mapped position
+  (`adoptWorld`), so there is no loading curtain and no jump. Going up (`ascend`) is the reverse: the parent world is
+  built, the sub-world's top level becomes the interior of its container, and the same transition runs backwards from
+  where you are, then glides to 3.2 radii. `descend` / `switchWorld` (no flight) remain for scripts, direct links and `N` / `J`.
+- Trail: `Meadow › container › sub-container`. Every part before the last is a button (`#crumb-top`, `#crumb-mid`):
+  the middle one leaves the sub-container, the first goes all the way out (from level 3 it leaves, then breaches out).
+  On touch screens each part is at least 40 px tall.
+- Not done: walls at level 2. Once you arrive among the sub-containers the container's shell and its neighbours are
+  gone, so there is no glass to see sibling containers through and no click-to-hop between containers from inside.
+- Checked in Chrome on studio: in, in again, trail back to level 2, trail to the top, and all the way out from level 3
+  in one tap; world scale back at 1 each time; 56 to 60 fps. A 390 px touch viewport for the trail. British Library
+  enter and leave unchanged. Screenshots `gsv:/data2/hunt-lab/cluster/shots/breach2/`.
