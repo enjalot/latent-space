@@ -33,7 +33,9 @@ export const TREATMENTS = ['breach', 'peel', 'dive', 'tunnel', 'fade'];
  * @returns {{t, state, ready, play(), reverse(), scrub(t), update(dt, time), onState(cb), dispose()}}
  *   state: 'outside' | 'entering' | 'inside' | 'exiting'. Call update() every frame (before rendering).
  */
-export function createEnterTransition({ stage, containers, hit, interior: buildInterior, treatment = 'breach', duration = 1.5, scale = 6, exitFactor = 0.6, exitDistance = null, heroAtlas = null, keepOutside = false, keepHeading = false, arrive = null, exitBack = false, innerWall = true }) {
+export function createEnterTransition({ stage, containers, hit, interior: buildInterior, treatment = 'breach', duration = 1.5, scale = 6, exitFactor = 0.6, exitDistance = null, heroAtlas = null, keepOutside = false, keepHeading = false, arrive = null, exitBack = false, innerWall = true, late = false }) {
+  // late: the shell stays whole until you are at it. It opens in a short window around the moment you pass (no swelling
+  // beforehand), what is inside is shown only from then, and on the way out it closes again as you pass back through.
   // innerWall false: do not draw the shell's inside wall (the caller draws its own room around what is inside).
   // keepHeading: go in facing the way you were facing (no turn toward the middle). arrive: where to stop, in root-local
   // coordinates (default: a set depth past the wall, toward the middle). exitBack: leave by flying straight backwards
@@ -91,7 +93,8 @@ export function createEnterTransition({ stage, containers, hit, interior: buildI
   let t = 0, dir = 0, state = 'outside', clock = 0, held = false;
   const listeners = [];
   const setState = s => { if (s !== state) { state = s; for (const cb of listeners) cb(s); } };
-  const gate = () => treatment === 'breach' ? tCross - 0.42 : treatment === 'peel' ? tCross - 0.5 : treatment === 'fade' ? 0.45 : tCross - 0.08;
+  const LEAD = 0.16;                    // late: how long before you pass the shell starts to open (in t)
+  const gate = () => treatment === 'breach' ? tCross - (late ? LEAD + 0.02 : 0.42) : treatment === 'peel' ? tCross - 0.5 : treatment === 'fade' ? 0.45 : tCross - 0.08;
 
   function apply() {
     const moving = treatment !== 'fade';
@@ -106,7 +109,10 @@ export function createEnterTransition({ stage, containers, hit, interior: buildI
     const ou = outer.uniforms, mood = moving ? sstep(tCross - 0.12, tCross + 0.25, t) : (t >= 0.5 ? 1 : 0);
     ou.uTime.value = clock; ou.uBulge.value = 0; ou.uOpen.value = 0; ou.uPeel.value = 0; ou.uNearFade.value = 0;
     let reveal = 1;
-    if (treatment === 'breach') {
+    if (treatment === 'breach' && late) {
+      ou.uOpen.value = sstep(tCross - LEAD, tCross + 0.06, t) * 0.34 + sstep(tCross, 1, t) * 0.8;
+      reveal = 0.55 + 0.45 * sstep(tCross - LEAD, tCross + 0.15, t);
+    } else if (treatment === 'breach') {
       ou.uBulge.value = sstep(0.02, Math.max(0.1, tCross - 0.38), t) * (1 - sstep(tCross - 0.2, tCross + 0.05, t)) * (1 + 0.25 * Math.sin(clock * 5));
       ou.uOpen.value = sstep(tCross - 0.42, tCross + 0.02, t) * 0.62 + sstep(tCross, 1, t) * 0.5;
       reveal = 0.55 + 0.45 * sstep(tCross - 0.42, tCross + 0.15, t);
@@ -126,8 +132,9 @@ export function createEnterTransition({ stage, containers, hit, interior: buildI
     const hidePeak = tunnel ? t >= tCross : veil ? t >= 0.5 : false;
     containers.object.visible = keepOutside || !(insideNow || hidePeak);       // keepOutside: the rest of the world stays visible through the walls
     outer.object.visible = !insideNow;
-    inner.object.visible = innerWall && t > 0.001;
-    if (interior) { interior.object.visible = t > 0.001; interior.setReveal(reveal); }
+    const shown = late && treatment === 'breach' ? t > tCross - LEAD : t > 0.001;       // late: nothing of the inside before the shell starts to open
+    inner.object.visible = innerWall && shown;
+    if (interior) { interior.object.visible = shown; interior.setReveal(reveal); }
   }
   apply();
 

@@ -187,7 +187,7 @@ function enter(hit) {
   entryBytes = net.data; exitViaWall = false; top.setAim(-1);
   let failed = false;
   const t = createEnterTransition({
-    stage, containers: hit.containers, hit, treatment: state.treatment, duration: Number(state.duration), scale, keepOutside: !!(shell && top.wrap), keepHeading: true, exitBack: true, arrive: arrivalFor(hit),
+    stage, containers: hit.containers, hit, treatment: state.treatment, duration: Number(state.duration), scale, keepOutside: !!(shell && top.wrap), keepHeading: true, exitBack: true, late: true, exitFactor: 0.85, arrive: arrivalFor(hit),
     interior: () => build().then(r => { cell = r; return r; }, err => {
       // the interior could not load: say so and back out; the top level keeps working
       console.error(`cluster ${c.id} interior failed to load`, err); toast(`${c.label} would not open (${err.message})`);
@@ -317,7 +317,7 @@ function enterContainer(hit) {
   savedPose = { position: camera.position.clone(), quaternion: camera.quaternion.clone() }; top.setAim(-1); entryBytes = net.data;
   let sub = null;
   const t = createEnterTransition({
-    stage, containers: C, hit, treatment: state.treatment, duration: Number(state.duration), scale: 6, keepOutside: false, keepHeading: true, exitBack: true, arrive: arrivalFor(hit), innerWall: false,
+    stage, containers: C, hit, treatment: state.treatment, duration: Number(state.duration), scale: 6, keepOutside: false, keepHeading: true, exitBack: true, late: true, exitFactor: 0.85, arrive: arrivalFor(hit), innerWall: false,
     interior: () => loadSub(c.subworld).then(r => {
       subLoads.delete(c.subworld);
       const subTop = createTop({ world: r.w, atlas: r.a, faceAtlas: r.fa, state, onError: topError }), it = asInterior(subTop);
@@ -388,7 +388,7 @@ async function ascend() {
   const from = C.clone().addScaledVector(dir, item.reach * 3), S = 1 / (it.k * item.size);
   camera.position.copy(from); camera.near = 0.15; camera.updateProjectionMatrix();
   const hit = top.hitFor(g, from, worldRoot);
-  const t = createEnterTransition({ stage, containers: hit.containers, hit, treatment: state.treatment, duration: Number(state.duration), scale: S, keepOutside: true, keepHeading: true, exitBack: true, innerWall: false, interior: it });
+  const t = createEnterTransition({ stage, containers: hit.containers, hit, treatment: state.treatment, duration: Number(state.duration), scale: S, keepOutside: true, keepHeading: true, exitBack: true, late: true, exitFactor: 0.85, innerWall: false, interior: it });
   transition = t; t.cluster = world.byId(par.id); t.global = g; t.level = 2;
   t.scrub(1);
   camera.quaternion.copy(look); worldRoot.scale.setScalar(S); worldRoot.position.copy(camera.position).addScaledVector(local, -S);

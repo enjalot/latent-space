@@ -31,6 +31,9 @@
     <div class="group"><span class="lbl">opacity</span><input id="alpha" type="range" min="0.05" max="1" step="0.05" value="0.15" aria-label="Wrap opacity"><output id="alpha-v"></output></div>
     <div class="group"><span class="lbl">room inside</span><input id="room" type="range" min="0.1" max="1" step="0.05" value="0.5" aria-label="How large the leaves are drawn once inside"><output id="room-v"></output></div>
     <button id="pics" type="button" class="pill" aria-pressed="true" title="Pictures on the wrap">pictures</button>
+    <div class="group" role="group" aria-label="How the picture wrap gives way"><span class="lbl">breach</span>
+      <button class="pill" data-tear="dither" type="button" title="The wrap thins out in a screen-door pattern as you reach it">dither</button><button class="pill" data-tear="burn" type="button" title="A ragged hole with a hot rim burns open">burn</button></div>
+    <button id="ship" type="button" class="pill" aria-pressed="true" title="Fly the ship from behind">ship</button>
   </div>
   <div id="caption" role="status"></div>
 </div></div>

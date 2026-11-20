@@ -580,3 +580,15 @@ layout, `03` near look, `04` breach at t = 0 … 1 and exit, `05` interiors, `06
   fade (at the ship range, and at 85% of the size threshold) while still visible, and the laser passed through it to
   the one behind. Now the pick uses the points where the fade finishes (85% of the ship range for the near side,
   100% of the size threshold), and measures from the camera, as the shader does, not from the ship's nose.
+
+## 2026-11-20 (fifth round): the shell stays whole until you reach it; dither and ship in the breach gallery
+
+- **Prototype** (`enter-transition.js` option `late`, used for every breach): the shell no longer swells and opens while
+  you are still far off. It starts to open 0.16 of the way before you pass it, and what is inside (the leaves, or a
+  container's sub-containers and room) is hidden until then. So you fly into the picture shell and the larger space
+  appears as you go through. Clicking and colliding use the same transition. Leaving runs it backwards and now takes
+  0.85 of the way in (was 0.6), and the shell closes over you as you pass back out.
+- **Breach gallery**: `breach` = `dither` (default) or `burn`. Dither thins the picture wrap out in a 4×4 screen-door
+  pattern within a distance of you that grows from just ahead of the ship to the whole wrap. The prototype's ship is
+  drawn in every panel (`ship` toggle).
+- Not done: a Tripo3D model for the ship (no key on this machine); the dither is in the gallery only.

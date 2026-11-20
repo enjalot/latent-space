@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { loadWorld, loadNames, applyNaming, AUX_ROOT } from './world.js';
 import { hullOf, growShape, wrapSurface, DIRS } from './membrane.js';
+import { createShip } from './ship.js';
 
 const $ = id => document.getElementById(id);
 const fmt = n => Number(n).toLocaleString('en-US');
@@ -29,18 +30,23 @@ try {
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setClearColor(0x000000, 0);
-const K = { dist: 0, distIn: 2, alpha: 0.15, room: 0.5, pics: 1, breach: 0 };     // dist: the wrap you see from outside; distIn: the wall once inside          // the shared knobs; breach 0 outside .. 1 inside
+const K = { dist: 0, distIn: 2, alpha: 0.15, room: 0.5, pics: 1, breach: 0, tear: 'dither', ship: 1 };       // tear: how the picture wrap gives way     // dist: the wrap you see from outside; distIn: the wall once inside          // the shared knobs; breach 0 outside .. 1 inside
 let going = 0;                                                               // where breach is heading
 
 // One material for both wraps of a panel. The outer one carries the pictures and is torn away by the breach: a ragged hole
 // of radius uOpen grows from uHit (where you pass) with a hot rim until nothing of it is left. The inner one (uPics 0) is
 // plain glass with the lines of its squares, and fades in (uShow) as the outer one goes.
 const wrapMat = (map, color) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-  uniforms: { uOpacity: { value: 0.15 }, uPics: { value: 1 }, uShow: { value: 1 }, uMap: { value: map }, uColor: { value: color }, uHit: { value: new THREE.Vector3() }, uOpen: { value: 0 }, uHot: { value: 1 }, uCell: { value: 0.2 } },
+  uniforms: { uOpacity: { value: 0.15 }, uPics: { value: 1 }, uShow: { value: 1 }, uMap: { value: map }, uColor: { value: color }, uHit: { value: new THREE.Vector3() }, uOpen: { value: 0 }, uHot: { value: 1 }, uCell: { value: 0.2 }, uDither: { value: 0 } },
   vertexShader: `attribute vec2 aPic; uniform vec3 uHit; varying vec2 vUv, vPic; varying vec3 vN, vV; varying float vD;
     void main(){ vUv = uv; vPic = aPic; vN = normalMatrix * normal; vD = distance(position, uHit); vec4 v = modelViewMatrix * vec4(position, 1.); vV = -v.xyz; gl_Position = projectionMatrix * v; }`,
-  fragmentShader: `uniform sampler2D uMap; uniform vec3 uColor; uniform float uOpacity, uPics, uShow, uOpen, uHot, uCell; varying vec2 vUv, vPic; varying vec3 vN, vV; varying float vD;
-    void main(){ if (uShow < .01) discard; float edge = vD + uCell * .22 * sin(vUv.x * 9. + vD * 31.) * sin(vUv.y * 7. - vD * 17.);      // a ragged edge to the tear
+  fragmentShader: `uniform sampler2D uMap; uniform vec3 uColor; uniform float uOpacity, uPics, uShow, uOpen, uHot, uCell, uDither; varying vec2 vUv, vPic; varying vec3 vN, vV; varying float vD;
+    float bayer2(vec2 a){ a = floor(a); return fract(a.x / 2. + a.y * a.y * .75); }
+    float bayer4(vec2 a){ return bayer2(.5 * a) * .25 + bayer2(a); }
+    void main(){ if (uShow < .01) discard;
+      // dither: the wrap thins out in a screen-door pattern as you come up to it, the way a game fades a thing you walk into.
+      // uDither is the distance from you inside which it is gone; it is solid again at twice that.
+      if (uDither > 0. && smoothstep(uDither, uDither * 2.2, length(vV)) < bayer4(gl_FragCoord.xy / 2.) + .03) discard; float edge = vD + uCell * .22 * sin(vUv.x * 9. + vD * 31.) * sin(vUv.y * 7. - vD * 17.);      // a ragged edge to the tear
       if (edge < uOpen) discard;
       vec2 e = min(vUv, 1. - vUv); float line = 1. - smoothstep(.02, .06, min(e.x, e.y));
       vec3 n = normalize(vN); float l = .62 + .38 * abs(dot(n, normalize(vec3(-.4, .75, .52)))); float fres = pow(1. - abs(dot(n, normalize(vV))), 2.);
@@ -71,7 +77,8 @@ async function build(pick) {
   const c = world.clusters[pick.index], rec = gallery.clusters[pick.index], h = hullIndex.clusters[pick.index];
   const meta = await fetch(world.base + c.interior.meta).then(r => r.json()), g = meta.grid, cell = 2 / g, per = meta.tilesPerSide, page = per * per;
   const [near, ...pages] = await Promise.all([tex(`${AUX_ROOT}faces/${WORLD}/near/${c.id}.webp`), ...Array.from({ length: meta.atlasPages }, (_, p) => tex(`${world.base}atlas/${c.id}-${p}.webp`))]);
-  const scene = new THREE.Scene(), root = new THREE.Group(); scene.add(root);
+  const scene = new THREE.Scene(), root = new THREE.Group(), camera = new THREE.PerspectiveCamera(32, 1, 0.02, 400); scene.add(root, camera);
+  const ship = createShip({ camera, scene }); ship.object.scale.setScalar(0.035); ship.object.position.set(0, -0.085, -0.5);      // the prototype's ship, at this page's scale: a little ahead of and below the eye
   // two wraps in the cluster's unit space (its interior cube is [-1, 1]³), each the closed shape grown by a whole number of
   // cubes, as flat unit squares: `outer` is what you see from outside (pictures), `inner` the wall once you are in (glass)
   const closed = hullOf(hullCells.subarray(h.off * 4, (h.off + h.n) * 4), h.G, h.pad), T = facesInfo.tiles, span = facesInfo.span || 1, tint = new THREE.Color().setHSL((pick.index * 0.61803398875) % 1, 0.62, 0.6);
@@ -111,7 +118,7 @@ async function build(pick) {
   const el = document.createElement('section'); el.className = 'tile';
   el.innerHTML = `<div class="head"><div><div class="why"></div><div class="name"></div></div><button class="big" type="button" title="Fill the window with this panel">expand</button></div><div class="view"></div><div class="foot"></div>`;
   el.querySelector('.why').textContent = pick.why; el.querySelector('.name').textContent = c.label;
-  const t = { el, view: el.querySelector('.view'), foot: el.querySelector('.foot'), scene, root, camera: new THREE.PerspectiveCamera(32, 1, 0.02, 400), outer, inner, inside, frame, rec, h, c, g, cell, centre, wallAlong, setDist, leaves: meta.leaves.length,
+  const t = { el, view: el.querySelector('.view'), foot: el.querySelector('.foot'), scene, root, camera, ship, outer, inner, inside, frame, rec, h, c, g, cell, centre, wallAlong, setDist, leaves: meta.leaves.length,
     theta: 0.6 + tiles.length * 0.7, phi: 0.3, yaw: 0, pitch: 0, drag: null, idle: 0, reach: 1.9 };
   el.querySelector('.big').onclick = () => { const on = !el.classList.contains('focus'); document.querySelectorAll('.tile.focus').forEach(x => x.classList.remove('focus')); el.classList.toggle('focus', on); document.body.classList.toggle('focused', on); el.querySelector('.big').textContent = on ? 'back to all' : 'expand'; if (on) document.body.style.setProperty('--bar', $('bar').offsetHeight + 'px'); };
   t.view.addEventListener('pointerdown', e => { t.drag = { x: e.clientX, y: e.clientY }; t.view.setPointerCapture(e.pointerId); });
@@ -132,14 +139,15 @@ function apply() {
   for (const t of tiles) {
     t.setDist(t.outer, K.dist); t.setDist(t.inner, K.distIn);
     const uo = t.outer.mesh.material.uniforms, ui = t.inner.mesh.material.uniforms;
-    uo.uOpacity.value = K.alpha; uo.uPics.value = K.pics; t.outer.mesh.material.depthWrite = K.pics > 0.5; ui.uOpacity.value = K.alpha; t.frame.material.opacity = 0.12 * (1 - b);       // the tear itself follows the camera: see frame()
+    uo.uOpacity.value = K.alpha; uo.uPics.value = K.pics; t.outer.mesh.material.depthWrite = K.pics > 0.5; ui.uOpacity.value = K.alpha; t.frame.material.opacity = 0.12 * (1 - b); t.ship.setVisible(K.ship > 0.5);       // the tear itself follows the camera: see frame()
     const br = t.h.bridges, state = b > 0.5 ? `Inside: ${fmt(t.leaves)} leaves${K.room < 0.99 ? ` drawn at ${Math.round(K.room * 100)}% of their size` : ''}, behind a glass wall ${K.distIn === 0 ? 'on the cubes' : `${K.distIn} cube${K.distIn === 1 ? '' : 's'} off`}.` : `Outside: ${fmt(t.outer.faces)} squares of wrap, each with one of ${facesInfo.tiles * facesInfo.tiles * (facesInfo.span || 1)} pictures.`;
     t.foot.textContent = `${fmt(t.rec.count)} images. ${state}${b <= 0.5 && br ? ` The wrap bridges ${t.h.pieces} separate pieces.` : ''}`;
   }
   const i = b > 0.5 ? 1 : 0;
   $('play').setAttribute('aria-pressed', K.breach !== going); $('scrub').value = b;
   for (const bt of $('steps').children) { bt.setAttribute('aria-checked', Number(bt.dataset.i) === i); bt.classList.toggle('done', Number(bt.dataset.i) < i); }
-  $('pics').setAttribute('aria-pressed', K.pics > 0.5);
+  $('pics').setAttribute('aria-pressed', K.pics > 0.5); $('ship').setAttribute('aria-pressed', K.ship > 0.5);
+  for (const bt of document.querySelectorAll('[data-tear]')) bt.setAttribute('aria-pressed', bt.dataset.tear === K.tear);
   for (const k of ['alpha', 'room']) { $(k).value = K[k]; $(k + '-v').textContent = Number(K[k]).toFixed(2); }
   for (const bt of document.querySelectorAll('[data-dist]')) bt.setAttribute('aria-pressed', Number(bt.dataset.dist) === K.dist);
   for (const bt of document.querySelectorAll('[data-in]')) bt.setAttribute('aria-pressed', Number(bt.dataset.in) === K.distIn);
@@ -150,6 +158,8 @@ STAGES.forEach((name, i) => { const b = Object.assign(document.createElement('bu
 $('play').onclick = () => { going = K.breach !== going ? K.breach : (K.breach > 0.5 ? 0 : 1); apply(); };       // play: go to the other side; while travelling: stop where you are
 $('scrub').oninput = e => { K.breach = going = Number(e.target.value); apply(); };
 $('pics').onclick = () => { K.pics = K.pics > 0.5 ? 0 : 1; apply(); };
+$('ship').onclick = () => { K.ship = K.ship > 0.5 ? 0 : 1; apply(); };
+for (const bt of document.querySelectorAll('[data-tear]')) bt.onclick = () => { K.tear = bt.dataset.tear; apply(); };
 for (const k of ['alpha', 'room']) $(k).oninput = e => { K[k] = Number(e.target.value); apply(); };
 for (const bt of document.querySelectorAll('[data-dist]')) bt.onclick = () => { K.dist = Number(bt.dataset.dist); apply(); };
 for (const bt of document.querySelectorAll('[data-in]')) bt.onclick = () => { K.distIn = Number(bt.dataset.in); apply(); };
@@ -183,7 +193,11 @@ function frame() {
     // (measured back from where you stop, in the cluster's own cubes, so a cluster of few large cubes tears as early as one of many small ones)
     const dEnd = rIn - wall, lead = Math.max(1.3, t.cell * 4.5), p = Math.min(1, Math.max(0, (dEnd + lead - d) / lead)), all = 3.6 + K.dist * t.cell * 3.5;
     const uo = t.outer.mesh.material.uniforms, open = p < 0.55 ? pass * Math.pow(p / 0.55, 1.3) : pass + (all - pass) * Math.pow((p - 0.55) / 0.45, 1.5);
-    uo.uHit.value.copy(t.centre).addScaledVector(dir, wall); uo.uOpen.value = open; uo.uHot.value = 1 - ss(0.7, 0.95, p);
+    uo.uHit.value.copy(t.centre).addScaledVector(dir, wall);
+    if (K.tear === 'dither') {                             // no hole: the wrap thins out around you, starting just ahead of the ship and spreading to all of it
+      uo.uOpen.value = 0; uo.uDither.value = p <= 0 ? 0 : t.cell * 1.2 + (all * 1.6) * Math.pow(p, 2.2);
+    } else { uo.uDither.value = 0; uo.uOpen.value = open; uo.uHot.value = 1 - ss(0.7, 0.95, p); }
+    t.ship.update(dt, clock.getElapsed());
     t.outer.mesh.visible = p < 0.995; t.inner.mesh.material.uniforms.uShow.value = ss(0, 0.6, p); t.inner.mesh.visible = p > 0;
     t.inside.scale.setScalar(K.room);                  // the leaves are their inside size all along: nothing shrinks away from the wall as you come in
     t.camera.fov = 32 + 38 * ss(0.3, 1, p); t.camera.aspect = r.width / r.height; t.camera.updateProjectionMatrix();
