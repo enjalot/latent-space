@@ -446,7 +446,7 @@ addEventListener('keydown', e => {
   dismissHelp();
   if (e.code === 'Escape') { if (sheet.open) sheet.close(); else if (isInside()) leave(); else if (!transition && world.top.parent) ascend(); }
   if (e.code === 'KeyN' && isMonet()) { const i = MONET_WORLDS.indexOf(bundleOf(world.name)); goMonet(MONET_WORLDS[(i + 1) % MONET_WORLDS.length]); }
-  if (e.code === 'KeyJ' && isMonet() && world.top.parent) goMonet(bundleOf(world.name) === 'world-monet-v1-leaf16' ? 'world-monet-v1-leaf18' : 'world-monet-v1-leaf16');
+  if (e.code === 'KeyJ' && isMonet() && world.top.parent) { const bw = bundleOf(world.name); const pair = { 'world-monet-v1-leaf16': 'world-monet-v1-leaf18', 'world-monet-v1-leaf18': 'world-monet-v1-leaf16', 'world-monet-104m-leaf18': 'world-monet-104m-leaf20', 'world-monet-104m-leaf20': 'world-monet-104m-leaf18' }; if (pair[bw]) goMonet(pair[bw]); }
   if (e.code === 'Enter') {
     if (sheet.open || glide) return;
     if (!transition && hover.global >= 0) { aimRay(hover.ndc); const hit = top.pick(raycaster.ray); if (hit) enter(hit); }

@@ -19,13 +19,15 @@ export const BUNDLES = {
   'world-monet-v1-leaf16': 'MONET 19.3M images · Leiden ~150 containers › ~2,048 sub-containers › 2^16 centroid leaves (~295 images) · the chained map',
   'world-monet-v1-leaf18': 'MONET 19.3M images · Leiden ~150 containers › ~2,048 sub-containers › 2^18 centroid leaves (~74 images) · the chained map',
   'world-v2-cleiden65k': 'Leiden over 65,536 centroids · 145 clusters · refined interiors · keeps 75.5% of true neighbours together (2,048 centroids: 70.8%)',
+  'world-monet-104m-leaf18': 'MONET 103.6M images · Leiden 146 containers › 2,078 sub-containers › 2^18 centroid leaves (~295 images) · chain c20-18-15, N6 at the top',
+  'world-monet-104m-leaf20': 'MONET 103.6M images · Leiden 146 containers › 2,078 sub-containers › 2^20 centroid leaves (~77 images) · chain c20-18-15, N6 at the top',
 };
 /** the MONET worlds, in the order the N key cycles them (same place kept where it can be) */
-export const MONET_WORLDS = ['world-monet-v0', 'world-monet-v1-leaf16', 'world-monet-v1-leaf18'];
+export const MONET_WORLDS = ['world-monet-v0', 'world-monet-v1-leaf16', 'world-monet-v1-leaf18', 'world-monet-104m-leaf18', 'world-monet-104m-leaf20'];
 /** top-level bundle of a world name ("world-monet-v1-leaf16/sub/12" -> "world-monet-v1-leaf16") */
 export const bundleOf = name => name.split('/sub/')[0];
 export const BUNDLE_SHORT = { 'world-v1': 'e-means', 'world-v1-leiden': 'Leiden', 'world-v1-alt': 'EVoC + wilderness', 'world-v1-cleiden': 'centroid Leiden · global', 'world-v1-cleiden-umap': '· fresh UMAP', 'world-v1-cleiden-blend': '· blended', 'world-v1-cleiden-refine': '· refined', 'world-v2-cleiden65k': 'Leiden · 65K centroids',
-  'world-monet-v0': 'MONET v0', 'world-monet-v1-leaf16': 'MONET v1 · 2^16', 'world-monet-v1-leaf18': 'MONET v1 · 2^18' };
+  'world-monet-v0': 'MONET v0', 'world-monet-v1-leaf16': 'MONET v1 · 2^16', 'world-monet-v1-leaf18': 'MONET v1 · 2^18', 'world-monet-104m-leaf18': 'MONET 104M · 2^18', 'world-monet-104m-leaf20': 'MONET 104M · 2^20' };
 export const MONET_THUMBS = '/hunt-lab/data/monet-thumbs256/';
 const SUBSETS = ['covers', 'medium', 'embellishments', 'plates'];
 
