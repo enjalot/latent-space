@@ -529,3 +529,19 @@ layout, `03` near look, `04` breach at t = 0 … 1 and exit, `05` interiors, `06
   room) and 128 pictures per cluster (`build_hull.py`, `build_faces2.py bl`; atlas 4096×5120, 5.36 MB).
 - Have both: `world-v2-cleiden65k`, `world-v1-cleiden-refine`, MONET v1 at both leaf sizes. MONET v0 has the shells
   but 64 pictures. The other six British Library worlds still have the old balloon shell and 64 pictures.
+
+## 2026-11-20: all British Library worlds current; HUD; ship; forward exit keeps your heading
+
+- **Worlds**: the remaining six British Library worlds now have `wrap2` shells and 128 pictures per cluster (in the
+  wilderness world the 126 clusters; its 200 motes are drawn as before). Every British Library world and MONET v1 is
+  on the current shells and pictures; MONET v0 has the shells and 64 pictures.
+- **Flying forward out through the wall** no longer turns you round to face the cluster (`enter-transition.js`: with
+  `keepHeading` the ordinary way out keeps your orientation too). Measured turn on exit: 0.
+- **HUD** (knob `HUD`, on; `hud.css`, `body.hud`): the trail, the one-line description and the buttons sit in a console
+  bar across the top; what you aim at is named in a tag beside the pointer (name, image count, its sentence), under the
+  reticle on a phone. With the HUD on, an aimed sign no longer grows or turns. The top of the trail reads `Basemap`.
+- **Ship** (knob `ship`, on; `ship.js`): a small craft drawn ahead of and below the camera, banking into turns, engines
+  brightening with speed. While you are flying forwards, whatever its nose touches is breached (not for 1.5 s after
+  coming out of something). Clicking a cluster still flies you in and breaches, as before.
+- Checked in Chrome on studio: bar, tag, ship, contact breach, forward exit, two of the rebuilt worlds, a 390 px touch
+  viewport. Screenshots `gsv:/data2/hunt-lab/cluster/shots/hud/`. Not tried on a phone.

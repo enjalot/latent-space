@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Latent Hunt — cluster world prototype</title>
 <link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./hud.css">
 <script type="importmap">{"imports":{
   "three":"./shared/vendor/three/three.module.min.js",
   "three/addons/":"./shared/vendor/three/addons/",
@@ -15,9 +16,11 @@
 <div id="tags" aria-hidden="true"></div>
 <div id="reticle" aria-hidden="true"></div>
 
+<div id="hudbar" aria-hidden="true"></div>
+<div id="hudtag" aria-hidden="true"><div class="t"></div><div class="n"></div><div class="d"></div></div>
 <nav id="place" aria-label="Where you are">
   <div class="crumbs">
-    <button id="crumb-top" type="button" class="crumb">✦ <span id="crumb-top-name">Meadow</span></button>
+    <button id="crumb-top" type="button" class="crumb">✦ <span id="crumb-top-name">Basemap</span></button>
     <button id="crumb-mid" type="button" class="crumb here" hidden></button>
     <span id="crumb-block" class="crumb here" hidden></span>
   </div>

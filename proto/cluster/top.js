@@ -361,7 +361,7 @@ export function createTop({ world, atlas, faceAtlas = null, state, onError }) {
         hot = global >= 0 && global < solidItems.length ? global : -1; solid.setHot(hot);
         for (const [i, h] of sharp) h.setHot(i === hot ? 0 : -1);
       }
-      posts.setHot(global >= 0 && global < solidItems.length ? global : -1);
+      posts.setHot(!state.hud && global >= 0 && global < solidItems.length ? global : -1);      // with the HUD on, the tag under the pointer names it and the sign stays as it is
       aim.ring.visible = global >= 0 && !(vox && hot >= 0); map?.setHot(global >= 0 ? all[global].cluster.index : -1);
       if (global < 0) { aim.g.setDrawRange(0, 0); return; }
       const it = all[global]; aim.ring.position.fromArray(it.position); aim.ringMat.uniforms.uRadius.value = it.reach;

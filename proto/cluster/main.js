@@ -15,6 +15,7 @@ import { createKnobs } from './knobs.js';
 import { createSheet } from './sheet.js';
 import { createPeek } from './peek.js';
 import { createHunt } from './hunt.js';
+import { createShip } from './ship.js';
 
 const $ = id => document.getElementById(id);
 const fmt = n => Number(n).toLocaleString('en-US');
@@ -84,8 +85,8 @@ let syncFind = null;                    // set by the search section further dow
 function setCrumb() {
   const par = world.top.parent;
   const things = world.kinds.mote ? `${fmt(world.kinds.cluster)} clusters, ${fmt(world.kinds.mote)} motes` : `${fmt(world.count)} ${par ? 'sub-containers' : world.top.levels === 3 ? 'containers' : 'clusters'}`;
-  // the trail: Meadow › container › sub-container. Every part before the last is a way back out (tap it).
-  $('crumb-top-name').textContent = par ? 'Meadow' : `Meadow · ${things}`;
+  // the trail: Basemap › container › sub-container. Every part before the last is a way back out (tap it).
+  $('crumb-top-name').textContent = par ? 'Basemap' : `Basemap · ${things}`;
   const mid = $('crumb-mid'); mid.hidden = !par; if (par) mid.textContent = `${par.label} · ${things}`;
   knobs.row('wild')?.classList.toggle('off', !world.kinds.mote);
   document.body.classList.toggle('nested', !!par);          // level 2 of a three-level world: `grow back out` shows, as it does inside a cluster
@@ -202,7 +203,7 @@ function enter(hit) {
     if (s === 'outside') {
       const c0 = camera.position.clone();
       top.fogScale.value = 1; top.setAim(-1); hover.beyond = -1;
-      t.dispose(); transition = null; cell = null; live = null; camera.near = 1; camera.updateProjectionMatrix(); hover.item = -1; hover.leaf = -1; hover.kin = null;
+      t.dispose(); transition = null; leftAt = performance.now(); cell = null; live = null; camera.near = 1; camera.updateProjectionMatrix(); hover.item = -1; hover.leaf = -1; hover.kin = null;
       document.body.classList.remove('travelling');
       const centre = new THREE.Vector3(...hit.item.position), out = c0.clone().sub(centre).normalize();
       // you backed straight out, facing the way you were facing: stay there
@@ -347,7 +348,7 @@ function enterContainer(hit) {
       document.body.classList.remove('travelling', 'inside'); net.marks[`container ${c.id}`] = net.data - entryBytes; refreshPlace();
     }, 0);
     if (s === 'outside') {                                            // only when it would not open
-      t.dispose(); transition = null; camera.near = 1; camera.updateProjectionMatrix(); document.body.classList.remove('travelling'); fly.sync(); hover.dirty = true;
+      t.dispose(); transition = null; leftAt = performance.now(); camera.near = 1; camera.updateProjectionMatrix(); document.body.classList.remove('travelling'); fly.sync(); hover.dirty = true;
     }
     refreshPlace();
   });
@@ -383,7 +384,7 @@ async function ascend() {
   t.onState(s => {
     if (s === 'outside') {
       const c0 = camera.position.clone();
-      t.dispose(); transition = null; camera.near = 1; camera.updateProjectionMatrix(); document.body.classList.remove('travelling', 'inside');
+      t.dispose(); transition = null; leftAt = performance.now(); camera.near = 1; camera.updateProjectionMatrix(); document.body.classList.remove('travelling', 'inside');
       // carry on back to a place where the whole container is in view
       const stand = C.clone().addScaledVector(c0.clone().sub(C).normalize(), item.reach * 3.2), m = new THREE.Matrix4().lookAt(stand, C, new THREE.Vector3(0, 1, 0));
       if (hopTop >= 0 && top.items[hopTop]) {                           // a container seen through the wall was tapped: carry straight on into it
@@ -525,6 +526,8 @@ knobs.onChange((key) => {
   if (key === 'draw') stage.setMood(stage.mood.value);
   if (key === 'stats') $('stats').hidden = !state.stats;
   if (key === 'peek') syncPeek();
+  if (key === 'hud') { document.body.classList.toggle('hud', state.hud); top.setAim(hover.global); refreshAim(); }
+  if (key === 'ship') ship.setVisible(state.ship);
   if (key === 'bigLeaf') { cell?.setField(); hover.dirty = true; }
   if (key === 'speedIn' && isInside()) fly.speed = state.speedIn;
   if (key === 'naming') { applyNaming(world, state.naming); for (const t of tagPool) t.key = null; refreshPlace(); if (transition) topDirty = true; else buildTop(); }
@@ -582,7 +585,20 @@ function refreshAim() {
     else if (hover.beyond >= 0) { const o = top.items[hover.beyond].cluster; text = `through the wall: ${o.label} · ${fmt(o.count)} images · click to fly there`; }
   }
   aim.textContent = text; if (cue) { const s = document.createElement('span'); s.className = 'cue'; s.textContent = cue; aim.append(s); }
+  // HUD: the same thing as a tag under the pointer: name, count, and the sentence about it
+  const tag = $('hudtag'); let t = '', n = '', d = '';
+  if (!transition && hover.global >= 0) { const c = top.items[hover.global].cluster; t = c.label; n = `${fmt(c.count)} images${c.subCount ? ` · ${fmt(c.subCount)} groups inside` : ''}`; d = state.naming === 'places' ? (c.blurb || '') : ''; }
+  else if (isInside() && cell && hover.leaf < 0 && (hover.kin || hover.beyond >= 0)) { const o = hover.kin ? hover.kin.cluster : top.items[hover.beyond].cluster; t = o.label; n = `${fmt(o.count)} images · ${hover.kin ? 'beyond the wall' : 'click to fly there'}`; }
+  tag.children[0].textContent = t; tag.children[1].textContent = n + (cue ? ` · ${cue}` : ''); tag.children[2].textContent = d; tag.classList.toggle('on', !!t); placeTag();
 }
+const pointerPx = { x: innerWidth / 2, y: innerHeight / 2 };
+function placeTag() {
+  const tag = $('hudtag'); if (!tag.classList.contains('on')) return;
+  const x = touch ? innerWidth / 2 : pointerPx.x, y = touch ? innerHeight / 2 : pointerPx.y, w = tag.offsetWidth, h = tag.offsetHeight;
+  // beside and below the pointer; on a phone, centred under the reticle so it does not cover what you aim at
+  tag.style.transform = `translate(${Math.round(Math.max(8, Math.min(innerWidth - w - 8, touch ? x - w / 2 : x + 20)))}px, ${Math.round(Math.max(62, Math.min(innerHeight - h - 8, y + (touch ? 64 : 24))))}px)`;
+}
+addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { pointerPx.x = e.clientX; pointerPx.y = e.clientY; placeTag(); } });
 function updateHover() {
   hover.dirty = false;
   if (touch) hover.ndc.set(0, 0);                      // on a phone the reticle at screen centre is the aim
@@ -718,6 +734,19 @@ help.textContent = touch ? 'Drag to look. Lower-left: move; ▲ ▼ rise and des
   : 'Drag to look · WASD to fly (Space / Shift up / down, Ctrl fast) · click a cluster to shrink into it · M layout: packed / map spaced / map (C shapes, O points, G grid) · B cube leaves · H hunt · K knobs · 1–9, 0 clustering · MONET: N next world (keeps your place), J leaf size, Esc back up';
 let helpGone = false; function dismissHelp() { if (helpGone) return; helpGone = true; setTimeout(() => help.classList.add('gone'), 5000); }
 
+// ---- HUD and ship ---------------------------------------------------------------------------------------------------
+document.body.classList.toggle('hud', state.hud);
+const ship = createShip({ camera, scene }); ship.setVisible(state.ship);
+let leftAt = 0;                         // when you last came out of something: the ship does not breach again at once
+const shipRay = new THREE.Ray(), lastShipPos = new THREE.Vector3().copy(camera.position);
+/** the ship breaches what its nose touches while you are flying forwards */
+function shipContact(dt) {
+  const moved = forward.copy(camera.position).sub(lastShipPos); lastShipPos.copy(camera.position);
+  if (!state.ship || transition || glide || sheet.open || performance.now() - leftAt < 1500 || dt <= 0) return;
+  camera.getWorldDirection(shipRay.direction); if (moved.dot(shipRay.direction) / dt < 4) return;            // only when moving forwards
+  shipRay.origin.copy(camera.position); const hit = top.pick(shipRay, ship.reach); if (hit) enter(hit);
+}
+
 // ---- frame -----------------------------------------------------------------------------------------------------------
 const local = new THREE.Vector3(), forward = new THREE.Vector3(), lastCam = new THREE.Vector3(), lastQuat = new THREE.Quaternion();
 let frame = 0, fpsFrames = 0, fpsTime = 0, fps = 0, wasHeld = false;
@@ -737,6 +766,7 @@ stage.onFrame((dt, time) => {
     fly.speed = state.speed * Math.min(8, Math.max(1, gap / (state.spread * 0.12)));
   }
   fly.update(dt);
+  ship.update(dt, time); shipContact(dt);
   const pxPerUnit = stage.renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
   top.update(dt, time, camera, pxPerUnit, worldRoot);
   if (transition && transition.held !== wasHeld) { wasHeld = transition.held; refreshPlace(); }

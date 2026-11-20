@@ -1,0 +1,46 @@
+/** ship: a small craft you fly from behind (third person). It hangs in front of the camera, a little below the line of
+ *  sight, banks into turns and tips with the nose, and its engines brighten with speed. It is drawn in the scene, so
+ *  things nearer than it hide it. Does not own flight or what happens on contact: main.js asks `reach` how far ahead
+ *  of the camera its nose is and breaches whatever that touches. */
+import * as THREE from 'three';
+
+export function createShip({ camera, scene }) {
+  const group = new THREE.Group(), body = new THREE.Group(); group.add(body);
+  const hull = new THREE.MeshLambertMaterial({ color: 0xcfd6dc, flatShading: true }), dark = new THREE.MeshLambertMaterial({ color: 0x39424d, flatShading: true }), trim = new THREE.MeshLambertMaterial({ color: 0xffa13a, flatShading: true });
+  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); body.add(m); return m; };
+  add(new THREE.ConeGeometry(0.42, 2.6, 6), hull, 0, 0, -0.5, -Math.PI / 2);                     // nose and fuselage, pointing away from you
+  add(new THREE.BoxGeometry(0.62, 0.34, 1.5), hull, 0, 0, 0.75);
+  add(new THREE.BoxGeometry(0.3, 0.2, 0.7), dark, 0, 0.24, 0.1);                                    // canopy
+  for (const sx of [-1, 1]) {
+    const wing = new THREE.Shape(); wing.moveTo(0, 0); wing.lineTo(1.9, 0.75); wing.lineTo(1.9, 1.15); wing.lineTo(0, 1.3); wing.closePath();
+    const w = add(new THREE.ExtrudeGeometry(wing, { depth: 0.07, bevelEnabled: false }), hull, sx * 0.26, -0.03, 0.15, Math.PI / 2, 0, 0); w.scale.x = sx;
+    add(new THREE.BoxGeometry(0.08, 0.5, 0.6), trim, sx * 2.05, 0.12, 1.15);                        // wing-tip fins
+    add(new THREE.CylinderGeometry(0.16, 0.2, 0.9, 8), dark, sx * 0.5, -0.02, 1.35, Math.PI / 2);   // engines
+  }
+  const glowMat = new THREE.MeshBasicMaterial({ color: 0x7fe6ff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+  const flames = [-1, 1].map(sx => { const f = new THREE.Mesh(new THREE.ConeGeometry(0.15, 1, 8), glowMat); f.position.set(sx * 0.5, -0.02, 2.2); f.rotation.x = Math.PI / 2; body.add(f); return f; });
+  // its own light, so it reads the same wherever you are (nothing else in the scene uses lights)
+  const sun = new THREE.DirectionalLight(0xfff4e0, 2.2), sky = new THREE.HemisphereLight(0x9fd0ff, 0x1a1410, 1.1); sun.position.set(-2, 4, 3);
+  const AHEAD = 11, BELOW = 2.1, LENGTH = 3;
+  group.position.set(0, -BELOW, -AHEAD); group.visible = false; camera.add(group, sun); sun.target = group; scene.add(sky);
+  const last = new THREE.Quaternion().copy(camera.quaternion), lastPos = camera.position.clone(), d = new THREE.Quaternion(), e = new THREE.Euler(); let roll = 0, pitch = 0, yaw = 0, thrust = 0;
+  return {
+    object: group,
+    /** how far ahead of the camera the nose is */
+    reach: AHEAD + LENGTH * 0.6,
+    setVisible(v) { group.visible = v; sun.visible = v; sky.visible = v; },
+    get visible() { return group.visible; },
+    update(dt, time) {
+      if (!group.visible || dt <= 0) return;
+      d.copy(last).invert().multiply(camera.quaternion); e.setFromQuaternion(d, 'YXZ'); last.copy(camera.quaternion);          // how you turned this frame
+      const speed = camera.position.distanceTo(lastPos) / dt; lastPos.copy(camera.position);
+      const k = Math.min(1, dt * 7), turn = Math.max(-1, Math.min(1, e.y / dt * 0.55)), nose = Math.max(-1, Math.min(1, e.x / dt * 0.45));
+      roll += (turn * 0.75 - roll) * k; yaw += (turn * 0.3 - yaw) * k; pitch += (nose * 0.4 - pitch) * k; thrust += (Math.min(1, speed / 240) - thrust) * Math.min(1, dt * 4);
+      body.rotation.set(pitch, yaw, roll);
+      body.position.set(-yaw * 1.4, Math.sin(time * 1.3) * 0.05 + pitch * 0.8, 0);                 // it slides a little into the turn, and never sits quite still
+      for (const f of flames) { f.scale.set(1, 0.5 + 2.6 * thrust + 0.15 * Math.sin(time * 40 + f.position.x * 9), 1); f.position.z = 1.8 + f.scale.y * 0.5; }
+      glowMat.opacity = 0.5 + 0.5 * thrust;
+    },
+    dispose() { camera.remove(group, sun); scene.remove(sky); },
+  };
+}

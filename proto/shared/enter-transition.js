@@ -166,7 +166,7 @@ export function createEnterTransition({ stage, containers, hit, interior: buildI
         }
         look.lookAt(out, C, UP);
         camPlayer.copy(camera.position);
-        setPath(out, now, new THREE.Quaternion().setFromRotationMatrix(look), camera.quaternion.clone(), hitU);
+        setPath(out, now, keepHeading ? camera.quaternion.clone() : new THREE.Quaternion().setFromRotationMatrix(look), camera.quaternion.clone(), hitU);      // keepHeading: flying out forwards, you keep facing forwards
         t = 1;
       }
       dir = -1; setState('exiting');
