@@ -23,12 +23,23 @@ export function createShip({ camera, scene }) {
   const sun = new THREE.DirectionalLight(0xfff4e0, 2.2), sky = new THREE.HemisphereLight(0x9fd0ff, 0x1a1410, 1.1); sun.position.set(-2, 4, 3);
   const AHEAD = 11, BELOW = 2.1, LENGTH = 3;
   group.position.set(0, -BELOW, -AHEAD); group.visible = false; camera.add(group, sun); sun.target = group; scene.add(sky);
+  // the laser: a beam from the nose to whatever the ship points at, drawn only while there is something there
+  const beamMat = new THREE.MeshBasicMaterial({ color: 0xff7a3a, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+  const haloMat = new THREE.MeshBasicMaterial({ color: 0xff4a1c, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+  const unit = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true); unit.rotateX(Math.PI / 2); unit.translate(0, 0, 0.5);             // from the origin, one unit along +z (the way lookAt points an object)
+  const beam = new THREE.Group(), core = new THREE.Mesh(unit, beamMat), halo = new THREE.Mesh(unit, haloMat), spot = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), beamMat);
+  beam.add(core, halo); beam.visible = false; spot.visible = false; for (const m of [core, halo, spot]) { m.frustumCulled = false; m.renderOrder = 8; } camera.add(beam, spot);
+  const NOSE = new THREE.Vector3(0, -2.1, -11 - 1.9), target = new THREE.Vector3(), local = new THREE.Vector3(); let lit = false;
   const last = new THREE.Quaternion().copy(camera.quaternion), lastPos = camera.position.clone(), d = new THREE.Quaternion(), e = new THREE.Euler(); let roll = 0, pitch = 0, yaw = 0, thrust = 0;
   return {
     object: group,
     /** how far ahead of the camera the nose is */
     reach: AHEAD + LENGTH * 0.6,
-    setVisible(v) { group.visible = v; sun.visible = v; sky.visible = v; },
+    setVisible(v) { group.visible = v; sun.visible = v; sky.visible = v; if (!v) { lit = false; beam.visible = spot.visible = false; } },
+    /** where the laser leaves the ship (world), and the way it points: straight ahead */
+    aim(ray) { camera.updateWorldMatrix(true, false); ray.origin.copy(NOSE).applyMatrix4(camera.matrixWorld); camera.getWorldDirection(ray.direction); return ray; },
+    /** point the laser at a place in the world, or (null) switch it off */
+    setLaser(point) { lit = !!point && group.visible; if (lit) target.copy(point); else beam.visible = spot.visible = false; },
     get visible() { return group.visible; },
     update(dt, time) {
       if (!group.visible || dt <= 0) return;
@@ -40,6 +51,12 @@ export function createShip({ camera, scene }) {
       body.position.set(-yaw * 1.4, Math.sin(time * 1.3) * 0.05 + pitch * 0.8, 0);                 // it slides a little into the turn, and never sits quite still
       for (const f of flames) { f.scale.set(1, 0.5 + 2.6 * thrust + 0.15 * Math.sin(time * 40 + f.position.x * 9), 1); f.position.z = 1.8 + f.scale.y * 0.5; }
       glowMat.opacity = 0.5 + 0.5 * thrust;
+      if (lit) {                                           // redrawn every frame from the nose to the place, in the camera's own space
+        camera.updateWorldMatrix(true, false); local.copy(target); camera.worldToLocal(local);
+        const len = local.distanceTo(NOSE); beam.position.copy(NOSE); beam.lookAt(target); const flick = 0.85 + 0.15 * Math.sin(time * 47);        // (lookAt takes a place in the world)
+        core.scale.set(0.035, 0.035, len); halo.scale.set(0.12 * flick, 0.12 * flick, len); beam.visible = len > 0.5;
+        spot.position.copy(local); spot.scale.setScalar(Math.max(0.12, len * 0.012) * flick); spot.visible = beam.visible;
+      }
     },
     dispose() { camera.remove(group, sun); scene.remove(sky); },
   };

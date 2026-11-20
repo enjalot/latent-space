@@ -137,7 +137,7 @@ const isInside = () => transition?.state === 'inside';
 fly = createFlyControls({ camera, domElement: canvas, speed: state.speed, onTap(ndc) {
   dismissHelp();
   if (sheet.open || glide) return;
-  raycaster.setFromCamera(ndc, camera);
+  aimRay(ndc);                                         // with the ship, a click acts on what the laser points at
   if (!transition) { const hit = top.pick(raycaster.ray); if (hit) enter(hit);
     else if (backdrop) {                                              // through the wall: another container of the world outside
       const o = raycaster.ray.origin.clone().sub(backdrop.group.position).divideScalar(backdrop.sigma), far = backdrop.top.pick(new THREE.Ray(o, raycaster.ray.direction.clone()));
@@ -449,7 +449,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyJ' && isMonet() && world.top.parent) goMonet(bundleOf(world.name) === 'world-monet-v1-leaf16' ? 'world-monet-v1-leaf18' : 'world-monet-v1-leaf16');
   if (e.code === 'Enter') {
     if (sheet.open || glide) return;
-    if (!transition && hover.global >= 0) { raycaster.setFromCamera(hover.ndc, camera); const hit = top.pick(raycaster.ray); if (hit) enter(hit); }
+    if (!transition && hover.global >= 0) { aimRay(hover.ndc); const hit = top.pick(raycaster.ray); if (hit) enter(hit); }
     else if (isInside() && hover.leaf >= 0) openLeaf(hover.leaf);
   }
   if (e.code === 'KeyH') knobs.set('hunt', !state.hunt);
@@ -539,7 +539,7 @@ knobs.onChange((key) => {
   if (key === 'stats') $('stats').hidden = !state.stats;
   if (key === 'peek') syncPeek();
   if (key === 'hud') { document.body.classList.toggle('hud', state.hud); top.setAim(hover.global); refreshAim(); }
-  if (key === 'ship') { ship.setVisible(state.ship); cell?.setShipRange(state.ship ? ship.reach + 4 : 0); placeTag(); }
+  if (key === 'ship') { ship.setVisible(state.ship); hover.dirty = true; cell?.setShipRange(state.ship ? ship.reach + 4 : 0); placeTag(); }
   if (key === 'bigLeaf') { cell?.setField(); hover.dirty = true; }
   if (key === 'speedIn' && isInside()) fly.speed = state.speedIn;
   if (key === 'naming') { applyNaming(world, state.naming); for (const t of tagPool) t.key = null; refreshPlace(); if (transition) topDirty = true; else buildTop(); }
@@ -619,12 +619,15 @@ addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { pointerP
 function updateHover() {
   hover.dirty = false;
   if (touch) hover.ndc.set(0, 0);                      // on a phone the reticle at screen centre is the aim
-  raycaster.setFromCamera(hover.ndc, camera);
-  let global = -1, item = -1, leaf = -1, kin = null, beyond = -1;
+  aimRay(hover.ndc);                                   // with the ship: wherever its laser points, not the pointer
+  let global = -1, item = -1, leaf = -1, kin = null, beyond = -1, at = null;      // at: the place in the world that is aimed at
   if (!sheet.open && !glide) {
-    if (!transition) { const hit = top.pick(raycaster.ray, 2400); if (hit) global = hit.global; }
-    else if (isInside() && cell) { const hit = cell.pick(raycaster.ray); if (hit) { item = hit.index; leaf = hit.leaf; } else { if (state.kin) kin = cell.pickKin(raycaster.ray); if (!kin && top.wrap) { const far = top.pick(raycaster.ray); if (far) beyond = far.global; } } }
+    if (!transition) { const hit = top.pick(raycaster.ray, 2400); if (hit) { global = hit.global; at = hit.point; } }
+    else if (isInside() && cell) { const hit = cell.pick(raycaster.ray);
+      if (hit) { item = hit.index; leaf = hit.leaf; const b = cell.leafBox?.(leaf); if (b) { at = new THREE.Vector3(...b.centre); cell.object.localToWorld(at); const back = raycaster.ray.direction.clone().multiplyScalar(-b.side * 0.5 * cell.object.matrixWorld.getMaxScaleOnAxis()); at.add(back); } }
+      else { if (state.kin) kin = cell.pickKin(raycaster.ray); if (!kin && top.wrap) { const far = top.pick(raycaster.ray); if (far) { beyond = far.global; at = far.point; } } } }
   }
+  if (state.ship) { ship.setLaser(at); if (at) hover.ndc.copy(at.clone().project(camera)); }      // the pictures of a leaf fly out from where the laser lands
   if (beyond !== (hover.beyond ?? -1)) { hover.beyond = beyond; top.setAim(beyond); refreshAim(); }
   if (global === hover.global && item === hover.item && kin === hover.kin) return;
   if (global !== hover.global && !transition) { top.setAim(global); if (state.surface === 'sharp' && global >= 0) loadMosaic(world, top.items[global].cluster).catch(() => {}); }
@@ -751,6 +754,9 @@ const help = $('help');
 help.textContent = touch ? 'Drag to look. Lower-left: move; ▲ ▼ rise and descend. Tap a cluster to shrink into it; tap a picture inside to open its leaf.'
   : 'Drag to look · WASD to fly (Space / Shift up / down, Ctrl fast) · click a cluster to shrink into it · M layout: packed / map spaced / map (C shapes, O points, G grid) · B cube leaves · H hunt · K knobs · 1–9, 0 clustering · MONET: N next world (keeps your place), J leaf size, Esc back up';
 let helpGone = false; function dismissHelp() { if (helpGone) return; helpGone = true; setTimeout(() => help.classList.add('gone'), 5000); }
+
+/** the ray that aims: from the ship's nose straight ahead when the ship is on, otherwise through a point on the screen */
+function aimRay(ndc) { if (state.ship) ship.aim(raycaster.ray); else raycaster.setFromCamera(ndc, camera); return raycaster.ray; }
 
 // ---- HUD and ship ---------------------------------------------------------------------------------------------------
 document.body.classList.toggle('hud', state.hud);

@@ -560,3 +560,14 @@ layout, `03` near look, `04` breach at t = 0 … 1 and exit, `05` interiors, `06
   carried anywhere, and your speed eases from the inside speed to the open-space one over 3.5 s. Measured: exit 0.9 s,
   no turn.
 - Signs always face you. `fly speed inside` defaults to 45 m/s.
+
+## 2026-11-20 (third round): the ship's laser is the cursor
+
+- With the ship on, what is aimed at is whatever lies straight ahead of the ship's nose (`aimRay`, `ship.aim`), not
+  what is under the pointer: cluster tags, the shimmer, the leaf pictures ring and the "+N more" plate all follow it.
+  A click anywhere acts on that target (enter the cluster, open the leaf, hop through the wall).
+- The laser is drawn only while it lands on something: a beam from the nose to the place, with a spot there
+  (`ship.setLaser`). The leaf pictures fly out from where it lands.
+- With the ship off, the pointer aims as before.
+- Checked in Chrome on studio: pointer parked in a corner, the ship's target was named and entered; turning away
+  cleared the tag and the beam; inside, leaves ahead of the ship opened their ring.
