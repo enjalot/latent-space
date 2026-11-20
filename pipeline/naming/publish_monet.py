@@ -5,9 +5,10 @@
   proto-aux/names/world-monet-v1-leaf{16,18}/sub/<id>/names.json  a container's sub-containers (run monet-l2), with
                                                                   parent: the container's own name
 
-  python publish_monet.py
+  python publish_monet.py              the 19.3M worlds
+  python publish_monet.py monet104     the 103.6M worlds (runs monet104-l1, monet104-l2)
 """
-import json
+import json, sys
 from pathlib import Path
 
 NAMING = Path('/data2/hunt-lab/naming'); ROOT = Path('/data2/hunt-lab/cluster'); AUX = ROOT / 'proto-aux' / 'names'
@@ -28,15 +29,22 @@ def write(world, top, names, models, parent=None):
     return len(miss)
 
 
-e150, m0 = run('monet-e150'); l1, m1 = run('monet-l1'); l2, m2 = run('monet-l2')
-if e150:
-    print('world-monet-v0 missing', write('world-monet-v0', json.loads((ROOT / 'world-monet-v0' / 'top.json').read_text()), e150, m0))
-for b in ('world-monet-v1-leaf16', 'world-monet-v1-leaf18'):
-    top = json.loads((ROOT / b / 'top.json').read_text())
-    if l1: print(b, 'containers missing', write(b, top, l1, m1))
-    if l2:
-        miss = 0
-        for c in top['clusters']:
-            sub = json.loads((ROOT / b / 'sub' / str(c['id']) / 'top.json').read_text())
-            miss += write(f"{b}/sub/{c['id']}", sub, l2, m2, parent=(l1 or {}).get(c['id'], {}).get('name'))
-        print(b, 'sub-containers missing', miss)
+def three_levels(bundles, l1, m1, l2, m2):
+    for b in bundles:
+        top = json.loads((ROOT / b / 'top.json').read_text())
+        if l1: print(b, 'containers missing', write(b, top, l1, m1))
+        if l2:
+            miss = 0
+            for c in top['clusters']:
+                sub = json.loads((ROOT / b / 'sub' / str(c['id']) / 'top.json').read_text())
+                miss += write(f"{b}/sub/{c['id']}", sub, l2, m2, parent=(l1 or {}).get(c['id'], {}).get('name'))
+            print(b, 'sub-containers missing', miss)
+
+
+if 'monet104' in sys.argv[1:]:                    # the 103.6M worlds: runs monet104-l1 and monet104-l2
+    l1, m1 = run('monet104-l1'); l2, m2 = run('monet104-l2'); three_levels(('world-monet-104m-leaf18', 'world-monet-104m-leaf20'), l1, m1, l2, m2)
+else:
+    e150, m0 = run('monet-e150'); l1, m1 = run('monet-l1'); l2, m2 = run('monet-l2')
+    if e150:
+        print('world-monet-v0 missing', write('world-monet-v0', json.loads((ROOT / 'world-monet-v0' / 'top.json').read_text()), e150, m0))
+    three_levels(('world-monet-v1-leaf16', 'world-monet-v1-leaf18'), l1, m1, l2, m2)
