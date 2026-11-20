@@ -592,3 +592,16 @@ layout, `03` near look, `04` breach at t = 0 … 1 and exit, `05` interiors, `06
   pattern within a distance of you that grows from just ahead of the ship to the whole wrap. The prototype's ship is
   drawn in every panel (`ship` toggle).
 - Not done: a Tripo3D model for the ship (no key on this machine); the dither is in the gallery only.
+
+## 2026-11-20 (sixth round): the ship is a Tripo3D research vessel
+
+- `assets/research-ship.glb` (2.96 MB, 5,294 triangles, 2048 px base colour): Tripo3D text-to-model `v3.1-20260211`
+  with `smart_low_poly` and `face_limit` 5500 (came back at 8,558 triangles), then `mesh/decimate` `v3.0` to 5500.
+  65 credits in all. Prompt, task ids and both files: `gsv:/data2/hunt-lab/ship/`. API: `https://openapi.tripo3d.ai/v3`
+  (docs moved to developers.tripo3d.ai), key `TRIPO3D_API_KEY` in `gsv:~/code/.env`.
+- `ship.js` loads it with the vendored `GLTFLoader` (added to `proto/shared/vendor/three/addons`, three 0.185.1), nose
+  to -z, 4.2 m long, drawn unlit with its texture lifted 1.9× (its paint is a mid grey and there is no environment for
+  the metal to reflect). The built-in craft shows until it arrives, and stays if it fails. `deploy.sh` copies `assets/`
+  into each versioned directory.
+- 100M MONET worlds: names from the pipeline are published for both leaf sizes (146 containers, 2,078 sub-containers,
+  all distinct; sub-containers $0.57 for names).

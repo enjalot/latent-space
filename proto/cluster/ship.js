@@ -3,6 +3,11 @@
  *  things nearer than it hide it. Does not own flight or what happens on contact: main.js asks `reach` how far ahead
  *  of the camera its nose is and breaches whatever that touches. */
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+// The research vessel: generated with Tripo3D (text to model v3.1, smart low poly, then retopology to 5,294 triangles;
+// records in gsv:/data2/hunt-lab/ship/). Its long axis is x, nose toward +x, about 1 unit long.
+const MODEL = new URL('./assets/research-ship.glb', import.meta.url).href, LENGTH_M = 4.2;
 
 export function createShip({ camera, scene }) {
   const group = new THREE.Group(), body = new THREE.Group(); group.add(body);
@@ -17,8 +22,17 @@ export function createShip({ camera, scene }) {
     add(new THREE.BoxGeometry(0.08, 0.5, 0.6), trim, sx * 2.05, 0.12, 1.15);                        // wing-tip fins
     add(new THREE.CylinderGeometry(0.16, 0.2, 0.9, 8), dark, sx * 0.5, -0.02, 1.35, Math.PI / 2);   // engines
   }
+  const drawn = body.children.slice();                 // the built-in craft: shown until the model arrives, and if it never does
   const glowMat = new THREE.MeshBasicMaterial({ color: 0x7fe6ff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
   const flames = [-1, 1].map(sx => { const f = new THREE.Mesh(new THREE.ConeGeometry(0.15, 1, 8), glowMat); f.position.set(sx * 0.5, -0.02, 2.2); f.rotation.x = Math.PI / 2; body.add(f); return f; });
+  const flameZ = { v: 1.8 };
+  new GLTFLoader().load(MODEL, g => {
+    const m = g.scene, box = new THREE.Box3().setFromObject(m), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
+    const holder = new THREE.Group(); m.position.sub(mid); holder.add(m); holder.rotation.y = Math.PI / 2; holder.scale.setScalar(LENGTH_M / size.x);      // +x (its nose) to -z (ahead of you)
+    m.traverse(o => { if (o.isMesh) { o.frustumCulled = false; if (o.material?.map) o.material = new THREE.MeshBasicMaterial({ map: o.material.map, fog: false, color: new THREE.Color(1.9, 1.9, 1.9) });   /* its paint is a mid grey: lifted so the white panels read as white */ } });      // drawn as painted: its texture already carries its shading, and there is no environment here for a metal to reflect
+    for (const d of drawn) d.visible = false; body.add(holder);
+    flames.forEach((f, i) => { f.visible = true; f.position.x = (i ? 1 : -1) * LENGTH_M * 0.2; f.position.y = 0; }); flameZ.v = LENGTH_M * 0.5;
+  }, undefined, err => console.warn('ship model unavailable, keeping the built-in craft', err?.message || err));
   // its own light, so it reads the same wherever you are (nothing else in the scene uses lights)
   const sun = new THREE.DirectionalLight(0xfff4e0, 2.2), sky = new THREE.HemisphereLight(0x9fd0ff, 0x1a1410, 1.1); sun.position.set(-2, 4, 3);
   const AHEAD = 11, BELOW = 2.1, LENGTH = 3;
@@ -49,7 +63,7 @@ export function createShip({ camera, scene }) {
       roll += (turn * 0.75 - roll) * k; yaw += (turn * 0.3 - yaw) * k; pitch += (nose * 0.4 - pitch) * k; thrust += (Math.min(1, speed / 240) - thrust) * Math.min(1, dt * 4);
       body.rotation.set(pitch, yaw, roll);
       body.position.set(-yaw * 1.4, Math.sin(time * 1.3) * 0.05 + pitch * 0.8, 0);                 // it slides a little into the turn, and never sits quite still
-      for (const f of flames) { f.scale.set(1, 0.5 + 2.6 * thrust + 0.15 * Math.sin(time * 40 + f.position.x * 9), 1); f.position.z = 1.8 + f.scale.y * 0.5; }
+      for (const f of flames) { f.scale.set(1, 0.5 + 2.6 * thrust + 0.15 * Math.sin(time * 40 + f.position.x * 9), 1); f.position.z = flameZ.v + f.scale.y * 0.5; }
       glowMat.opacity = 0.5 + 0.5 * thrust;
       if (lit) {                                           // redrawn every frame from the nose to the place, in the camera's own space
         camera.updateWorldMatrix(true, false); local.copy(target); camera.worldToLocal(local);
