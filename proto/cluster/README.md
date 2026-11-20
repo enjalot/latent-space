@@ -571,3 +571,12 @@ layout, `03` near look, `04` breach at t = 0 … 1 and exit, `05` interiors, `06
 - With the ship off, the pointer aims as before.
 - Checked in Chrome on studio: pointer parked in a corner, the ship's target was named and entered; turning away
   cleared the tag and the beam; inside, leaves ahead of the ship opened their ring.
+
+## 2026-11-20 (fourth round): a straight laser, and aiming in step with the fade
+
+- The laser lands exactly where the ship's ray meets the cube or cluster, not on its middle, so the beam is always
+  straight ahead.
+- A leaf can be aimed at for exactly as long as it is drawn. Before, a leaf stopped being aimable part-way through its
+  fade (at the ship range, and at 85% of the size threshold) while still visible, and the laser passed through it to
+  the one behind. Now the pick uses the points where the fade finishes (85% of the ship range for the near side,
+  100% of the size threshold), and measures from the camera, as the shader does, not from the ship's nose.

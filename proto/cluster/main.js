@@ -624,7 +624,7 @@ function updateHover() {
   if (!sheet.open && !glide) {
     if (!transition) { const hit = top.pick(raycaster.ray, 2400); if (hit) { global = hit.global; at = hit.point; } }
     else if (isInside() && cell) { const hit = cell.pick(raycaster.ray);
-      if (hit) { item = hit.index; leaf = hit.leaf; const b = cell.leafBox?.(leaf); if (b) { at = new THREE.Vector3(...b.centre); cell.object.localToWorld(at); const back = raycaster.ray.direction.clone().multiplyScalar(-b.side * 0.5 * cell.object.matrixWorld.getMaxScaleOnAxis()); at.add(back); } }
+      if (hit) { item = hit.index; leaf = hit.leaf; at = raycaster.ray.origin.clone().addScaledVector(raycaster.ray.direction, hit.distance); }      // exactly where the ray meets the cube: the laser stays straight
       else { if (state.kin) kin = cell.pickKin(raycaster.ray); if (!kin && top.wrap) { const far = top.pick(raycaster.ray); if (far) { beyond = far.global; at = far.point; } } } }
   }
   if (state.ship) { ship.setLaser(at); if (at) hover.ndc.copy(at.clone().project(camera)); }      // the pictures of a leaf fly out from where the laser lands

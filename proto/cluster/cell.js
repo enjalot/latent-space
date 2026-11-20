@@ -279,9 +279,10 @@ export async function createCell({ world, cluster, item, top, topAtlas, round, k
     finally { inflight--; }
   }
   const local = new THREE.Vector3(), inv = new THREE.Matrix4(), near = [];
+  const camL = new THREE.Vector3(); let haveCam = false;      // where the camera was, in interior space, last frame: fading is measured from the camera, wherever a ray starts
   let viewK = 1.43;                     // 1 / tan(half the field of view), kept from the last frame for pick()
   function cameraLocal(camera, out) {
-    viewK = camera.projectionMatrix.elements[5];
+    viewK = camera.projectionMatrix.elements[5]; camL.copy(camera.position).applyMatrix4(inv); haveCam = true;
     object.updateWorldMatrix(true, false); inv.copy(object.matrixWorld).invert();
     return out.copy(camera.position).applyMatrix4(inv);
   }
@@ -371,10 +372,10 @@ export async function createCell({ world, cluster, item, top, topAtlas, round, k
         object.updateWorldMatrix(true, false); inv.copy(object.matrixWorld).invert();
         ray.o.copy(worldRay.origin).applyMatrix4(inv); ray.d.copy(worldRay.origin).add(worldRay.direction).applyMatrix4(inv).sub(ray.o);
         const metres = object.matrixWorld.getMaxScaleOnAxis();
-        const tooBig = nearField.value * 0.85 * 2 / (viewK * Math.min(knobs.pointSize / 0.45, 1.25));        // side / distance beyond which a cube has all but vanished: it cannot be clicked
+        const tooBig = nearField.value * 2 / (viewK * Math.min(knobs.pointSize / 0.45, 1.25));        // side / distance at which a cube has faded out completely: only then can it no longer be aimed at (the same numbers as the shader's fade)
         for (let l = 0; l < L; l++) {
           const h = cubeSide[l] / 2; if (!h) continue; let t0 = -Infinity, t1 = Infinity;
-          const q = leafItem[l] * 3, far = Math.hypot(positions[q] - ray.o.x, positions[q + 1] - ray.o.y, positions[q + 2] - ray.o.z); if (cubeSide[l] > tooBig * far || (shipRange.value > 0 && (far - cubeSide[l] / 2) * metres < shipRange.value)) continue;
+          const q = leafItem[l] * 3, eye = haveCam ? camL : ray.o, far = Math.hypot(positions[q] - eye.x, positions[q + 1] - eye.y, positions[q + 2] - eye.z); if (cubeSide[l] > tooBig * far || (shipRange.value > 0 && (far - cubeSide[l] * Math.min(knobs.pointSize / 0.45, 1.25) / 2) * metres < shipRange.value * 0.85)) continue;
           for (const a of ['x', 'y', 'z']) {
             const c = positions[leafItem[l] * 3 + (a === 'x' ? 0 : a === 'y' ? 1 : 2)], o = ray.o[a] - c, d = ray.d[a];
             if (Math.abs(d) < 1e-12) { if (Math.abs(o) > h) { t0 = Infinity; break; } continue; }
