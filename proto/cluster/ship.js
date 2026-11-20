@@ -5,9 +5,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-// The research vessel: generated with Tripo3D (text to model v3.1, smart low poly, then retopology to 5,294 triangles;
+// The research vessel: generated with Tripo3D (text to model P2-20260801, 5,060 triangles;
 // records in gsv:/data2/hunt-lab/ship/). Its long axis is x, nose toward +x, about 1 unit long.
-const MODEL = new URL('./assets/research-ship.glb', import.meta.url).href, LENGTH_M = 4.2;
+const MODEL = new URL('./assets/research-ship.glb', import.meta.url).href, LENGTH_M = 3.4;
 
 export function createShip({ camera, scene }) {
   const group = new THREE.Group(), body = new THREE.Group(); group.add(body);
@@ -29,9 +29,9 @@ export function createShip({ camera, scene }) {
   new GLTFLoader().load(MODEL, g => {
     const m = g.scene, box = new THREE.Box3().setFromObject(m), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
     const holder = new THREE.Group(); m.position.sub(mid); holder.add(m); holder.rotation.y = Math.PI / 2; holder.scale.setScalar(LENGTH_M / size.x);      // +x (its nose) to -z (ahead of you)
-    m.traverse(o => { if (o.isMesh) { o.frustumCulled = false; if (o.material?.map) o.material = new THREE.MeshBasicMaterial({ map: o.material.map, fog: false, color: new THREE.Color(1.9, 1.9, 1.9) });   /* its paint is a mid grey: lifted so the white panels read as white */ } });      // drawn as painted: its texture already carries its shading, and there is no environment here for a metal to reflect
+    m.traverse(o => { if (o.isMesh) { o.frustumCulled = false; if (o.material?.map) o.material = new THREE.MeshBasicMaterial({ map: o.material.map, fog: false, color: new THREE.Color(1.15, 1.15, 1.15) });   /* drawn as painted, a touch brighter */ } });      // drawn as painted: its texture already carries its shading, and there is no environment here for a metal to reflect
     for (const d of drawn) d.visible = false; body.add(holder);
-    flames.forEach((f, i) => { f.visible = true; f.position.x = (i ? 1 : -1) * LENGTH_M * 0.2; f.position.y = 0; }); flameZ.v = LENGTH_M * 0.5;
+    flames.forEach((f, i) => { f.visible = true; f.position.x = (i ? 1 : -1) * LENGTH_M * 0.385; f.position.y = 0; }); flameZ.v = LENGTH_M * 0.5;
   }, undefined, err => console.warn('ship model unavailable, keeping the built-in craft', err?.message || err));
   // its own light, so it reads the same wherever you are (nothing else in the scene uses lights)
   const sun = new THREE.DirectionalLight(0xfff4e0, 2.2), sky = new THREE.HemisphereLight(0x9fd0ff, 0x1a1410, 1.1); sun.position.set(-2, 4, 3);

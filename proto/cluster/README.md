@@ -605,3 +605,12 @@ layout, `03` near look, `04` breach at t = 0 … 1 and exit, `05` interiors, `06
   into each versioned directory.
 - 100M MONET worlds: names from the pipeline are published for both leaf sizes (146 containers, 2,078 sub-containers,
   all distinct; sub-containers $0.57 for names).
+
+## 2026-11-20 (seventh round): a cleaner ship
+
+- The first ship (H-series `smart_low_poly` plus retopology) was lumpy and lopsided. Replaced by a `P2-20260801`
+  generation (Tripo's clean-topology model for hard-surface game assets) with a prompt asking for flat machined panels,
+  crisp edges and mirrored engine nacelles: 5,060 triangles straight from the model, no retopology, 6.5 MB.
+  Mirror error left to right: median 1.2% of the ship's length. Three candidates were made (`p2-a` used, `p2-b`, `p1`;
+  `gsv:/data2/hunt-lab/ship/`, previews in `previews2.png`). Cost: 120 credits per P2 with `detailed` textures, 50 for P1.
+- Drawn 3.4 m long, texture at 1.15×.
