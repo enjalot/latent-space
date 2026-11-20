@@ -75,10 +75,11 @@ export function createSignposts({ items, onName = it => it.cluster.label }) {
     update(dt, camera) {
       object.updateWorldMatrix(true, false); cam.copy(camera.position); object.worldToLocal(cam);
       signs.forEach((s, i) => {
-        const want = i === hot ? 1 : 0; if (s.turn === want && !want) return;
-        s.turn += (want - s.turn) * (1 - Math.exp(-dt * 7)); if (Math.abs(want - s.turn) < 0.002) s.turn = want;
-        p.copy(s.plate.position); look.lookAt(cam, p, up); q.setFromRotationMatrix(look);            // plate's +z toward the camera
-        s.plate.quaternion.slerpQuaternions(s.home, q, s.turn); s.plate.scale.setScalar(1 + 2.4 * s.turn); s.plate.position.y = s.y0 + s.lift * s.turn;
+        const want = i === hot ? 1 : 0;
+        if (s.turn !== want) { s.turn += (want - s.turn) * (1 - Math.exp(-dt * 7)); if (Math.abs(want - s.turn) < 0.002) s.turn = want; }
+        // every sign faces you as you fly by; the aimed one (when signs are what names things) also grows and rises
+        p.copy(s.plate.position); look.lookAt(cam, p, up); s.plate.quaternion.setFromRotationMatrix(look);            // plate's +z toward the camera
+        s.plate.scale.setScalar(1 + 2.4 * s.turn); s.plate.position.y = s.y0 + s.lift * s.turn;
       });
     },
     dispose() { for (const s of signs) s.geo.dispose(); map.dispose(); mat.dispose(); hotMat.dispose(); posts.geometry.dispose(); posts.material.dispose(); },

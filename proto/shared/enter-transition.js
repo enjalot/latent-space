@@ -138,7 +138,7 @@ export function createEnterTransition({ stage, containers, hit, interior: buildI
     /** Animate outside -> inside. */
     play() { dir = 1; setState('entering'); },
     /** Animate inside -> outside: backs out through the wall from wherever the player has flown to. */
-    reverse() {
+    reverse({ stay = false } = {}) {       // stay: you are already through the wall and still flying: hand the world back where you are, without carrying you anywhere
       if (state === 'inside' || t >= 1) {
         // re-anchor the path on the player's current spot so the exit starts exactly here
         worldRoot.updateWorldMatrix(true, false);
@@ -160,9 +160,9 @@ export function createEnterTransition({ stage, containers, hit, interior: buildI
         const hitU = containers.wallAt ? containers.wallAt(index, u, new THREE.Vector3()) : u.multiplyScalar(k), E = hitU.clone().applyMatrix4(M);
         // end outside the wall, but never inside a neighbour (on a lattice 2.6 half-sizes out is the next block)
         let out = null;
-        for (const k of exitDistance != null ? [exitDistance] : [2.6, 2, 1.5, 1.1, 0.8, 0.55, 0.38, 0.26, 0.18, 0.12, 0.06]) {
-          out = E.clone().addScaledVector(nOut, item.size * k);
-          if (exitDistance != null || !containers.containerAt || containers.containerAt(out, 1.08, index) < 0) break;
+        for (const k of stay ? [0] : exitDistance != null ? [exitDistance] : [2.6, 2, 1.5, 1.1, 0.8, 0.55, 0.38, 0.26, 0.18, 0.12, 0.06]) {
+          out = stay ? now.clone() : E.clone().addScaledVector(nOut, item.size * k);
+          if (stay || exitDistance != null || !containers.containerAt || containers.containerAt(out, 1.08, index) < 0) break;
         }
         look.lookAt(out, C, UP);
         camPlayer.copy(camera.position);
@@ -171,6 +171,8 @@ export function createEnterTransition({ stage, containers, hit, interior: buildI
       }
       dir = -1; setState('exiting');
     },
+    /** Change where you will stop (root-local), while still on the way in: the place was not known when the transition began. */
+    setArrive(p) { if (state === 'inside') return; setPath(c0.clone(), p.clone(), q0.clone(), q1.clone(), hitUnit.clone()); apply(); },
     /** Swap the interior while inside (a knob changed what the inside shows). */
     replaceInterior(it) {
       if (interior) { holder.remove(interior.object); interior.dispose?.(); }

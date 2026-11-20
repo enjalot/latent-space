@@ -198,7 +198,7 @@ function enter(hit) {
   document.body.classList.add('travelling');
   t.onState(s => {
     document.body.classList.toggle('inside', s === 'inside');
-    if (s === 'inside') { fly.sync(); fly.speed = state.speedIn; top.fogScale.value = 7; hunt.entered(); net.marks[`cluster ${c.id}`] = net.data - entryBytes;
+    if (s === 'inside') { fly.sync(); fly.speed = state.speedIn; cell?.setShipRange(state.ship ? ship.reach + 4 : 0); top.fogScale.value = 7; hunt.entered(); net.marks[`cluster ${c.id}`] = net.data - entryBytes;
       if (wanted && wanted.cluster === c.index) { const f = wanted; wanted = null; setTimeout(() => showFound(f), 500); } }
     if (s === 'outside') {
       const c0 = camera.position.clone();
@@ -218,7 +218,8 @@ function enter(hit) {
   });
   t.play(); refreshPlace();
 }
-function leave(viaWall = false) { if (!isInside()) return; peek?.hide(); stack.hide(); sheet.close(); exitViaWall = viaWall; cell?.setHover(-1); transition.reverse(); }
+function leave(viaWall = false) { if (!isInside()) return; peek?.hide(); stack.hide(); sheet.close(); exitViaWall = viaWall; cell?.setHover(-1); if (viaWall) easeFrom = performance.now(); transition.reverse({ stay: viaWall }); }
+let easeFrom = -1e9;                    // when you last flew out through a wall: your speed eases from the inside speed up to the open-space one
 $('exit').onclick = () => { if (isInside()) leave(); else if (!transition && world.top.parent) ascend(); };
 // the trail: the first part goes all the way out, the middle part (a container's name) goes out of the sub-container you are in
 $('crumb-top').onclick = () => { if (isInside()) { if (world.top.parent) pending = () => ascend(); leave(); } else if (!transition && world.top.parent) ascend(); };
@@ -277,7 +278,7 @@ const inContainer = (out = new THREE.Vector3()) => out.copy(camera.position).mul
  *  from the sub-containers as they are laid out, so none can be left outside it. (The container's own shell comes from
  *  a different picture of the same things, its grid, and does not fit their layout.)
  *  Inside = for each of 102 directions, no farther out than the farthest sub-container in that direction, plus the air. */
-function convexRoom(subTop) {
+function convexRoom(subTop, anyAtlas) {
   const dirs = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]], N = 96;
   for (let i = 0; i < N; i++) { const y = 1 - 2 * (i + 0.5) / N, r = Math.sqrt(1 - y * y), a = i * 2.399963229728653; dirs.push([Math.cos(a) * r, y, Math.sin(a) * r]); }
   const h = new Float64Array(dirs.length).fill(-Infinity), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
@@ -294,13 +295,16 @@ function convexRoom(subTop) {
     for (let dx = -1; dx <= 1 && !touch; dx++) for (let dy = -1; dy <= 1 && !touch; dy++) for (let dz = -1; dz <= 1; dz++) { const X = x + dx, Y = y + dy, Z = z + dz; if (X >= 0 && Y >= 0 && Z >= 0 && X < G && Y < G && Z < G && solid[at(X, Y, Z)]) { touch = true; break; } }
     if (touch) cells.push(x, y, z, 128); }
   const item = { id: 'room', position: mid, size: G * cell / 2, count: 1, color: [0.5, 0.45, 0.4], glow: 0, seed: 0, vox: { g: G, cells: Uint8Array.from(cells), pad: 1 } };
-  const wall = createVoxels({ items: [item], atlas, tileOf: () => 0, offset: 2, glass: true });
+  const wall = createVoxels({ items: [item], atlas: anyAtlas, tileOf: () => 0, offset: 2, glass: true }); wall.uniforms.uShrink.value = 1;       // one continuous wall, no gaps between its squares
   wall.uniforms.uInside.value = 1; wall.uniforms.uRim.value = 0; wall.uniforms.uTintLod.value = 99; wall.uniforms.uGlass.value = state.glass; wall.uniforms.uFogScale.value = 7;
   wall.uniforms.uWallDark.value.setRGB(0.012, 0.008, 0.007); wall.uniforms.uWallLight.value.setRGB(0.05, 0.036, 0.028);
   // out of the room: past the wall as well (one cell more than the air)
-  return { object: wall.object, uniforms: wall.uniforms, cells: cells.length / 4, cell, span: G * cell, contains: p => inside(p.x, p.y, p.z, cell), dispose() { wall.dispose(); } };
+  return { object: wall.object, uniforms: wall.uniforms, cells: cells.length / 4, cell, span: G * cell, mid: new THREE.Vector3(...mid), contains: p => inside(p.x, p.y, p.z, cell), dispose() { wall.dispose(); } };
 }
 const topError = (what, err) => console.warn(`${what} unavailable`, err.message);
+// a container's sub-world is fetched as soon as you aim at it, so the breach does not have to wait for it
+const subLoads = new Map();
+const loadSub = name => { if (!subLoads.has(name)) subLoads.set(name, loadAll(name).catch(err => { subLoads.delete(name); throw err; })); return subLoads.get(name); };
 function enterContainer(hit) {
   const c = hit.cluster, C = hit.containers;
   camera.near = 0.15; camera.updateProjectionMatrix();
@@ -314,9 +318,20 @@ function enterContainer(hit) {
   let sub = null;
   const t = createEnterTransition({
     stage, containers: C, hit, treatment: state.treatment, duration: Number(state.duration), scale: 6, keepOutside: false, keepHeading: true, exitBack: true, arrive: arrivalFor(hit), innerWall: false,
-    interior: () => loadAll(c.subworld).then(r => {
+    interior: () => loadSub(c.subworld).then(r => {
+      subLoads.delete(c.subworld);
       const subTop = createTop({ world: r.w, atlas: r.a, faceAtlas: r.fa, state, onError: topError }), it = asInterior(subTop);
-      sub = { r, it, subTop }; t.setScale(1 / (it.k * hit.item.size));          // so the sub-containers end at their real size
+      // the room is built now, around the sub-containers, and shown with them through the tear: you fly straight to a
+      // place one cube inside ITS wall, on the line you were flying (or toward its middle, if that line misses it)
+      const room = convexRoom(subTop, r.a); it.object.add(room.object);
+      const P = new THREE.Vector3(...hit.item.position), size = hit.item.size, off = it.object.position;
+      const toSub = X => X.clone().sub(P).divideScalar(size).sub(off).divideScalar(it.k), toRoot = x => x.clone().multiplyScalar(it.k).add(off).multiplyScalar(size).add(P);
+      const from = toSub(savedPose.position), aim = toSub(worldRoot.worldToLocal(hit.point.clone())), p = new THREE.Vector3(); let stop = null;
+      for (const target of [aim, room.mid]) { const dir = target.clone().sub(from), far = dir.length() + room.span * 2; dir.normalize();
+        for (let d = 0; d < far && !stop; d += room.cell / 2) if (room.contains(p.copy(from).addScaledVector(dir, d))) stop = from.clone().addScaledVector(dir, d + room.cell);
+        if (stop) break; }
+      if (stop) t.setArrive(toRoot(stop));
+      sub = { r, it, subTop, room }; t.setScale(1 / (it.k * hit.item.size));          // so the sub-containers end at their real size
       return it;
     }, err => { console.error(`container ${c.id} failed to open`, err); toast(`${c.label} would not open (${err.message})`); t.reverse(); return new Promise(() => {}); }),
   });
@@ -327,6 +342,7 @@ function enterContainer(hit) {
       if (transition !== t || !sub) return;
       worldRoot.updateWorldMatrix(true, true);
       const here = sub.subTop.object.worldToLocal(camera.position.clone());    // where you are, in the sub-world's own coordinates
+      const wall0 = sub.room; sub.it.object.remove(wall0.object);
       sub.it.keep(); t.dispose(); transition = null;
       worldRoot.position.set(0, 0, 0); worldRoot.scale.setScalar(1);
       // the world you came from stays, drawn around the sub-world: the same picture as the last frame of the breach
@@ -336,18 +352,14 @@ function enterContainer(hit) {
       parentTop.posts?.setVisible(false); parentTop.setAim(-1); parentTop.fogScale.value = Math.max(7, sigma * 1.5);
       if (sub.r.w.top.parent) sub.r.w.top.parent.label = c.label;
       top = null; adoptWorld(sub.r, sub.subTop); worldRoot.add(group);
-      const wall = convexRoom(sub.subTop); worldRoot.add(wall.object);          // the room: built around the sub-containers that are here
-      if (!wall.contains(here)) {                                        // you stopped short of it: carry on the way you are facing, to one cube inside its wall
-        const f = camera.getWorldDirection(new THREE.Vector3()), p = new THREE.Vector3(); let d = 0;
-        for (; d < wall.span * 3; d += wall.cell / 2) if (wall.contains(p.copy(here).addScaledVector(f, d))) break;
-        if (d < wall.span * 3) glide = { t: 0, time: Math.min(1.4, 0.4 + d / (wall.span * 0.8)), p0: here.clone(), q0: camera.quaternion.clone(), position: here.clone().addScaledVector(f, d + wall.cell), quaternion: camera.quaternion.clone() };
-      }
-      backdrop = { group, top: parentTop, r: parentRec, wall, containers: C, index: hit.index, global: hit.global, sigma, k: sub.it.k, off: sub.it.object.position.clone() };
+      const wall = wall0; worldRoot.add(wall.object);          // the room, already built around the sub-containers
+      backdrop = { group, top: parentTop, r: parentRec, wall, containers: C, index: hit.index, global: hit.global, sigma, k: sub.it.k, off: sub.it.object.position.clone(), entered: true };
       arrivedAt = performance.now();
       camera.position.copy(here); camera.near = 1; camera.updateProjectionMatrix(); fly.sync();
       document.body.classList.remove('travelling', 'inside'); net.marks[`container ${c.id}`] = net.data - entryBytes; refreshPlace();
     }, 0);
     if (s === 'outside') {                                            // only when it would not open
+      if (sub?.room) { sub.it.object.remove(sub.room.object); sub.room.dispose(); }
       t.dispose(); transition = null; leftAt = performance.now(); camera.near = 1; camera.updateProjectionMatrix(); document.body.classList.remove('travelling'); fly.sync(); hover.dirty = true;
     }
     refreshPlace();
@@ -527,7 +539,7 @@ knobs.onChange((key) => {
   if (key === 'stats') $('stats').hidden = !state.stats;
   if (key === 'peek') syncPeek();
   if (key === 'hud') { document.body.classList.toggle('hud', state.hud); top.setAim(hover.global); refreshAim(); }
-  if (key === 'ship') ship.setVisible(state.ship);
+  if (key === 'ship') { ship.setVisible(state.ship); cell?.setShipRange(state.ship ? ship.reach + 4 : 0); placeTag(); }
   if (key === 'bigLeaf') { cell?.setField(); hover.dirty = true; }
   if (key === 'speedIn' && isInside()) fly.speed = state.speedIn;
   if (key === 'naming') { applyNaming(world, state.naming); for (const t of tagPool) t.key = null; refreshPlace(); if (transition) topDirty = true; else buildTop(); }
@@ -594,7 +606,12 @@ function refreshAim() {
 const pointerPx = { x: innerWidth / 2, y: innerHeight / 2 };
 function placeTag() {
   const tag = $('hudtag'); if (!tag.classList.contains('on')) return;
-  const x = touch ? innerWidth / 2 : pointerPx.x, y = touch ? innerHeight / 2 : pointerPx.y, w = tag.offsetWidth, h = tag.offsetHeight;
+  const w = tag.offsetWidth, h = tag.offsetHeight;
+  if (state.ship) {                                    // with the ship: a fixed place just under it, wherever the pointer is
+    const below = (2.1 / 11) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * innerHeight / 2;
+    tag.style.transform = `translate(${Math.round(innerWidth / 2 - w / 2)}px, ${Math.round(Math.min(innerHeight - h - 8, innerHeight / 2 + below + 46))}px)`; return;
+  }
+  const x = touch ? innerWidth / 2 : pointerPx.x, y = touch ? innerHeight / 2 : pointerPx.y;
   // beside and below the pointer; on a phone, centred under the reticle so it does not cover what you aim at
   tag.style.transform = `translate(${Math.round(Math.max(8, Math.min(innerWidth - w - 8, touch ? x - w / 2 : x + 20)))}px, ${Math.round(Math.max(62, Math.min(innerHeight - h - 8, y + (touch ? 64 : 24))))}px)`;
 }
@@ -612,6 +629,7 @@ function updateHover() {
   if (global === hover.global && item === hover.item && kin === hover.kin) return;
   if (global !== hover.global && !transition) { top.setAim(global); if (state.surface === 'sharp' && global >= 0) loadMosaic(world, top.items[global].cluster).catch(() => {}); }
   hover.global = global; hover.item = item; hover.leaf = leaf;
+  if (!transition && global >= 0) { const sw = top.items[global].cluster.subworld; if (sw) setTimeout(() => { if (hover.global === global && !transition) loadSub(sw).catch(() => {}); }, 180); }
   if (cell) {
     cell.setHover(item); for (const k of cell.kin) k.uniforms.uHover.value = k === kin ? 1 : 0;
     cell.setHaloWarm(leaf >= 0 && hunt.probeLeaf(cell, leaf) === 'hot' ? 1 : 0);
@@ -763,7 +781,8 @@ stage.onFrame((dt, time) => {
     // outside, speed follows the room you have: `speed` beside a cluster, up to 8x that in open space
     let gap = Infinity;
     for (const it of top.items) gap = Math.min(gap, Math.hypot(it.position[0] - camera.position.x, it.position[1] - camera.position.y, it.position[2] - camera.position.z) - it.reach);
-    fly.speed = state.speed * Math.min(8, Math.max(1, gap / (state.spread * 0.12)));
+    const open = state.speed * Math.min(8, Math.max(1, gap / (state.spread * 0.12))), e = Math.min(1, (performance.now() - easeFrom) / 3500);
+    fly.speed = state.speedIn + (open - state.speedIn) * e * e * (3 - 2 * e);
   }
   fly.update(dt);
   ship.update(dt, time); shipContact(dt);

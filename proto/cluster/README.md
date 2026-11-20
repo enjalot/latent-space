@@ -545,3 +545,18 @@ layout, `03` near look, `04` breach at t = 0 … 1 and exit, `05` interiors, `06
   coming out of something). Clicking a cluster still flies you in and breaches, as before.
 - Checked in Chrome on studio: bar, tag, ship, contact breach, forward exit, two of the rebuilt worlds, a 390 px touch
   viewport. Screenshots `gsv:/data2/hunt-lab/cluster/shots/hud/`. Not tried on a phone.
+
+## 2026-11-20 (second round): prototype tweaks
+
+- The HUD tag sits at a fixed place just under the ship (when the ship is on); it no longer follows the pointer.
+- Among the leaves, cubes whose near side is within the ship's reach plus 4 m of you are cleared away (`cell.js`
+  `uShip`, `setShipRange`) and cannot be aimed at, so the ship does not sit inside a cube.
+- MONET level 2: the room's glass wall had gaps between its squares (shrink 0.93); it is one continuous wall now.
+- Clicking a container: its sub-world starts loading as soon as you aim at it. The room is built when the sub-world
+  arrives and is shown through the tear with the sub-containers; the transition's stopping point is moved
+  (`setArrive`) to one cube inside that room on your line of flight, or toward the room's middle if that line misses
+  it. One motion, no second glide, and you always end inside. On studio: inside with all 24 sub-containers contained.
+- Flying forward out through a wall hands the world back where you are (`reverse({ stay: true })`): you are not
+  carried anywhere, and your speed eases from the inside speed to the open-space one over 3.5 s. Measured: exit 0.9 s,
+  no turn.
+- Signs always face you. `fly speed inside` defaults to 45 m/s.
