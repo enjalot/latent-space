@@ -9,7 +9,8 @@ const CW = 512, CH = 168, NAME = 122;      // a plate: the name in the upper NAM
 
 export function createSignposts({ items, onName = it => it.cluster.label }) {
   const object = new THREE.Group(), n = items.length;
-  if (!n) return { object, setHot() {}, update() {}, dispose() {} };
+  // past a few hundred there is no drawing a sign for each (two meshes apiece, one canvas for all): the tag under the ship names them
+  if (!n || n > 600) return { object, setHot() {}, setVisible() {}, update() {}, dispose() {} };
   // ---- the atlas of name plates ----
   const cols = Math.max(1, Math.ceil(Math.sqrt(n * CH / CW))), rows = Math.ceil(n / cols);
   const canvas = Object.assign(document.createElement('canvas'), { width: cols * CW, height: rows * CH }), ctx = canvas.getContext('2d');

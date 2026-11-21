@@ -42,6 +42,12 @@
           "status": "ready"
         },
         {
+          "name": "MONET flat: 2,049 clusters, two levels",
+          "desc": "The same 19.3M images with every sub-container at the top level and no containers above them. One breach to the leaves.",
+          "url": "cluster-proto/#world=world-monet-v1-leaf16-flat",
+          "status": "ready"
+        },
+        {
           "name": "Current game",
           "desc": "Latent Hunt as it stands: 14,688 voxels on a 160³ grid.",
           "url": "https://play-dev.gymclass.com/play/g_latent-hunt__6528a050c54e",

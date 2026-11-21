@@ -614,3 +614,18 @@ layout, `03` near look, `04` breach at t = 0 … 1 and exit, `05` interiors, `06
   Mirror error left to right: median 1.2% of the ship's length. Three candidates were made (`p2-a` used, `p2-b`, `p1`;
   `gsv:/data2/hunt-lab/ship/`, previews in `previews2.png`). Cost: 120 credits per P2 with `detailed` textures, 50 for P1.
 - Drawn 3.4 m long, texture at 1.15×.
+
+## 2026-11-21: flames on the nozzles, cartogram spacing by default, a flat MONET world
+
+- Ship flames sit on the nacelles' stern ends as measured on the mesh (0.39 of the length either side, 0.112 below).
+- Defaults for every world: layout `map, spaced apart` with spacing method `cartogram` (`spacing.js`, written in
+  another session and committed unchanged in `8e4ebd4`). 58 ms for 145 clusters.
+- `world-monet-v1-leaf16-flat` (`pipeline/cluster/monet_flat.py`): the 2,049 sub-containers of the three-level world at
+  the top level, two levels in all. Built in 19 s from the existing sub-worlds (interiors, atlases, mosaics and refs
+  are symlinks; shapes, shells and names joined); each sits at the median map position of its images.
+  Measured on studio (M2 Max, Chrome), against the three-level world:
+  - before flight 25.7 MB (three-level: about 5.3 MB): face atlas 11.7 MB (5888×5760, 16 pictures per cluster at 32 px),
+    shells 4.6 MB, top.json 1.8 MB, top atlas 3.5 MB, and more;
+  - ready in about 10 s, of which cartogram spacing 3.3 s (145 clusters: 0.06 s);
+  - 58 to 60 fps, 12 draws, 457K triangles at the top level;
+  - no signs (off above 600 clusters); the tag under the ship names what you aim at.
