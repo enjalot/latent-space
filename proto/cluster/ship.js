@@ -31,7 +31,8 @@ export function createShip({ camera, scene }) {
     const holder = new THREE.Group(); m.position.sub(mid); holder.add(m); holder.rotation.y = Math.PI / 2; holder.scale.setScalar(LENGTH_M / size.x);      // +x (its nose) to -z (ahead of you)
     m.traverse(o => { if (o.isMesh) { o.frustumCulled = false; if (o.material?.map) o.material = new THREE.MeshBasicMaterial({ map: o.material.map, fog: false, color: new THREE.Color(1.15, 1.15, 1.15) });   /* drawn as painted, a touch brighter */ } });      // drawn as painted: its texture already carries its shading, and there is no environment here for a metal to reflect
     for (const d of drawn) d.visible = false; body.add(holder);
-    flames.forEach((f, i) => { f.visible = true; f.position.x = (i ? 1 : -1) * LENGTH_M * 0.385; f.position.y = 0; }); flameZ.v = LENGTH_M * 0.5;
+    // the engine nozzles, measured on the mesh: the stern ends of the two nacelles, at 0.39 of the length either side, 0.112 below the middle, radius 0.062
+    flames.forEach((f, i) => { f.visible = true; f.position.x = (i ? 1 : -1) * LENGTH_M * 0.39; f.position.y = -LENGTH_M * 0.112; f.userData.wide = LENGTH_M * 0.062 / 0.15 * 0.9; }); flameZ.v = LENGTH_M * 0.485;
   }, undefined, err => console.warn('ship model unavailable, keeping the built-in craft', err?.message || err));
   // its own light, so it reads the same wherever you are (nothing else in the scene uses lights)
   const sun = new THREE.DirectionalLight(0xfff4e0, 2.2), sky = new THREE.HemisphereLight(0x9fd0ff, 0x1a1410, 1.1); sun.position.set(-2, 4, 3);
@@ -63,7 +64,7 @@ export function createShip({ camera, scene }) {
       roll += (turn * 0.75 - roll) * k; yaw += (turn * 0.3 - yaw) * k; pitch += (nose * 0.4 - pitch) * k; thrust += (Math.min(1, speed / 240) - thrust) * Math.min(1, dt * 4);
       body.rotation.set(pitch, yaw, roll);
       body.position.set(-yaw * 1.4, Math.sin(time * 1.3) * 0.05 + pitch * 0.8, 0);                 // it slides a little into the turn, and never sits quite still
-      for (const f of flames) { f.scale.set(1, 0.5 + 2.6 * thrust + 0.15 * Math.sin(time * 40 + f.position.x * 9), 1); f.position.z = flameZ.v + f.scale.y * 0.5; }
+      for (const f of flames) { const wd = f.userData.wide || 1; f.scale.set(wd, 0.5 + 2.6 * thrust + 0.15 * Math.sin(time * 40 + f.position.x * 9), wd); f.position.z = flameZ.v + f.scale.y * 0.5; }
       glowMat.opacity = 0.5 + 0.5 * thrust;
       if (lit) {                                           // redrawn every frame from the nose to the place, in the camera's own space
         camera.updateWorldMatrix(true, false); local.copy(target); camera.worldToLocal(local);
