@@ -12,6 +12,7 @@ import { createContainers, createHulls, createVoxels, createSprites, createMotes
 import { loadMosaic, mosaicNow, palette } from './world.js';
 import { createMapLayers } from './maplayer.js';
 import { createSignposts } from './signposts.js';
+import { spaceItems } from './spacing.js';
 
 const ROUNDED_HALF = 0.887;          // rounded cube half-extent ÷ sphere radius at roughly equal volume
 const MOTE_SPRITES = 9;
@@ -47,7 +48,7 @@ export function createTop({ world, atlas, faceAtlas = null, state, onError }) {
     const r = (state.sizing === 'equal' ? meanR : state.sizing === 'footprint' && h ? Math.min(3 * meanR, Math.max(0.35 * meanR, h.r)) : byCount) * S * state.size;
     const position = onMap ? [h.c[0] * S, h.c[1] * S, h.c[2] * S] : [c.pos[0] * S, c.pos[1] * S, c.pos[2] * S];
     // glow = how much is inside: linear in the image count, so a cluster with twice the images is twice as bright
-    const item = { id: String(c.id), position, size: r, count: c.count, color: colors[c.index], cluster: c, reach: r, glow: c.count / most, seed: c.index };
+    const item = { id: String(c.id), position, size: r, baseRadius: r, count: c.count, color: colors[c.index], cluster: c, reach: r, glow: c.count / most, seed: c.index };
     if (asMote) return item;
     if (vox) {
       // voxel edge so that (voxels x edge^3) is the cluster's volume; the item is the grid's bounding cube
@@ -70,21 +71,12 @@ export function createTop({ world, atlas, faceAtlas = null, state, onError }) {
     if (c.kind !== 'mote' || state.wild === 'cells') solidItems.push(itemOf(c, false));
     else if (dust) moteItems.push(itemOf(c, true));
   }
-  // spacing: push shapes apart until none overlap (each stays as near its starting place as it can)
+  // spacing: push shapes apart until none overlap using the chosen spacing method
+  let spacing = null;
   if (state.layout !== 'map') {
-    const list = [...solidItems, ...moteItems], home = list.map(it => it.position.slice());
-    for (let pass = 0; pass < 240; pass++) {
-      let moved = false;
-      for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
-        const a = list[i], b = list[j], dx = b.position[0] - a.position[0], dy = b.position[1] - a.position[1], dz = b.position[2] - a.position[2];
-        const d = Math.hypot(dx, dy, dz) || 1e-6, need = ((a.bound ?? a.reach) + (b.bound ?? b.reach)) * state.gap; if (d >= need) continue;
-        const push = (need - d) / d, wa = b.reach / (a.reach + b.reach), wb = 1 - wa; moved = true;
-        a.position[0] -= dx * push * wa; a.position[1] -= dy * push * wa; a.position[2] -= dz * push * wa;
-        b.position[0] += dx * push * wb; b.position[1] += dy * push * wb; b.position[2] += dz * push * wb;
-      }
-      if (!moved) break;
-      if (pass < 200) for (let i = 0; i < list.length; i++) for (let k = 0; k < 3; k++) list[i].position[k] += (home[i][k] - list[i].position[k]) * 0.02;
-    }
+    const list = [...solidItems, ...moteItems];
+    const mapHome = world.hulls ? list.map(it => { const h = world.hulls[it.cluster.index]; return h ? [h.c[0] * S, h.c[1] * S, h.c[2] * S] : it.position.slice(); }) : null;
+    spacing = spaceItems(list, { mode: state.spacer, gap: state.gap, expand: state.expand ?? 1, mapHome });
   }
   const tileOf = it => it.cluster.id;
 
@@ -336,7 +328,7 @@ export function createTop({ world, atlas, faceAtlas = null, state, onError }) {
 
   const tmp = new THREE.Vector3();
   const api = {
-    object, items: all, solidItems, moteItems, solid, moteShell, lantern, links, uniforms: solid.uniforms, mapped, hull, vox, wrap, map, fogScale, posts,
+    object, items: all, solidItems, moteItems, solid, moteShell, lantern, links, uniforms: solid.uniforms, mapped, hull, vox, wrap, map, fogScale, posts, spacing,
     get sharpCount() { return sharp.size; },
     indexOf: id => indexOfCluster.get(id),
     /** World ray -> nearest shape: { index (into items), item, cluster, layer, containers (for the transition), ...shared hit } */

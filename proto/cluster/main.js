@@ -95,7 +95,7 @@ function setCrumb() {
 setCrumb();
 
 // ---- top level: every cluster, from the first frame ---------------------------------------------------------
-let top = null, topDirty = false, builtSpread = state.spread, builtLayout = null;
+let top = null, topDirty = false, builtSpread = state.spread, builtLayout = null, builtSpacer = null;
 let backdrop = null, hopTop = -1, arrivedAt = 0;        // level 2 of a three-level world: see dropBackdrop
 const hover = { global: -1, item: -1, leaf: -1, kin: null, ndc: new THREE.Vector2(0, 0), dirty: true };
 function dropBackdrop() {
@@ -108,7 +108,7 @@ function buildTop() {
   top = createTop({ world, atlas, faceAtlas, state, onError: (what, err) => console.warn(`${what} unavailable`, err.message) });
   worldRoot.add(top.object);
   if (builtSpread !== state.spread) { camera.position.multiplyScalar(state.spread / builtSpread); builtSpread = state.spread; }
-  if (builtLayout !== state.layout) { builtLayout = state.layout; startPose(); }
+  if (builtLayout !== state.layout || builtSpacer !== state.spacer) { builtLayout = state.layout; builtSpacer = state.spacer; startPose(); }
   topDirty = false; hover.global = -1; hover.dirty = true;
   for (const k of ['hulls', 'points', 'dot', 'grid']) knobs.row(k)?.classList.toggle('off', !top.mapped);
   $('layout-toggle')?.setAttribute('aria-pressed', state.layout !== 'packed'); if ($('layout-toggle')) $('layout-toggle').textContent = { packed: 'packed', spaced: 'spaced', map: 'map' }[state.layout];
@@ -532,7 +532,17 @@ syncHunt();
 // ---- knob reactions ----------------------------------------------------------------------------------------------
 knobs.onChange((key) => {
   if (key === 'world') { $('loading').textContent = `travelling to ${BUNDLE_SHORT[state.world]}…`; $('loading').classList.remove('gone'); setTimeout(() => location.reload(), 60); return; }
-  if (['shape', 'look', 'spread', 'size', 'sizing', 'gap', 'wild', 'layout', 'palette'].includes(key)) { if (transition) { topDirty = true; toast('the meadow changes once you are back outside'); } else buildTop(); }
+  if (['shape', 'look', 'spread', 'size', 'sizing', 'gap', 'wild', 'layout', 'spacer', 'expand', 'palette'].includes(key)) {
+    if ((key === 'spacer' || key === 'expand') && state.layout === 'map') { knobs.set('layout', 'spaced'); return; }
+    if (transition) { topDirty = true; toast('the meadow changes once you are back outside'); }
+    else {
+      buildTop();
+      if ((key === 'spacer' || key === 'expand') && top.spacing) {
+        const sp = top.spacing;
+        toast(`${sp.mode} · map 5-NN ${Math.round(sp.nn5 * 100)}% · ρ ${sp.rho.toFixed(3)} · disp ${sp.disp.toFixed(2)}R · scale ${sp.scale.toFixed(2)}× (${sp.ms} ms)`);
+      }
+    }
+  }
   if (['rim', 'tint', 'glow', 'lines', 'surface', 'hulls', 'points', 'dot', 'grid', 'glass'].includes(key)) { top.applyKnobs(); hover.dirty = true; if (key === 'lines') top.setAim(hover.global); }
   if (key === 'pointSize') cell?.setPointSize();
   if (key === 'draw') stage.setMood(stage.mood.value);
@@ -816,8 +826,9 @@ stage.onFrame((dt, time) => {
   if (fpsTime >= 0.5) {
     fps = fpsFrames / fpsTime; fpsFrames = 0; fpsTime = 0;
     if (state.stats) {
+      const sp = top.spacing ? ` · ${top.spacing.mode} (5-NN ${Math.round(top.spacing.nn5 * 100)}%, ρ ${top.spacing.rho.toFixed(3)}, disp ${top.spacing.disp.toFixed(2)}R, ${top.spacing.scale.toFixed(2)}×, ov ${top.spacing.surfOv})` : '';
       const lines = [`${fps.toFixed(0)} fps · ${stage.stats.frameMs.toFixed(1)} ms cpu · ${stage.stats.calls} draws · ${fmt(stage.stats.triangles)} tris`,
-        `${fly.speed.toFixed(0)} m/s${top.map ? ` · ${fmt(top.map.pointsShown)} map points · ${fmt(top.map.voxels)} voxels` : ''}`,
+        `${fly.speed.toFixed(0)} m/s${sp}${top.map ? ` · ${fmt(top.map.pointsShown)} map points · ${fmt(top.map.voxels)} voxels` : ''}`,
         `loaded ${kb(net.data)} of world data (+ ${kb(Math.max(0, net.body - net.data))} page code) in ${net.requests} requests`, `top level before flight ${kb(net.topData)} of data`];
       if (transition?.cluster) lines.push(`this cluster ${kb(Math.max(0, net.data - entryBytes))}${cell ? ` · ${cell.bytes.sharpCount} sharp thumbs` : ''}`);
       $('stats').textContent = lines.join('\n');

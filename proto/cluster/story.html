@@ -10,9 +10,25 @@
   #steps button { white-space: nowrap; }
   #caption { position: fixed; left: 50%; bottom: 72px; transform: translateX(-50%); z-index: 5; max-width: min(720px, calc(100vw - 28px)); text-align: center; color: var(--ink); font-size: 15px; line-height: 1.4; text-shadow: 0 1px 6px #000; pointer-events: none; }
   @media (max-width: 700px) { #caption { bottom: 170px; font-size: 14px; } }
-  #wrapknobs { position: fixed; right: 12px; top: 58px; z-index: 5; display: grid; gap: 6px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: #140f19cc; backdrop-filter: blur(4px); color: var(--dim); font-size: 13px; }
-  #wrapknobs label { display: grid; grid-template-columns: 7.2em 130px 6.4em; white-space: nowrap; align-items: center; gap: 8px; } #wrapknobs input { accent-color: #f6c98b; width: 130px; } #wrapknobs output { color: var(--ink); font-variant-numeric: tabular-nums; }
-  @media (max-width: 700px) { #wrapknobs { top: 96px; left: 10px; right: 10px; } #wrapknobs label { grid-template-columns: 7.2em 1fr 5.2em; } #wrapknobs input { width: 100%; } }
+  #wrapknobs { position: fixed; right: 12px; top: 58px; z-index: 5; display: grid; gap: 6px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: #140f19cc; backdrop-filter: blur(4px); color: var(--dim); font-size: 13px; max-width: calc(100vw - 24px); }
+  #wrapknobs .ksec { font-size: 11px; letter-spacing: .09em; text-transform: uppercase; color: #f6c98bb3; margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
+  #wrapknobs .ksec:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+  #wrapknobs .kgroup { display: grid; gap: 6px; transition: opacity .2s; }
+  #wrapknobs .kgroup.dim { opacity: 0.48; }
+  #wrapknobs label { display: grid; grid-template-columns: 7.4em 142px 3.6em; white-space: nowrap; align-items: center; gap: 8px; }
+  #wrapknobs label.sel { grid-template-columns: 7.4em 186px; }
+  #wrapknobs label.off { opacity: 0.38; pointer-events: none; }
+  #wrapknobs input { accent-color: #f6c98b; width: 142px; margin: 0; }
+  #wrapknobs select { background: #1e1726; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; font: inherit; font-size: 12.5px; width: 186px; }
+  #wrapknobs output { color: var(--ink); font-variant-numeric: tabular-nums; text-align: right; }
+  #space-metrics { font-size: 12px; color: var(--ink); font-variant-numeric: tabular-nums; opacity: 0.88; padding-top: 2px; white-space: nowrap; }
+  @media (max-width: 700px) {
+    #wrapknobs { top: 96px; left: 10px; right: 10px; }
+    #wrapknobs label { grid-template-columns: 7em 1fr 3.4em; }
+    #wrapknobs label.sel { grid-template-columns: 7em 1fr; }
+    #wrapknobs input, #wrapknobs select { width: 100%; }
+    #space-metrics { white-space: normal; }
+  }
 </style>
 <script type="importmap">{"imports":{
   "three":"./shared/vendor/three/three.module.min.js",
@@ -32,11 +48,35 @@
   <button id="pictures" type="button" class="pill" aria-pressed="false" title="Show the images on the clusters instead of their colours (key T)">pictures</button>
   <a class="pill" href="./shapes.html" style="text-decoration:none" title="Eight clusters, one at a time: how each gets its shape">shapes</a>
   <a class="pill" href="./breach.html" style="text-decoration:none" title="The same eight clusters from outside and breached, with the wrap adjustable">breach</a>
-  <a class="pill" href="./" style="text-decoration:none">full prototype</a>
+  <a id="proto-link" class="pill" href="./" style="text-decoration:none">full prototype</a>
 </div>
-<div id="wrapknobs" aria-label="Shrink wrap">
-  <label>wrap, cubes off <input id="wrap-dist" type="range" min="0" max="3" step="1"> <output id="wrap-dist-v"></output></label>
-  <label>wrap opacity <input id="wrap-alpha" type="range" min="0.05" max="1" step="0.05"> <output id="wrap-alpha-v"></output></label>
+<div id="wrapknobs" aria-label="Story controls">
+  <div class="ksec">Shrink wrap (stages 4–6)</div>
+  <div class="kgroup" id="k-wrap">
+    <label>wrap, cubes off <input id="wrap-dist" type="range" min="0" max="3" step="1"> <output id="wrap-dist-v"></output></label>
+    <label>wrap opacity <input id="wrap-alpha" type="range" min="0.05" max="1" step="0.05"> <output id="wrap-alpha-v"></output></label>
+  </div>
+  <div class="ksec">Spacing (stages 5–6)</div>
+  <div class="kgroup" id="k-space">
+    <label class="sel">method
+      <select id="space-mode">
+        <option value="legacy">legacy (bounding spheres)</option>
+        <option value="jacobi">scale-first Jacobi (spheres)</option>
+        <option value="shape">shape-SAT (shell clearance)</option>
+        <option value="prism">PRISM 3D (neighbour stress)</option>
+        <option value="cartogram">cartogram (equal corridors)</option>
+      </select>
+    </label>
+    <label class="sel">start from
+      <select id="space-start">
+        <option value="spaced">map places</option>
+        <option value="packed">packed (offline force)</option>
+      </select>
+    </label>
+    <label>air / gap <input id="space-gap" type="range" min="0.6" max="2.5" step="0.05"> <output id="space-gap-v"></output></label>
+    <label id="space-expand-row">expand <input id="space-expand" type="range" min="0.5" max="1.8" step="0.05"> <output id="space-expand-v"></output></label>
+    <div id="space-metrics"></div>
+  </div>
 </div>
 <div id="caption" role="status"></div>
 <div id="steps" role="radiogroup" aria-label="Stage"></div>
