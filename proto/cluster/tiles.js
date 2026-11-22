@@ -72,9 +72,12 @@ export async function loadTiles(world) {
     uMask: { value: maskTex }, uMaskW: { value: MW }, uMaskH: { value: MH }, uMidLevels: { value: m.levels },
   });
   const slot = man.slot, clusterOfSlot = new Int32Array(n); slot.forEach((s, i) => { clusterOfSlot[s] = i; });
-  const pages = m.pages.map((p, k) => ({ ...p, k, state: 'wait', centre: null }));
-  stats.pagesTotal += pages.length;
   let midTex = null, inflight = 0, renderer = stats.renderer;
+  const maxTex = renderer.capabilities.maxTextureSize, midFits = m.width <= maxTex && m.height <= maxTex;
+  if (!midFits) console.warn(`tiles: mid atlas ${m.width}x${m.height} exceeds this GPU's ${maxTex} px; drawing the far ring only`);
+  stats.maxTexture = maxTex; stats.midFits = midFits;
+  const pages = m.pages.map((p, k) => ({ ...p, k, state: midFits ? 'wait' : 'skipped', centre: null }));
+  stats.pagesTotal += midFits ? pages.length : 0;
   const tiles = {
     manifest: man, atlas, slot, pages, base,
     /** item positions (top-level local coords) -> each page's centre, for nearest-first fetching */
@@ -125,7 +128,7 @@ export async function loadTiles(world) {
     } catch (err) { console.warn('tile page', p.file, err.message); p.state = 'failed'; }
     inflight--;
   }
-  if (tierConfig.preload) for (const p of pages) fetchPage(p);        // desktop: everything up front, no loading holds
+  if (tierConfig.preload && midFits) for (const p of pages) fetchPage(p);       // desktop: everything up front, no loading holds
   // the far atlas also stands in for the old 16-picture top atlas (membrane look, motes): block = slot, one picture
   tiles.farAtlas = wrapAtlas(far.tex, { width: man.far.width, height: man.far.height, blockPx: man.far.blockPx, cols: man.far.cols, n: 1, faces: 1, ids: world.clusters.map(c => String(c.id)), colors: world.clusters.map(c => c.linear) });
   world.tiles = tiles; return atlas;

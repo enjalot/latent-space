@@ -1,0 +1,12 @@
+{
+  "name": "hunt-desktop",
+  "productName": "Latent Hunt (desktop bundle)",
+  "version": "0.1.0",
+  "description": "The hunt tiles prototype's desktop tier: the web renderer with its world on disk (hunt tiles plan, step 6)",
+  "main": "main.js",
+  "private": true,
+  "devDependencies": {
+    "electron": "45.4.1",
+    "@electron/packager": "20.3.0"
+  }
+}
