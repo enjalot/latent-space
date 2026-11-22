@@ -782,6 +782,22 @@ document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preven
 { let last = 0; document.addEventListener('touchend', e => { const t = performance.now(); if (t - last < 320 && !e.target.closest('input, #sheet')) e.preventDefault(); last = t; }, { passive: false }); }      // nor does a double tap
 document.addEventListener('selectstart', e => { if (!e.target.closest?.('input, textarea')) e.preventDefault(); });
 
+// ---- a link to exactly this view (for showing someone, or reporting something that looks wrong) -----------------------
+// `copy view link` in the settings (key V) copies the page address with where you are and which way you face; opening
+// it puts you there, at the top level of that world.
+function viewLink() {
+  const p = camera.position, q = camera.quaternion, h = new URLSearchParams(location.hash.slice(1));
+  h.set('world', world.name); h.set('view', [p.x, p.y, p.z].map(v => v.toFixed(1)).concat([q.x, q.y, q.z, q.w].map(v => v.toFixed(4))).join(','));
+  return `${location.origin}${location.pathname}${location.search}#${h.toString().replace(/%2C/g, ',').replace(/%2F/g, '/')}`;
+}
+{ const b = Object.assign(document.createElement('button'), { type: 'button', className: 'pill', textContent: 'copy view link', title: 'A link that opens on exactly this view (key V)' });
+  b.style.cssText = 'margin: 10px 0 4px; width: 100%;';
+  b.onclick = async () => { const url = viewLink(); try { await navigator.clipboard.writeText(url); toast('view link copied'); } catch { prompt('Copy this link', url); } };
+  $('knobs').append(b); addEventListener('keydown', e => { if (e.code === 'KeyV' && !e.ctrlKey && !e.metaKey) b.click(); });
+  const v = (new URLSearchParams(location.hash.slice(1)).get('view') || '').split(',').map(Number);
+  if (v.length === 7 && v.every(Number.isFinite) && !world.top.parent) { camera.position.set(v[0], v[1], v[2]); camera.quaternion.set(v[3], v[4], v[5], v[6]).normalize(); fly.sync(); }
+}
+
 // ---- HUD and ship ---------------------------------------------------------------------------------------------------
 document.body.classList.toggle('hud', state.hud);
 const ship = createShip({ camera, scene }); ship.setVisible(state.ship);

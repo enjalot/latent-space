@@ -629,3 +629,31 @@ layout, `03` near look, `04` breach at t = 0 … 1 and exit, `05` interiors, `06
   - ready in about 10 s, of which cartogram spacing 3.3 s (145 clusters: 0.06 s);
   - 58 to 60 fps, 12 draws, 457K triangles at the top level;
   - no signs (off above 600 clusters); the tag under the ship names what you aim at.
+
+## 2026-11-22: one prototype, map-aligned British Library, colour ring
+
+The owner gave this session the hunt prototypes. `cluster-proto` is the one prototype; the `tiles-proto-*` folders and
+the desktop tier are retired (files left on disk).
+
+- **Tiles in the main prototype.** The tier is picked by device (`tiles.js`: a coarse pointer gets `mobile`, otherwise
+  `web`; `?tier=` overrides, `?tier=none` turns tiles off). A world without tiles loads the old way.
+- **Interface.** Settings are a gear icon and start closed. The hunt and layout buttons are gone (knobs and keys H, M
+  remain). Defaults: layout map-spaced, PRISM spacing, expansion 1.5. `copy view link` (settings, key V) copies a link
+  that reopens on the same view (`#view=`).
+- **Flying out through a wall** no longer holds you still: the world shrinks back around you while you keep flying
+  (`enter-transition.js`, `free`). Measured: the camera moved on every frame of the 1.28 s exit.
+- **Colour ring** (`build_tiles.py`, `colour.png`; `containers.js` TILES branch): one texel per mid picture, its mean
+  colour. A distant face is that flat colour and turns into its picture between about 4 and 10 px on screen. Pictures
+  are fetched only for pages within `range` of you (0.55 of the world's extent on web, 0.3 on mobile). 126 KB for the
+  1,805-cluster world; before flight fell from 6.4 MB to 4.0 MB.
+- **British Library, map-aligned** (`pipeline/cluster/bl_voronoi.py`, `run_world_voronoi.sh`): k-means on the images'
+  positions in the 3D map, balanced. `world-v3-voronoi`, now the default: 138 clusters, true-15 77.5% (65K world
+  75.5%), 96.6% of images nearest their own cluster's centre (49.7%), 87.8% within one cluster spacing (47.6%).
+  Refined interiors, wrap2 shells, 128 pictures, Haiku names, web and mobile tiles (17 and 14 MB on disk). 1.4 MB
+  before flight on studio. The seven older BL worlds are off the list.
+- **MONET flat on the mobile budget:** tiles built for `world-monet-v1-e3dbal-flat` (16 pictures per cluster at 23 px
+  so the atlas is 3,956 × 3,864). In phone emulation on studio: 3.9 MB before flight, 5.8 MB after flying to one
+  region, 9.7 MB of tile GPU memory, 58 to 60 fps. No real phone yet.
+- **Not found:** the report that a cluster shows another cluster's pictures from some angles. Not reproduced from
+  scripted views of "Pavé and stacked rings"; its shell is 82 cells for 47 of its own, and five neighbours' bounding
+  spheres overlap it, so one cluster's bridge passing in front of another is a candidate.

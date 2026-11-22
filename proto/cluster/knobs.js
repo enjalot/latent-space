@@ -5,7 +5,7 @@ import { BUNDLES } from './world.js';
 
 export const SCHEMA = [
   { section: 'World' },
-  { key: 'world', label: 'clustering', type: 'select', options: Object.keys(BUNDLES), names: BUNDLES, def: 'world-v2-cleiden65k', hint: 'reloads · keys 1–9, 0' },
+  { key: 'world', label: 'clustering', type: 'select', options: Object.keys(BUNDLES), names: BUNDLES, def: 'world-v3-voronoi', hint: 'reloads · keys 1–9, 0' },
   { key: 'wild', label: 'wilderness', type: 'select', options: ['dust', 'cells', 'hidden'], names: { dust: 'drifting dust (bubbles of pictures)', cells: 'same as clusters', hidden: 'left out' }, def: 'dust', hint: 'EVoC only: the 200 stray groups' },
   { key: 'layout', label: 'layout', type: 'select', options: ['packed', 'spaced', 'map'], names: { packed: 'packed: by similarity, spaced apart', spaced: 'map, spaced apart', map: 'map: true places (shapes overlap)' }, def: 'spaced', hint: 'key M cycles' },
   { key: 'spacer', label: 'spacing method', type: 'select', options: ['legacy', 'jacobi', 'shape', 'prism', 'cartogram'], names: { legacy: 'legacy: sequential bounding spheres', jacobi: 'scale-first Jacobi (spheres)', shape: 'shape-SAT (actual shell clearance)', prism: 'PRISM 3D (neighbour stress + shells)', cartogram: 'cartogram (equal flight corridors)' }, def: 'prism', hint: 'how overlap is cleared (best with layout = map, spaced apart)' },

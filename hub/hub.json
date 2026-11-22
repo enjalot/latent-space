@@ -6,16 +6,16 @@
       "note": "One prototype now. It picks the phone or desktop budget by itself; the settings icon lists the worlds.",
       "items": [
         {
-          "name": "British Library (default)",
-          "desc": "The ship, laser, tag, peek and search. Opens on the 65K-centroid world until the map-aligned one is checked.",
+          "name": "British Library, map-aligned cut (default)",
+          "desc": "138 clusters cut along the map (Voronoi), with the ship, laser, tag, peek and search. Keeps 77.5% of true neighbours together; 97% of images are nearest their own cluster’s centre.",
           "url": "cluster-proto/",
           "status": "ready"
         },
         {
-          "name": "British Library, map-aligned cut",
-          "desc": "138 clusters cut along the map (Voronoi). Keeps 77.5% of true neighbours together (65K world: 75.5%); 97% of images are nearest their own cluster's centre (was 50%).",
-          "url": "cluster-proto/#world=world-v3-voronoi",
-          "status": "building"
+          "name": "British Library, 65K centroids (the previous default)",
+          "desc": "145 clusters cut by likeness only (75.5% of neighbours kept; 50% nearest their own centre). For comparison.",
+          "url": "cluster-proto/#world=world-v2-cleiden65k",
+          "status": "ready"
         },
         {
           "name": "MONET, Voronoi cut, flat",

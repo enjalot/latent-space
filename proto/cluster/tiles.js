@@ -121,7 +121,8 @@ export async function loadTiles(world) {
         const bb = blockBytes(tex), mips = [];
         for (let L = 0; L < m.levels; L++) { const w = m.width >> L, h = m.height >> L; mips.push({ data: new Uint8Array(Math.ceil(w / 4) * Math.ceil(h / 4) * bb), width: w, height: h }); }
         midTex = new THREE.CompressedTexture(mips, m.width, m.height, tex.format, tex.type);
-        midTex.colorSpace = THREE.NoColorSpace; midTex.flipY = false; midTex.minFilter = THREE.LinearMipmapLinearFilter; midTex.magFilter = THREE.LinearFilter; midTex.generateMipmaps = false; midTex.needsUpdate = true;
+        midTex.colorSpace = THREE.NoColorSpace; midTex.flipY = false; midTex.minFilter = m.levels > 1 ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;      // an atlas with one level has no mip chain to filter through
+        midTex.magFilter = THREE.LinearFilter; midTex.generateMipmaps = false; midTex.needsUpdate = true;
         // NoColorSpace: the atlas keeps the pages' linear format and the shader decodes sRGB
         renderer.initTexture(midTex); stats.gpuBytes += mips.reduce((a, x) => a + x.data.length, 0); stats.format = tex.format;
         for (const x of mips) x.data = new Uint8Array(0);           // allocated on the GPU; the zeros are not needed on the CPU
