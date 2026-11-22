@@ -2,85 +2,49 @@
   "updated": "2026-11-22",
   "sections": [
     {
-      "title": "Review list (latest, 2026-11-22)",
-      "note": "The newest builds, for choosing between. MONET 19.3M unless it says otherwise. Tiles builds come from the branch tiles-20261122.",
+      "title": "The prototype (2026-11-22)",
+      "note": "One prototype now. It picks the phone or desktop budget by itself; the settings icon lists the worlds.",
       "items": [
         {
-          "name": "Voronoi cut, flat (1,805 at the top)",
-          "desc": "One level of clusters cut along the map, then leaves. Web tier: pictures stream in by distance. Compare with the skeleton cut and with the old flat.",
-          "url": "tiles-proto-e3-web/#world=world-monet-v1-e3dbal-flat",
-          "status": "ready"
-        },
-        {
-          "name": "Skeleton cut, flat (1,841 at the top)",
-          "desc": "The other map-aligned cut: follows the map's strands, more containers in one piece, a little more likeness kept.",
-          "url": "tiles-proto-e3-web/#world=world-monet-v1-e3skel-flat",
-          "status": "ready"
-        },
-        {
-          "name": "Voronoi cut, flat, mobile tier, PRISM spacing at 1.5",
-          "desc": "The combination the owner liked on 2026-11-22: flat, phone budget, clusters spread further apart.",
-          "url": "tiles-proto-e3-mobile/#world=world-monet-v1-e3dbal-flat&spacer=prism&expand=1.5",
-          "status": "ready"
-        },
-        {
-          "name": "Voronoi cut, three levels (138 › 1,805)",
-          "desc": "Mobile tier as planned: containers, then sub-containers, then leaves.",
-          "url": "tiles-proto-e3-mobile/#world=world-monet-v1-e3dbal",
-          "status": "ready"
-        },
-        {
-          "name": "Skeleton cut, three levels (147 › 1,841)",
-          "desc": "Mobile tier, the other cut.",
-          "url": "tiles-proto-e3-mobile/#world=world-monet-v1-e3skel",
-          "status": "ready"
-        },
-        {
-          "name": "Old cut, flat 2,049, web tier",
-          "desc": "Before the map-aligned cuts: the sub-containers of the Leiden world, with tiles. The baseline for shapes.",
-          "url": "tiles-proto-web/",
-          "status": "ready"
-        },
-        {
-          "name": "Old cut regrouped to 98, mobile tier",
-          "desc": "The first regroup attempt (E2). Superseded by the two cuts above; kept for comparison.",
-          "url": "tiles-proto-mobile/",
-          "status": "ready"
-        },
-        {
-          "name": "Desktop tier in the browser",
-          "desc": "Everything preloaded, most pictures per cluster, signs on the nearest 100. Old cut, flat 2,049. The packaged app is in /data2/hunt-lab/bundle/out.",
-          "url": "tiles-proto-desktop/",
-          "status": "ready"
-        },
-        {
-          "name": "British Library, 65K centroids",
-          "desc": "The live prototype: ship, laser, HUD, peek, search. Best British Library world, but cut the older way.",
+          "name": "British Library (default)",
+          "desc": "The ship, laser, tag, peek and search. Opens on the 65K-centroid world until the map-aligned one is checked.",
           "url": "cluster-proto/",
           "status": "ready"
         },
         {
+          "name": "British Library, map-aligned cut",
+          "desc": "138 clusters cut along the map (Voronoi). Keeps 77.5% of true neighbours together (65K world: 75.5%); 97% of images are nearest their own cluster's centre (was 50%).",
+          "url": "cluster-proto/#world=world-v3-voronoi",
+          "status": "building"
+        },
+        {
+          "name": "MONET, Voronoi cut, flat",
+          "desc": "19.3M images, 1,805 clusters at the top level, then leaves. Distant clusters are flat colours that turn into pictures as you approach.",
+          "url": "cluster-proto/#world=world-monet-v1-e3dbal-flat",
+          "status": "ready"
+        },
+        {
+          "name": "MONET, Voronoi cut, three levels",
+          "desc": "138 containers, 1,805 sub-containers, leaves.",
+          "url": "cluster-proto/#world=world-monet-v1-e3dbal",
+          "status": "ready"
+        },
+        {
           "name": "MONET 103.6M, three levels",
-          "desc": "All of MONET, old cut, names from the pipeline. No tiles.",
+          "desc": "All of MONET, older cut, no tiles.",
           "url": "cluster-proto/#world=world-monet-104m-leaf18",
           "status": "ready"
         }
       ]
     },
     {
-      "title": "Play",
+      "title": "Animations and earlier prototypes",
       "note": "Two prototypes of the same idea: a top level you can take in at a glance, and worlds inside each piece.",
       "items": [
         {
           "name": "Grid prototype",
           "desc": "Big blocks holding many images. Shrink, fly into one, arrive in its own map. Flight is now faster in open space.",
           "url": "grid-proto/",
-          "status": "ready"
-        },
-        {
-          "name": "Cluster prototype",
-          "desc": "145 clusters as shrinkwrapped shells of pictures, sized by population. Opens on the best world so far (Leiden over 65,536 centroids). Eleven worlds in the bar, three of them MONET at 19.3M images; three layouts (M).",
-          "url": "cluster-proto/",
           "status": "ready"
         },
         {
@@ -99,18 +63,6 @@
           "name": "A cluster from outside, and breached",
           "desc": "The same eight clusters: the shrink wrap with its 128 pictures at any distance and opacity (tight, one cube, balloon), then breach to see the leaves inside with room to spare.",
           "url": "cluster-proto/breach.html",
-          "status": "ready"
-        },
-        {
-          "name": "MONET world, 19.3M images",
-          "desc": "145 containers, 2,049 sub-containers, 2^16 leaves on the chained map. Click a container to go down a level, Esc to come back up.",
-          "url": "cluster-proto/#world=world-monet-v1-leaf16",
-          "status": "ready"
-        },
-        {
-          "name": "MONET flat: 2,049 clusters, two levels",
-          "desc": "The same 19.3M images with every sub-container at the top level and no containers above them. One breach to the leaves.",
-          "url": "cluster-proto/#world=world-monet-v1-leaf16-flat",
           "status": "ready"
         },
         {
