@@ -768,6 +768,16 @@ let helpGone = false; function dismissHelp() { if (helpGone) return; helpGone = 
 /** the ray that aims: from the ship's nose straight ahead when the ship is on, otherwise through a point on the screen */
 function aimRay(ndc) { if (state.ship) ship.aim(raycaster.ray); else raycaster.setFromCamera(ndc, camera); return raycaster.ray; }
 
+// ---- no page zoom, no selection ----------------------------------------------------------------------------------
+// Safari's pinch (gesture events), a trackpad pinch or Ctrl + wheel, Ctrl + plus / minus / 0, and a double tap all zoom the
+// page; none of them should here. Scrolling inside the photo sheet and typing in the search box are left alone.
+for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
+addEventListener('wheel', e => { if (e.ctrlKey || e.metaKey) e.preventDefault(); }, { passive: false });
+addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && ['Equal', 'Minus', 'Digit0', 'NumpadAdd', 'NumpadSubtract'].includes(e.code)) e.preventDefault(); });
+document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });          // two fingers never pinch the page
+{ let last = 0; document.addEventListener('touchend', e => { const t = performance.now(); if (t - last < 320 && !e.target.closest('input, #sheet')) e.preventDefault(); last = t; }, { passive: false }); }      // nor does a double tap
+document.addEventListener('selectstart', e => { if (!e.target.closest?.('input, textarea')) e.preventDefault(); });
+
 // ---- HUD and ship ---------------------------------------------------------------------------------------------------
 document.body.classList.toggle('hud', state.hud);
 const ship = createShip({ camera, scene }); ship.setVisible(state.ship);
