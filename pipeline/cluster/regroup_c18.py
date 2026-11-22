@@ -101,7 +101,11 @@ def scatter(A, P, name):
 
 # ---------------------------------------------------------------- the scorer (row labels in, one record out)
 def _shape_job(i):
-    Y = _SH['P'][_SH['order'][_SH['st'][i]:_SH['st'][i + 1]]]; return shape(Y)
+    Y = _SH['P'][_SH['order'][_SH['st'][i]:_SH['st'][i + 1]]]
+    try:
+        return shape(Y)
+    except ValueError:              # a container too small to hold one cell of >= 3 images: counted as broken, not one piece
+        return dict(fill=0.0, aspect=1.0, pieces=0, wrap=float('nan'), cells=0)
 
 
 _SH = {}
@@ -127,12 +131,12 @@ def score(row, name, frame='m1', meta=None, save=True):
     fills = [x['fill'] for x in shp]; one = [x['pieces'] == 1 for x in shp]
     rec = dict(name=name, frame=frame, k=K, true15=round(100 * true15, 2), top01=round(100 * top01, 2), cohesion=cohesion(row, K) or base_cohesion(name), home=round(100 * home, 2),
                fill_median=round(100 * float(np.median(fills)), 2), fill_p90=round(100 * float(np.percentile(fills, 90)), 2),
-               one_piece=int(sum(one)), one_piece_share=round(100 * float(np.mean(one)), 1), wrap_median=round(float(np.median([x['wrap'] for x in shp])), 2),
+               one_piece=int(sum(one)), one_piece_share=round(100 * float(np.mean(one)), 1), wrap_median=round(float(np.nanmedian([x['wrap'] for x in shp])), 2),
                aspect_median=round(float(np.median([x['aspect'] for x in shp])), 2), aspect_p90=round(float(np.percentile([x['aspect'] for x in shp], 90)), 2),
                voxel32_purity=round(100 * purity, 1), voxel32_med_containers=medc, size_min=int(size.min()), size_median=int(np.median(size)), size_max=int(size.max()),
                gini=round(gini, 3), score_seconds=round(time.monotonic() - t, 1), **(meta or {}))
     if save:
-        np.save(OUT / f'{name}.npy', row.astype(np.int32)); put(rec)
+        np.save(OUT / f'{name}.npy', row.astype(np.int16 if K < 32767 else np.int32)); put(rec)
     log('score', json.dumps(rec)); return rec
 
 
@@ -203,8 +207,8 @@ def kmeans3d(pos, w, k, seed=0, n_init=4):
 
 # ---------------------------------------------------------------- stage 0
 def stage0():
-    P = G('P'); diag = [scatter(G('A18'), P, '2^18 anchors (top15-18[:, 0])'), scatter(np.load(M / 'labels-l2.i32.npy').astype(np.int64), 'sub-containers (labels-l2)'),
-                       scatter(np.load(M / 'assign-16.i32.npy').astype(np.int64), '2^16 centroids (assign-16)')]
+    P = G('P'); diag = [scatter(G('A18'), P, '2^18 anchors (top15-18[:, 0])'), scatter(np.load(M / 'labels-l2.i32.npy').astype(np.int64), P, 'sub-containers (labels-l2)'),
+                       scatter(np.load(M / 'assign-16.i32.npy').astype(np.int64), P, '2^16 centroids (assign-16)')]
     base = baseline_rows(); t1 = base['today-145']; qpos, tt = G('qpos'), G('ttop')
     full = float((t1[tt] == t1[qpos][:, None]).mean()); strided = float((t1[tt[:, ::10]] == t1[qpos][:, None]).mean())
     (OUT / 'stage0-diagnostics.json').write_text(json.dumps(dict(scatter=diag, top01_full=round(100 * full, 3), top01_strided10=round(100 * strided, 3)), indent=1))
@@ -245,13 +249,13 @@ def dedup(e, w, n):
     u, inv = np.unique(a * n + b, return_inverse=True); wu = np.zeros(len(u)); np.maximum.at(wu, inv, w); return np.c_[u // n, u % n], wu
 
 
-def cosv(V, e):
-    return np.einsum('ij,ij->i', V[e[:, 0]], V[e[:, 1]])
+def cosv(V, e, ch=1 << 20):
+    return np.concatenate([np.einsum('ij,ij->i', V[e[a:a + ch, 0]], V[e[a:a + ch, 1]]) for a in range(0, len(e), ch)]) if len(e) else np.zeros(0)
 
 
-def graph_for(arm, pos, V, p=1, q=0, a=0.75):
+def graph_for(arm, pos, V, p=1, q=0, a=0.75, k=15):
     """(edges, weights) for an arm over a node set."""
-    n = len(pos); e, d, sigma = map_graph(pos); mapw = np.exp(-(d / sigma) ** 2)
+    n = len(pos); e, d, sigma = map_graph(pos, k); mapw = np.exp(-(d / sigma) ** 2)
     if arm == 'L-map':
         return dedup(e, mapw, n)
     if arm == 'L-skel-cos':
@@ -307,7 +311,7 @@ def balance_map(lab, w, pos, e, ew):
     return np.unique(lab, return_inverse=True)[1], dict(dwarfs=dwarfs, giants=giants)
 
 
-def leiden_post(e, w, sizes, pos, target, lo, hi, seed=0, bal=True, iters_probe=-1, grid=13):
+def leiden_post(e, w, sizes, pos, target, lo, hi, seed=0, bal=True, iters_probe=-1, grid=13, rlo=-5):
     """CPM resolution search on the post-balance k (inside [lo, hi])."""
     runs = {}
 
@@ -316,7 +320,7 @@ def leiden_post(e, w, sizes, pos, target, lo, hi, seed=0, bal=True, iters_probe=
             raw = leiden_at(e, w, sizes, r, seed, it); lab, info = balance_map(raw, sizes, pos, e, w) if bal else (raw, dict(dwarfs=0, giants=0))
             runs[r] = (lab, dict(info, raw_k=int(raw.max()) + 1, resolution=r))
         return int(runs[r][0].max()) + 1
-    for r in np.logspace(-5, 1, grid):
+    for r in np.logspace(rlo, 1, grid):
         f(float(r))
     for _ in range(30):
         ks = sorted((f(r), r) for r in runs)
@@ -400,19 +404,24 @@ def exp1():
     (OUT / 'exp1-ranking.json').write_text(json.dumps([dict(name=x['name'], passes=passes(x)) for x in rank(list(scores().values()))], indent=1)); log('exp1 top', [x['name'] for x in top])
 
 
-def direct():
-    """The top 2 Leiden recipes directly on the 262K live 2^18 nodes: n_iterations=2 probes, n_iterations=-1 at the final."""
+def direct(knn_=15):
+    """The top 2 Leiden recipes directly on the 262K live 2^18 nodes: n_iterations=2 probes, n_iterations=-1 at the final.
+    knn_=15 is the plan's graph; at 2^18 it has 839 connected components, so direct30 reruns on a 3D 30-NN graph (114)."""
     sc = scores(); N = nodes18(); live = np.flatnonzero(N['mass'] > 0); Nl = dict(pos=N['pos'][live], V=N['V'][live], mass=N['mass'][live]); A = G('A18')
     leid = rank([sc[rname(r, 150)] for r in RECIPES if r['arm'].startswith('L-')])[:2]
     for rec in leid:
-        r = rec['recipe']; nm = rname(r, 150, 'direct18')
+        r = rec['recipe']; nm = rname(r, 150, 'direct18' if knn_ == 15 else f'direct18-knn{knn_}')
         if nm in sc:
             continue
-        t = time.monotonic(); e, ew = graph_for(r['arm'], Nl['pos'], Nl['V'], r.get('p', 1), r.get('q', 0), r.get('a', 0.75))
-        lab2, info = leiden_post(e, ew, Nl['mass'], Nl['pos'], 150, 135, 165, iters_probe=2, grid=7)
+        t = time.monotonic(); e, ew = graph_for(r['arm'], Nl['pos'], Nl['V'], r.get('p', 1), r.get('q', 0), r.get('a', 0.75), k=knn_)
+        lab2, info = leiden_post(e, ew, Nl['mass'], Nl['pos'], 150, 135, 165, iters_probe=2, grid=7 if knn_ == 15 else 9, rlo=-5 if knn_ == 15 else -9)
         lab, info2 = leiden_post_final(e, ew, Nl, info['resolution'])
         info.update(final=info2, cut_seconds=round(time.monotonic() - t, 1)); full = np.zeros(262144, np.int64); full[live] = lab
         score(full[A], nm, meta=dict(nodes='2^18 direct', recipe=r, **info))
+
+
+def direct30():
+    direct(30)
 
 
 def leiden_post_final(e, ew, Nl, res):
