@@ -13,10 +13,11 @@ import { loadMosaic, mosaicNow, palette } from './world.js';
 import { createMapLayers } from './maplayer.js';
 import { createSignposts } from './signposts.js';
 import { spaceItems } from './spacing.js';
+import { TIER, tierConfig, nearNow, createNearSigns } from './tiles.js';
 
 const ROUNDED_HALF = 0.887;          // rounded cube half-extent ÷ sphere radius at roughly equal volume
 const MOTE_SPRITES = 9;
-const SHARP_MAX = 10, NEAR_MAX = 8;
+const SHARP_MAX = tierConfig ? tierConfig.sharp : 10, NEAR_MAX = 8;
 
 export function createTop({ world, atlas, faceAtlas = null, state, onError }) {
   const object = new THREE.Group();
@@ -73,7 +74,10 @@ export function createTop({ world, atlas, faceAtlas = null, state, onError }) {
   }
   // spacing: push shapes apart until none overlap using the chosen spacing method
   let spacing = null;
-  if (state.layout !== 'map') {
+  const pre = world.top.tilesLayout;          // tiles: the spaced layout measured once at build time (same knobs), not computed in the page
+  const preOk = pre && TIER && state.layout === pre.layout && state.spacer === pre.spacer && state.gap === pre.gap && (state.expand ?? 1) === pre.expand && S === pre.spread && state.size === pre.size && state.sizing === pre.sizing && state.shape === pre.shape;
+  if (preOk) { solidItems.forEach((it, i) => { it.position = pre.positions[i].slice(); }); spacing = { ...pre.stats, mode: `precomputed (${pre.stats.mode})`, ms: 0 }; }
+  else if (state.layout !== 'map') {
     const list = [...solidItems, ...moteItems];
     const mapHome = world.hulls ? list.map(it => { const h = world.hulls[it.cluster.index]; return h ? [h.c[0] * S, h.c[1] * S, h.c[2] * S] : it.position.slice(); }) : null;
     spacing = spaceItems(list, { mode: state.spacer, gap: state.gap, expand: state.expand ?? 1, mapHome });
@@ -82,7 +86,7 @@ export function createTop({ world, atlas, faceAtlas = null, state, onError }) {
 
   // ---- mid: mosaic shapes ---------------------------------------------------------------------------------
   const segments = shapeArg === 'blob' ? 3 : 8;      // rounder silhouettes than the shared default of 6: these are seen close
-  const solid = shapes({ items: solidItems, atlas: vatlas, shape: shapeArg, look: state.look === 'triplanar' ? 'triplanar' : 'mosaic', tileOf: vatlas === atlas ? tileOf : it => it.cluster.index, segments });
+  const solid = shapes({ items: solidItems, atlas: vatlas, shape: shapeArg, look: state.look === 'triplanar' ? 'triplanar' : 'mosaic', tileOf: vatlas === atlas ? tileOf : vatlas.slot ? it => vatlas.slot[it.cluster.index] : it => it.cluster.index, segments });
   object.add(solid.object);
 
   // ---- near: the cell look. A membrane that sits on the surface when far and lifts off it as you approach ---
@@ -270,8 +274,8 @@ export function createTop({ world, atlas, faceAtlas = null, state, onError }) {
     near.slice(SHARP_MAX).forEach(([k, i]) => { if (k > 7) dropSharp(i); });
     for (const [, i] of near.slice(0, SHARP_MAX)) {
       if (sharp.has(i)) continue;
-      const it = solidItems[i], c = it.cluster, m = mosaicNow(c);
-      if (!m) { loadMosaic(world, c).catch(err => onError?.(`surface of ${c.label}`, err)); continue; }
+      const it = solidItems[i], c = it.cluster, m = world.tiles ? nearNow(c) : mosaicNow(c);
+      if (!m) { (world.tiles ? world.tiles.near(c) : loadMosaic(world, c)).catch(err => onError?.(`surface of ${c.label}`, err)); continue; }
       // voxels: an exact copy pulled toward the camera by polygon offset (a slightly larger copy z-fights on every face)
       const h = shapes({ items: [vox ? it : { ...it, size: it.size * 1.004 }], atlas: m, shape: shapeArg, look: solid.look, segments: 12, tileOf: () => 0, offset: -2 });
       if (vox && i === hot) h.setHot(0);
@@ -321,7 +325,8 @@ export function createTop({ world, atlas, faceAtlas = null, state, onError }) {
     u.uRim.value = state.rim * 0.3; u.uAmbient.value = 0.7; u.uLight.value.setRGB(0.9, 0.89, 0.86); u.uLit.value = state.rim * 0.3; u.uGamma.value = 1.45;
     u.uWallDark.value.setRGB(0.012, 0.008, 0.007); u.uWallLight.value.setRGB(0.05, 0.036, 0.028); }
   // a name sign on a post on top of every cluster; the aimed one turns to face the camera
-  const posts = createSignposts({ items: solidItems }); object.add(posts.object);
+  const posts = tierConfig ? createNearSigns({ items: solidItems, count: tierConfig.signs }) : createSignposts({ items: solidItems }); object.add(posts.object);
+  world.tiles?.setItems(solidItems);
   // the original map under (or instead of) the clusters: every image as a point, or the game's 160^3 grid
   const map = mapped ? createMapLayers({ world, state, colors, mono, scale: S, onError }) : null;
   if (map) object.add(map.object);
@@ -381,6 +386,7 @@ export function createTop({ world, atlas, faceAtlas = null, state, onError }) {
       for (const h of sharp.values()) h.uniforms.uTime.value = time;
       if (moteShell) { moteShell.uniforms.uTime.value = time; moteSprites.uniforms.uTime.value = time; moteLights.uniforms.uTime.value = time; moteLights.uniforms.uPx.value = pxPerUnit * 0.75; }
       if (state.surface === 'sharp' && time >= nextScan && object.visible && solid.object.visible) { nextScan = time + 0.25; scanSharp(root.worldToLocal(tmp.copy(camera.position))); }
+      if (world.tiles && object.visible) world.tiles.update(root.worldToLocal(tmp.copy(camera.position)));
     },
     dispose() {
       for (const i of [...sharp.keys()]) dropSharp(i);

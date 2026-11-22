@@ -16,6 +16,7 @@ import { createSheet } from './sheet.js';
 import { createPeek } from './peek.js';
 import { createHunt } from './hunt.js';
 import { createShip } from './ship.js';
+import { TIER, initTiles, loadTiles } from './tiles.js';
 
 const $ = id => document.getElementById(id);
 const fmt = n => Number(n).toLocaleString('en-US');
@@ -69,9 +70,10 @@ function toast(text, ms = 2600) { const t = $('toast'); t.textContent = text; t.
 let world, atlas, faceAtlas = null;
 /** a world with everything its top level draws: atlas, hulls (the map layouts), voxel shapes, face atlas */
 async function loadAll(name) {
+  if (TIER) initTiles(stage.renderer);
   const w = await loadWorld(name), a = await loadTopAtlas(w); let fa = null;
   await Promise.all([loadHulls(w).catch(err => console.warn('hull shapes unavailable', err.message)), loadShapes(w).catch(err => console.warn('voxel shapes unavailable', err.message)),
-    loadFaceAtlas(w).then(x => { fa = x; }, err => console.warn('face atlas unavailable', err.message)),
+    (TIER ? loadTiles(w).catch(err => { console.warn("tiles unavailable", err.message); return null; }).then(x => x || loadFaceAtlas(w)) : loadFaceAtlas(w)).then(x => { fa = x; }, err => console.warn('face atlas unavailable', err.message)),
     loadNames(w).catch(() => {})]);                    // place names exist for the British Library bundles only
   applyNaming(w, state.naming);
   return { w, a, fa };

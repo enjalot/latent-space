@@ -437,10 +437,22 @@ void main(){
   vSub = floor(fract(sin(aSeed * 91.7 + f * 13.1) * 43758.5453) * 4096.);
   vec4 view = viewMatrix * world; vViewZ = -view.z; gl_Position = projectionMatrix * view;
 }`;
+const FAR_GLSL = /* glsl */`
+#ifdef TILES
+uniform sampler2D uFar, uMask; uniform float uFCols, uFBlockPx, uMaskW, uMaskH, uMidLevels; uniform vec2 uFBlockUv;
+vec4 farBlock(float block, vec2 buv, vec2 dx, vec2 dy, out float lod){
+  block = floor(block + .5); float brow = floor((block + .5) / uFCols); vec2 bc = vec2(block - brow * uFCols, brow);
+  lod = log2(max(max(length(dx), length(dy)) * uFBlockPx, 1e-6));
+  float e = clamp(.5 * exp2(max(lod, 0.)) / uFBlockPx, .5 / uFBlockPx, .5);
+  return textureGrad(uFar, (bc + clamp(buv, e, 1. - e)) * uFBlockUv, dx * uFBlockUv, dy * uFBlockUv);
+}
+#endif`;
+
 const VOX_FRAG = /* glsl */`
 uniform float uNearFade, uTintLod, uRim, uAmbient, uLit, uGamma, uInside, uTime, uShimmer, uFogScale, uGlass, uPaint; uniform vec3 uLight, uRimColor, fogColor; uniform float fogNear, fogFar;
 varying vec2 vUv; varying vec3 vN, vWorld; varying float vViewZ, vFull, vGlow, vEdgeGlow; flat varying float vTile, vSub, vHot; flat varying vec3 vColor;
 ${ATLAS_GLSL}
+${FAR_GLSL}
 ${NOISE_GLSL}
 void main(){
   if (uNearFade > 0.) { if (smoothstep(uNearFade * .35, uNearFade, vViewZ) < ign(gl_FragCoord.xy) + .001) discard; }
@@ -460,7 +472,16 @@ void main(){
   #endif
   float cells = uCells * uCells, sub = mod(vSub, cells), row = floor((sub + .5) / uCells); vec2 ij = vec2(sub - row * uCells, row);
   vec2 uv = vec2(vUv.x, 1. - vUv.y); float lod;
+  #ifdef TILES
+  // tiles (proto/cluster/tiles.js): the mid ring where this block's page has arrived, else the far ring's one picture
+  float fl; vec3 farc = farBlock(vTile, uv * .96 + .02, dFdx(uv), dFdy(uv), fl).rgb;
+  float mk = texture2D(uMask, vec2((mod(vTile, uMaskW) + .5) / uMaskW, (floor((vTile + .5) / uMaskW) + .5) / uMaskH)).r;
+  vec3 col = farc; lod = fl - log2(uCells);
+  if (mk > .5) { float ml; vec3 midc = atlasBlock(vTile, (ij + uv * .96 + .02) / uCells, dFdx(uv) / uCells, dFdy(uv) / uCells, ml).rgb;
+    col = mix(midc, farc, smoothstep(uMidLevels - 1.5, uMidLevels - .5, ml)); lod = ml; }
+  #else
   vec3 col = atlasBlock(vTile, (ij + uv * .96 + .02) / uCells, dFdx(uv) / uCells, dFdy(uv) / uCells, lod).rgb;   // one thumbnail of the block per face
+  #endif
   col = pow(col, vec3(uGamma));
   col = mix(col, vColor, smoothstep(uTintLod - 1.5, uTintLod, lod + log2(uCells)));
   col = mix(col, vColor, uPaint);                                      // uPaint 1: flat cluster colour instead of pictures
@@ -525,7 +546,7 @@ export function createVoxels({ items, atlas, tileOf, uniforms: extra = {}, empty
   const offsets = new Float32Array(Math.max(1, n) * 4), offTex = new THREE.DataTexture(offsets, Math.max(1, n), 1, THREE.RGBAFormat, THREE.FloatType); offTex.needsUpdate = true;
   if (!uniforms.uOffsets.value) uniforms.uOffsets.value = offTex;
   if (glass && items[0]) uniforms.uShimmer.value = 9 / Math.max(1e-6, items[0].size);
-  const material = new THREE.ShaderMaterial({ uniforms, defines: glass ? { GLASS: 1 } : {}, transparent: glass, depthWrite: !glass,  vertexShader: VOX_VERT, fragmentShader: VOX_FRAG, fog: true, polygonOffset: offset !== 0, polygonOffsetFactor: offset, polygonOffsetUnits: offset * 4 });
+  const material = new THREE.ShaderMaterial({ uniforms, defines: { ...(glass ? { GLASS: 1 } : {}), ...(atlas.uniforms.uFar ? { TILES: 1 } : {}) }, transparent: glass, depthWrite: !glass,  vertexShader: VOX_VERT, fragmentShader: VOX_FRAG, fog: true, polygonOffset: offset !== 0, polygonOffsetFactor: offset, polygonOffsetUnits: offset * 4 });
   const mesh = new THREE.Mesh(geometry, material); mesh.frustumCulled = false;
   const object = new THREE.Group(); if (total) object.add(mesh);
   const inv = new THREE.Matrix4(), o = new THREE.Vector3(), d = new THREE.Vector3();
