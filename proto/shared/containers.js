@@ -439,7 +439,7 @@ void main(){
 }`;
 const FAR_GLSL = /* glsl */`
 #ifdef TILES
-uniform sampler2D uFar, uMask; uniform float uFCols, uFBlockPx, uMaskW, uMaskH, uMidLevels; uniform vec2 uFBlockUv;
+uniform sampler2D uFar, uMask, uCol; uniform float uFCols, uFBlockPx, uMaskW, uMaskH, uMidLevels, uHasCol, uTilePx; uniform vec2 uFBlockUv, uColSize;
 vec4 farBlock(float block, vec2 buv, vec2 dx, vec2 dy, out float lod){
   block = floor(block + .5); float brow = floor((block + .5) / uFCols); vec2 bc = vec2(block - brow * uFCols, brow);
   lod = log2(max(max(length(dx), length(dy)) * uFBlockPx, 1e-6));
@@ -473,13 +473,19 @@ void main(){
   float cells = uCells * uCells, sub = mod(vSub, cells), row = floor((sub + .5) / uCells); vec2 ij = vec2(sub - row * uCells, row);
   vec2 uv = vec2(vUv.x, 1. - vUv.y); float lod;
   #ifdef TILES
-  // tiles (proto/cluster/tiles.js): the mid ring where this block's page has arrived, else the far ring's one picture
+  // tiles (proto/cluster/tiles.js). Far away, a face is one flat colour: the mean colour of the picture it will show
+  // (uCol: one texel per picture, laid out like the mid atlas). As the picture grows past a few pixels on screen, and once
+  // its page has arrived, the colour gives way to the picture itself. Without a colour ring: the far ring's one picture.
   float fl; vec3 farc = farBlock(vTile, uv * .96 + .02, dFdx(uv), dFdy(uv), fl).rgb;
+  if (uHasCol > .5) { float b = floor(vTile + .5), brow = floor((b + .5) / uCols); farc = texture2D(uCol, ((vec2(b - brow * uCols, brow) * uCells) + ij + .5) / uColSize).rgb; }
   float mk = texture2D(uMask, vec2((mod(vTile, uMaskW) + .5) / uMaskW, (floor((vTile + .5) / uMaskW) + .5) / uMaskH)).r;
   vec3 col = farc; lod = fl - log2(uCells);
   if (mk > .5) { float ml; vec3 midc = atlasBlock(vTile, (ij + uv * .96 + .02) / uCells, dFdx(uv) / uCells, dFdy(uv) / uCells, ml).rgb;
     midc = mix(midc / 12.92, pow((midc + .055) / 1.055, vec3(2.4)), step(.04045, midc));          // the mid atlas holds sRGB bytes in a linear format
-    col = mix(midc, farc, smoothstep(uMidLevels - 1.5, uMidLevels - .5, ml)); lod = ml; }
+    // ml: how many atlas texels one screen pixel covers, as a power of two. A picture is uTilePx texels wide, so it is
+    // about 10 px on screen at log2(uTilePx) - 3.3 and about 4 px at log2(uTilePx) - 2: colours beyond, pictures within
+    float px = log2(uTilePx); float a = mix(uMidLevels - 1.5, px - 3.3, uHasCol), c = mix(uMidLevels - .5, px - 2., uHasCol);
+    col = mix(midc, farc, smoothstep(a, c, ml)); lod = ml; }
   #else
   vec3 col = atlasBlock(vTile, (ij + uv * .96 + .02) / uCells, dFdx(uv) / uCells, dFdy(uv) / uCells, lod).rgb;   // one thumbnail of the block per face
   #endif

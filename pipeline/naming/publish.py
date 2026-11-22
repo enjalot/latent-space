@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 
 NAMING = Path('/data2/hunt-lab/naming'); ROOT = Path('/data2/hunt-lab/cluster'); AUX = ROOT / 'proto-aux' / 'names'
-RUN = {'world-v1': 'bl-world-v1', 'world-v1-leiden': 'bl-world-v1-leiden', 'world-v1-alt': 'bl-world-v1-alt',
+RUN = {'world-v3-voronoi': 'bl-world-v3-voronoi', 'world-v1': 'bl-world-v1', 'world-v1-leiden': 'bl-world-v1-leiden', 'world-v1-alt': 'bl-world-v1-alt',
        'world-v2-cleiden65k': 'bl-world-v2-cleiden65k', 'world-v1-cleiden': 'bl-cleiden', 'world-v1-cleiden-umap': 'bl-cleiden', 'world-v1-cleiden-blend': 'bl-cleiden', 'world-v1-cleiden-refine': 'bl-cleiden'}
 cores_run = json.loads((NAMING / 'bl-cores' / 'names.json').read_text()); core_name = {g['id']: g for g in cores_run['groups']}
 study = json.loads(Path('/home/enjalot/code/latent-hunt-lab/studies/cluster/names.json').read_text())      # cores: images, map position

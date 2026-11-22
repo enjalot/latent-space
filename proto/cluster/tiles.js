@@ -2,7 +2,9 @@
  *
  *  A tier is chosen by `?tier=mobile|web|desktop` (or `window.TILES_TIER`, set by each deployed folder). With no tier the
  *  prototype behaves exactly as before. Per tier, proto-aux/tiles/<world>/<tier>/manifest.json (build_tiles.py) gives:
- *    far   one picture per cluster in one small KTX2 atlas, fetched first: every cluster has a face from the first frame
+ *    colour  one texel per mid picture (its mean colour), one small PNG for the whole world, fetched first: a distant
+ *          cluster's faces are flat colours that turn into their pictures as it nears (range: how far out pictures are fetched)
+ *    far   one picture per cluster in one small KTX2 atlas (stands in for the old top atlas; the faces' fallback without colours)
  *    mid   the world's mid atlas as horizontal strips (pages); pages are fetched nearest first, transcoded, and copied
  *          into ONE compressed GPU atlas at their row offset (no second copy on the GPU); a mask says which blocks are in
  *    near  a cluster's own block of pictures (near/<slot>.ktx2), for the nearest few, on demand (the old `sharp` layer)
@@ -14,9 +16,9 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { wrapAtlas } from 'shared/thumb-atlas.js';
 
 export const TIERS = {
-  mobile:  { label: 'mobile',  byteCap: 60e6,  parallel: 2, sharp: 4,  signs: 0,   shadows: false, preload: false, shipModel: false },
-  web:     { label: 'web workhorse', byteCap: 100e6, parallel: 3, sharp: 10, signs: 30,  shadows: true,  preload: false, shipModel: true },
-  desktop: { label: 'desktop bundle', byteCap: Infinity, parallel: 6, sharp: 24, signs: 100, shadows: true, preload: true, shipModel: true },
+  mobile:  { label: 'mobile',  byteCap: 60e6,  range: 0.3, parallel: 2, sharp: 4,  signs: 0,   shadows: false, preload: false, shipModel: false },
+  web:     { label: 'web workhorse', byteCap: 100e6, range: 0.55, parallel: 3, sharp: 10, signs: 30,  shadows: true,  preload: false, shipModel: true },
+  desktop: { label: 'desktop bundle', byteCap: Infinity, range: Infinity, parallel: 6, sharp: 24, signs: 100, shadows: true, preload: true, shipModel: true },
 };
 const q = new URLSearchParams(location.search);
 // which budget: ?tier=, else the folder's own, else by device (a phone or tablet gets the mobile one). ?tier=none: no tiles at all.
@@ -63,6 +65,8 @@ export async function loadTiles(world) {
   const base = `${AUX}tiles/${world.name}/${TIER}/`, res = await fetch(base + 'manifest.json'); if (!res.ok) throw new Error(`tiles manifest: HTTP ${res.status}`);
   const man = await res.json(); stats.bytes += Number(res.headers.get('content-length') || 0); stats.requests++;
   const far = await ktx2(base + man.far.file); stats.gpuBytes += texBytes(far.tex);
+  let colour = null;
+  if (man.colour) colour = await new THREE.TextureLoader().loadAsync(base + man.colour.file).then(t => { t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.NearestFilter; stats.bytes += man.colour.bytes; stats.gpuBytes += man.colour.width * man.colour.height * 4; return t; }, () => null);
   const m = man.mid, n = man.clusters;
   // mask: one texel per atlas block, 255 once its page is in
   const MW = 64, MH = Math.ceil(n / MW), mask = new Uint8Array(MW * MH);
@@ -72,6 +76,7 @@ export async function loadTiles(world) {
   Object.assign(atlas.uniforms, {
     uFar: { value: far.tex }, uFCols: { value: man.far.cols }, uFBlockPx: { value: man.far.blockPx }, uFBlockUv: { value: new THREE.Vector2(man.far.blockPx / man.far.width, man.far.blockPx / man.far.height) },
     uMask: { value: maskTex }, uMaskW: { value: MW }, uMaskH: { value: MH }, uMidLevels: { value: m.levels },
+    uCol: { value: colour || placeholder }, uColSize: { value: new THREE.Vector2(colour ? man.colour.width : 1, colour ? man.colour.height : 1) }, uHasCol: { value: colour ? 1 : 0 }, uTilePx: { value: m.tilePx },
   });
   const slot = man.slot, clusterOfSlot = new Int32Array(n); slot.forEach((s, i) => { clusterOfSlot[s] = i; });
   let midTex = null, inflight = 0, renderer = stats.renderer;
@@ -90,6 +95,8 @@ export async function loadTiles(world) {
         for (let b = p.blocks[0]; b < p.blocks[1]; b++) { const it = byCluster.get(clusterOfSlot[b]); if (!it) continue; c[0] += it.position[0]; c[1] += it.position[1]; c[2] += it.position[2]; k++; }
         p.centre = k ? c.map(v => v / k) : [0, 0, 0];
       }
+      // how far the world reaches, for `range`: pictures are fetched for pages within range x that of you
+      const mid3 = [0, 1, 2].map(a => items.reduce((x, it) => x + it.position[a], 0) / Math.max(1, items.length)); tiles.extent = items.reduce((x, it) => Math.max(x, Math.hypot(it.position[0] - mid3[0], it.position[1] - mid3[1], it.position[2] - mid3[2])), 1);
     },
     /** called every frame with the camera in top-level local coords */
     update(camLocal) {
@@ -99,7 +106,8 @@ export async function loadTiles(world) {
       if (stats.bytes >= tierConfig.byteCap) return;
       const d = p => (p.centre ? Math.hypot(p.centre[0] - camLocal.x, p.centre[1] - camLocal.y, p.centre[2] - camLocal.z) : 0);
       waiting.sort((a, b) => d(a) - d(b));
-      for (const p of waiting.slice(0, tierConfig.parallel - inflight)) fetchPage(p);
+      const reach = (tierConfig.range ?? Infinity) * (tiles.extent || Infinity);          // beyond this a cluster stays colours
+      for (const p of waiting.slice(0, tierConfig.parallel - inflight)) if (d(p) <= reach) fetchPage(p);
     },
     near(c) { return nearOf(world, tiles, c); },
     get midLoaded() { return pages.filter(p => p.state === 'in').length; },
