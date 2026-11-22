@@ -3,7 +3,7 @@
   "sections": [
     {
       "title": "The prototype (2026-11-22)",
-      "note": "One prototype, two worlds: British Library and MONET. It picks the phone or desktop budget by itself; the settings icon lists the worlds. Older worlds are on disk and off the list.",
+      "note": "One prototype, three worlds: British Library, MONET 19.3M and MONET 103.6M. It picks the phone or desktop budget by itself; the settings icon lists the worlds. Older worlds are on disk and off the list.",
       "items": [
         {
           "name": "British Library, map-aligned cut (default)",
@@ -15,6 +15,12 @@
           "name": "MONET, Voronoi cut, flat",
           "desc": "19.3M images, 1,805 clusters at the top level, then leaves. Distant clusters are flat colours that turn into pictures as you approach; every distance shows the same 64 pictures per cluster.",
           "url": "cluster-proto/#world=world-monet-v1-e3dbal-flat",
+          "status": "ready"
+        },
+        {
+          "name": "MONET 103.6M, Voronoi cut, flat",
+          "desc": "All 103.6M images, 1,786 clusters at the top level, then 75,660 leaves of about 900 images. Same recipe and tiles as the 19.3M world.",
+          "url": "cluster-proto/#world=world-monet-104m-voronoi-flat",
           "status": "ready"
         }
       ]

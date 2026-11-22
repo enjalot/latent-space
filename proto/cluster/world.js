@@ -13,12 +13,13 @@ export const BUNDLES = {
   // Older worlds are still on disk and still open by name (#world=<name>); they are only off the list (owner, 2026-11-22).
   'world-v3-voronoi': 'British Library · map-aligned (Voronoi) cut · 138 clusters · refined interiors · keeps 77.5% of true neighbours together',
   'world-monet-v1-e3dbal-flat': 'MONET 19.3M · map-aligned (Voronoi) cut · 1,805 clusters, flat · tiles',
+  'world-monet-104m-voronoi-flat': 'MONET 103.6M · map-aligned (Voronoi) cut · 1,786 clusters, flat · tiles',
 };
 /** the MONET worlds, in the order the N key cycles them (same place kept where it can be) */
-export const MONET_WORLDS = ['world-monet-v1-e3dbal-flat'];
+export const MONET_WORLDS = ['world-monet-v1-e3dbal-flat', 'world-monet-104m-voronoi-flat'];
 /** top-level bundle of a world name ("world-monet-v1-leaf16/sub/12" -> "world-monet-v1-leaf16") */
 export const bundleOf = name => name.split('/sub/')[0];
-export const BUNDLE_SHORT = { 'world-v3-voronoi': 'BL · Voronoi', 'world-v1': 'e-means', 'world-v1-leiden': 'Leiden', 'world-v1-alt': 'EVoC + wilderness', 'world-v1-cleiden': 'centroid Leiden · global', 'world-v1-cleiden-umap': '· fresh UMAP', 'world-v1-cleiden-blend': '· blended', 'world-v1-cleiden-refine': '· refined', 'world-v2-cleiden65k': 'Leiden · 65K centroids',
+export const BUNDLE_SHORT = { 'world-v3-voronoi': 'BL · Voronoi', 'world-monet-104m-voronoi-flat': 'MONET 104M · Voronoi flat', 'world-v1': 'e-means', 'world-v1-leiden': 'Leiden', 'world-v1-alt': 'EVoC + wilderness', 'world-v1-cleiden': 'centroid Leiden · global', 'world-v1-cleiden-umap': '· fresh UMAP', 'world-v1-cleiden-blend': '· blended', 'world-v1-cleiden-refine': '· refined', 'world-v2-cleiden65k': 'Leiden · 65K centroids',
   'world-monet-v0': 'MONET v0', 'world-monet-v1-leaf16': 'MONET v1 · 2^16', 'world-monet-v1-leaf18': 'MONET v1 · 2^18', 'world-monet-v1-leaf16-flat': 'MONET flat · 2,049', 'world-monet-104m-leaf18': 'MONET 104M · 2^18', 'world-monet-104m-leaf20': 'MONET 104M · 2^20', 'world-monet-v1-leaf16-tiles': 'MONET tiles · 2,049', 'world-monet-v1-leaf16-b98': 'MONET E2 · 98', 'world-monet-v1-e3skel': 'MONET E3 skeleton · 147', 'world-monet-v1-e3dbal': 'MONET E3 Voronoi · 138', 'world-monet-v1-e3skel-flat': 'MONET E3 skeleton · flat', 'world-monet-v1-e3dbal-flat': 'MONET E3 Voronoi · flat' };
 export const MONET_THUMBS = '/hunt-lab/data/monet-thumbs256/';
 const SUBSETS = ['covers', 'medium', 'embellishments', 'plates'];

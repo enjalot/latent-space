@@ -52,6 +52,7 @@ export function createSheet({ root, onPick, onClose }) {
     showIn(i, 0);
   }
   function showIn(i, from) {
+    open.ensure?.(i);
     const v = open.viewer, frame = v.querySelector('.frame'), img = frame.querySelector('img'), card = open.spread.querySelector(`.card[data-i="${i}"]`);
     open.at = i; frame.classList.remove('hit', 'miss'); v.querySelector('.count').textContent = `${i - open.a + 1} of ${open.b - open.a}`;
     v.querySelector('.prev').disabled = i <= open.a; v.querySelector('.next').disabled = i >= open.b - 1;
@@ -124,16 +125,20 @@ export function createSheet({ root, onPick, onClose }) {
         }, err => { if (err.name !== 'AbortError') { en.target.classList.add('missing'); console.warn('thumbnail unavailable', cell.rows[i], err.message); } });
       }
     }, { root: spread, rootMargin: '300px' });
-    for (let i = a; i < b; i++) {
+    // cards are made a page at a time as the sheet is scrolled (a leaf of the 103.6M world can hold tens of thousands of images)
+    const STEP = 600; let made = a;
+    const more = n => { const end = Math.min(b, made + n); for (let i = made; i < end; i++) {
       const card = document.createElement('button'); card.type = 'button'; card.className = 'card'; card.dataset.i = i; card.dataset.row = cell.rows[i];
       card.style.setProperty('--tilt', `${(((i * 2654435761) >>> 0) % 900) / 100 - 4.5}deg`);
       card.append(document.createElement('img'));
       card.onclick = () => { if (!root.dragged) openViewer(i); };
       if (i === found) card.classList.add('found');
       spread.append(card); observer.observe(card);
-    }
+    } made = end; };
+    more(Math.max(STEP, found >= a ? found - a + 60 : 0));
+    spread.addEventListener('scroll', () => { if (made < b && spread.scrollTop + spread.clientHeight > spread.scrollHeight - 1500) more(STEP); }, { passive: true });
     root.append(head, spread); root.classList.add('open');
-    open = { cell, leaf, a, b, at: -1, spread, viewer: null, abort, observer, urls, stats }; openedAt = performance.now();
+    open = { cell, leaf, a, b, at: -1, spread, viewer: null, abort, observer, urls, stats, ensure: i => { while (i >= made && made < b) more(STEP); } }; openedAt = performance.now();
     history.pushState({ hunt: 'sheet' }, ''); depth = 1;
     spread.querySelector('.found')?.scrollIntoView({ block: 'center' });
   }

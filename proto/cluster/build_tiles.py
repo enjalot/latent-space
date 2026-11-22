@@ -63,6 +63,8 @@ def thumbs_for(world):
         top = json.loads((ROOT / world / 'top.json').read_text())
         if top.get('thumbs') == 'monet':
             import monet_world as mw
+            if top.get('dataset') == 'monet-104m':             # global rows, the full store: monet_world104 swaps the reader in
+                sys.path.insert(0, '/home/enjalot/code/latent-basemap'); import monet_world104  # noqa: F401
             _T[world] = mw.thumbs().image
         else:
             import common as C
