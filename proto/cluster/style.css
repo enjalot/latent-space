@@ -200,3 +200,4 @@ body.sheet-open #peek { display: none; }
 html, body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-text-size-adjust: 100%; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 input, textarea { -webkit-user-select: text; user-select: text; }
 img { -webkit-user-drag: none; }
+.pill.icon { padding: 7px 9px; display: inline-flex; align-items: center; justify-content: center; line-height: 0; }

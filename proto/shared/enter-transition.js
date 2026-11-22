@@ -90,7 +90,7 @@ export function createEnterTransition({ stage, containers, hit, interior: buildI
     camPlayer.copy(camera.position);
   }
 
-  let t = 0, dir = 0, state = 'outside', clock = 0, held = false;
+  let t = 0, dir = 0, state = 'outside', clock = 0, held = false, free = false;      // free: a way out during which the player keeps flying
   const listeners = [];
   const setState = s => { if (s !== state) { state = s; for (const cb of listeners) cb(s); } };
   const LEAD = 0.16;                    // late: how long before you pass the shell starts to open (in t)
@@ -100,11 +100,16 @@ export function createEnterTransition({ stage, containers, hit, interior: buildI
     const moving = treatment !== 'fade';
     const e = moving ? ease(t) : (t >= 0.5 ? 1 : 0);
     const S = rootScale0 * Math.pow(scale, e), f = moving ? frac(t) : (t >= 0.5 ? 0 : 1);
+    if (free) {                                                            // the world shrinks back around wherever the player now is; the camera is theirs
+      worldRoot.updateWorldMatrix(true, false); tmp.copy(camera.position); worldRoot.worldToLocal(tmp);
+      worldRoot.scale.setScalar(S); worldRoot.position.copy(camera.position).addScaledVector(tmp, -S);
+    } else {
     tmp.copy(c0).sub(c1).multiplyScalar(f).add(c1);                       // camera in root-local space
     worldRoot.scale.setScalar(S);
     worldRoot.position.copy(camPlayer).addScaledVector(tmp, -S);
     camera.position.copy(camPlayer);
     camera.quaternion.slerpQuaternions(q0, q1, moving ? sstep(0, Math.max(0.3, tCross), t) : (t >= 0.5 ? 1 : 0));
+    }
     const insideNow = t >= 1;
     const ou = outer.uniforms, mood = moving ? sstep(tCross - 0.12, tCross + 0.25, t) : (t >= 0.5 ? 1 : 0);
     ou.uTime.value = clock; ou.uBulge.value = 0; ou.uOpen.value = 0; ou.uPeel.value = 0; ou.uNearFade.value = 0;
@@ -174,7 +179,7 @@ export function createEnterTransition({ stage, containers, hit, interior: buildI
         look.lookAt(out, C, UP);
         camPlayer.copy(camera.position);
         setPath(out, now, keepHeading ? camera.quaternion.clone() : new THREE.Quaternion().setFromRotationMatrix(look), camera.quaternion.clone(), hitU);      // keepHeading: flying out forwards, you keep facing forwards
-        t = 1;
+        t = 1; free = stay;
       }
       dir = -1; setState('exiting');
     },
@@ -212,13 +217,14 @@ export function createEnterTransition({ stage, containers, hit, interior: buildI
         t = Math.max(0, t - dt / (duration * exitFactor));
         if (t <= 0) {
           dir = 0; apply();
+          if (free) { worldRoot.updateWorldMatrix(true, false); c0.copy(camera.position); worldRoot.worldToLocal(c0); free = false; }      // where the player has flown to
           // hand the world back at identity: same picture, simpler state
           camera.position.copy(c0); worldRoot.position.set(0, 0, 0); worldRoot.scale.setScalar(rootScale0); camPlayer.copy(c0);
           setState('outside'); return false;
         }
       }
       apply();
-      return true;
+      return !free;                 // free: not busy, the fly controls stay on
     },
     onState(cb) { listeners.push(cb); },
     dispose() {

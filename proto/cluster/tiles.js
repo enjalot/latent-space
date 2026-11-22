@@ -19,7 +19,9 @@ export const TIERS = {
   desktop: { label: 'desktop bundle', byteCap: Infinity, parallel: 6, sharp: 24, signs: 100, shadows: true, preload: true, shipModel: true },
 };
 const q = new URLSearchParams(location.search);
-export const TIER = TIERS[q.get('tier')] ? q.get('tier') : (TIERS[window.TILES_TIER] ? window.TILES_TIER : null);
+// which budget: ?tier=, else the folder's own, else by device (a phone or tablet gets the mobile one). ?tier=none: no tiles at all.
+const phone = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+export const TIER = q.get('tier') === 'none' ? null : TIERS[q.get('tier')] ? q.get('tier') : (TIERS[window.TILES_TIER] ? window.TILES_TIER : (phone ? 'mobile' : 'web'));
 export const tierConfig = TIER ? TIERS[TIER] : null;
 const AUX = '/hunt-lab/data/cluster/proto-aux/';
 /** fetch `url`, preferring a gzip copy beside it (`url.gz`, decompressed in the page): the LAN server sends no Content-Encoding */

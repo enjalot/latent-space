@@ -33,7 +33,7 @@ new PerformanceObserver(list => { for (const e of list.getEntries()) { net.wire 
 const bytesNow = () => (net.wire || net.body);          // cached reloads report 0 on the wire: fall back to body bytes
 
 // ---- knobs + stage ---------------------------------------------------------------------------------------
-const knobs = createKnobs({ panel: $('knobs'), toggle: $('knob-toggle'), startOpen: innerWidth >= 1000 && !touch });
+const knobs = createKnobs({ panel: $('knobs'), toggle: $('knob-toggle'), startOpen: false });       // settings stay closed until asked for
 const state = knobs.state;
 const syncKnobClass = () => document.body.classList.toggle('knobs-open', $('knobs').classList.contains('open'));
 $('knob-toggle').addEventListener('click', syncKnobClass); syncKnobClass();
@@ -223,7 +223,7 @@ function enter(hit) {
   });
   t.play(); refreshPlace();
 }
-function leave(viaWall = false) { if (!isInside()) return; peek?.hide(); stack.hide(); sheet.close(); exitViaWall = viaWall; cell?.setHover(-1); if (viaWall) easeFrom = performance.now(); transition.reverse({ stay: viaWall }); }
+function leave(viaWall = false) { if (!isInside()) return; peek?.hide(); stack.hide(); sheet.close(); exitViaWall = viaWall; cell?.setHover(-1); if (viaWall) easeFrom = performance.now(); transition.reverse({ stay: viaWall }); if (viaWall) fly.sync(); }
 let easeFrom = -1e9;                    // when you last flew out through a wall: your speed eases from the inside speed up to the open-space one
 $('exit').onclick = () => { if (isInside()) leave(); else if (!transition && world.top.parent) ascend(); };
 // the trail: the first part goes all the way out, the middle part (a container's name) goes out of the sub-container you are in
@@ -527,11 +527,9 @@ const targets = await fetch('./targets.json').then(r => r.json()).then(j => j[wo
 const hunt = createHunt({ world, targets, onChange: refreshPlace, present: c => top.indexOf(c.id) !== undefined,
   ui: { root: $('hunt'), img: $('hunt-img'), note: $('hunt-note'), timer: $('hunt-timer'), done: $('hunt-next'), word: $('ember-word'), ember: $('ember'), toast } });
 function syncHunt() {
-  $('hunt-toggle').setAttribute('aria-pressed', state.hunt); document.body.classList.toggle('hunting', state.hunt);
+  document.body.classList.toggle('hunting', state.hunt);
   if (state.hunt) hunt.start(state.target); else hunt.stop();
 }
-$('hunt-toggle').onclick = () => knobs.set('hunt', !state.hunt);
-$('layout-toggle').onclick = () => { if (!transition) knobs.set('layout', NEXT_LAYOUT[state.layout]); };
 $('hunt-next').onclick = () => { sheet.close(); knobs.set('target', (hunt.index + 1) % Math.max(1, targets.length)); };
 syncHunt();
 
