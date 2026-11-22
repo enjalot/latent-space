@@ -1,6 +1,72 @@
 {
-  "updated": "2026-11-19",
+  "updated": "2026-11-22",
   "sections": [
+    {
+      "title": "Review list (latest, 2026-11-22)",
+      "note": "The newest builds, for choosing between. MONET 19.3M unless it says otherwise. Tiles builds come from the branch tiles-20261122.",
+      "items": [
+        {
+          "name": "Voronoi cut, flat (1,805 at the top)",
+          "desc": "One level of clusters cut along the map, then leaves. Web tier: pictures stream in by distance. Compare with the skeleton cut and with the old flat.",
+          "url": "tiles-proto-e3-web/#world=world-monet-v1-e3dbal-flat",
+          "status": "ready"
+        },
+        {
+          "name": "Skeleton cut, flat (1,841 at the top)",
+          "desc": "The other map-aligned cut: follows the map's strands, more containers in one piece, a little more likeness kept.",
+          "url": "tiles-proto-e3-web/#world=world-monet-v1-e3skel-flat",
+          "status": "ready"
+        },
+        {
+          "name": "Voronoi cut, flat, mobile tier, PRISM spacing at 1.5",
+          "desc": "The combination the owner liked on 2026-11-22: flat, phone budget, clusters spread further apart.",
+          "url": "tiles-proto-e3-mobile/#world=world-monet-v1-e3dbal-flat&spacer=prism&expand=1.5",
+          "status": "ready"
+        },
+        {
+          "name": "Voronoi cut, three levels (138 › 1,805)",
+          "desc": "Mobile tier as planned: containers, then sub-containers, then leaves.",
+          "url": "tiles-proto-e3-mobile/#world=world-monet-v1-e3dbal",
+          "status": "ready"
+        },
+        {
+          "name": "Skeleton cut, three levels (147 › 1,841)",
+          "desc": "Mobile tier, the other cut.",
+          "url": "tiles-proto-e3-mobile/#world=world-monet-v1-e3skel",
+          "status": "ready"
+        },
+        {
+          "name": "Old cut, flat 2,049, web tier",
+          "desc": "Before the map-aligned cuts: the sub-containers of the Leiden world, with tiles. The baseline for shapes.",
+          "url": "tiles-proto-web/",
+          "status": "ready"
+        },
+        {
+          "name": "Old cut regrouped to 98, mobile tier",
+          "desc": "The first regroup attempt (E2). Superseded by the two cuts above; kept for comparison.",
+          "url": "tiles-proto-mobile/",
+          "status": "ready"
+        },
+        {
+          "name": "Desktop tier in the browser",
+          "desc": "Everything preloaded, most pictures per cluster, signs on the nearest 100. Old cut, flat 2,049. The packaged app is in /data2/hunt-lab/bundle/out.",
+          "url": "tiles-proto-desktop/",
+          "status": "ready"
+        },
+        {
+          "name": "British Library, 65K centroids",
+          "desc": "The live prototype: ship, laser, HUD, peek, search. Best British Library world, but cut the older way.",
+          "url": "cluster-proto/",
+          "status": "ready"
+        },
+        {
+          "name": "MONET 103.6M, three levels",
+          "desc": "All of MONET, old cut, names from the pipeline. No tiles.",
+          "url": "cluster-proto/#world=world-monet-104m-leaf18",
+          "status": "ready"
+        }
+      ]
+    },
     {
       "title": "Play",
       "note": "Two prototypes of the same idea: a top level you can take in at a glance, and worlds inside each piece.",
