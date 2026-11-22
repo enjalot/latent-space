@@ -136,5 +136,25 @@ driven by `e3_world_labels.py`), owner decision at the E3 gate, 2026-11-22. Same
 """)
 
 
+def publish(w):
+    """Haiku names (naming runs e3w-<w>-l1 / -l2) into proto-aux/names/<world>[/sub/<c>]/names.json, as publish_monet.py;
+    a sub-world's names carry its container's name as parent, and the sub-world's parent label is set to it."""
+    NAMING = Path('/data2/hunt-lab/naming'); AUX = mw.ROOT / 'proto-aux' / 'names'; name = WORLDS[w]; W = mw.ROOT / name
+    def run(r):
+        j = json.loads((NAMING / r / 'names.json').read_text()); return {g['id']: g for g in j['groups']}, j.get('models')
+    def write(world, top, names, models, parent=None):
+        out = dict(version=2, models=models, cores=[], clusters=[dict(name=(names.get(c['id']) or {}).get('name') or c['label'], description=(names.get(c['id']) or {}).get('description') or '', named=0, cores=[]) for c in top['clusters']])
+        if parent:
+            out['parent'] = parent
+        d = AUX / world; d.mkdir(parents=True, exist_ok=True); (d / 'names.json').write_text(json.dumps(out, separators=(',', ':')))
+        return sum(1 for c in top['clusters'] if not (names.get(c['id']) or {}).get('name'))
+    l1, m1 = run(f'e3w-{w}-l1'); l2, m2 = run(f'e3w-{w}-l2'); top = json.loads((W / 'top.json').read_text()); miss = write(name, top, l1, m1); miss2 = 0
+    for c in top['clusters']:
+        f = W / 'sub' / str(c['id']) / 'top.json'; sub = json.loads(f.read_text()); pn = (l1.get(c['id']) or {}).get('name') or c['label']
+        sub['parent']['label'] = pn; f.write_text(json.dumps(sub, separators=(',', ':'))); miss2 += write(f"{name}/sub/{c['id']}", sub, l2, m2, parent=pn)
+    mw.log(name, 'names published; containers missing', miss, 'sub-containers missing', miss2)
+
+
 if __name__ == '__main__':
-    ap = argparse.ArgumentParser(); ap.add_argument('w'); ap.add_argument('--workers', type=int, default=7); a = ap.parse_args(); build(a.w, a.workers)
+    ap = argparse.ArgumentParser(); ap.add_argument('w'); ap.add_argument('--workers', type=int, default=7); ap.add_argument('--publish', action='store_true'); a = ap.parse_args()
+    publish(a.w) if a.publish else build(a.w, a.workers)

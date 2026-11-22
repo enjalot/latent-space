@@ -434,8 +434,9 @@ function monetPlace() {
 async function goMonet(target) {
   const here = monetPlace(); if (here.container == null || target === here.bundle) return;
   const run = async () => {
-    const cid = here.bundle.startsWith('world-monet-v1') && target.startsWith('world-monet-v1') ? here.container : here.twins[target];
-    if (cid == null) { toast('no matching place in that world'); return; }
+    const leafPair = /^world-monet-v1-leaf1[68]$/;   // leaf16 / leaf18 share container ids; every other pair goes by twins
+    const cid = leafPair.test(here.bundle) && leafPair.test(target) ? here.container : here.twins[target];
+    if (cid == null) { if (await switchWorld(target, `to ${BUNDLE_SHORT[target] || target}…`)) toast('no matching place in that world: starting at its top'); return; }
     if (target === 'world-monet-v0') {
       if (await switchWorld(target, `to ${BUNDLE_SHORT[target]}…`)) { if (here.sub != null || here.inside) proto.enterCluster(cid); else approachCluster(cid, 3.2); }
     } else if (here.top && !here.inside) {

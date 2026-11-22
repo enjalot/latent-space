@@ -1,6 +1,7 @@
 """A flat MONET world: every sub-container of a three-level world at the top level, no containers above them.
 
   python monet_flat.py world-monet-v1-leaf16      ->  world-monet-v1-leaf16-flat  (+ its proto-aux sidecars)
+  python monet_flat.py <world> <l2 row labels>    a world whose sub-containers are not labels-l2 (the E3 worlds)
 
 Nothing is recomputed from images. The bundle is the three-level world's sub-worlds put side by side: interiors, interior
 atlases, mosaics and thumbnail refs are symlinks to the sub-worlds' files; top.json, the two atlases of surface pictures,
@@ -25,7 +26,7 @@ def link(target, at):
 
 
 # where each sub-container is in the whole map: median of its images, and how far 30% / 90% of them reach from it
-P = np.load(M / 'map' / 'coords3d.f32.npy'); L2 = np.load(M / 'labels-l2.i32.npy'); o = np.argsort(L2, kind='stable'); sl = L2[o]
+P = np.load(M / 'map' / 'coords3d.f32.npy'); L2 = np.load(sys.argv[2] if len(sys.argv) > 2 else M / 'labels-l2.i32.npy'); o = np.argsort(L2, kind='stable'); sl = L2[o]
 place = {}
 for g in np.unique(sl):
     m = o[np.searchsorted(sl, g):np.searchsorted(sl, g, 'right')]; X = P[m].astype(np.float64); c = np.median(X, 0); d = np.linalg.norm(X - c, axis=1)

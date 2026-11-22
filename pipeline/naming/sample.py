@@ -6,7 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'cluster'))
 import common as C
 
 OUT = Path('/data2/hunt-lab/naming')
-NEAR, FAR, CELL = 8, 4, 256
+NEAR, FAR, CELL = 8, 4, int(__import__('os').environ.get('NAMING_CELL', '256'))   # NAMING_CELL: smaller sheets for large runs (fewer image tokens)
 
 
 def bl():
