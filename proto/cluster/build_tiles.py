@@ -25,9 +25,11 @@ HERE = Path(__file__).resolve().parent; sys.path.insert(0, str(HERE.parent.paren
 ROOT = Path('/data2/hunt-lab/cluster'); AUX = ROOT / 'proto-aux'
 TIERS = {
     #          far px, mid cells, mid px, rows per page, near cells, near px, mid codec, near codec
-    'web':     dict(far=32, mid=5, midpx=32, rows=6, near=12, nearpx=48, midc='etc1s', nearc='etc1s', maxtex=8192),
+    # mid cells == near cells, always: a face shows picture (its number mod cells^2) of whichever ring is drawn, so the
+    # rings must hold the same pictures in the same places or every face changes picture as a cluster nears (2026-11-22)
+    'web':     dict(far=32, mid=8, midpx=32, rows=4, near=8, nearpx=72, midc='etc1s', nearc='etc1s', maxtex=8192),
     'desktop': dict(far=32, mid=11, midpx=32, rows=4, near=16, nearpx=64, midc='uastc', nearc='etc1s', maxtex=16384),
-    'mobile':  dict(far=32, mid=4, midpx=32, rows=8, near=8, nearpx=64, midc='etc1s', nearc='etc1s', maxtex=4096),
+    'mobile':  dict(far=32, mid=6, midpx=24, rows=6, near=6, nearpx=80, midc='etc1s', nearc='etc1s', maxtex=4096),
 }
 
 

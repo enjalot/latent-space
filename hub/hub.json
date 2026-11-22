@@ -3,7 +3,7 @@
   "sections": [
     {
       "title": "The prototype (2026-11-22)",
-      "note": "One prototype now. It picks the phone or desktop budget by itself; the settings icon lists the worlds.",
+      "note": "One prototype, three worlds: two of British Library and one of MONET. It picks the phone or desktop budget by itself; the settings icon lists the worlds. Older worlds are on disk and off the list.",
       "items": [
         {
           "name": "British Library, map-aligned cut (default)",
@@ -19,20 +19,8 @@
         },
         {
           "name": "MONET, Voronoi cut, flat",
-          "desc": "19.3M images, 1,805 clusters at the top level, then leaves. Distant clusters are flat colours that turn into pictures as you approach.",
+          "desc": "19.3M images, 1,805 clusters at the top level, then leaves. Distant clusters are flat colours that turn into pictures as you approach; every distance shows the same 64 pictures per cluster.",
           "url": "cluster-proto/#world=world-monet-v1-e3dbal-flat",
-          "status": "ready"
-        },
-        {
-          "name": "MONET, Voronoi cut, three levels",
-          "desc": "138 containers, 1,805 sub-containers, leaves.",
-          "url": "cluster-proto/#world=world-monet-v1-e3dbal",
-          "status": "ready"
-        },
-        {
-          "name": "MONET 103.6M, three levels",
-          "desc": "All of MONET, older cut, no tiles.",
-          "url": "cluster-proto/#world=world-monet-104m-leaf18",
           "status": "ready"
         }
       ]

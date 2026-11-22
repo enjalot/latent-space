@@ -766,7 +766,7 @@ for (const b of $('lift').children) {
 // ---- help ----------------------------------------------------------------------------------------------------------
 const help = $('help');
 help.textContent = touch ? 'Drag to look. Lower-left: move; ▲ ▼ rise and descend. Tap a cluster to shrink into it; tap a picture inside to open its leaf.'
-  : 'Drag to look · WASD to fly (Space / Shift up / down, Ctrl fast) · click a cluster to shrink into it · M layout: packed / map spaced / map (C shapes, O points, G grid) · B cube leaves · H hunt · K knobs · 1–9, 0 clustering · MONET: N next world (keeps your place), J leaf size, Esc back up';
+  : 'Drag to look · WASD to fly (Space / Shift up / down, Ctrl fast) · click a cluster to shrink into it · M layout: packed / map spaced / map (C shapes, O points, G grid) · B cube leaves · H hunt · K knobs · 1–9, 0 clustering, J leaf size, Esc back up';
 let helpGone = false; function dismissHelp() { if (helpGone) return; helpGone = true; setTimeout(() => help.classList.add('gone'), 5000); }
 
 /** the ray that aims: from the ship's nose straight ahead when the ship is on, otherwise through a point on the screen */

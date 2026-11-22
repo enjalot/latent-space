@@ -79,6 +79,7 @@ export async function loadTiles(world) {
     uCol: { value: colour || placeholder }, uColSize: { value: new THREE.Vector2(colour ? man.colour.width : 1, colour ? man.colour.height : 1) }, uHasCol: { value: colour ? 1 : 0 }, uTilePx: { value: m.tilePx },
   });
   const slot = man.slot, clusterOfSlot = new Int32Array(n); slot.forEach((s, i) => { clusterOfSlot[s] = i; });
+  atlas.slot = slot;                 // the atlas is laid out by slot (map order), not by cluster index: top.js reads this to give each cluster its own block
   let midTex = null, inflight = 0, renderer = stats.renderer;
   const maxTex = renderer.capabilities.maxTextureSize, midFits = m.width <= maxTex && m.height <= maxTex;
   if (!midFits) console.warn(`tiles: mid atlas ${m.width}x${m.height} exceeds this GPU's ${maxTex} px; drawing the far ring only`);

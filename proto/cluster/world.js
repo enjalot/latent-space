@@ -9,24 +9,14 @@ import { TIER, fetchGz } from './tiles.js';
 export const DATA_ROOT = '/hunt-lab/data/cluster/';
 export const AUX_ROOT = '/hunt-lab/data/cluster/proto-aux/';
 export const BUNDLES = {
-  // British Library first: the map-aligned (Voronoi) cut is the default, then the 65K-centroid world it replaced, then MONET: the map-aligned (Voronoi) cut, the other cut, and the older builds
+  // British Library: the map-aligned (Voronoi) cut is the default, then the 65K-centroid world it replaced. MONET: one world, the Voronoi cut, flat, with tiles.
+  // Older worlds are still on disk and still open by name (#world=<name>); they are only off the list (owner, 2026-11-22).
   'world-v3-voronoi': 'British Library · map-aligned (Voronoi) cut · 138 clusters · refined interiors · keeps 77.5% of true neighbours together',
   'world-v2-cleiden65k': 'Leiden over 65,536 centroids · 145 clusters · refined interiors · keeps 75.5% of true neighbours together (2,048 centroids: 70.8%)',
-  'world-monet-v1-e3dbal-flat': 'MONET 19.3M · E3 Voronoi cut, flat: its 1,805 sub-containers at the top level',
-  'world-monet-v1-e3dbal': 'MONET 19.3M · E3 Voronoi cut: 138 containers (3D k-means on 2^18, map-aware balance) › 1,805 sub-containers › merged 2^18 leaves',
-  'world-monet-v1-e3skel-flat': 'MONET 19.3M · E3 skeleton cut, flat: its 1,841 sub-containers at the top level',
-  'world-monet-v1-e3skel': 'MONET 19.3M · E3 skeleton cut: 147 containers (Leiden on a cosine-weighted 3D skeleton of 2^18) › 1,841 sub-containers › merged 2^18 leaves',
-  'world-monet-v1-leaf16-tiles': 'MONET 19.3M · flat 2,049 · tiles (far / mid / near rings, KTX2)',
-  'world-monet-v1-leaf16': 'MONET 19.3M images · Leiden ~150 containers › ~2,048 sub-containers › 2^16 centroid leaves (~295 images) · the chained map',
-  'world-monet-v1-leaf18': 'MONET 19.3M images · Leiden ~150 containers › ~2,048 sub-containers › 2^18 centroid leaves (~74 images) · the chained map',
-  'world-monet-v1-leaf16-flat': 'MONET 19.3M images · all 2,049 sub-containers at the top level, no containers above them · the chained map',
-  'world-monet-v1-leaf16-b98': 'MONET 19.3M · 98 containers (E2 arm B, map-only graph, a = 1) › the same 2,049 sub-containers › 2^16 leaves · tiles',
-  'world-monet-v0': 'MONET 19.3M images · e-means 150 · the 12M head\'s map · uniform grid leaves',
-  'world-monet-104m-leaf18': 'MONET 103.6M images · Leiden 146 containers › 2,078 sub-containers › 2^18 centroid leaves (~295 images) · chain c20-18-15, N6 at the top',
-  'world-monet-104m-leaf20': 'MONET 103.6M images · Leiden 146 containers › 2,078 sub-containers › 2^20 centroid leaves (~77 images) · chain c20-18-15, N6 at the top',
+  'world-monet-v1-e3dbal-flat': 'MONET 19.3M · map-aligned (Voronoi) cut · 1,805 clusters, flat · tiles',
 };
 /** the MONET worlds, in the order the N key cycles them (same place kept where it can be) */
-export const MONET_WORLDS = ['world-monet-v0', 'world-monet-v1-leaf16', 'world-monet-v1-e3skel', 'world-monet-v1-e3dbal', 'world-monet-v1-leaf18', 'world-monet-104m-leaf18', 'world-monet-104m-leaf20'];
+export const MONET_WORLDS = ['world-monet-v1-e3dbal-flat'];
 /** top-level bundle of a world name ("world-monet-v1-leaf16/sub/12" -> "world-monet-v1-leaf16") */
 export const bundleOf = name => name.split('/sub/')[0];
 export const BUNDLE_SHORT = { 'world-v3-voronoi': 'BL · Voronoi', 'world-v1': 'e-means', 'world-v1-leiden': 'Leiden', 'world-v1-alt': 'EVoC + wilderness', 'world-v1-cleiden': 'centroid Leiden · global', 'world-v1-cleiden-umap': '· fresh UMAP', 'world-v1-cleiden-blend': '· blended', 'world-v1-cleiden-refine': '· refined', 'world-v2-cleiden65k': 'Leiden · 65K centroids',
