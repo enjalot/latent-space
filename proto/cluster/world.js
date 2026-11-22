@@ -9,10 +9,9 @@ import { TIER, fetchGz } from './tiles.js';
 export const DATA_ROOT = '/hunt-lab/data/cluster/';
 export const AUX_ROOT = '/hunt-lab/data/cluster/proto-aux/';
 export const BUNDLES = {
-  // British Library: the map-aligned (Voronoi) cut is the default, then the 65K-centroid world it replaced. MONET: one world, the Voronoi cut, flat, with tiles.
+  // British Library: the map-aligned (Voronoi) cut. MONET: one world, the Voronoi cut, flat, with tiles.
   // Older worlds are still on disk and still open by name (#world=<name>); they are only off the list (owner, 2026-11-22).
   'world-v3-voronoi': 'British Library · map-aligned (Voronoi) cut · 138 clusters · refined interiors · keeps 77.5% of true neighbours together',
-  'world-v2-cleiden65k': 'Leiden over 65,536 centroids · 145 clusters · refined interiors · keeps 75.5% of true neighbours together (2,048 centroids: 70.8%)',
   'world-monet-v1-e3dbal-flat': 'MONET 19.3M · map-aligned (Voronoi) cut · 1,805 clusters, flat · tiles',
 };
 /** the MONET worlds, in the order the N key cycles them (same place kept where it can be) */

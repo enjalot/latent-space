@@ -3,18 +3,12 @@
   "sections": [
     {
       "title": "The prototype (2026-11-22)",
-      "note": "One prototype, three worlds: two of British Library and one of MONET. It picks the phone or desktop budget by itself; the settings icon lists the worlds. Older worlds are on disk and off the list.",
+      "note": "One prototype, two worlds: British Library and MONET. It picks the phone or desktop budget by itself; the settings icon lists the worlds. Older worlds are on disk and off the list.",
       "items": [
         {
           "name": "British Library, map-aligned cut (default)",
           "desc": "138 clusters cut along the map (Voronoi), with the ship, laser, tag, peek and search. Keeps 77.5% of true neighbours together; 97% of images are nearest their own cluster’s centre.",
           "url": "cluster-proto/",
-          "status": "ready"
-        },
-        {
-          "name": "British Library, 65K centroids (the previous default)",
-          "desc": "145 clusters cut by likeness only (75.5% of neighbours kept; 50% nearest their own centre). For comparison.",
-          "url": "cluster-proto/#world=world-v2-cleiden65k",
           "status": "ready"
         },
         {
