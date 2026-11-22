@@ -9,7 +9,7 @@ TIER=$1; WORLD=$2; OUT=~/.agent/hunt-lab/tiles-proto-$TIER
 case "$OUT" in */cluster-proto*) echo "refusing to deploy over the live prototype"; exit 1;; esac
 mkdir -p "$OUT"
 rsync -aL --delete --exclude '*.mjs' --exclude '*.py' --exclude '*.sh' --exclude '*.md' --exclude '*.cjs' --exclude node_modules --exclude measurements.json ./ "$OUT/"
-STAMP=$(date +%Y%m%d%H%M%S); mkdir -p "$OUT/v/$STAMP"; cp "$OUT"/*.js "$OUT/v/$STAMP/"; cp -r "$OUT/shared" "$OUT/v/$STAMP/shared"
+STAMP=$(date +%Y%m%d%H%M%S); mkdir -p "$OUT/v/$STAMP"; cp "$OUT"/*.js "$OUT/v/$STAMP/"; [ -d "$OUT/assets" ] && cp -r "$OUT/assets" "$OUT/v/$STAMP/assets"; cp -r "$OUT/shared" "$OUT/v/$STAMP/shared"
 sed -i -E "s#\"\./shared/#\"./v/$STAMP/shared/#g; s#src=\"\./([a-z]+\.js)\"#src=\"./v/$STAMP/\1\"#; s#href=\"\./([a-z]+)\.css\"#href=\"./\1.css?v=$STAMP\"#" "$OUT"/*.html
 # the tier and its default world, before any module runs
 sed -i "0,/<script type=\"importmap\">/s##<script>window.TILES_TIER='$TIER'; if (!location.hash) history.replaceState(null, '', '\#world=$WORLD');</script>\n<script type=\"importmap\">#" "$OUT/index.html"

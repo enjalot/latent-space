@@ -82,7 +82,7 @@ export function createTop({ world, atlas, faceAtlas = null, state, onError }) {
     const mapHome = world.hulls ? list.map(it => { const h = world.hulls[it.cluster.index]; return h ? [h.c[0] * S, h.c[1] * S, h.c[2] * S] : it.position.slice(); }) : null;
     spacing = spaceItems(list, { mode: state.spacer, gap: state.gap, expand: state.expand ?? 1, mapHome });
   }
-  const tileOf = it => it.cluster.id;
+  const tileOf = world.tiles ? it => world.tiles.slot[it.cluster.index] : it => it.cluster.id;      // tiles: the far atlas, block = slot
 
   // ---- mid: mosaic shapes ---------------------------------------------------------------------------------
   const segments = shapeArg === 'blob' ? 3 : 8;      // rounder silhouettes than the shared default of 6: these are seen close

@@ -478,6 +478,7 @@ void main(){
   float mk = texture2D(uMask, vec2((mod(vTile, uMaskW) + .5) / uMaskW, (floor((vTile + .5) / uMaskW) + .5) / uMaskH)).r;
   vec3 col = farc; lod = fl - log2(uCells);
   if (mk > .5) { float ml; vec3 midc = atlasBlock(vTile, (ij + uv * .96 + .02) / uCells, dFdx(uv) / uCells, dFdy(uv) / uCells, ml).rgb;
+    midc = mix(midc / 12.92, pow((midc + .055) / 1.055, vec3(2.4)), step(.04045, midc));          // the mid atlas holds sRGB bytes in a linear format
     col = mix(midc, farc, smoothstep(uMidLevels - 1.5, uMidLevels - .5, ml)); lod = ml; }
   #else
   vec3 col = atlasBlock(vTile, (ij + uv * .96 + .02) / uCells, dFdx(uv) / uCells, dFdy(uv) / uCells, lod).rgb;   // one thumbnail of the block per face

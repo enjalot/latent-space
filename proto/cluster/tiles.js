@@ -14,14 +14,22 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { wrapAtlas } from 'shared/thumb-atlas.js';
 
 export const TIERS = {
-  mobile:  { label: 'mobile',  byteCap: 60e6,  parallel: 2, sharp: 4,  signs: 0,   shadows: false, preload: false },
-  web:     { label: 'web workhorse', byteCap: 100e6, parallel: 3, sharp: 10, signs: 30,  shadows: true,  preload: false },
-  desktop: { label: 'desktop bundle', byteCap: Infinity, parallel: 6, sharp: 24, signs: 100, shadows: true, preload: true },
+  mobile:  { label: 'mobile',  byteCap: 60e6,  parallel: 2, sharp: 4,  signs: 0,   shadows: false, preload: false, shipModel: false },
+  web:     { label: 'web workhorse', byteCap: 100e6, parallel: 3, sharp: 10, signs: 30,  shadows: true,  preload: false, shipModel: true },
+  desktop: { label: 'desktop bundle', byteCap: Infinity, parallel: 6, sharp: 24, signs: 100, shadows: true, preload: true, shipModel: true },
 };
 const q = new URLSearchParams(location.search);
 export const TIER = TIERS[q.get('tier')] ? q.get('tier') : (TIERS[window.TILES_TIER] ? window.TILES_TIER : null);
 export const tierConfig = TIER ? TIERS[TIER] : null;
 const AUX = '/hunt-lab/data/cluster/proto-aux/';
+/** fetch `url`, preferring a gzip copy beside it (`url.gz`, decompressed in the page): the LAN server sends no Content-Encoding */
+export async function fetchGz(url) {
+  if (TIER && typeof DecompressionStream !== 'undefined') {
+    const r = await fetch(url + '.gz').catch(() => null);
+    if (r && r.ok) { stats.bytes += Number(r.headers.get('content-length') || 0); return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))); }
+  }
+  return fetch(url);
+}
 export const stats = window.tilesStats = { tier: TIER, bytes: 0, requests: 0, pages: 0, pagesTotal: 0, near: 0, gpuBytes: 0, transcodeMs: [], log: [] };
 
 let loader = null;
@@ -81,6 +89,7 @@ export async function loadTiles(world) {
     /** called every frame with the camera in top-level local coords */
     update(camLocal) {
       if (inflight >= tierConfig.parallel) return;
+      if (!tierConfig.preload && !document.getElementById('loading')?.classList.contains('gone')) return;   // the mid ring is background: after the page is ready
       const waiting = pages.filter(p => p.state === 'wait'); if (!waiting.length) return;
       if (stats.bytes >= tierConfig.byteCap) return;
       const d = p => (p.centre ? Math.hypot(p.centre[0] - camLocal.x, p.centre[1] - camLocal.y, p.centre[2] - camLocal.z) : 0);
@@ -89,6 +98,7 @@ export async function loadTiles(world) {
     },
     near(c) { return nearOf(world, tiles, c); },
     get midLoaded() { return pages.filter(p => p.state === 'in').length; },
+    get midTex() { return midTex; },
   };
   async function fetchPage(p) {
     p.state = 'fetching'; inflight++;
@@ -98,12 +108,17 @@ export async function loadTiles(world) {
         const bb = blockBytes(tex), mips = [];
         for (let L = 0; L < m.levels; L++) { const w = m.width >> L, h = m.height >> L; mips.push({ data: new Uint8Array(Math.ceil(w / 4) * Math.ceil(h / 4) * bb), width: w, height: h }); }
         midTex = new THREE.CompressedTexture(mips, m.width, m.height, tex.format, tex.type);
-        midTex.colorSpace = THREE.SRGBColorSpace; midTex.flipY = false; midTex.minFilter = THREE.LinearMipmapLinearFilter; midTex.magFilter = THREE.LinearFilter; midTex.generateMipmaps = false; midTex.needsUpdate = true;
+        midTex.colorSpace = THREE.NoColorSpace; midTex.flipY = false; midTex.minFilter = THREE.LinearMipmapLinearFilter; midTex.magFilter = THREE.LinearFilter; midTex.generateMipmaps = false; midTex.needsUpdate = true;
+        // NoColorSpace: the atlas keeps the pages' linear format and the shader decodes sRGB
         renderer.initTexture(midTex); stats.gpuBytes += mips.reduce((a, x) => a + x.data.length, 0); stats.format = tex.format;
         for (const x of mips) x.data = new Uint8Array(0);           // allocated on the GPU; the zeros are not needed on the CPU
         atlas.uniforms.uMap.value = midTex; atlas.texture = midTex;
       }
-      for (let L = 0; L < m.levels && L < tex.mipmaps.length; L++) renderer.copyTextureToTexture(tex, midTex, null, new THREE.Vector2(0, p.y >> L), 0, L);
+      // a page is a full-width strip, so each level's data is one contiguous run of blocks: write it straight into the atlas
+      const gl = renderer.getContext(), glTex = renderer.properties.get(midTex).__webglTexture;
+      renderer.state.bindTexture(gl.TEXTURE_2D, glTex); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+      for (let L = 0; L < m.levels && L < tex.mipmaps.length; L++) { const mm = tex.mipmaps[L]; gl.compressedTexSubImage2D(gl.TEXTURE_2D, L, 0, p.y >> L, mm.width, mm.height, midTex.format, mm.data); }
+      const err = gl.getError(); if (err) { stats.glErrors = (stats.glErrors || 0) + 1; console.warn('tile page upload: GL error', err, p.file); }
       tex.dispose();
       for (let b = p.blocks[0]; b < p.blocks[1]; b++) mask[b] = 255;
       maskTex.needsUpdate = true; p.state = 'in'; stats.pages++; stats.log.push({ t: Math.round(performance.now()), page: p.k, bytes: p.bytes, ms });
@@ -111,6 +126,8 @@ export async function loadTiles(world) {
     inflight--;
   }
   if (tierConfig.preload) for (const p of pages) fetchPage(p);        // desktop: everything up front, no loading holds
+  // the far atlas also stands in for the old 16-picture top atlas (membrane look, motes): block = slot, one picture
+  tiles.farAtlas = wrapAtlas(far.tex, { width: man.far.width, height: man.far.height, blockPx: man.far.blockPx, cols: man.far.cols, n: 1, faces: 1, ids: world.clusters.map(c => String(c.id)), colors: world.clusters.map(c => c.linear) });
   world.tiles = tiles; return atlas;
 }
 
@@ -137,7 +154,7 @@ export function createNearSigns({ items, count, onName = it => it.cluster.label 
   const CW = 512, CH = 160, canvas = Object.assign(document.createElement('canvas'), { width: CW, height: CH * N }), ctx = canvas.getContext('2d');
   const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.minFilter = THREE.LinearFilter;
   const mat = new THREE.MeshBasicMaterial({ map, fog: false, transparent: true });
-  const meanReach = items.reduce((a, it) => a + it.reach, 0) / items.length, H = meanReach * 0.45, W = H * CW / CH;
+  const meanReach = items.reduce((a, it) => a + it.reach, 0) / items.length, H = meanReach * 0.2, W = H * CW / CH;
   const pool = []; for (let k = 0; k < N; k++) {
     const geo = new THREE.PlaneGeometry(W, H), uv = geo.attributes.uv;
     for (let j = 0; j < uv.count; j++) uv.setXY(j, uv.getX(j), 1 - (k + 1 - uv.getY(j)) / N);

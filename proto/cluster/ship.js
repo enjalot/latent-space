@@ -4,6 +4,7 @@
  *  of the camera its nose is and breaches whatever that touches. */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { tierConfig } from './tiles.js';
 
 // The research vessel: generated with Tripo3D (text to model P2-20260801, 5,060 triangles;
 // records in gsv:/data2/hunt-lab/ship/). Its long axis is x, nose toward +x, about 1 unit long.
@@ -26,7 +27,7 @@ export function createShip({ camera, scene }) {
   const glowMat = new THREE.MeshBasicMaterial({ color: 0x7fe6ff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
   const flames = [-1, 1].map(sx => { const f = new THREE.Mesh(new THREE.ConeGeometry(0.15, 1, 8), glowMat); f.position.set(sx * 0.5, -0.02, 2.2); f.rotation.x = Math.PI / 2; body.add(f); return f; });
   const flameZ = { v: 1.8 };
-  new GLTFLoader().load(MODEL, g => {
+  if (tierConfig && !tierConfig.shipModel) {} else new GLTFLoader().load(MODEL, g => {     // tiles: the mobile tier keeps the built-in craft (6.5 MB less)
     const m = g.scene, box = new THREE.Box3().setFromObject(m), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
     const holder = new THREE.Group(); m.position.sub(mid); holder.add(m); holder.rotation.y = Math.PI / 2; holder.scale.setScalar(LENGTH_M / size.x);      // +x (its nose) to -z (ahead of you)
     m.traverse(o => { if (o.isMesh) { o.frustumCulled = false; if (o.material?.map) o.material = new THREE.MeshBasicMaterial({ map: o.material.map, fog: false, color: new THREE.Color(1.15, 1.15, 1.15) });   /* drawn as painted, a touch brighter */ } });      // drawn as painted: its texture already carries its shading, and there is no environment here for a metal to reflect

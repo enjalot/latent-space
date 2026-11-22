@@ -71,9 +71,12 @@ let world, atlas, faceAtlas = null;
 /** a world with everything its top level draws: atlas, hulls (the map layouts), voxel shapes, face atlas */
 async function loadAll(name) {
   if (TIER) initTiles(stage.renderer);
-  const w = await loadWorld(name), a = await loadTopAtlas(w); let fa = null;
+  const w = await loadWorld(name); let fa = null;
+  // in a tier the tiles come first and their far atlas stands in for the top atlas (3.5 MB of WebP for the flat world)
+  if (TIER) fa = await loadTiles(w).catch(err => { console.warn('tiles unavailable', err.message); return null; });
+  const a = fa && w.tiles ? w.tiles.farAtlas : await loadTopAtlas(w);
   await Promise.all([loadHulls(w).catch(err => console.warn('hull shapes unavailable', err.message)), loadShapes(w).catch(err => console.warn('voxel shapes unavailable', err.message)),
-    (TIER ? loadTiles(w).catch(err => { console.warn("tiles unavailable", err.message); return null; }).then(x => x || loadFaceAtlas(w)) : loadFaceAtlas(w)).then(x => { fa = x; }, err => console.warn('face atlas unavailable', err.message)),
+    (fa ? Promise.resolve(fa) : loadFaceAtlas(w)).then(x => { fa = x; }, err => console.warn('face atlas unavailable', err.message)),
     loadNames(w).catch(() => {})]);                    // place names exist for the British Library bundles only
   applyNaming(w, state.naming);
   return { w, a, fa };

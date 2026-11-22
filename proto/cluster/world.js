@@ -4,6 +4,7 @@
  *  thumbnails by HTTP range. Does not own rendering. */
 import * as THREE from 'three';
 import { wrapAtlas } from 'shared/thumb-atlas.js';
+import { TIER, fetchGz } from './tiles.js';
 
 export const DATA_ROOT = '/hunt-lab/data/cluster/';
 export const AUX_ROOT = '/hunt-lab/data/cluster/proto-aux/';
@@ -22,6 +23,8 @@ export const BUNDLES = {
   'world-v2-cleiden65k': 'Leiden over 65,536 centroids · 145 clusters · refined interiors · keeps 75.5% of true neighbours together (2,048 centroids: 70.8%)',
   'world-monet-104m-leaf18': 'MONET 103.6M images · Leiden 146 containers › 2,078 sub-containers › 2^18 centroid leaves (~295 images) · chain c20-18-15, N6 at the top',
   'world-monet-104m-leaf20': 'MONET 103.6M images · Leiden 146 containers › 2,078 sub-containers › 2^20 centroid leaves (~77 images) · chain c20-18-15, N6 at the top',
+  // tiles branch only (deployed to tiles-proto-*, never to the live prototype)
+  'world-monet-v1-leaf16-tiles': 'MONET 19.3M · flat 2,049 · tiles (far / mid / near rings, KTX2)',
 };
 /** the MONET worlds, in the order the N key cycles them (same place kept where it can be) */
 export const MONET_WORLDS = ['world-monet-v0', 'world-monet-v1-leaf16', 'world-monet-v1-leaf18', 'world-monet-104m-leaf18', 'world-monet-104m-leaf20'];
@@ -42,7 +45,7 @@ async function texture(url, anisotropy = 4) {
 
 export async function loadWorld(name) {
   const base = `${DATA_ROOT}${name}/`;
-  const res = await fetch(base + 'top.json');
+  const res = await fetchGz(base + 'top.json');
   if (!res.ok) throw new Error(`top.json: HTTP ${res.status}`);
   const top = await res.json();
   const clusters = top.clusters;
@@ -143,7 +146,7 @@ export async function loadHulls(world) {
   if (!res.ok) throw new Error(`hulls.json: HTTP ${res.status}`);
   const j = await res.json(); world.hulls = j.hulls; world.hullStats = j.stats; return j;
 }
-const bin = async url => { const r = await fetch(url); if (!r.ok) throw new Error(`${url.split('/').pop()}: HTTP ${r.status}`); return r.arrayBuffer(); };
+const bin = async url => { const r = await fetchGz(url); if (!r.ok) throw new Error(`${url.split('/').pop()}: HTTP ${r.status}`); return r.arrayBuffer(); };
 /** Every image's place in the original 3D UMAP (int16, scene units x 32767) and its cluster index; any prefix is a uniform sample. */
 export async function loadMapPoints(world) {
   const [p, l] = await Promise.all([bin(MAP_ROOT + 'points.i16.bin'), bin(`${MAP_ROOT}${world.name}/labels.u16.bin`)]);
@@ -180,7 +183,7 @@ export function palette(world, mode) {
  *  .blurb (one sentence), .places ([{ name, share }]: the stable dense places, EVoC cores, found inside it) and .named
  *  (share of its images inside any such place). */
 export async function loadNames(world) {
-  const res = await fetch(`${AUX_ROOT}names/${world.name}/names.json`);
+  const res = await fetchGz(`${AUX_ROOT}names/${world.name}/names.json`);
   if (!res.ok) throw new Error(`names.json: HTTP ${res.status}`);
   const j = await res.json(); world.names = j;
   if (j.parent && world.top.parent) world.top.parent.label = j.parent;      // a sub-world: its container's own name
@@ -204,7 +207,8 @@ export async function loadShapes(world) {
   const all = new Uint8Array(b);
   world.shapes = j.clusters.map(c => ({ g: c.g, cells: all.subarray(c.off * 4, (c.off + c.n) * 4) }));
   // shrinkwrapped shells: a one-cell skin around the closed, air-padded leaves, in a grid of G = g + 2 * pad
-  if (j.clusters[0]?.w) { const w = new Uint8Array(await bin(base + 'wrap.bin'));
+  const has2 = TIER ? await fetch(base + 'wrap2.json', { method: 'HEAD' }).then(r => r.ok, () => false) : false;   // tiers skip wrap.bin when wrap2 replaces it
+  if (j.clusters[0]?.w && !has2) { const w = new Uint8Array(await bin(base + 'wrap.bin'));
     world.wraps = j.clusters.map(c => ({ g: c.w.G, pad: c.w.pad, leaves: c.n, inner: c.g / c.w.G, cells: w.subarray(c.w.off * 4, (c.w.off + c.w.n) * 4) })); }
   // The current shrink wrap (build_hull.py), when the bundle has it: per cluster a TIGHT shell, drawn from outside (its
   // outward faces lie on the cluster's cubes), and inside it as `room` the shell you are in once breached, two cubes off.
