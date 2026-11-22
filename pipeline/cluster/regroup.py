@@ -306,8 +306,25 @@ def c16cut(arm, a, target):
     log('c16cut', json.dumps(r))
 
 
+def snap(name):
+    """A centroid-level cut snapped onto the 2,049 sub-containers (each sub-container goes to the container holding most of its
+    images), so it nests and the existing sub-worlds can be reused. Saved and scored at the sub level as <name>-snap."""
+    import fcntl
+    lab16 = np.load(OUT / f'{name}.npy'); a16 = np.load(M / 'assign-16.i32.npy'); l2 = np.load(M / 'labels-l2.i32.npy'); rc = lab16[a16]
+    K = int(lab16.max()) + 1; S = int(l2.max()) + 1; cnt = np.zeros((S, K), np.int64); np.add.at(cnt, (l2, rc), 1)
+    cut = cnt.argmax(1); u, cut = np.unique(cut, return_inverse=True); cut = cut.astype(np.int32)
+    agree = float(cnt[np.arange(S), np.unique(cnt.argmax(1), return_inverse=True)[0][cut]].sum() / len(l2))
+    r = score(cut, None); r.update(name=f'{name}-snap', arm='snap of ' + name, level='sub', images_kept_with_their_container=round(100 * agree, 2), empty_containers=int(K - len(u)))
+    np.save(OUT / f'{name}-snap.npy', cut)
+    with open(OUT / 'scores.lock', 'w') as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX); sc = json.loads((OUT / 'scores.json').read_text()); sc[r['name']] = r; (OUT / 'scores.json').write_text(json.dumps(sc, indent=1))
+    log('snap', json.dumps(r))
+
+
 if __name__ == '__main__':
     f = sys.argv[1]
+    if f == 'snap':
+        snap(sys.argv[2]); sys.exit()
     if f == 'c16cut':
         c16cut(*sys.argv[2:]); sys.exit()
     if f == 'score':

@@ -33,8 +33,8 @@ def log(*a):
     print(time.strftime('%H:%M:%S'), *a, flush=True)
 
 
-def basisu(png, out, codec):
-    args = ['nice', '-n', '10', '/home/enjalot/.local/bin/basisu', str(png), '-mipmap', '-output_file', str(out)]
+def basisu(png, out, codec, threads=1):
+    args = ['nice', '-n', '10', '/home/enjalot/.local/bin/basisu', str(png), '-mipmap', '-output_file', str(out)] + (['-no_multithreading'] if threads == 1 else ['-max_threads', str(threads)])
     args += ['-etc1s', '-q', '255', '-comp_level', '2'] if codec == 'etc1s' else ['-uastc', '-uastc_level', '1', '-uastc_rdo_l', '1.0']
     r = subprocess.run(args, capture_output=True, text=True)
     if r.returncode != 0 or not Path(out).exists():
@@ -55,6 +55,10 @@ _W = {}
 def rows_of(world, c, need):
     """Up to `need` pictures (pool rows) for a cluster: mosaic rows, then its leaves' pictures, largest leaves first."""
     out = list(dict.fromkeys(int(r) for r in c.get('mosaicRows', [])))
+    if c.get('subworld') or not (ROOT / world / c['interior']['bin']).exists():   # a container: only its mosaic (its sub-containers' best pictures)
+        while len(out) < need:
+            out += out[:need - len(out)]
+        return out[:need]
     meta = json.loads((ROOT / world / c['interior']['meta']).read_text()); n = meta['count']
     rr = np.fromfile(ROOT / world / c['interior']['bin'], dtype='<u4', count=n)
     seen = set(out)
@@ -123,7 +127,7 @@ def build(tier, world, outname, workers):
             levels += 1
         pages = []
         for p, y in enumerate(range(0, H, sh)):
-            h = min(sh, H - y); png = Path(td) / f'mid-{p}.png'; midimg.crop((0, y, W, y + h)).save(png); basisu(png, out / f'mid-{p}.ktx2', t['midc'])
+            h = min(sh, H - y); png = Path(td) / f'mid-{p}.png'; midimg.crop((0, y, W, y + h)).save(png); basisu(png, out / f'mid-{p}.ktx2', t['midc'], threads=4)
             pages.append(dict(file=f'mid-{p}.ktx2', y=y, h=h, bytes=(out / f'mid-{p}.ktx2').stat().st_size, blocks=[(y // bpx) * cols, min(n, ((y + h) // bpx) * cols)]))
             log(tier, 'page', p, pages[-1]['bytes'])
     man = dict(tier=tier, world=world, bundle=outname, clusters=n, format='ktx2', codec=dict(mid=t['midc'], near=t['nearc'], far='etc1s'), maxTexture=t['maxtex'],

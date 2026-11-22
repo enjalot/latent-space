@@ -25,13 +25,14 @@ export const BUNDLES = {
   'world-monet-104m-leaf20': 'MONET 103.6M images · Leiden 146 containers › 2,078 sub-containers › 2^20 centroid leaves (~77 images) · chain c20-18-15, N6 at the top',
   // tiles branch only (deployed to tiles-proto-*, never to the live prototype)
   'world-monet-v1-leaf16-tiles': 'MONET 19.3M · flat 2,049 · tiles (far / mid / near rings, KTX2)',
+  'world-monet-v1-leaf16-b98': 'MONET 19.3M · 98 containers (E2 arm B, map-only graph, a = 1) › the same 2,049 sub-containers › 2^16 leaves · tiles',
 };
 /** the MONET worlds, in the order the N key cycles them (same place kept where it can be) */
 export const MONET_WORLDS = ['world-monet-v0', 'world-monet-v1-leaf16', 'world-monet-v1-leaf18', 'world-monet-104m-leaf18', 'world-monet-104m-leaf20'];
 /** top-level bundle of a world name ("world-monet-v1-leaf16/sub/12" -> "world-monet-v1-leaf16") */
 export const bundleOf = name => name.split('/sub/')[0];
 export const BUNDLE_SHORT = { 'world-v1': 'e-means', 'world-v1-leiden': 'Leiden', 'world-v1-alt': 'EVoC + wilderness', 'world-v1-cleiden': 'centroid Leiden · global', 'world-v1-cleiden-umap': '· fresh UMAP', 'world-v1-cleiden-blend': '· blended', 'world-v1-cleiden-refine': '· refined', 'world-v2-cleiden65k': 'Leiden · 65K centroids',
-  'world-monet-v0': 'MONET v0', 'world-monet-v1-leaf16': 'MONET v1 · 2^16', 'world-monet-v1-leaf18': 'MONET v1 · 2^18', 'world-monet-v1-leaf16-flat': 'MONET flat · 2,049', 'world-monet-104m-leaf18': 'MONET 104M · 2^18', 'world-monet-104m-leaf20': 'MONET 104M · 2^20' };
+  'world-monet-v0': 'MONET v0', 'world-monet-v1-leaf16': 'MONET v1 · 2^16', 'world-monet-v1-leaf18': 'MONET v1 · 2^18', 'world-monet-v1-leaf16-flat': 'MONET flat · 2,049', 'world-monet-104m-leaf18': 'MONET 104M · 2^18', 'world-monet-104m-leaf20': 'MONET 104M · 2^20', 'world-monet-v1-leaf16-tiles': 'MONET tiles · 2,049', 'world-monet-v1-leaf16-b98': 'MONET E2 · 98' };
 export const MONET_THUMBS = '/hunt-lab/data/monet-thumbs256/';
 const SUBSETS = ['covers', 'medium', 'embellishments', 'plates'];
 
