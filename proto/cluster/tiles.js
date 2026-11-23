@@ -16,8 +16,8 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { wrapAtlas } from 'shared/thumb-atlas.js';
 
 export const TIERS = {
-  mobile:  { label: 'mobile',  byteCap: 60e6,  range: 0.3, parallel: 2, sharp: 4,  signs: 0,   shadows: false, preload: false, shipModel: false },
-  web:     { label: 'web workhorse', byteCap: 100e6, range: 0.55, parallel: 3, sharp: 10, signs: 30,  shadows: true,  preload: false, shipModel: true },
+  mobile:  { label: 'mobile',  byteCap: 60e6,  range: 0.3, parallel: 2, sharp: 16, signs: 0,   shadows: false, preload: false, shipModel: false },
+  web:     { label: 'web workhorse', byteCap: 100e6, range: 0.55, parallel: 3, sharp: 40, signs: 30,  shadows: true,  preload: false, shipModel: true },
   desktop: { label: 'desktop bundle', byteCap: Infinity, range: Infinity, parallel: 6, sharp: 24, signs: 100, shadows: true, preload: true, shipModel: true },
 };
 const q = new URLSearchParams(location.search);

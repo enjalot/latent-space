@@ -1,6 +1,7 @@
 """world-monet-104m-voronoi-flat: all 103.6M MONET world images, cut along the map, flat (clusters > leaves), for tiles.
 
   python monet_flat104.py labels            the cut: level 1, level 2 (the world's clusters), leaves, leaf pictures
+  python monet_flat104.py leaves18          finer leaves: the build's 2^18 leaves as they are (run after labels)
   python monet_flat104.py thumbs            thumbnail ref (offset, length, shard) of every row, in storage order
   python monet_flat104.py build [--workers 24]   interiors, mosaics, top.json, surface atlases
   python monet_flat104.py aux               refs, shapes, placeholder hulls and names, then build_hull.py's shells
@@ -102,6 +103,16 @@ def labels():
                 cluster_sizes=dict(min=int(sc.min()), median=int(np.median(sc)), max=int(sc.max())), leaves=kl, leaf_mean_target=round(leaf_mean, 1),
                 leaf_sizes=dict(min=int(lc.min()), median=float(np.median(lc)), max=int(lc.max()), p99=float(np.quantile(lc, .99))), leaves_without_picture=int(nopic), seconds=round(time.monotonic() - t, 1))
     (OUT / 'labels.json').write_text(json.dumps(info, indent=1)); log('labels', json.dumps(info))
+
+
+def leaves18():
+    """Finer leaves (owner, 2026-11-23): every 2^18 leaf of the build is a leaf of the world (about 350 images, about 164 per
+    cluster), instead of merging them to about 1,370 images. Clusters are unchanged. Overwrites leaf.i32.npy and pictures.json."""
+    leaf18 = np.load(N / 'leaf-18.i32.npy'); np.save(OUT / 'leaf.i32.npy', leaf18.astype(np.int32)); L = json.loads((N / 'leaves-18.json').read_text())['leaf']
+    (OUT / 'pictures.json').write_text(json.dumps({str(d['id']): [int(x) for x in d['pictures']] for d in L}, separators=(',', ':')))
+    lc = np.bincount(leaf18); info = json.loads((OUT / 'labels.json').read_text())
+    info.update(leaves=len(lc), leaf_rule='the build\'s 2^18 leaves, unmerged', leaf_sizes=dict(min=int(lc.min()), median=float(np.median(lc)), max=int(lc.max()), p99=float(np.quantile(lc, .99))), leaves_without_picture=sum(1 for d in L if not d['pictures']))
+    (OUT / 'labels.json').write_text(json.dumps(info, indent=1)); log('leaves18', json.dumps(info['leaf_sizes']), len(lc))
 
 
 # ---------------------------------------------------------------- thumbnail refs of every row (storage order)
@@ -223,4 +234,4 @@ def aux():
 
 if __name__ == '__main__':
     what = sys.argv[1]; workers = int(sys.argv[sys.argv.index('--workers') + 1]) if '--workers' in sys.argv else 24
-    {'labels': labels, 'thumbs': thumbs, 'build': lambda: build(workers), 'aux': aux}[what]()
+    {'labels': labels, 'leaves18': leaves18, 'thumbs': thumbs, 'build': lambda: build(workers), 'aux': aux}[what]()
