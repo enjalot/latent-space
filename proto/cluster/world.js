@@ -118,6 +118,20 @@ export async function loadRefs(world, c, n) {
 export const thumbRef = (refs, i) => (refs.monet ? { monet: true, shard: refs.shard[i], off: refs.off[i], len: refs.len[i] }
   : { subset: refs.subset[i], shard: refs.shard[i], off: refs.off[i], len: refs.len[i] });
 
+/** What is known about one image (build_info.py): 8 bytes of the cluster's index, then its record, both by HTTP range.
+ *  null when the world has no information or the image has none. i = the image's place in the cluster's interior file. */
+const infoWorlds = new Map();
+export async function fetchInfo(world, c, i, signal) {
+  const name = world.name;
+  if (!infoWorlds.has(name)) infoWorlds.set(name, fetch(`${AUX_ROOT}info/${name}/manifest.json`).then(r => (r.ok ? r.json() : null), () => null));
+  const man = await infoWorlds.get(name); if (!man) return null;
+  const base = `${AUX_ROOT}info/${name}/${c.id}`;
+  const ib = await fetch(`${base}.idx`, { headers: { Range: `bytes=${i * 4}-${i * 4 + 7}` }, signal }); if (ib.status !== 206) return null;
+  const [from, to] = new Uint32Array(await ib.arrayBuffer()); if (!(to > from)) return null;
+  const rb = await fetch(`${base}.txt`, { headers: { Range: `bytes=${from}-${to - 1}` }, signal }); if (rb.status !== 206) return null;
+  return { kind: man.kind, ...JSON.parse(await rb.text()) };
+}
+
 /** One 256 px WebP by HTTP range. */
 export async function fetchThumb(ref, signal) {
   if (ref.monet && !ref.len) throw new Error('no thumbnail for this image');

@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { createInterior } from 'shared/interior.js';
 import { itemMatrix } from 'shared/containers.js';
 import { ATLAS_GLSL } from 'shared/thumb-atlas.js';
-import { loadInterior, loadRefs, fetchThumb, thumbRef } from './world.js';
+import { loadInterior, loadRefs, fetchThumb, thumbRef, fetchInfo } from './world.js';
 
 const SHARP_SLOTS = 16, SHARP_CACHE = 72, SHARP_PARALLEL = 4;
 
@@ -355,7 +355,7 @@ export async function createCell({ world, cluster, item, top, topAtlas, round, k
       for (const p of parts) p.interior.dispose();
     },
     // --- extras ---
-    cluster, data: D, meta, rows, refs, refsReady, g, L, cellSize, leaves, kin, marks, wall: WALL, round, itemLeaf, itemBin,
+    cluster, data: D, meta, rows, refs, refsReady, info: (i, signal) => fetchInfo(world, cluster, i, signal), g, L, cellSize, leaves, kin, marks, wall: WALL, round, itemLeaf, itemBin,
     bytes: { get interior() { return D.bytes.meta + D.bytes.bin; }, get refs() { return refs.data ? refs.data.bytes : 0; }, get sharp() { return sharpBytes; }, get sharpCount() { return sharpCount; } },
     cameraLocal,
     /** the aimed leaf's cube in interior space ({ centre: [x, y, z], side }), or null when leaves are not drawn as cubes */
