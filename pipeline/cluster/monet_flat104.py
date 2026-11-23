@@ -8,8 +8,8 @@
 
 The recipe of the 19.3M world (e3_world_labels.py `dbal`, then monet_flat.py), on the ruler's 104M build
 (gsv:/data2/latent-basemap-research/ruler-20261109/n/monet-104m/, read only), with these differences:
-- nodes are that build's 293,287 2^18 leaves (leaf-18.i32.npy: 2^18 centroids with small ones merged and giants split),
-  not raw 2^18 centroids; their map position is the mean of their rows' positions;
+- nodes are the 2^20 centroids (each row's nearest, top15-20[:, 0]): the level this map placed rows around, as 2^18 was
+  for the 19.3M map; their map position is the mean of their rows' positions;
 - the three-level world is not built: level 1 (mass-weighted 3D k-means, 150, map-aware balance) only shapes level 2
   (k-means inside each container into max(2, round(2049 x share)), then the under-0.3-x-mean merge), and level 2 is the
   world's top level;
@@ -33,7 +33,7 @@ sys.path.insert(0, str(HERE)); sys.path.insert(0, str(HERE.parents[1] / 'proto' 
 N = Path('/data2/latent-basemap-research/ruler-20261109/n/monet-104m'); ROOT = Path('/data2/hunt-lab/cluster'); AUX = ROOT / 'proto-aux'
 OUT = ROOT / 'work' / 'e3w104'; OUT.mkdir(parents=True, exist_ok=True)
 NAME = 'world-monet-104m-voronoi-flat'; W = ROOT / NAME
-LEAVES = 75661; MIN_RATIO = 0.3; SUBS = int(os.environ.get('SUBS104', '2049'))   # 2049 as the 19.3M recipe gives 1,577 here after the merge; 2,400 gives about 1,800
+LEAVES = int(os.environ.get('LEAVES104', '293000')); MIN_RATIO = 0.3; SUBS = int(os.environ.get('SUBS104', '2049'))   # 2049 as the 19.3M recipe gives 1,577 here after the merge; 2,400 gives about 1,800
 
 
 def log(*a):
@@ -44,7 +44,11 @@ def log(*a):
 def labels():
     import regroup_c18 as R
     from scipy.spatial import cKDTree
-    t = time.monotonic(); leaf18 = np.load(N / 'leaf-18.i32.npy').astype(np.int64); P = np.load(N / 'map' / 'coords3d.f32.npy'); K = int(leaf18.max()) + 1
+    # nodes: each row's nearest 2^20 centroid, the level the 104M map placed rows around (a row sits at its node's map
+    # position to within 1e-4). The first build used the 2^18 leaves as nodes: 10% of rows were more than 0.04 of the map
+    # from their leaf's centre and only 62% were nearest their own cluster's centre (2026-11-23).
+    t = time.monotonic(); _, leaf18 = np.unique(np.ascontiguousarray(np.load(N / 'top15-20.i32.npy', mmap_mode='r')[:, 0]), return_inverse=True); leaf18 = leaf18.astype(np.int64)
+    P = np.load(N / 'map' / 'coords3d.f32.npy'); K = int(leaf18.max()) + 1
     mass = np.bincount(leaf18, minlength=K).astype(np.float64); pos = np.stack([np.bincount(leaf18, weights=P[:, j], minlength=K) for j in range(3)], 1) / np.maximum(mass, 1)[:, None]
     assert (mass > 0).all(), 'every 2^18 leaf has rows'; total = mass.sum(); log('nodes', K, 'rows', int(total), round(time.monotonic() - t), 's')
     n1, info1 = R.cut_nodes(dict(arm='D', bal=True), dict(pos=pos, V=None, mass=mass), 150, seed=0); n1 = np.unique(n1, return_inverse=True)[1]; k1 = int(n1.max()) + 1
@@ -87,16 +91,15 @@ def labels():
     for nm, arr in (('l1', n1), ('l2', n2), ('leaf', nl)):
         np.save(OUT / f'{nm}.i32.npy', arr[leaf18].astype(np.int32))
     np.savez(OUT / 'nodes.npz', n1=n1, n2=n2, nl=nl, mass=mass, pos=pos, parent2=par2)
-    # pictures: per leaf, its nodes' pictures, biggest nodes first, one from each in turn
-    L = json.loads((N / 'leaves-18.json').read_text())['leaf']; assert len(L) == K and all(L[i]['id'] == i for i in (0, K // 2, K - 1))
-    o = np.lexsort((-mass, nl)); st = np.r_[0, np.cumsum(np.bincount(nl, minlength=kl))]; pick = {}; nopic = 0
+    # pictures: the build's own picks for its 2^20 leaves (leaves-20.json: members nearest the leaf's mean vector, thumbnailed
+    # rows only), each sent to the world leaf its row is in; per world leaf, first picks before second picks, up to 8
+    rows = np.load(N / 'rows.npy'); pos_of = np.full(int(rows.max()) + 1, -1, np.int64); pos_of[rows] = np.arange(len(rows)); del rows
+    L = json.loads((N / 'leaves-20.json').read_text())['leaf']; pr = []; rk = []
+    for d in L:
+        pr += d['pictures']; rk += range(len(d['pictures']))
+    pr = np.array(pr, np.int64); rk = np.array(rk, np.int64); pl = nl[leaf18[pos_of[pr]]]; o = np.lexsort((rk, pl)); st = np.r_[0, np.cumsum(np.bincount(pl, minlength=kl))]; pick = {}; nopic = 0
     for i in range(kl):
-        lists = [L[j]['pictures'] for j in o[st[i]:st[i + 1]]]; out = []
-        for r in range(8):
-            for p in lists:
-                if r < len(p) and len(out) < 8:
-                    out.append(int(p[r]))
-        pick[i] = out; nopic += not out
+        pick[i] = [int(x) for x in pr[o[st[i]:st[i] + 8]]]; nopic += not pick[i]
     (OUT / 'pictures.json').write_text(json.dumps({str(k): v for k, v in pick.items()}, separators=(',', ':')))
     sc = np.bincount(n2, weights=mass); lc = np.bincount(nl, weights=mass)
     info = dict(world=NAME, rows=int(total), nodes=K, level1=dict(containers=k1, **info1), clusters=k2, merged=merged, dwarf_threshold=round(float(thr)),
@@ -201,7 +204,7 @@ def build(workers):
     tc, tsz, tb = atlas(64, W / 'top-atlas.webp'); fc, fsz, fb = atlas(128, AUX / 'faces' / NAME / 'faces.webp')
     (AUX / 'faces' / NAME / 'faces.json').write_text(json.dumps(dict(cellPx=128, cols=fc, tiles=4, width=fsz[0], height=fsz[1], bytes=fb)))
     doc = {'version': 'world-v1', 'dataset': 'monet-104m', 'rows': 'global MONET rows (pool then complement)', 'thumbs': 'monet', 'n': int(total), 'unassigned': 0, 'k': n, 'labelsName': 'monet-104m-voronoi-flat',
-           'method': f"MONET 103.6M, cut along the map: mass-weighted 3D k-means on the 2^18 leaves ({info['level1']['containers']} regions, map-aware balance), k-means inside each, small ones merged; flat, {n} clusters at the top level",
+           'method': f"MONET 103.6M, cut along the map: mass-weighted 3D k-means on the 2^20 centroids ({info['level1']['containers']} regions, map-aware balance), k-means inside each, small ones merged; flat, {n} clusters at the top level",
            'layout': {'name': 'map', 'fill': 0.08, 'units': 'scene fits [-1,1]^3; radius in the same units'}, 'blobDirections': [[0, 0, 1]] * 42, 'levels': 2, 'leafLevel': 18,
            'topAtlas': dict(file='top-atlas.webp', cellPx=64, cellsPerSide=tc, tilesPerCell=4, note='cluster i of top.json is at column i % cellsPerSide'), 'mosaic': dict(px=256, tilesPerSide=4),
            'interiorAtlas': {'pattern': 'atlas/<id>-<page>.webp', 'tilePx': 64, 'tilesPerSide': 32}, 'clusters': clusters}

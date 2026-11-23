@@ -3,7 +3,7 @@
   "sections": [
     {
       "title": "The prototype (2026-11-22)",
-      "note": "One prototype, two worlds: British Library and MONET 103.6M. It picks the phone or desktop budget by itself; the settings icon lists the worlds. Older worlds are on disk and off the list.",
+      "note": "One prototype, British Library and MONET 103.6M, plus the first MONET cut kept for comparison. It picks the phone or desktop budget by itself; the settings icon lists the worlds. Older worlds are on disk and off the list.",
       "items": [
         {
           "name": "British Library, map-aligned cut (default)",
@@ -13,8 +13,14 @@
         },
         {
           "name": "MONET 103.6M, Voronoi cut, flat",
-          "desc": "All 103.6M images, 1,786 clusters at the top level, then 293,287 leaves of about 350 images.",
+          "desc": "All 103.6M images, 1,790 clusters at the top level, then 292,994 leaves of about 350 images. Cut on the level the map placed images around: 99% of images are nearest their own cluster's centre.",
           "url": "cluster-proto/#world=world-monet-104m-voronoi-flat",
+          "status": "ready"
+        },
+        {
+          "name": "MONET 103.6M, first cut (for comparison)",
+          "desc": "The same map cut on the coarser 2^18 leaves: only 62% of images are nearest their own cluster's centre, so cells travel far in the story.",
+          "url": "cluster-proto/#world=world-monet-104m-voronoi-flat-n18",
           "status": "ready"
         }
       ]
