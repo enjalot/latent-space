@@ -10,7 +10,7 @@ export function createSheet({ root, onPick, onClose }) {
   let open = null, depth = 0;                 // depth: history entries we have added (0, 1 sheet, 2 sheet + viewer)
   let ours = 0;                               // popstate events still to come from our own history.back() / go(): not the user's
   let openedAt = 0;                           // the tap that opens a leaf ends with a click that lands on this overlay: ignore clicks for a moment
-  const fresh = () => performance.now() - openedAt < 400;
+  const fresh = () => performance.now() - openedAt < 500;
   root.addEventListener('click', e => { if ((e.target === root || e.target.classList.contains('spread')) && !fresh()) close(); });
   addEventListener('popstate', () => {          // the browser's back button or gesture
     if (ours > 0) { ours--; return; }
@@ -131,7 +131,7 @@ export function createSheet({ root, onPick, onClose }) {
       const card = document.createElement('button'); card.type = 'button'; card.className = 'card'; card.dataset.i = i; card.dataset.row = cell.rows[i];
       card.style.setProperty('--tilt', `${(((i * 2654435761) >>> 0) % 900) / 100 - 4.5}deg`);
       card.append(document.createElement('img'));
-      card.onclick = () => { if (!root.dragged) openViewer(i); };
+      card.onclick = () => { if (!root.dragged && !fresh()) openViewer(i); };          // the tap that opened the leaf must not also open the picture now under the finger
       if (i === found) card.classList.add('found');
       spread.append(card); observer.observe(card);
     } made = end; };
