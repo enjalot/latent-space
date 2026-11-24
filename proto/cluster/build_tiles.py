@@ -162,7 +162,7 @@ def build(tier, world, outname, workers):
     t = dict(t)
     while True:                                       # the whole mid atlas must fit one texture of this tier: smaller pictures until it does
         bpx = t['mid'] * t['midpx']; cols = min(int(math.ceil(math.sqrt(n))), t['maxtex'] // bpx); rows_ = int(math.ceil(n / cols))
-        if (rows_ * bpx <= t['maxtex'] and bpx % 4 == 0) or t['midpx'] <= 8: break
+        if (rows_ * bpx <= t['maxtex'] and bpx % 4 == 0) or t['midpx'] <= 5: break
         t['midpx'] -= 1
     jobs_t = t
     W, H = cols * bpx, rows_ * bpx; assert W <= t['maxtex'] and H <= t['maxtex'], (W, H)
