@@ -25,7 +25,15 @@ body.hud #knobs, body.hud #find { top: 62px; }
 body.hud #hudtag { display: block; position: fixed; left: 0; top: 0; z-index: 6; pointer-events: none; max-width: min(360px, 78vw); padding: 8px 14px 9px 14px; font-family: var(--hudfont); color: #dff8ff;
   background: var(--hudbg); border: 1px solid rgba(111, 227, 255, .7); box-shadow: 0 0 18px rgba(111, 227, 255, .22), inset 0 0 18px rgba(111, 227, 255, .06);
   clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px)); opacity: 0; transition: opacity .12s; will-change: transform; }
-body.hud #hudtag.on { opacity: 1; }
+body.hud #hudtag.on, body.hud #hudtag.loading { opacity: 1; }
+/* the loading bar lives in the tag: under the name when something is aimed at, on its own otherwise */
+body.hud #progress { display: none; }
+#hudtag .t:empty, #hudtag .n:empty, #hudtag .p { display: none; }
+#hudtag.loading .p { display: block; min-width: 170px; margin-top: 9px; }
+#hudtag .t:empty ~ .p { margin-top: 1px; }
+#hudtag .p .bar { height: 3px; border-radius: 2px; background: #6fe3ff2e; overflow: hidden; }
+#hudtag .p .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--hud), var(--hud2)); transition: width .35s ease-out; }
+#hudtag .p span { display: block; margin-top: 5px; font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; color: #9fe9ff; }
 #hudtag .t { font-size: 15px; letter-spacing: .1em; text-transform: uppercase; color: #ffffff; }
 #hudtag .n { margin-top: 2px; font-size: 12.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--hud2); }
 #hudtag .d { margin-top: 6px; font: 13px/1.35 Georgia, serif; color: rgba(214, 240, 250, .88); letter-spacing: 0; text-transform: none; }

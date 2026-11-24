@@ -69,11 +69,14 @@ function toast(text, ms = 2600) { const t = $('toast'); t.textContent = text; t.
 // ---- world -----------------------------------------------------------------------------------------------
 let world, atlas, faceAtlas = null;
 /** a world with everything its top level draws: atlas, hulls (the map layouts), voxel shapes, face atlas */
+const pointerPx = { x: innerWidth / 2, y: innerHeight / 2 };      // where the mouse is: the tag follows it when there is no ship
 // ---- loading, in the order you see it: space and the ship at once, then the clusters as flat shapes, then their colours,
 // then the pictures near you. The bar by the ship says which step is running.
 const progress = (() => {
-  const el = $('progress'), fill = el.querySelector('i'), label = el.querySelector('span'); let hideT = 0, last = -1;
-  return { set(f, text) { if (f >= 1 && last >= 1) return; clearTimeout(hideT); el.classList.add('show'); if (f !== last) fill.style.width = `${Math.round(f * 100)}%`; last = f; label.textContent = text; if (f >= 1) hideT = setTimeout(() => el.classList.remove('show'), 900); },
+  // drawn twice: inside the tag under the ship (HUD on), and as a bar of its own (HUD off); CSS shows one
+  const el = $('progress'), tag = $('hudtag'), fills = [el.querySelector('i'), tag.querySelector('.p i')], labels = [el.querySelector('span'), tag.querySelector('.p span')]; let hideT = 0, last = -1;
+  const show = on => { el.classList.toggle('show', on); tag.classList.toggle('loading', on); try { placeTag(); } catch { /* before the tag can be placed */ } };
+  return { set(f, text) { if (f >= 1 && last >= 1) return; clearTimeout(hideT); if (f !== last) for (const x of fills) x.style.width = `${Math.round(f * 100)}%`; last = f; for (const x of labels) x.textContent = text; show(true); if (f >= 1) hideT = setTimeout(() => show(false), 900); },
     get shown() { return el.classList.contains('show'); } };
 })();
 document.body.classList.toggle('hud', state.hud);
@@ -636,13 +639,13 @@ function refreshAim() {
   else if (isInside() && cell && hover.leaf < 0 && (hover.kin || hover.beyond >= 0)) { const o = hover.kin ? hover.kin.cluster : top.items[hover.beyond].cluster; t = o.label; n = `${fmt(o.count)} images · ${hover.kin ? 'beyond the wall' : 'click to fly there'}`; }
   tag.children[0].textContent = t; tag.children[1].textContent = n + (cue ? ` · ${cue}` : ''); tag.children[2].textContent = d; tag.classList.toggle('on', !!t); placeTag();
 }
-const pointerPx = { x: innerWidth / 2, y: innerHeight / 2 };
 function placeTag() {
-  const tag = $('hudtag'); if (!tag.classList.contains('on')) return;
+  const tag = $('hudtag'); if (!tag.classList.contains('on') && !tag.classList.contains('loading')) return;
   const w = tag.offsetWidth, h = tag.offsetHeight;
   if (state.ship) {                                    // with the ship: a fixed place just under it, wherever the pointer is
     const below = (2.1 / 11) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * innerHeight / 2;
-    tag.style.transform = `translate(${Math.round(innerWidth / 2 - w / 2)}px, ${Math.round(Math.min(innerHeight - h - 8, innerHeight / 2 + below + 46))}px)`; return;
+    const hull = (1.25 / 11) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * innerHeight / 2;      // from the ship's middle to under its engines, on screen
+    tag.style.transform = `translate(${Math.round(innerWidth / 2 - w / 2)}px, ${Math.round(Math.min(innerHeight - h - 8, innerHeight / 2 + below + hull + 10))}px)`; return;
   }
   const x = touch ? innerWidth / 2 : pointerPx.x, y = touch ? innerHeight / 2 : pointerPx.y;
   // beside and below the pointer; on a phone, centred under the reticle so it does not cover what you aim at
