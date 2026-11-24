@@ -27,9 +27,10 @@ TIERS = {
     #          far px, mid cells, mid px, rows per page, near cells, near px, mid codec, near codec
     # mid cells == near cells, always: a face shows picture (its number mod cells^2) of whichever ring is drawn, so the
     # rings must hold the same pictures in the same places or every face changes picture as a cluster nears (2026-11-22)
-    'web':     dict(far=32, mid=8, midpx=32, rows=4, near=8, nearpx=72, midc='etc1s', nearc='etc1s', maxtex=8192),
+    # 2026-11-24 (owner): four times the pictures at half the size, distinct over clear. Was web 8 x 8 at 32 / 72 px, mobile 6 x 6 at 24 / 80 px.
+    'web':     dict(far=32, mid=16, midpx=16, rows=4, near=16, nearpx=36, midc='etc1s', nearc='etc1s', maxtex=8192),
     'desktop': dict(far=32, mid=11, midpx=32, rows=4, near=16, nearpx=64, midc='uastc', nearc='etc1s', maxtex=16384),
-    'mobile':  dict(far=32, mid=6, midpx=24, rows=6, near=6, nearpx=80, midc='etc1s', nearc='etc1s', maxtex=4096),
+    'mobile':  dict(far=32, mid=12, midpx=12, rows=6, near=12, nearpx=40, midc='etc1s', nearc='etc1s', maxtex=4096),
 }
 
 
@@ -105,14 +106,21 @@ def rows_of(world, c, need):
         return out[:need]
     meta = json.loads((ROOT / world / c['interior']['meta']).read_text()); n = meta['count']
     rr = np.fromfile(ROOT / world / c['interior']['bin'], dtype='<u4', count=n)
-    seen = set(out)
-    for l in sorted(meta['leaves'], key=lambda l: -l['count']):
-        for i in l['sample']:
+    seen = set(out); ls = sorted(meta['leaves'], key=lambda l: -l['count'])
+    for k in range(max((len(l['sample']) for l in ls), default=0)):       # every leaf's first picture, then every leaf's second: as many
+        for l in ls:                                                      # different leaves as possible among the pictures (2026-11-24)
+            if k < len(l['sample']) and len(out) < need:
+                r = int(rr[l['sample'][k]])
+                if r not in seen:
+                    seen.add(r); out.append(r)
+    if len(out) < need:                                                   # still short: other members, spread evenly through the cluster
+        ok = np.ones(n, bool); rf = AUX / world / 'refs' / f"{c['id']}.bin"
+        if rf.exists():
+            ok = np.fromfile(rf, dtype='<u2', count=n, offset=n * 4) > 0   # members with a thumbnail (bytes 4n..6n are lengths in both layouts)
+        for i in np.flatnonzero(ok)[::max(1, int(ok.sum()) // (4 * need))]:
             r = int(rr[i])
-            if r not in seen:
+            if r not in seen and len(out) < need:
                 seen.add(r); out.append(r)
-        if len(out) >= need:
-            break
     if not out:
         out = [int(rr[0])]
     while len(out) < need:
