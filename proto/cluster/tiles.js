@@ -64,9 +64,10 @@ export async function loadTiles(world) {
   if (!TIER || !loader) return null;
   const base = `${AUX}tiles/${world.name}/${TIER}/`, res = await fetch(base + 'manifest.json'); if (!res.ok) throw new Error(`tiles manifest: HTTP ${res.status}`);
   const man = await res.json(); stats.bytes += Number(res.headers.get('content-length') || 0); stats.requests++;
-  const far = await ktx2(base + man.far.file); stats.gpuBytes += texBytes(far.tex);
-  let colour = null;
-  if (man.colour) colour = await new THREE.TextureLoader().loadAsync(base + man.colour.file).then(t => { t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.NearestFilter; stats.bytes += man.colour.bytes; stats.gpuBytes += man.colour.width * man.colour.height * 4; return t; }, () => null);
+  // the far ring and the colour ring are not waited for: the clusters are drawn as flat shapes first and these arrive on top
+  // (tiles.ready says which are in, tiles.coloursReady resolves when both are)
+  const farP = ktx2(base + man.far.file), colour = null;
+  const colourP = man.colour ? new THREE.TextureLoader().loadAsync(base + man.colour.file).then(t => { t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.NearestFilter; stats.bytes += man.colour.bytes; stats.gpuBytes += man.colour.width * man.colour.height * 4; return t; }, () => null) : Promise.resolve(null);
   const m = man.mid, n = man.clusters;
   // mask: one texel per atlas block, 255 once its page is in
   const MW = 64, MH = Math.ceil(n / MW), mask = new Uint8Array(MW * MH);
@@ -74,7 +75,7 @@ export async function loadTiles(world) {
   const placeholder = new THREE.DataTexture(new Uint8Array([24, 20, 18, 255]), 1, 1); placeholder.needsUpdate = true;
   const atlas = wrapAtlas(placeholder, { width: m.width, height: m.height, blockPx: m.blockPx, cols: m.cols, n: m.cells, faces: 1, ids: world.clusters.map(c => String(c.id)), colors: world.clusters.map(c => c.linear) });
   Object.assign(atlas.uniforms, {
-    uFar: { value: far.tex }, uFCols: { value: man.far.cols }, uFBlockPx: { value: man.far.blockPx }, uFBlockUv: { value: new THREE.Vector2(man.far.blockPx / man.far.width, man.far.blockPx / man.far.height) },
+    uFar: { value: placeholder }, uFCols: { value: man.far.cols }, uFBlockPx: { value: man.far.blockPx }, uFBlockUv: { value: new THREE.Vector2(man.far.blockPx / man.far.width, man.far.blockPx / man.far.height) },
     uMask: { value: maskTex }, uMaskW: { value: MW }, uMaskH: { value: MH }, uMidLevels: { value: m.levels },
     uCol: { value: colour || placeholder }, uColSize: { value: new THREE.Vector2(colour ? man.colour.width : 1, colour ? man.colour.height : 1) }, uHasCol: { value: colour ? 1 : 0 }, uTilePx: { value: m.tilePx },
   });
@@ -142,7 +143,18 @@ export async function loadTiles(world) {
   }
   if (tierConfig.preload && midFits) for (const p of pages) fetchPage(p);       // desktop: everything up front, no loading holds
   // the far atlas also stands in for the old 16-picture top atlas (membrane look, motes): block = slot, one picture
-  tiles.farAtlas = wrapAtlas(far.tex, { width: man.far.width, height: man.far.height, blockPx: man.far.blockPx, cols: man.far.cols, n: 1, faces: 1, ids: world.clusters.map(c => String(c.id)), colors: world.clusters.map(c => c.linear) });
+  tiles.farAtlas = wrapAtlas(placeholder, { width: man.far.width, height: man.far.height, blockPx: man.far.blockPx, cols: man.far.cols, n: 1, faces: 1, ids: world.clusters.map(c => String(c.id)), colors: world.clusters.map(c => c.linear) });
+  tiles.ready = { far: false, colour: false };
+  tiles.coloursReady = Promise.all([
+    farP.then(far => { stats.gpuBytes += texBytes(far.tex); atlas.uniforms.uFar.value = far.tex; tiles.farAtlas.uniforms.uMap.value = far.tex; tiles.farAtlas.texture = far.tex; tiles.ready.far = true; }, err => console.warn('tiles: far ring', err.message)),
+    colourP.then(t => { if (t) { atlas.uniforms.uCol.value = t; atlas.uniforms.uColSize.value.set(man.colour.width, man.colour.height); atlas.uniforms.uHasCol.value = 1; } tiles.ready.colour = true; }),
+  ]);
+  /** pictures near you: pages in, and pages wanted (in, being fetched, or waiting within range) */
+  tiles.progress = camLocal => {
+    const reach = (tierConfig.range ?? Infinity) * (tiles.extent || Infinity); let done = 0, total = 0;
+    for (const p of pages) { if (p.state === 'in') { done++; total++; } else if (p.state === 'fetching' || (p.state === 'wait' && p.centre && Math.hypot(p.centre[0] - camLocal.x, p.centre[1] - camLocal.y, p.centre[2] - camLocal.z) <= reach)) total++; }
+    return { done, total };
+  };
   world.tiles = tiles; return atlas;
 }
 

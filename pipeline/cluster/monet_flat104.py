@@ -232,6 +232,9 @@ def aux():
     log('refs', total, 'images;', missing, 'without a thumbnail', round(time.monotonic() - t), 's')
     r = A.shapes(NAME); log('shapes', r, round(time.monotonic() - t), 's')
     r = subprocess.run([sys.executable, str(HERE.parents[1] / 'proto' / 'cluster' / 'build_hull.py'), NAME], capture_output=True, text=True); print(r.stdout[-1500:], r.stderr[-1500:]); assert r.returncode == 0
+    import gzip                                   # the page prefers a .gz copy of its startup files (tiles.js fetchGz); names.json.gz is written by the names publish
+    for f in (W / 'top.json', AUX / 'shapes' / NAME / 'shapes.bin', AUX / 'shapes' / NAME / 'wrap2.bin', AUX / 'names' / NAME / 'names.json'):
+        Path(str(f) + '.gz').write_bytes(gzip.compress(f.read_bytes(), 6))
     log('aux done', round(time.monotonic() - t), 's')
 
 

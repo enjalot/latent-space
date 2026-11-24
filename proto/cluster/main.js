@@ -69,15 +69,30 @@ function toast(text, ms = 2600) { const t = $('toast'); t.textContent = text; t.
 // ---- world -----------------------------------------------------------------------------------------------
 let world, atlas, faceAtlas = null;
 /** a world with everything its top level draws: atlas, hulls (the map layouts), voxel shapes, face atlas */
+// ---- loading, in the order you see it: space and the ship at once, then the clusters as flat shapes, then their colours,
+// then the pictures near you. The bar by the ship says which step is running.
+const progress = (() => {
+  const el = $('progress'), fill = el.querySelector('i'), label = el.querySelector('span'); let hideT = 0, last = -1;
+  return { set(f, text) { if (f >= 1 && last >= 1) return; clearTimeout(hideT); el.classList.add('show'); if (f !== last) fill.style.width = `${Math.round(f * 100)}%`; last = f; label.textContent = text; if (f >= 1) hideT = setTimeout(() => el.classList.remove('show'), 900); },
+    get shown() { return el.classList.contains('show'); } };
+})();
+document.body.classList.toggle('hud', state.hud);
+const ship = createShip({ camera, scene }); ship.setVisible(state.ship);
+let booting = true;
+(function spin() { if (!booting) return; stage.renderOnce(); requestAnimationFrame(spin); })();      // space and the ship, while the world is fetched
+progress.set(0.04, 'space');
+const mark = window.loadMarks = (n => { (mark.t ||= []).push([n, Math.round(performance.now())]); });      // when each step of the first load finished (ms since navigation)
 async function loadAll(name) {
   if (TIER) initTiles(stage.renderer);
-  const w = await loadWorld(name); let fa = null;
+  let got = 0; const step = what => { mark(what); progress.set(0.08 + 0.42 * Math.min(1, ++got / 5), 'cluster shapes'); };
+  mark('start'); progress.set(0.08, 'cluster shapes'); const w = await loadWorld(name); let fa = null; step('top.json');
   // in a tier the tiles come first and their far atlas stands in for the top atlas (3.5 MB of WebP for the flat world)
   if (TIER) fa = await loadTiles(w).catch(err => { console.warn('tiles unavailable', err.message); return null; });
-  const a = fa && w.tiles ? w.tiles.farAtlas : await loadTopAtlas(w);
-  await Promise.all([loadHulls(w).catch(err => console.warn('hull shapes unavailable', err.message)), loadShapes(w).catch(err => console.warn('voxel shapes unavailable', err.message)),
+  step('tiles'); const a = fa && w.tiles ? w.tiles.farAtlas : await loadTopAtlas(w);
+  await Promise.all([loadHulls(w).then(() => step('hulls'), err => console.warn('hull shapes unavailable', err.message)), loadShapes(w).then(() => step('shapes'), err => console.warn('voxel shapes unavailable', err.message)),
     (fa ? Promise.resolve(fa) : loadFaceAtlas(w)).then(x => { fa = x; }, err => console.warn('face atlas unavailable', err.message)),
     loadNames(w).catch(() => {})]);                    // place names exist for the British Library bundles only
+  step('names');
   applyNaming(w, state.naming);
   return { w, a, fa };
 }
@@ -114,6 +129,10 @@ function buildTop() {
   worldRoot.add(top.object);
   if (builtSpread !== state.spread) { camera.position.multiplyScalar(state.spread / builtSpread); builtSpread = state.spread; }
   if (builtLayout !== state.layout || builtSpacer !== state.spacer) { builtLayout = state.layout; builtSpacer = state.spacer; startPose(); }
+  if (world.tiles && !world.tiles.ready.colour) {       // flat cluster colours until the colour ring is in, then half a second of fade
+    const u = top.uniforms.uPaint, mine = top; u.value = 1;
+    world.tiles.coloursReady.then(() => { const t0 = performance.now(); mark('colours'); (function fade() { const k = Math.min(1, (performance.now() - t0) / 500); u.value = 1 - k; if (k < 1 && top === mine) requestAnimationFrame(fade); })(); });
+  }
   topDirty = false; hover.global = -1; hover.dirty = true;
   for (const k of ['hulls', 'points', 'dot', 'grid']) knobs.row(k)?.classList.toggle('off', !top.mapped);
   $('layout-toggle')?.setAttribute('aria-pressed', state.layout !== 'packed'); if ($('layout-toggle')) $('layout-toggle').textContent = { packed: 'packed', spaced: 'spaced', map: 'map' }[state.layout];
@@ -130,7 +149,7 @@ function startPose() {
   fly?.sync();
 }
 let fly = null;
-buildTop();
+mark('before buildTop'); buildTop(); mark('buildTop');
 
 // ---- flight, aiming, entering ---------------------------------------------------------------------------------
 let hop = -1;                           // top-level index of a cluster to fly into as soon as we are back outside
@@ -799,8 +818,6 @@ function viewLink() {
 }
 
 // ---- HUD and ship ---------------------------------------------------------------------------------------------------
-document.body.classList.toggle('hud', state.hud);
-const ship = createShip({ camera, scene }); ship.setVisible(state.ship);
 let leftAt = 0;                         // when you last came out of something: the ship does not breach again at once
 const shipRay = new THREE.Ray(), lastShipPos = new THREE.Vector3().copy(camera.position);
 /** the ship breaches what its nose touches while you are flying forwards */
@@ -866,9 +883,18 @@ stage.onFrame((dt, time) => {
   }
 });
 refreshPlace();
-stage.start();
+booting = false; stage.start();
 // two frames so the atlas is uploaded and drawn, then count what the top level cost and lift the curtain
-requestAnimationFrame(() => requestAnimationFrame(() => { net.top = bytesNow(); net.topData = net.data; net.marks.top = net.topData; $('loading').classList.add('gone'); }));
+// the bar after the clusters are up: colours, then the pictures near you; it comes back while more pictures are being fetched
+setInterval(() => {
+  if (!top || !$('loading').classList.contains('gone')) return;
+  const t = world.tiles; if (!t) { if (progress.shown) progress.set(1, 'ready'); return; }
+  if (!t.ready.colour || !t.ready.far) return progress.set(0.6, 'colours');
+  const p = t.progress(top.object.worldToLocal(camera.position.clone()));
+  if (p.done < p.total) progress.set(0.7 + 0.3 * p.done / Math.max(1, p.total), `pictures ${p.done} of ${p.total}`);
+  else if (progress.shown) { if (!mark.done) { mark('pictures'); mark.done = true; } progress.set(1, 'ready'); }
+}, 150);
+requestAnimationFrame(() => requestAnimationFrame(() => { mark('first frame'); progress.set(0.55, 'clusters'); net.top = bytesNow(); net.topData = net.data; net.marks.top = net.topData; $('loading').classList.add('gone'); }));
 
 // ---- handles for scripted flights / measurements (proto/cluster/shots.mjs) ---------------------------------------------
 window.proto = {

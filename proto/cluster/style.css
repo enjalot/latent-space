@@ -108,7 +108,13 @@ body.touch #exit kbd { display: none; }
 
 #toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); padding: 8px 16px; border-radius: 999px; background: #2b1320e6; border: 1px solid var(--line); color: var(--ink); opacity: 0; transition: opacity .4s; pointer-events: none; z-index: 12; white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis; }
 #toast.show { opacity: 1; }
-#loading { position: fixed; inset: 0; display: grid; place-items: center; font-style: italic; color: var(--amber); background: var(--night); z-index: 20; transition: opacity .6s; }
+#loading { position: fixed; left: 0; right: 0; top: 38%; text-align: center; font-style: italic; color: var(--amber); pointer-events: none; z-index: 20; transition: opacity .6s; text-shadow: 0 1px 4px #000; }   /* no curtain: space shows while the world loads */
+/* the loading bar, just under the ship */
+#progress { position: fixed; right: calc(50% + min(11vw, 84px)); top: calc(50% + min(17.5vh, 150px)); width: min(26vw, 150px);   /* beside the ship, clear of the tag under it and the beam ahead of it */ z-index: 6; pointer-events: none; opacity: 0; transition: opacity .5s; text-align: right; }
+#progress.show { opacity: 1; }
+#progress .bar { height: 3px; border-radius: 2px; background: #6fe3ff2e; overflow: hidden; box-shadow: 0 0 8px #000; }
+#progress .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #6fe3ff, #ffb347); transition: width .35s ease-out; }
+#progress span { display: block; margin-top: 6px; font: 11px/1.2 'Eurostile', 'Bank Gothic', 'Share Tech Mono', ui-monospace, Menlo, monospace; letter-spacing: .14em; text-transform: uppercase; color: #9fe9ff; text-shadow: 0 1px 3px #000; }
 #loading.gone { opacity: 0; pointer-events: none; }
 
 @media (max-width: 700px) {
