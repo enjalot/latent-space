@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
+import pyarrow.parquet as pq
 from PIL import Image
 from scipy.spatial import ConvexHull, cKDTree
 
@@ -470,9 +470,9 @@ def run_all_s4():
         r1_arms = list((SURGERY_DATA / 't3' / 'rxrx1' / 'arms').glob('arm1_frozen_*'))
         if r1_arms:
             ad = r1_arms[0]
-            meta_r1 = pd.read_parquet(SURGERY_DATA / 's0' / 'rxrx1' / 'meta.parquet')
-            paths_r1 = meta_r1['path'].tolist()
-            ct_r1 = meta_r1['cell_type'].astype(str).to_numpy()
+            meta_r1 = pq.read_table(SURGERY_DATA / 's0' / 'rxrx1' / 'meta.parquet', columns=['path', 'cell_type'])
+            paths_r1 = meta_r1['path'].to_pylist()
+            ct_r1 = np.array([str(x) if x is not None else '' for x in meta_r1['cell_type'].to_pylist()])
             def hint_r1(locs):
                 vals, cnts = np.unique(ct_r1[locs], return_counts=True)
                 top = sorted(zip(cnts, vals), reverse=True)[:3]
@@ -494,10 +494,10 @@ def run_all_s4():
         r3_arms = list((SURGERY_DATA / 't3' / 'rxrx3' / 'arms').glob('arm1_frozen_*'))
         if r3_arms:
             ad = r3_arms[0]
-            meta_r3 = pd.read_parquet(SURGERY_DATA / 's0' / 'rxrx3' / 'meta.parquet')
-            paths_r3 = meta_r3['path'].tolist()
-            pt_r3 = meta_r3['perturbation_type'].fillna('').astype(str).to_numpy()
-            wt_r3 = meta_r3['well_type_label'].fillna('').astype(str).to_numpy()
+            meta_r3 = pq.read_table(SURGERY_DATA / 's0' / 'rxrx3' / 'meta.parquet', columns=['path', 'perturbation_type', 'well_type_label'])
+            paths_r3 = meta_r3['path'].to_pylist()
+            pt_r3 = np.array([str(x) if x is not None else '' for x in meta_r3['perturbation_type'].to_pylist()])
+            wt_r3 = np.array([str(x) if x is not None else '' for x in meta_r3['well_type_label'].to_pylist()])
             def hint_r3(locs):
                 v1, c1 = np.unique(pt_r3[locs], return_counts=True)
                 v2, c2 = np.unique(wt_r3[locs], return_counts=True)
@@ -521,9 +521,9 @@ def run_all_s4():
         bl_arms = list((SURGERY_DATA / 't2b' / 'arms').glob('arm1_frozen_*'))
         if bl_arms:
             ad = bl_arms[0]
-            meta_bl = pd.read_parquet(SURGERY_DATA / 's0' / 'bl250k' / 'meta.parquet')
-            paths_bl = meta_bl['path'].tolist()
-            sub_bl = meta_bl['subset'].astype(str).to_numpy()
+            meta_bl = pq.read_table(SURGERY_DATA / 's0' / 'bl250k' / 'meta.parquet', columns=['path', 'subset'])
+            paths_bl = meta_bl['path'].to_pylist()
+            sub_bl = np.array([str(x) if x is not None else '' for x in meta_bl['subset'].to_pylist()])
             def hint_bl(locs):
                 vals, cnts = np.unique(sub_bl[locs], return_counts=True)
                 return '19th-century British Library book images: ' + ', '.join(f'{v} ({100*c/len(locs):.0f}%)' for c, v in sorted(zip(cnts, vals), reverse=True)[:3])

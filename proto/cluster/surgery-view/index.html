@@ -94,7 +94,47 @@
 </div>
 <script type="module">
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+class SimpleOrbit {
+  constructor(camera, dom) {
+    this.camera = camera;
+    this.target = new THREE.Vector3(0, 0, 0);
+    const off = camera.position.clone().sub(this.target);
+    this.sph = new THREE.Spherical().setFromVector3(off);
+    this.tSph = this.sph.clone();
+    this.tTarget = this.target.clone();
+    this.drag = 0; this.lx = 0; this.ly = 0;
+    dom.addEventListener('contextmenu', e => e.preventDefault());
+    dom.addEventListener('pointerdown', e => { this.drag = e.button === 2 || e.shiftKey ? 2 : 1; this.lx = e.clientX; this.ly = e.clientY; });
+    window.addEventListener('pointerup', () => { this.drag = 0; });
+    window.addEventListener('pointermove', e => {
+      if (!this.drag) return;
+      const dx = e.clientX - this.lx, dy = e.clientY - this.ly;
+      this.lx = e.clientX; this.ly = e.clientY;
+      if (this.drag === 1) {
+        this.tSph.theta -= dx * 0.006;
+        this.tSph.phi = Math.max(0.08, Math.min(Math.PI - 0.08, this.tSph.phi - dy * 0.006));
+      } else {
+        const s = this.tSph.radius * 0.0014;
+        const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrix, 0).multiplyScalar(-dx * s);
+        const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrix, 1).multiplyScalar(dy * s);
+        this.tTarget.add(right).add(up);
+      }
+    });
+    dom.addEventListener('wheel', e => {
+      e.preventDefault();
+      this.tSph.radius = Math.max(12, Math.min(360, this.tSph.radius * (1 + e.deltaY * 0.001)));
+    }, { passive: false });
+  }
+  update() {
+    this.sph.theta += (this.tSph.theta - this.sph.theta) * 0.14;
+    this.sph.phi += (this.tSph.phi - this.sph.phi) * 0.14;
+    this.sph.radius += (this.tSph.radius - this.sph.radius) * 0.14;
+    this.target.lerp(this.tTarget, 0.14);
+    this.camera.position.copy(this.target).add(new THREE.Vector3().setFromSpherical(this.sph));
+    this.camera.lookAt(this.target);
+  }
+}
 
 const params = new URLSearchParams(location.search);
 let tier = params.get('tier') || 't1';
@@ -114,9 +154,7 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000);
 camera.position.set(0, 32, 118);
 
-const controls = new OrbitControls(camera, canvas);
-controls.enableDamping = true;
-controls.dampingFactor = 0.06;
+const controls = new SimpleOrbit(camera, canvas);
 
 scene.add(new THREE.AmbientLight(0xffffff, 0.65));
 const dir1 = new THREE.DirectionalLight(0xffffff, 0.9);
