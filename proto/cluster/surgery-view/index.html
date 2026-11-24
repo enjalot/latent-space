@@ -60,7 +60,13 @@
         <option value="t2b">Tier 2B · MONET + BL 250K</option>
         <option value="t3-rxrx1">Tier 3A · MONET + RxRx1</option>
         <option value="t3-rxrx3">Tier 3B · MONET + RxRx3-core</option>
+        <option value="growth">S6 · 8-Round Growth Replay</option>
       </select>
+      <div id="roundWrap" style="display:none;align-items:center;gap:6px;background:#171e2d;border:1px solid #2d384d;border-radius:999px;padding:3px 10px;font-size:12px;">
+        <span style="color:#95a4bc;">Round</span>
+        <input id="roundSlider" type="range" min="0" max="8" value="8" style="width:92px;accent-color:#14b8a6;" />
+        <strong id="roundVal" style="min-width:14px;text-align:center;color:#5eead4;">8</strong>
+      </div>
       <button class="pill active" data-toggle="unchanged"><span class="dot dot-u"></span>Unchanged</button>
       <button class="pill active" data-toggle="split"><span class="dot dot-s"></span>Split</button>
       <button class="pill active" data-toggle="new"><span class="dot dot-n"></span>New OOD</button>
@@ -124,14 +130,18 @@ const COLORS = {
   unchanged: { fill: 0x64748b, wire: 0x94a3b8, opacity: 0.24 },
   split:     { fill: 0xf59e0b, wire: 0xfcd34d, opacity: 0.72 },
   new:       { fill: 0x06b6d4, wire: 0x67e8f9, opacity: 0.84 },
+  born:      { fill: 0x14b8a6, wire: 0x5eead4, opacity: 0.94 },
 };
 
 const groups = { unchanged: new THREE.Group(), split: new THREE.Group(), new: new THREE.Group() };
 Object.values(groups).forEach(g => scene.add(g));
 
 const pickables = [];
+const roomRecords = [];
 let worldData = null;
 let showNewNames = true;
+let activeRound = 8;
+let pointsObj = null, pointsRound = null, pointsKind = null;
 const labelItems = [];
 
 function resize() {
@@ -192,11 +202,91 @@ function buildMeshForRoom(room) {
   groups[room.status].add(mesh);
   pickables.push(mesh);
 
+  let line = null;
   if (room.status !== 'unchanged') {
     const edges = new THREE.EdgesGeometry(geom, 18);
-    const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: cfg.wire, transparent: true, opacity: 0.75 }));
+    line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: cfg.wire, transparent: true, opacity: 0.75 }));
     groups[room.status].add(line);
   }
+  roomRecords.push({ room, mesh, line, mat });
+}
+
+function applyRound(r) {
+  activeRound = r;
+  document.getElementById('roundVal').textContent = String(r);
+  for (const rec of roomRecords) {
+    const br = rec.room.birth_round || 0;
+    const sr = rec.room.split_round ?? 99;
+    const vis = br <= r;
+    rec.mesh.visible = vis;
+    if (rec.line) rec.line.visible = vis;
+    if (!vis) continue;
+    if (rec.room.status === 'new') {
+      const cfg = (br === r && r > 0) ? COLORS.born : COLORS.new;
+      rec.mat.color.setHex(cfg.fill);
+      rec.mat.opacity = cfg.opacity;
+      if (rec.line) rec.line.material.color.setHex(cfg.wire);
+    } else if (rec.room.status === 'split') {
+      const isSplitYet = sr <= r;
+      const cfg = isSplitYet ? COLORS.split : COLORS.unchanged;
+      rec.mat.color.setHex(cfg.fill);
+      rec.mat.opacity = cfg.opacity;
+      if (rec.line) rec.line.visible = isSplitYet;
+    }
+  }
+  if (pointsObj && pointsRound && pointsKind) {
+    const colAttr = pointsObj.geometry.getAttribute('color');
+    const posAttr = pointsObj.geometry.getAttribute('position');
+    const orig = pointsObj.userData.origPos;
+    const n = pointsRound.length;
+    for (let i = 0; i < n; i++) {
+      const ar = pointsRound[i];
+      if (ar > r) {
+        posAttr.setXYZ(i, 1e6, 1e6, 1e6);
+      } else {
+        posAttr.setXYZ(i, orig[i*3], orig[i*3+1], orig[i*3+2]);
+        const kd = pointsKind[i];
+        if (ar === r && r > 0 && kd === 3) colAttr.setXYZ(i, 0.08, 0.72, 0.65); // teal born novel
+        else if (kd === 3) colAttr.setXYZ(i, 0.02, 0.71, 0.83); // cyan earlier novel
+        else if (kd === 2) colAttr.setXYZ(i, 0.96, 0.62, 0.04); // amber doubled familiar
+        else colAttr.setXYZ(i, 0.39, 0.45, 0.55); // slate grey
+      }
+    }
+    posAttr.needsUpdate = true;
+    colAttr.needsUpdate = true;
+  }
+  if (worldData && worldData.round_summaries) {
+    const rs = worldData.round_summaries[r];
+    if (rs) {
+      document.getElementById('stats').innerHTML =
+        `<span>Round <strong>${rs.round}/8</strong></span>` +
+        `<span>Rows: <strong>${rs.rows_total.toLocaleString()}</strong> (+${rs.rows_added.toLocaleString()})</span>` +
+        `<span>Rooms: <strong>${rs.rooms_total.toLocaleString()}</strong> (+${rs.rooms_new_this_round} new, ${rs.rooms_split_this_round} split)</span>` +
+        (rs.nov_wide15 != null ? `<span>Novel 15/100: <strong>${rs.nov_wide15}/${rs.nov_wide100}</strong></span>` : '') +
+        `<span>T0 disp p95: <strong>${rs.disp_p95}</strong> rad</span>`;
+    }
+  }
+}
+
+async function loadGrowthPoints(nPts) {
+  const [xyzBuf, rndBuf, kndBuf] = await Promise.all([
+    fetch(`../surgery-${tier}/points_xyz.bin`).then(r => r.arrayBuffer()),
+    fetch(`../surgery-${tier}/points_round.u8.bin`).then(r => r.arrayBuffer()),
+    fetch(`../surgery-${tier}/points_kind.u8.bin`).then(r => r.arrayBuffer()),
+  ]);
+  const origPos = new Float32Array(xyzBuf);
+  pointsRound = new Uint8Array(rndBuf);
+  pointsKind = new Uint8Array(kndBuf);
+  const pos = new Float32Array(origPos);
+  const colors = new Float32Array(nPts * 3);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  const mat = new THREE.PointsMaterial({ size: 0.32, vertexColors: true, transparent: true, opacity: 0.72, sizeAttenuation: true });
+  pointsObj = new THREE.Points(g, mat);
+  pointsObj.userData.origPos = origPos;
+  scene.add(pointsObj);
+  applyRound(activeRound);
 }
 
 async function loadWorld() {
@@ -225,7 +315,19 @@ async function loadWorld() {
     el.className = 'lbl ' + (room.status === 'new' ? 'lbl-new' : 'lbl-split');
     el.textContent = room.name;
     labelsEl.appendChild(el);
-    labelItems.push({ el, pos: new THREE.Vector3(...room.center), status: room.status });
+    labelItems.push({ el, pos: new THREE.Vector3(...room.center), status: room.status, birth_round: room.birth_round || 0 });
+  }
+  if (worldData.has_rounds) {
+    const rw = document.getElementById('roundWrap');
+    rw.style.display = 'inline-flex';
+    const sl = document.getElementById('roundSlider');
+    sl.max = String(worldData.max_round || 8);
+    const urlR = params.get('round');
+    activeRound = urlR != null ? Math.max(0, Math.min(worldData.max_round || 8, parseInt(urlR, 10))) : (worldData.max_round || 8);
+    sl.value = String(activeRound);
+    sl.addEventListener('input', () => applyRound(parseInt(sl.value, 10)));
+    applyRound(activeRound);
+    if (worldData.n_points > 0) await loadGrowthPoints(worldData.n_points);
   }
   window.__SURGERY_READY = true;
 }
@@ -272,7 +374,7 @@ function animate() {
   if (showNewNames && labelItems.length) {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     for (const item of labelItems) {
-      if (!groups[item.status].visible) { item.el.style.display = 'none'; continue; }
+      if (!groups[item.status].visible || (worldData && worldData.has_rounds && item.birth_round > activeRound)) { item.el.style.display = 'none'; continue; }
       proj.copy(item.pos).project(camera);
       if (proj.z > 1) { item.el.style.display = 'none'; continue; }
       const x = (proj.x * 0.5 + 0.5) * w;

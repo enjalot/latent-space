@@ -540,6 +540,154 @@ def run_all_s4():
                 max_named_touched=40,
             )
 
+    # 5. S6 Growth Replay (8 rounds + round slider + sampled row point cloud)
+    growth_dir = SURGERY_DATA / 'growth'
+    if (growth_dir / 'rounds.json').exists() and (growth_dir / 'sample2m.npz').exists():
+        build_growth_world(growth_dir)
+
+
+def build_growth_world(growth_dir: Path):
+    """Export /data2/hunt-lab/cluster/surgery-growth/world.json with per-round room birth/split states,
+    tight hulls, inherited MONET names for untouched rooms, and a 200K-row point cloud (drawn from
+    sample2m.npz) with arrival_round so the 3D round slider shows both rooms and rows appearing round by round!"""
+    wdir = OUT_CLUSTER / 'surgery-growth'
+    wdir.mkdir(parents=True, exist_ok=True)
+    rounds_doc = json.loads((growth_dir / 'rounds.json').read_text())
+    rz = np.load(growth_dir / 'rooms_final.npz')
+    pos_all = np.load(growth_dir / 'pos_final.f32.npy')
+    rr_all = np.load(growth_dir / 'row_room_final.i32.npy')
+    t0_pos = np.load(SURGERY_DATA / 't1' / 't0_pos.i32.npy')
+    n0 = len(t0_pos)
+
+    rspaced = rz['rspaced']
+    rcen = rz['rcen']
+    rrad = rz['rrad']
+    rmass = rz['rmass']
+    room_birth = rz['room_birth']
+    room_parent = rz['room_parent']
+    room_state = [str(x) for x in rz['room_state']]
+    untouched = set(int(x) for x in rz['untouched_rooms'])
+    n_rooms = len(rspaced)
+
+    # Inherit names for untouched rooms ($0) and also overlap-match new/split rooms to e3w-dbal-l2 for instant $0 labels
+    # (Tier 1 rooms are all MONET images, so full-data e3w-dbal-l2 covers every room at $0 extra naming spend!)
+    all_m1_idx = np.concatenate([t0_pos, np.load(SURGERY_DATA / 't1' / 't1_pos.i32.npy')])
+    all_names = inherit_existing_monet_names(all_m1_idx, rr_all, np.arange(n_rooms, dtype=np.int32))
+
+    # Build tight hulls on uniform 1.5M subsample
+    step = max(1, len(pos_all) // 1_500_000)
+    sub_pos = pos_all[::step]
+    sub_r = rr_all[::step]
+    o = np.argsort(sub_r, kind='stable')
+    rs_s, ps_s = sub_r[o], sub_pos[o]
+    u_r, s_r = np.unique(rs_s, return_index=True)
+    e_r = np.r_[s_r[1:], len(rs_s)]
+    pts_by_room = {int(r): ps_s[a:b] for r, a, b in zip(u_r, s_r, e_r)}
+
+    lo = np.percentile(rspaced, 1, axis=0)
+    hi = np.percentile(rspaced, 99, axis=0)
+    span = float(max(hi - lo))
+    mid = (lo + hi) * 0.5
+    scale_vis = 80.0 / max(span, 1e-6)
+
+    # Track per-room first split round (if a T0 room was split in round k, record split_round=k)
+    first_split_round = {}
+    for rdoc in rounds_doc['rounds']:
+        rnum = int(rdoc['round'])
+        for rm in rdoc['rooms_table']:
+            if rm['state'] == 'split' and rm['id'] not in first_split_round:
+                first_split_round[int(rm['id'])] = rnum
+
+    rooms_out = []
+    for rid in range(n_rooms):
+        if rmass[rid] <= 0:
+            continue
+        st = room_state[rid]
+        br = int(room_birth[rid])
+        sr = int(first_split_round.get(rid, br if st == 'split' else 99))
+        pts = pts_by_room.get(rid, np.empty((0, 3)))
+        if len(pts) >= 4:
+            pts_shifted = (pts - rcen[rid] + rspaced[rid] - mid) * scale_vis
+            hull = tight_hull_mesh(pts_shifted, keep=0.85)
+        else:
+            c_vis = (rspaced[rid] - mid) * scale_vis
+            hull = {'v': [], 'f': [], 'center': [round(float(x), 3) for x in c_vis], 'radius': round(float(rrad[rid] * scale_vis), 3)}
+        info = all_names.get(rid, {})
+        rooms_out.append({
+            'id': rid,
+            'status': st,
+            'birth_round': br,
+            'split_round': sr,
+            'parent_room': int(room_parent[rid]),
+            'count': int(rmass[rid]),
+            'center': [round(float(x), 3) for x in ((rspaced[rid] - mid) * scale_vis)],
+            'radius': round(float(rrad[rid] * scale_vis), 3),
+            'name': info.get('name', f'Room {rid}'),
+            'description': info.get('description', ''),
+            'sheet': None,
+            'v': hull['v'],
+            'f': hull['f'],
+        })
+
+    # Export a 180K-point cloud drawn from sample2m.npz (shifted to spaced room centers) for live round-slider row rendering!
+    s2m = np.load(growth_dir / 'sample2m.npz')
+    rng = np.random.default_rng(0)
+    pick = np.sort(rng.choice(len(s2m['pos']), 180_000, replace=False))
+    p_pts = s2m['pos'][pick]
+    p_rr = s2m['room_id'][pick]
+    p_ar = s2m['arrival_round'][pick]
+    p_kd = s2m['kind'][pick]
+    # Shift each point to its room's spaced center
+    valid = (p_rr >= 0) & (p_rr < n_rooms)
+    p_pts = p_pts[valid]; p_rr = p_rr[valid]; p_ar = p_ar[valid]; p_kd = p_kd[valid]
+    p_vis = ((p_pts - rcen[p_rr] + rspaced[p_rr] - mid) * scale_vis).astype(np.float32)
+    np.save(wdir / 'points_xyz.f32.npy', p_vis)
+    (wdir / 'points_xyz.bin').write_bytes(p_vis.tobytes())
+    (wdir / 'points_round.u8.bin').write_bytes(p_ar.astype(np.uint8).tobytes())
+    (wdir / 'points_kind.u8.bin').write_bytes(p_kd.astype(np.uint8).tobytes())
+
+    round_summaries = [
+        {
+            'round': int(rd['round']),
+            'rows_total': int(rd['rows_total']),
+            'rows_added': int(rd['rows_added']),
+            'rooms_total': int(rd['rooms_total']),
+            'rooms_new_this_round': int(rd.get('rooms_new_this_round', 0)),
+            'rooms_split_this_round': int(rd.get('rooms_split_this_round', 0)),
+            'nov_wide15': rd['scores'].get('new_novel', {}).get('wide15'),
+            'nov_wide100': rd['scores'].get('new_novel', {}).get('wide100'),
+            'disp_p95': rd['stability_vs_r0']['room_disp_p95_radii'],
+        }
+        for rd in rounds_doc['rounds']
+    ]
+
+    world = {
+        'tier': 'growth',
+        'title': 'S6 Growth Replay: 8 Rounds of Sequential Local Surgery (15.56M -> 19.33M)',
+        'subtitle': 'Slide round 0..8 · Grey = unchanged T0 · Amber = split · Teal = new rooms born in current round · Cyan = earlier new rooms',
+        'has_rounds': True,
+        'max_round': 8,
+        'n_points': int(len(p_vis)),
+        'round_summaries': round_summaries,
+        'counts': {
+            'total_rows': int(len(pos_all)),
+            't0_rows': int(n0),
+            't1_rows': int(len(pos_all) - n0),
+            'rooms_total': len(rooms_out),
+            'rooms_unchanged': sum(1 for r in rooms_out if r['status'] == 'unchanged'),
+            'rooms_split': sum(1 for r in rooms_out if r['status'] == 'split'),
+            'rooms_new': sum(1 for r in rooms_out if r['status'] == 'new'),
+        },
+        'naming_cost_usd': 0.0,
+        'rooms': rooms_out,
+    }
+    (wdir / 'world.json').write_text(json.dumps(world, separators=(',', ':')))
+    for root, dirs, files in os.walk(wdir):
+        os.chmod(root, 0o755)
+        for f in files:
+            os.chmod(Path(root) / f, 0o644)
+    log('built surgery-growth with 8-round slider:', world['counts'])
+
 
 if __name__ == '__main__':
     run_all_s4()
