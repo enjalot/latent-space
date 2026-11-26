@@ -13,14 +13,19 @@ export const BUNDLES = {
   // Older worlds are still on disk and still open by name (#world=<name>); they are only off the list (owner, 2026-11-22).
   'world-v3-voronoi': 'British Library · map-aligned (Voronoi) cut · 138 clusters · refined interiors · keeps 77.5% of true neighbours together',
   'world-monet-104m-voronoi-flat': 'MONET 103.6M · map-aligned (Voronoi) cut on the 2^20 centroids · 1,790 clusters, flat · tiles',
+  // the local-surgery campaign (latent-labs/research/campaigns/local-surgery-20261123): 81 new rooms of seven non-MONET image sets inserted into the MONET 19.3M map
+  'surgery-r5-seq-e3dbal-flat': 'MONET 19.3M + 7 out-of-distribution domains · experimental (local surgery R5) · 1,886 clusters, flat · tiles',
 };
 /** the MONET worlds, in the order the N key cycles them (same place kept where it can be) */
 export const MONET_WORLDS = ['world-monet-104m-voronoi-flat'];
 /** top-level bundle of a world name ("world-monet-v1-leaf16/sub/12" -> "world-monet-v1-leaf16") */
 export const bundleOf = name => name.split('/sub/')[0];
-export const BUNDLE_SHORT = { 'world-v3-voronoi': 'BL · Voronoi', 'world-monet-104m-voronoi-flat': 'MONET 104M · Voronoi flat', 'world-monet-104m-voronoi-flat-n18': 'MONET 104M · first cut (2^18)', 'world-v1': 'e-means', 'world-v1-leiden': 'Leiden', 'world-v1-alt': 'EVoC + wilderness', 'world-v1-cleiden': 'centroid Leiden · global', 'world-v1-cleiden-umap': '· fresh UMAP', 'world-v1-cleiden-blend': '· blended', 'world-v1-cleiden-refine': '· refined', 'world-v2-cleiden65k': 'Leiden · 65K centroids',
+export const BUNDLE_SHORT = { 'surgery-r5-seq-e3dbal-flat': 'MONET + 7 OOD domains · experimental', 'world-v3-voronoi': 'BL · Voronoi', 'world-monet-104m-voronoi-flat': 'MONET 104M · Voronoi flat', 'world-monet-104m-voronoi-flat-n18': 'MONET 104M · first cut (2^18)', 'world-v1': 'e-means', 'world-v1-leiden': 'Leiden', 'world-v1-alt': 'EVoC + wilderness', 'world-v1-cleiden': 'centroid Leiden · global', 'world-v1-cleiden-umap': '· fresh UMAP', 'world-v1-cleiden-blend': '· blended', 'world-v1-cleiden-refine': '· refined', 'world-v2-cleiden65k': 'Leiden · 65K centroids',
   'world-monet-v0': 'MONET v0', 'world-monet-v1-leaf16': 'MONET v1 · 2^16', 'world-monet-v1-leaf18': 'MONET v1 · 2^18', 'world-monet-v1-leaf16-flat': 'MONET flat · 2,049', 'world-monet-104m-leaf18': 'MONET 104M · 2^18', 'world-monet-104m-leaf20': 'MONET 104M · 2^20', 'world-monet-v1-leaf16-tiles': 'MONET tiles · 2,049', 'world-monet-v1-leaf16-b98': 'MONET E2 · 98', 'world-monet-v1-e3skel': 'MONET E3 skeleton · 147', 'world-monet-v1-e3dbal': 'MONET E3 Voronoi · 138', 'world-monet-v1-e3skel-flat': 'MONET E3 skeleton · flat', 'world-monet-v1-e3dbal-flat': 'MONET E3 Voronoi · flat' };
 export const MONET_THUMBS = '/hunt-lab/data/monet-thumbs256/';
+/** MONET-layout shard ids from here up are the world's own blobs (<world>/thumbs-<shard>.blob, written by the local-surgery builders for
+ *  rows that are not MONET pool rows); the MONET store's shards stop at 10,879. */
+export const WORLD_SHARDS = 65529;
 const SUBSETS = ['covers', 'medium', 'embellishments', 'plates'];
 
 async function texture(url, anisotropy = 4) {
@@ -111,10 +116,10 @@ export async function loadRefs(world, c, n) {
   const buf = await res.arrayBuffer();
   if (buf.byteLength !== n * 8) throw new Error(`thumbnail refs: ${buf.byteLength} bytes for ${n} images`);
   // MONET layout (build_monet_aux.py): u32 off | u16 len | u16 shard, shards are /hunt-lab/data/monet-thumbs256/<shard:04d>.blob
-  if (world.top.thumbs === 'monet') return { monet: true, off: new Uint32Array(buf, 0, n), len: new Uint16Array(buf, n * 4, n), shard: new Uint16Array(buf, n * 6, n), bytes: buf.byteLength };
+  if (world.top.thumbs === 'monet') return { monet: true, home: `${DATA_ROOT}${bundleOf(world.name)}/`, off: new Uint32Array(buf, 0, n), len: new Uint16Array(buf, n * 4, n), shard: new Uint16Array(buf, n * 6, n), bytes: buf.byteLength };
   return { off: new Uint32Array(buf, 0, n), len: new Uint16Array(buf, n * 4, n), shard: new Uint8Array(buf, n * 6, n), subset: new Uint8Array(buf, n * 7, n), bytes: buf.byteLength };
 }
-export const thumbRef = (refs, i) => (refs.monet ? { monet: true, shard: refs.shard[i], off: refs.off[i], len: refs.len[i] }
+export const thumbRef = (refs, i) => (refs.monet ? { monet: true, home: refs.home, shard: refs.shard[i], off: refs.off[i], len: refs.len[i] }
   : { subset: refs.subset[i], shard: refs.shard[i], off: refs.off[i], len: refs.len[i] });
 
 /** What is known about one image (build_info.py): 8 bytes of the cluster's index, then its record, both by HTTP range.
@@ -134,7 +139,7 @@ export async function fetchInfo(world, c, i, signal) {
 /** One 256 px WebP by HTTP range. */
 export async function fetchThumb(ref, signal) {
   if (ref.monet && !ref.len) throw new Error('no thumbnail for this image');
-  const url = ref.monet ? `${MONET_THUMBS}${String(ref.shard).padStart(4, '0')}.blob` : `${AUX_ROOT}thumbs/bl/${SUBSETS[ref.subset]}/${String(ref.shard).padStart(5, '0')}.blob`;
+  const url = ref.monet ? (ref.shard >= WORLD_SHARDS && ref.home ? `${ref.home}thumbs-${ref.shard}.blob` : `${MONET_THUMBS}${String(ref.shard).padStart(4, '0')}.blob`) : `${AUX_ROOT}thumbs/bl/${SUBSETS[ref.subset]}/${String(ref.shard).padStart(5, '0')}.blob`;
   const res = await fetch(url, { headers: { Range: `bytes=${ref.off}-${ref.off + ref.len - 1}` }, signal });
   if (res.status !== 206) throw new Error(`thumb range: HTTP ${res.status}`);     // a 200 would be the whole 2,048-image shard
   return new Blob([await res.arrayBuffer()], { type: 'image/webp' });

@@ -102,6 +102,8 @@ async function loadAll(name) {
 try { ({ w: world, a: atlas, fa: faceAtlas } = await loadAll(state.world)); }
 catch (err) { $('loading').textContent = `could not load ${state.world}: ${err.message}`; throw err; }
 const isMonet = () => world.top.thumbs === 'monet';
+/** what the images are, for the status line: a local-surgery world is MONET plus rows from other image sets, so no single name */
+const corpus = () => (isMonet() ? (bundleOf(world.name).startsWith('surgery-') ? '' : 'MONET ') : 'British Library ');
 // MONET worlds open in the spaced map layout unless the URL says otherwise
 if (isMonet() && !new URLSearchParams(location.hash.slice(1)).has('layout')) knobs.set('layout', 'spaced', { silent: true });
 let syncFind = null;                    // set by the search section further down
@@ -613,9 +615,9 @@ function refreshPlace() {
     const hs = world.hullStats;
     const par = world.top.parent;
     const base = par ? `${fmt(world.top.n)} MONET images in ${par.label} · ${fmt(world.count)} sub-containers · tap the trail above (or Esc) to go back up${world.top.leafLevel ? ` · leaves from 2^${world.top.leafLevel} centroids (J switches)` : ''}`
-      : `${fmt(world.top.n)} ${isMonet() ? 'MONET' : 'British Library'} images · ${BUNDLES[world.name] || world.name}${world.top.levels === 3 ? ' · a container opens its sub-containers' : ''}`;
+      : `${fmt(world.top.n)} ${corpus()}images · ${BUNDLES[world.name] || world.name}${world.top.levels === 3 ? ' · a container opens its sub-containers' : ''}`;
     $('place-detail').textContent = top?.mapped
-      ? `${fmt(world.top.n)} ${isMonet() ? 'MONET' : 'British Library'} images in their original map · ${top.hull && hs ? `each hull wraps the densest ${Math.round(hs.keep * 100)}% of a cluster` : 'each cluster drawn at its densest spot'}; aim at one to light up all of its images`
+      ? `${fmt(world.top.n)} ${corpus()}images in their original map · ${top.hull && hs ? `each hull wraps the densest ${Math.round(hs.keep * 100)}% of a cluster` : 'each cluster drawn at its densest spot'}; aim at one to light up all of its images`
       : state.layout === 'spaced' ? base + ' · placed as in the original map, then spaced apart' : base;
   }
   refreshAim();

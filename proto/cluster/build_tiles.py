@@ -16,7 +16,7 @@ Pictures per cluster: its 64 mosaic pictures first, then its leaves' pictures (l
 Thumbnails: the 256 px MONET store (pool rows), centre-cropped, Lanczos. KTX2 by basisu (Basis Universal 2.50):
 ETC1S q 255 for anything downloaded; UASTC for the desktop bundle's mid atlas (local files).
 """
-import argparse, json, math, os, subprocess, sys, tempfile, time
+import argparse, io, json, math, os, subprocess, sys, tempfile, time
 from multiprocessing import get_context
 from pathlib import Path
 import numpy as np
@@ -71,6 +71,29 @@ def thumbs_for(world):
             import common as C
             th = C.Thumbs(); _T[world] = lambda r, px: C.cover(th.image(r), px)
     return _T[world]
+
+
+WORLD_SHARDS = 65529          # MONET-layout shard ids from here up are the world's own blobs, <world>/thumbs-<shard>.blob (world.js WORLD_SHARDS)
+
+
+def own_reader(world, c, pool):
+    """image(row, px) for one cluster of a world with its own thumbnail blobs (local surgery): its rows that are not MONET pool
+    rows (refs shard >= WORLD_SHARDS) are read through the cluster's refs; the rest from the pool as usual"""
+    from PIL import Image
+    n = json.loads((ROOT / world / c['interior']['meta']).read_text())['count']; rr = np.fromfile(ROOT / world / c['interior']['bin'], dtype='<u4', count=n)
+    rf = (AUX / world / 'refs' / f"{c['id']}.bin").read_bytes(); off = np.frombuffer(rf, '<u4', n, 0); ln = np.frombuffer(rf, '<u2', n, n * 4); sh = np.frombuffer(rf, '<u2', n, n * 6)
+    at = {int(r): i for i, r in enumerate(rr)}
+    def image(r, size):
+        i = at.get(int(r))
+        if i is None or sh[i] < WORLD_SHARDS:
+            return pool(r, size)
+        if not ln[i]:
+            return Image.new('RGB', (size, size), (24, 20, 18))
+        with open(ROOT / world / f'thumbs-{int(sh[i])}.blob', 'rb') as f:
+            f.seek(int(off[i])); im = Image.open(io.BytesIO(f.read(int(ln[i])))).convert('RGB')
+        w, h = im.size; s = min(w, h)                                       # centre crop + Lanczos, as monet_world.Thumbs.image
+        return im.crop(((w - s) // 2, (h - s) // 2, (w - s) // 2 + s, (h - s) // 2 + s)).resize((size, size), Image.Resampling.LANCZOS)
+    return image
 
 
 def colours_of(mid, cells, px):
@@ -139,6 +162,8 @@ def block(images, cells, px):
 def work(job):
     """One cluster: its far picture, mid block and near file."""
     world, ci, c, slot, spec, outdir = job; t = spec; image = thumbs_for(world)
+    if any((ROOT / world).glob('thumbs-*.blob')) and not c.get('subworld'):     # rows that are not MONET pool rows: their pictures are in the world
+        image = own_reader(world, c, image)
     need = max(t['mid'] ** 2, t['near'] ** 2); rows = rows_of(world, c, need); big = max(t['nearpx'], t['midpx'], t['far'])
     cache = {}
     def img(r):
