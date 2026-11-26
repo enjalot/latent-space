@@ -59,7 +59,8 @@ const ITEMS = SCHEMA.filter(s => s.key);
 function parse(item, raw) {
   if (item.type === 'toggle') return raw === '1' || raw === 'true';
   if (item.type === 'range') { const v = Number(raw); return Number.isFinite(v) ? Math.min(item.max, Math.max(item.min, v)) : item.def; }
-  if (item.key === 'world' && item.options.includes(raw.split('/sub/')[0])) return raw;      // a MONET sub-world: <bundle>/sub/<container>
+  if (item.key === 'world' && item.options.includes(raw.split('/sub/')[0])) return raw;
+  if (item.key === 'world' && /^(world|surgery)-[\w-]+(\/sub\/\d+)?$/.test(raw)) return raw;      // a world that is off the list still opens by name      // a MONET sub-world: <bundle>/sub/<container>
   return item.options.includes(raw) ? raw : item.def;
 }
 const format = (item, v) => (item.type === 'toggle' ? (v ? '1' : '0') : String(v));

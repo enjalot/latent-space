@@ -73,7 +73,7 @@ def thumbs_for(world):
     return _T[world]
 
 
-WORLD_SHARDS = 65529          # MONET-layout shard ids from here up are the world's own blobs, <world>/thumbs-<shard>.blob (world.js WORLD_SHARDS)
+WORLD_SHARDS = 65528          # MONET-layout shard ids from here up are the world's own blobs, <world>/thumbs-<shard>.blob (world.js WORLD_SHARDS)
 
 
 def own_reader(world, c, pool):
