@@ -210,3 +210,18 @@ html, body { -webkit-user-select: none; user-select: none; -webkit-touch-callout
 input, textarea { -webkit-user-select: text; user-select: text; }
 img { -webkit-user-drag: none; }
 .pill.icon { padding: 7px 9px; display: inline-flex; align-items: center; justify-content: center; line-height: 0; }
+
+/* settings: the world picker, and an experimental world's own section; every other knob is behind 'all knobs' */
+#knobs:not(.all) .adv { display: none; }
+#knobs .exp { margin: 12px 0 6px; padding-top: 4px; border-top: 1px solid var(--line); }
+#knobs .exp-note { margin: 2px 0 10px; font-size: 12px; line-height: 1.35; color: var(--dim); }
+#knobs .exp-row { display: grid; grid-template-columns: 1fr; gap: 4px; padding: 7px 0; border-top: 1px solid #ffffff10; }
+#knobs .exp-row.sub { padding-left: 12px; }
+#knobs .exp-row.none { opacity: .45; }
+#knobs .exp-name b { display: block; font-weight: normal; font-size: 13px; color: var(--ink); }
+#knobs .exp-name small { display: block; font-size: 11px; color: var(--dim); }
+#knobs .exp-ctl { display: flex; align-items: center; gap: 8px; }
+#knobs .exp-ctl input[type=range] { flex: 1; min-width: 0; }
+#knobs .exp-lit, #knobs .exp-reset { border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--dim); font: inherit; font-size: 11.5px; padding: 3px 9px; cursor: pointer; white-space: nowrap; }
+#knobs .exp-lit[aria-pressed=true] { color: #1a1206; background: var(--amber); border-color: var(--amber); }
+#knobs .exp-reset { margin-top: 8px; }

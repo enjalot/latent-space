@@ -418,11 +418,11 @@ export function createHulls({ items, atlas, look = 'triplanar', tileOf, side, le
  * Unit space is that bounding cube, so the enter-transition treats an item as a cube container (round = 0).
  * One instanced draw for all voxels of all items. Each face shows one thumbnail of the item's mosaic block. */
 const VOX_VERT = /* glsl */`
-attribute vec3 aPos, aUnit, aColor; attribute float aEdge, aTile, aFull, aGlow, aHidden, aSeed, aItem; attribute vec3 aN, aFrom;
+attribute vec3 aPos, aUnit, aColor; attribute float aEdge, aTile, aFull, aGlow, aHidden, aSeed, aItem; attribute vec3 aN, aFrom; attribute vec2 aFx; flat varying vec2 vFx;
 uniform float uOpen, uPeel, uShrink, uTime, uGrow, uWrap; uniform vec3 uHit; uniform sampler2D uOffsets;
 varying vec2 vUv; varying vec3 vN, vWorld; varying float vViewZ, vFull, vGlow, vEdgeGlow; flat varying float vTile, vSub, vHot; flat varying vec3 vColor; uniform float uHot;
 void main(){
-  vHot = step(abs(aItem - uHot), .5);
+  vHot = step(abs(aItem - uHot), .5); vFx = aFx;
   vec3 n = aN; float f = dot(aN, vec3(1., 2., 3.)) + 3.;             // the face's outward normal, and a number 0..6 that tells the six faces apart
   vec3 tx = abs(n.y) > .5 ? vec3(1., 0., 0.) : cross(vec3(0., 1., 0.), n), ty = cross(n, tx);       // pictures stand upright on the side faces
   vec3 corner = n * .5 + tx * position.x + ty * position.y;
@@ -450,7 +450,7 @@ vec4 farBlock(float block, vec2 buv, vec2 dx, vec2 dy, out float lod){
 
 const VOX_FRAG = /* glsl */`
 uniform float uNearFade, uTintLod, uRim, uAmbient, uLit, uGamma, uInside, uTime, uShimmer, uFogScale, uGlass, uPaint; uniform vec3 uLight, uRimColor, fogColor; uniform float fogNear, fogFar;
-varying vec2 vUv; varying vec3 vN, vWorld; varying float vViewZ, vFull, vGlow, vEdgeGlow; flat varying float vTile, vSub, vHot; flat varying vec3 vColor;
+varying vec2 vUv; varying vec3 vN, vWorld; varying float vViewZ, vFull, vGlow, vEdgeGlow; flat varying float vTile, vSub, vHot; flat varying vec3 vColor; flat varying vec2 vFx;
 ${ATLAS_GLSL}
 ${FAR_GLSL}
 ${NOISE_GLSL}
@@ -470,6 +470,9 @@ void main(){
     return;
   }
   #endif
+  // vFx.x: how solid this item is drawn (an experiment's dimmed group). Screen-door: a share of the pixels is left out, so
+  // nothing needs sorting and what is behind shows through; the pattern is fixed to the screen.
+  if (vFx.x < .999 && vFx.x <= ign(gl_FragCoord.xy + 31.)) discard;
   float cells = uCells * uCells, sub = mod(vSub, cells), row = floor((sub + .5) / uCells); vec2 ij = vec2(sub - row * uCells, row);
   vec2 uv = vec2(vUv.x, 1. - vUv.y); float lod;
   #ifdef TILES
@@ -502,8 +505,9 @@ void main(){
     float s = pow(.5 + .5 * sin(band * uShimmer - uTime * 2.6), 6.) + .35 * pow(.5 + .5 * sin(band * uShimmer * 2.7 + uTime * 4.1), 12.);
     col += vec3(1., .82, .52) * (.05 + .26 * s);          // kept faint: the pictures on the faces should still read
   }
+  if (vFx.y > .5) { col = col * 1.2 + vec3(1., .6, .16) * (.2 + .12 * sin(uTime * 2.6)); col = mix(col, vec3(1., .72, .25) * 1.7, edge * .75); }      // lit up (an experiment's highlighted group): warm, slowly breathing, bright frames
   if (uInside > 0.) col = mix(col, col * .32 + vec3(.02, .014, .01), uInside);      // seen from inside: a dim wall, so the leaves stand out
-  col = mix(col, fogColor, smoothstep(fogNear * uFogScale, fogFar * uFogScale, vViewZ) * (1. - .6 * uInside));
+  col = mix(col, fogColor, smoothstep(fogNear * uFogScale, fogFar * uFogScale, vViewZ) * (1. - .6 * uInside) * (1. - .7 * vFx.y));      /* a lit item stays readable from far off */
   gl_FragColor = vec4(col, 1.);
   #include <colorspace_fragment>
 }`;
@@ -527,11 +531,13 @@ export function createVoxels({ items, atlas, tileOf, uniforms: extra = {}, empty
   const pos = new Float32Array(total * 3), unit = new Float32Array(total * 3), color = new Float32Array(total * 3);
   const edge = new Float32Array(total), tile = new Float32Array(total), full = new Float32Array(total), glow = new Float32Array(total), hidden = new Float32Array(total), seed = new Float32Array(total), which = new Float32Array(total), face = new Float32Array(total * 3), fromPos = new Float32Array(total * 3);
   const tiles = items.map((it, i) => { let ai = tileOf ? tileOf(it, i) : atlas.indexOf(it.id); if (ai < 0) ai = i % Math.max(1, atlas.count); return ai; });
+  const fxArr = new Float32Array(total * 2);      // per face: how solid (0..1) and lit (0 | 1), from item.fx
   for (let j = 0; j < total; j++) {
     const i = faces[j * 3], k = faces[j * 3 + 1], it = items[i], { g, cells } = it.vox, col = it.color || atlas.color(tiles[i]);
     const ux = (cells[k] + .5) / g * 2 - 1, uy = (cells[k + 1] + .5) / g * 2 - 1, uz = (cells[k + 2] + .5) / g * 2 - 1;
     unit.set([ux, uy, uz], j * 3); pos.set([it.position[0] + ux * it.size, it.position[1] + uy * it.size, it.position[2] + uz * it.size], j * 3);
     color.set(col, j * 3); edge[j] = 2 * it.size / g; tile[j] = atlas.firstBlock(tiles[i]) + (atlas.span > 1 ? (k / 4 + faces[j * 3 + 2]) % atlas.span : 0); full[j] = cells[k + 3] / 255; glow[j] = it.glow ?? 0;
+    fxArr[j * 2] = it.fx ? it.fx[0] : 1; fxArr[j * 2 + 1] = it.fx ? it.fx[1] : 0;
     seed[j] = ((k / 4 + (it.seed ?? i) * 131) * 0.61803398875) % 1; which[j] = i;     // it.seed: the same pictures on a copy of this item
     face.set(DIRS[faces[j * 3 + 2]], j * 3);
     // it.vox.from (optional): a unit-space start place per voxel, e.g. the leaf cell a shell voxel wraps (see uWrap)
@@ -539,7 +545,7 @@ export function createVoxels({ items, atlas, tileOf, uniforms: extra = {}, empty
     if (fr) fromPos.set([it.position[0] + fr[q] * it.size, it.position[1] + fr[q + 1] * it.size, it.position[2] + fr[q + 2] * it.size], j * 3); else fromPos.set(pos.subarray(j * 3, j * 3 + 3), j * 3);
   }
   const geometry = new THREE.InstancedBufferGeometry().copy(new THREE.PlaneGeometry(1, 1));
-  for (const [name, arr, w] of [['aPos', pos, 3], ['aUnit', unit, 3], ['aColor', color, 3], ['aEdge', edge, 1], ['aTile', tile, 1], ['aFull', full, 1], ['aGlow', glow, 1], ['aHidden', hidden, 1], ['aSeed', seed, 1], ['aItem', which, 1], ['aN', face, 3], ['aFrom', fromPos, 3]])
+  for (const [name, arr, w] of [['aPos', pos, 3], ['aUnit', unit, 3], ['aColor', color, 3], ['aEdge', edge, 1], ['aTile', tile, 1], ['aFull', full, 1], ['aGlow', glow, 1], ['aHidden', hidden, 1], ['aSeed', seed, 1], ['aItem', which, 1], ['aN', face, 3], ['aFrom', fromPos, 3], ['aFx', fxArr, 2]])
     geometry.setAttribute(name, new THREE.InstancedBufferAttribute(arr, w));
   geometry.instanceCount = total;
   const uniforms = {
@@ -573,7 +579,7 @@ export function createVoxels({ items, atlas, tileOf, uniforms: extra = {}, empty
       const lo = worldRay.origin.clone().applyMatrix4(inv), ld = worldRay.origin.clone().add(worldRay.direction).applyMatrix4(inv).sub(lo);
       let best = null;
       for (let i = 0; i < n; i++) {
-        const it = items[i], s = it.size; if (starts[i + 1] > starts[i] && hidden[starts[i]]) continue;
+        const it = items[i], s = it.size; if (starts[i + 1] > starts[i] && hidden[starts[i]]) continue; if (it.fx && it.fx[0] < 0.05) continue;      /* drawn away entirely: not in the way of what is behind it */
         o.set((lo.x - it.position[0]) / s, (lo.y - it.position[1]) / s, (lo.z - it.position[2]) / s); d.copy(ld).divideScalar(s);
         const tb = slab(o.x, o.y, o.z, d.x, d.y, d.z, 0, 0, 0, 1); if (tb === null || tb >= maxDistance || (best && tb >= best.distance)) continue;
         const { g, cells } = it.vox, h = 1 / g;
@@ -596,6 +602,8 @@ export function createVoxels({ items, atlas, tileOf, uniforms: extra = {}, empty
     },
     /** move item i by (x, y, z) from where it was built: arr is flat xyz per item */
     setOffsets(arr) { for (let i = 0; i < n; i++) { offsets[i * 4] = arr[i * 3]; offsets[i * 4 + 1] = arr[i * 3 + 1]; offsets[i * 4 + 2] = arr[i * 3 + 2]; } offTex.needsUpdate = true; },
+    /** how solid item i is drawn (0..1) and whether it is lit; also kept on the item, so a copy of it (hero) looks the same */
+    setFx(i, alpha, lit) { items[i].fx = [alpha, lit]; for (let j = starts[i]; j < starts[i + 1]; j++) { fxArr[j * 2] = alpha; fxArr[j * 2 + 1] = lit; } geometry.attributes.aFx.needsUpdate = true; },
     /** every face of item i shimmers (-1: none) */
     setHot(i) { uniforms.uHot.value = i; if (i >= 0) uniforms.uShimmer.value = 14 / Math.max(1e-6, items[i].size); },
     /** shells only (item.vox.pad): is a unit-space point inside the shell or in its skin? Flood-fills the outside once per item.

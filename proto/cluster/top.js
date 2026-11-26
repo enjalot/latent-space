@@ -335,6 +335,8 @@ export function createTop({ world, atlas, faceAtlas = null, state, onError }) {
   const api = {
     object, items: all, solidItems, moteItems, solid, moteShell, lantern, links, uniforms: solid.uniforms, mapped, hull, vox, wrap, map, fogScale, posts, spacing,
     get sharpCount() { return sharp.size; },
+    /** an experiment's view: fx = 2 numbers per cluster of the world (how solid 0..1, lit 0 | 1). Shrink-wrap and voxel shapes only. */
+    setFx(fx) { if (!solid.setFx) return false; solidItems.forEach((it, i) => { const c = it.cluster.index; solid.setFx(i, fx[c * 2], fx[c * 2 + 1]); }); for (const i of [...sharp.keys()]) dropSharp(i); nextScan = 0; return true; },
     indexOf: id => indexOfCluster.get(id),
     /** World ray -> nearest shape: { index (into items), item, cluster, layer, containers (for the transition), ...shared hit } */
     pick(ray, maxDistance = Infinity) {

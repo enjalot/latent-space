@@ -75,6 +75,7 @@ export function createKnobs({ panel, toggle, startOpen }) {
     clearTimeout(writing);
     const go = () => {
       const q = new URLSearchParams();
+      for (const [k, v] of new URLSearchParams(location.hash.slice(1))) if (!ITEMS.some(it => it.key === k)) q.set(k, v);      // what is not a knob (an experiment's view) stays in the link
       for (const it of ITEMS) if (state[it.key] !== it.def) q.set(it.key, format(it, state[it.key]));
       const hash = q.toString();
       history.replaceState(null, '', hash ? '#' + hash : location.pathname + location.search);
@@ -97,7 +98,7 @@ export function createKnobs({ panel, toggle, startOpen }) {
   // ---- panel DOM ----
   const body = document.createElement('div'); body.className = 'knob-body';
   for (const it of SCHEMA) {
-    if (it.section) { const h = document.createElement('h3'); h.textContent = it.section; body.append(h); continue; }
+    if (it.section) { const h = document.createElement('h3'); h.textContent = it.section; h.className = 'adv'; body.append(h); continue; }
     const row = document.createElement('label'); row.className = 'knob knob-' + it.type; row.title = it.hint || ''; row.dataset.key = it.key;
     const name = document.createElement('span'); name.className = 'knob-name'; name.textContent = it.label; row.append(name);
     let input, out = null;
@@ -115,6 +116,7 @@ export function createKnobs({ panel, toggle, startOpen }) {
     }
     row.append(input); if (out) row.append(out);
     if (it.hint) { const hint = document.createElement('small'); hint.textContent = it.hint; row.append(hint); }
+    if (it.key !== 'world') row.classList.add('adv');      /* the panel shows the world picker; the rest is behind 'all knobs' */
     body.append(row); inputs[it.key] = { input, out, row };
   }
   const foot = document.createElement('div'); foot.className = 'knob-foot';
@@ -122,7 +124,10 @@ export function createKnobs({ panel, toggle, startOpen }) {
   reset.onclick = () => { for (const it of ITEMS) if (it.key !== 'world') set(it.key, it.def); };
   const copy = Object.assign(document.createElement('button'), { textContent: 'copy link', type: 'button' });
   copy.onclick = () => { setTimeout(() => navigator.clipboard?.writeText(location.href).then(() => { copy.textContent = 'copied'; setTimeout(() => (copy.textContent = 'copy link'), 1200); }, () => {}), 200); };
-  foot.append(reset, copy); body.append(foot);
+  const all = Object.assign(document.createElement('button'), { textContent: 'all knobs', type: 'button' });
+  all.onclick = () => { const on = panel.classList.toggle('all'); all.textContent = on ? 'fewer knobs' : 'all knobs'; };
+  if (new URLSearchParams(location.search).has('knobs')) { panel.classList.add('all'); all.textContent = 'fewer knobs'; }
+  reset.classList.add('adv'); foot.append(reset, copy, all); body.append(foot);
   panel.append(body);
   for (const it of ITEMS) sync(it.key);
   const setOpen = open => { panel.classList.toggle('open', open); toggle.setAttribute('aria-expanded', open); };

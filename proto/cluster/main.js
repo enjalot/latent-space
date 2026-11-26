@@ -13,6 +13,7 @@ import { createTop } from './top.js';
 import { createCell } from './cell.js';
 import { createKnobs } from './knobs.js';
 import { createSheet } from './sheet.js';
+import { loadExperiment, createExperiment } from './experiment.js';
 import { createPeek } from './peek.js';
 import { createHunt } from './hunt.js';
 import { createShip } from './ship.js';
@@ -94,7 +95,7 @@ async function loadAll(name) {
   step('tiles'); const a = fa && w.tiles ? w.tiles.farAtlas : await loadTopAtlas(w);
   await Promise.all([loadHulls(w).then(() => step('hulls'), err => console.warn('hull shapes unavailable', err.message)), loadShapes(w).then(() => step('shapes'), err => console.warn('voxel shapes unavailable', err.message)),
     (fa ? Promise.resolve(fa) : loadFaceAtlas(w)).then(x => { fa = x; }, err => console.warn('face atlas unavailable', err.message)),
-    loadNames(w).catch(() => {})]);                    // place names exist for the British Library bundles only
+    loadNames(w).catch(() => {}), loadExperiment(w).then(e => { w.experiment = e; })]);                    // place names exist for the British Library bundles only
   step('names');
   applyNaming(w, state.naming);
   return { w, a, fa };
@@ -127,6 +128,13 @@ function dropBackdrop() {
   if (!backdrop) return; const b = backdrop; backdrop = null;
   worldRoot.remove(b.group); worldRoot.remove(b.wall.object); b.wall.dispose(); b.top.dispose();
 }
+// an experimental world's own controls (experiment.js): one section in the settings panel, built from the world's data file
+let experiment = null;
+function setupExperiment() {
+  experiment?.dispose(); experiment = null; if (!world.experiment) return;
+  experiment = createExperiment({ exp: world.experiment, count: world.clusters.length, apply: fx => { top?.setFx(fx); } });
+  knobs.row('world').after(experiment.el);
+}
 function buildTop() {
   dropBackdrop();
   if (top) { worldRoot.remove(top.object); top.dispose(); }
@@ -138,6 +146,7 @@ function buildTop() {
     const u = top.uniforms.uPaint, mine = top; u.value = 1;
     world.tiles.coloursReady.then(() => { const t0 = performance.now(); mark('colours'); (function fade() { const k = Math.min(1, (performance.now() - t0) / 500); u.value = 1 - k; if (k < 1 && top === mine) requestAnimationFrame(fade); })(); });
   }
+  experiment?.reapply();
   topDirty = false; hover.global = -1; hover.dirty = true;
   for (const k of ['hulls', 'points', 'dot', 'grid']) knobs.row(k)?.classList.toggle('off', !top.mapped);
   $('layout-toggle')?.setAttribute('aria-pressed', state.layout !== 'packed'); if ($('layout-toggle')) $('layout-toggle').textContent = { packed: 'packed', spaced: 'spaced', map: 'map' }[state.layout];
@@ -154,7 +163,7 @@ function startPose() {
   fly?.sync();
 }
 let fly = null;
-mark('before buildTop'); buildTop(); mark('buildTop');
+mark('before buildTop'); buildTop(); mark('buildTop'); setupExperiment();
 
 // ---- flight, aiming, entering ---------------------------------------------------------------------------------
 let hop = -1;                           // top-level index of a cluster to fly into as soon as we are back outside
@@ -263,7 +272,7 @@ async function switchWorld(name, text) {
   catch (err) { toast(`could not open ${name} (${err.message})`); $('loading').classList.add('gone'); return false; }
   knobs.set('world', name, { silent: true });
   for (const b of $('bundles').children) b.setAttribute('aria-checked', b.dataset.world === bundleOf(name));
-  builtLayout = null; buildTop(); setCrumb(); refreshPlace();
+  builtLayout = null; buildTop(); setupExperiment(); setCrumb(); refreshPlace();
   requestAnimationFrame(() => requestAnimationFrame(() => $('loading').classList.add('gone')));
   return true;
 }
