@@ -1,0 +1,859 @@
+{
+ "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/151.0.7922.34 Safari/537.36",
+ "decompressionStream": {
+  "gzip": true,
+  "deflate": true,
+  "deflate-raw": true,
+  "brotli": false,
+  "zstd": false
+ },
+ "encodings": {
+  "nl": {
+   "ok": true,
+   "raw": 3418666,
+   "deflate": 1305283,
+   "parse_ms_per_1000_titles": 0.09754367243411684,
+   "inflate_ms_per_1000_titles": 1.707014276846679,
+   "inflate_ms_per_block": 0.1925,
+   "parse_ms_per_block": 0.010999999940395355
+  },
+  "off32": {
+   "ok": true,
+   "raw": 3555990,
+   "deflate": 1430941,
+   "parse_ms_per_1000_titles": 0.3613549692364167,
+   "inflate_ms_per_1000_titles": 1.8932340156104934,
+   "inflate_ms_per_block": 0.21349999994039537,
+   "parse_ms_per_block": 0.04074999988079071
+  },
+  "lenprefix": {
+   "ok": true,
+   "raw": 3421620,
+   "deflate": 1342875,
+   "parse_ms_per_1000_titles": 0.33696905310995207,
+   "inflate_ms_per_1000_titles": 1.9043185239017058,
+   "inflate_ms_per_block": 0.21474999994039534,
+   "parse_ms_per_block": 0.03800000011920929
+  },
+  "front": {
+   "ok": true,
+   "raw": 3177970,
+   "deflate": 1352791,
+   "parse_ms_per_1000_titles": 0.8269043174673292,
+   "inflate_ms_per_1000_titles": 1.8267269658632201,
+   "inflate_ms_per_block": 0.20599999994039536,
+   "parse_ms_per_block": 0.0932499998807907
+  },
+  "tile_dict": {
+   "ok": true,
+   "raw": 2400149,
+   "deflate": 1578750,
+   "parse_ms_per_1000_titles": 0.5254056914178068,
+   "inflate_ms_per_1000_titles": 1.6671100480554162,
+   "inflate_ms_per_block": 0.18800000011920928,
+   "parse_ms_per_block": 0.05924999982118607
+  },
+  "global_ids": {
+   "ok": true,
+   "raw": 1045984,
+   "deflate": 701134,
+   "parse_ms_per_1000_titles": 0.2948479194891435,
+   "inflate_ms_per_1000_titles": 1.5562649651432943,
+   "inflate_ms_per_block": 0.1755000001192093,
+   "parse_ms_per_block": 0.033249999880790714
+  }
+ },
+ "titles": 45108,
+ "cells": 400,
+ "inflate_parallel_ms_per_block": 0.18275000005960465,
+ "flights": [
+  {
+   "world": "world-openalex-v1",
+   "opts": {
+    "previews": "whole"
+   },
+   "top": 0,
+   "cells": 2996,
+   "steps": [
+    {
+     "step": "before flight: manifest",
+     "requests": 1,
+     "bytes": 15559,
+     "ms": 3.5
+    },
+    {
+     "step": "enter: cell table",
+     "requests": 2,
+     "bytes": 216779,
+     "ms": 6.200000047683716
+    },
+    {
+     "step": "look: previews of 3 sub-containers",
+     "requests": 2,
+     "bytes": 216779,
+     "ms": 7.100000023841858
+    },
+    {
+     "step": "all previews of the container",
+     "requests": 2,
+     "bytes": 216779,
+     "ms": 7.100000023841858
+    },
+    {
+     "step": "peek 5 cells",
+     "requests": 7,
+     "bytes": 228114,
+     "ms": 222
+    },
+    {
+     "step": "open 3 items",
+     "requests": 10,
+     "bytes": 285082,
+     "ms": 352.8000000715256
+    }
+   ],
+   "decodeMs": 6.799999952316284,
+   "sample": {
+    "cell": "Diversity and Impact of Dance",
+    "preview": [
+     "Lurid Tales of the Supernatural Poster",
+     "Scapino Press Release",
+     "“Don’t Bother Me, I Can’t Cope”"
+    ],
+    "title": "Blackfriars Dance Concert 2009 Promotional Card",
+    "record": {
+     "title": "Blackfriars Dance Concert 2009 Promotional Card",
+     "year": 2009,
+     "topic": "Diversity and Impact of Dance",
+     "subfield": "Experimental and Cognitive Psychology",
+     "field": "Psychology",
+     "type": "article",
+     "doi": null,
+     "link": null
+    }
+   },
+   "log": [
+    {
+     "what": "manifest.json",
+     "bytes": 15559,
+     "ms": 2.7
+    },
+    {
+     "what": "cells",
+     "bytes": 201220,
+     "ms": 1.5
+    },
+    {
+     "what": "titles",
+     "bytes": 1349,
+     "ms": 41.9
+    },
+    {
+     "what": "titles",
+     "bytes": 1258,
+     "ms": 41.6
+    },
+    {
+     "what": "titles",
+     "bytes": 3964,
+     "ms": 43.1
+    },
+    {
+     "what": "titles",
+     "bytes": 3423,
+     "ms": 42.5
+    },
+    {
+     "what": "titles",
+     "bytes": 1341,
+     "ms": 42.3
+    },
+    {
+     "what": "labels.json",
+     "bytes": 56930,
+     "ms": 42.1
+    },
+    {
+     "what": "records",
+     "bytes": 8,
+     "ms": 42.3
+    },
+    {
+     "what": "records",
+     "bytes": 30,
+     "ms": 42.1
+    }
+   ]
+  },
+  {
+   "world": "world-openalex-v1",
+   "opts": {
+    "previews": "range"
+   },
+   "top": 0,
+   "cells": 2996,
+   "steps": [
+    {
+     "step": "before flight: manifest",
+     "requests": 1,
+     "bytes": 15559,
+     "ms": 1.7999999523162842
+    },
+    {
+     "step": "enter: cell table",
+     "requests": 2,
+     "bytes": 45415,
+     "ms": 3.5
+    },
+    {
+     "step": "look: previews of 3 sub-containers",
+     "requests": 5,
+     "bytes": 66732,
+     "ms": 5.399999976158142
+    },
+    {
+     "step": "peek 5 cells",
+     "requests": 10,
+     "bytes": 78067,
+     "ms": 218.79999995231628
+    },
+    {
+     "step": "open 3 items",
+     "requests": 13,
+     "bytes": 135035,
+     "ms": 306.89999997615814
+    }
+   ],
+   "decodeMs": 5.899999976158142,
+   "sample": {
+    "cell": "Diversity and Impact of Dance",
+    "preview": [
+     "Lurid Tales of the Supernatural Poster",
+     "Scapino Press Release",
+     "“Don’t Bother Me, I Can’t Cope”"
+    ],
+    "title": "Blackfriars Dance Concert 2009 Promotional Card",
+    "record": {
+     "title": "Blackfriars Dance Concert 2009 Promotional Card",
+     "year": 2009,
+     "topic": "Diversity and Impact of Dance",
+     "subfield": "Experimental and Cognitive Psychology",
+     "field": "Psychology",
+     "type": "article",
+     "doi": null,
+     "link": null
+    }
+   },
+   "log": [
+    {
+     "what": "manifest.json",
+     "bytes": 15559,
+     "ms": 1.1
+    },
+    {
+     "what": "cells",
+     "bytes": 29856,
+     "ms": 0.5
+    },
+    {
+     "what": "previews",
+     "bytes": 2274,
+     "ms": 0.8
+    },
+    {
+     "what": "previews",
+     "bytes": 15704,
+     "ms": 1
+    },
+    {
+     "what": "previews",
+     "bytes": 3339,
+     "ms": 1.1
+    },
+    {
+     "what": "titles",
+     "bytes": 1349,
+     "ms": 42.7
+    },
+    {
+     "what": "titles",
+     "bytes": 1258,
+     "ms": 42.5
+    },
+    {
+     "what": "titles",
+     "bytes": 3964,
+     "ms": 41.5
+    },
+    {
+     "what": "titles",
+     "bytes": 3423,
+     "ms": 41.4
+    },
+    {
+     "what": "titles",
+     "bytes": 1341,
+     "ms": 42.3
+    },
+    {
+     "what": "labels.json",
+     "bytes": 56930,
+     "ms": 0.9
+    },
+    {
+     "what": "records",
+     "bytes": 8,
+     "ms": 43
+    },
+    {
+     "what": "records",
+     "bytes": 30,
+     "ms": 41.6
+    }
+   ]
+  },
+  {
+   "world": "openalex-interim",
+   "opts": {
+    "previews": "whole"
+   },
+   "top": 0,
+   "cells": 475,
+   "steps": [
+    {
+     "step": "before flight: manifest",
+     "requests": 1,
+     "bytes": 20025,
+     "ms": 42.5
+    },
+    {
+     "step": "enter: cell table",
+     "requests": 2,
+     "bytes": 50081,
+     "ms": 86.10000002384186
+    },
+    {
+     "step": "look: previews of 3 sub-containers",
+     "requests": 2,
+     "bytes": 50081,
+     "ms": 86.79999995231628
+    },
+    {
+     "step": "all previews of the container",
+     "requests": 2,
+     "bytes": 50081,
+     "ms": 86.89999997615814
+    },
+    {
+     "step": "peek 5 cells",
+     "requests": 7,
+     "bytes": 78113,
+     "ms": 300.60000002384186
+    },
+    {
+     "step": "open 3 items",
+     "requests": 10,
+     "bytes": 137159,
+     "ms": 431.1999999284744
+    }
+   ],
+   "decodeMs": 7,
+   "sample": {
+    "cell": "Latin American history and culture",
+    "preview": [
+     "Indians and the Antipodes",
+     "The Mexican War: A Lithographic Record",
+     "The Slidell Mission to Mexico: 1845-1846"
+    ],
+    "title": "‘These infants are future Australians’: making the nation through intercountry adoption",
+    "record": {
+     "title": "‘These infants are future Australians’: making the nation through intercountry adoption",
+     "year": 2010,
+     "topic": "Child Welfare and Adoption",
+     "subfield": "Safety Research",
+     "field": "Social Sciences",
+     "type": "article",
+     "doi": "10.1080/14443051003721171",
+     "link": "https://doi.org/10.1080/14443051003721171"
+    }
+   },
+   "log": [
+    {
+     "what": "manifest.json",
+     "bytes": 20025,
+     "ms": 41.4
+    },
+    {
+     "what": "cells",
+     "bytes": 30056,
+     "ms": 42.9
+    },
+    {
+     "what": "titles",
+     "bytes": 7197,
+     "ms": 41.5
+    },
+    {
+     "what": "titles",
+     "bytes": 6443,
+     "ms": 42.2
+    },
+    {
+     "what": "titles",
+     "bytes": 4024,
+     "ms": 42.4
+    },
+    {
+     "what": "titles",
+     "bytes": 3402,
+     "ms": 41.6
+    },
+    {
+     "what": "titles",
+     "bytes": 6966,
+     "ms": 42.4
+    },
+    {
+     "what": "labels.json",
+     "bytes": 56930,
+     "ms": 41.9
+    },
+    {
+     "what": "records",
+     "bytes": 783,
+     "ms": 42.3
+    },
+    {
+     "what": "records",
+     "bytes": 1333,
+     "ms": 43.2
+    }
+   ]
+  },
+  {
+   "world": "openalex-interim",
+   "opts": {
+    "previews": "range"
+   },
+   "top": 0,
+   "cells": 475,
+   "steps": [
+    {
+     "step": "before flight: manifest",
+     "requests": 1,
+     "bytes": 20025,
+     "ms": 1.399999976158142
+    },
+    {
+     "step": "enter: cell table",
+     "requests": 2,
+     "bytes": 25172,
+     "ms": 2.700000047683716
+    },
+    {
+     "step": "look: previews of 3 sub-containers",
+     "requests": 5,
+     "bytes": 40813,
+     "ms": 4.700000047683716
+    },
+    {
+     "step": "peek 5 cells",
+     "requests": 10,
+     "bytes": 68845,
+     "ms": 218.70000004768372
+    },
+    {
+     "step": "open 3 items",
+     "requests": 13,
+     "bytes": 127891,
+     "ms": 306.60000002384186
+    }
+   ],
+   "decodeMs": 6.300000071525574,
+   "sample": {
+    "cell": "Latin American history and culture",
+    "preview": [
+     "Indians and the Antipodes",
+     "The Mexican War: A Lithographic Record",
+     "The Slidell Mission to Mexico: 1845-1846"
+    ],
+    "title": "‘These infants are future Australians’: making the nation through intercountry adoption",
+    "record": {
+     "title": "‘These infants are future Australians’: making the nation through intercountry adoption",
+     "year": 2010,
+     "topic": "Child Welfare and Adoption",
+     "subfield": "Safety Research",
+     "field": "Social Sciences",
+     "type": "article",
+     "doi": "10.1080/14443051003721171",
+     "link": "https://doi.org/10.1080/14443051003721171"
+    }
+   },
+   "log": [
+    {
+     "what": "manifest.json",
+     "bytes": 20025,
+     "ms": 0.8
+    },
+    {
+     "what": "cells",
+     "bytes": 5147,
+     "ms": 0.8
+    },
+    {
+     "what": "previews",
+     "bytes": 5430,
+     "ms": 0.7
+    },
+    {
+     "what": "previews",
+     "bytes": 5536,
+     "ms": 1.1
+    },
+    {
+     "what": "previews",
+     "bytes": 4675,
+     "ms": 1.4
+    },
+    {
+     "what": "titles",
+     "bytes": 7197,
+     "ms": 41.5
+    },
+    {
+     "what": "titles",
+     "bytes": 6443,
+     "ms": 42.1
+    },
+    {
+     "what": "titles",
+     "bytes": 4024,
+     "ms": 42.2
+    },
+    {
+     "what": "titles",
+     "bytes": 3402,
+     "ms": 43.3
+    },
+    {
+     "what": "titles",
+     "bytes": 6966,
+     "ms": 41.5
+    },
+    {
+     "what": "labels.json",
+     "bytes": 56930,
+     "ms": 0.8
+    },
+    {
+     "what": "records",
+     "bytes": 783,
+     "ms": 42.8
+    },
+    {
+     "what": "records",
+     "bytes": 1333,
+     "ms": 41.3
+    }
+   ]
+  },
+  {
+   "world": "wikipedia-standin",
+   "opts": {
+    "previews": "whole"
+   },
+   "top": 0,
+   "cells": 768,
+   "steps": [
+    {
+     "step": "before flight: manifest",
+     "requests": 1,
+     "bytes": 1113,
+     "ms": 42.39999997615814
+    },
+    {
+     "step": "enter: cell table",
+     "requests": 2,
+     "bytes": 34427,
+     "ms": 85.29999995231628
+    },
+    {
+     "step": "look: previews of 3 sub-containers",
+     "requests": 2,
+     "bytes": 34427,
+     "ms": 86.19999992847443
+    },
+    {
+     "step": "all previews of the container",
+     "requests": 2,
+     "bytes": 34427,
+     "ms": 86.19999992847443
+    },
+    {
+     "step": "peek 5 cells",
+     "requests": 7,
+     "bytes": 63836,
+     "ms": 301
+    },
+    {
+     "step": "open 3 items",
+     "requests": 15,
+     "bytes": 91247,
+     "ms": 640.7999999523163
+    }
+   ],
+   "decodeMs": 7.700000166893005,
+   "sample": {
+    "cell": "Signature Bank",
+    "preview": [
+     "Signature Bank",
+     "Dumbell's Bank",
+     "KeyBank"
+    ],
+    "record": {
+     "row": 99359,
+     "passage": "later, he acquired the Bentley business itself.\n\nThe Bentley enterprise was always underfunded, but inspired by the 1924 Le Mans win by John Duff and Frank Clement, Barnato agreed to finance Bentley's business. Barnato had incorporated Baromans Ltd in 1922, which existed as his finance and investment vehicle. Via Baromans, Barnato initially invested in excess of £100,000, saving the business and its workforce. A financial reorganisation of the original Bentley company was carried out and all existing creditors paid off for £75,000. Existing shares were devalued from £1 each to",
+     "own": "later, he acquired the Bentley business itself.\n\nThe Bentley enterprise was always underfunded, but inspired by the 1924 Le Mans win by John Duff and Frank Clement, Barnato agreed to finance Bentley's business. Barnato had incorporated Baromans Ltd in 1922, which existed as his finance and investment vehicle. Via Baromans, Barnato initially invested in excess of £100,000, saving the business and its workforce. A financial reorganisation of the original Bentley company was carried out and all existing creditors paid off for £75,000",
+     "tail": ". Existing shares were devalued from £1 each to",
+     "before": "Bentley Motors Limited is a British designer, manufacturer and marketer of luxury cars and SUVs. Headquartered in Crewe, England, the company was founded by W. O. Bentley (1888–1971) in 1919 in Cricklewood, North London, and became widely known for winning the 24 Hours of Le Mans in 1924, 1927, 1928, 1929 and 1930. Bentley has been a subsidiary of the Volkswagen Group since 1998 and consolidated under VW's premium brand arm Audi since 2022.\n\nProminent models extend from the historic sports-racing Bentley 4½ Litre and Bentley Speed Six; the more recent Bentley R Type Continental, Bentley Turbo R, and Bentley Arnage; to its current model line, including the Flying Spur, Continental GT, Bentayga and the Mulsanne—which are marketed worldwide, with China as its largest market as of November 2012.\n\nToday most Bentley models are assembled at the company's Crewe factory, with a small number assembled at Volkswagen's Dresden factory, Germany, and with bodies for the Continental manufactured in Zwickau and for the Bentayga manufactured at the Volkswagen Bratislava Plant.\n\nThe joining and eventual separation of Bentley and Rolls-Royce followed a series of mergers and acquisitions, beginning with the 1931 purchase by Rolls-Royce of Bentley, then in receivership. In 1971, Rolls-Royce itself was forced into receivership and the UK government nationalised the company—splitting it into an aerospace company (Rolls-Royce Plc) and an automotive company (Rolls-Royce Motors Limited, including Bentley). Rolls-Royce Motors was subsequently sold to engineering conglomerate Vickers, and in 1998 Vickers sold Rolls-Royce to Volkswagen AG, including Bentley with its name and logos (but not the name \"Rolls Royce\").\n\nHistory\n\nCricklewood (1919–1931)\nBefore World War I, Walter Owen Bentley and his brother, Horace Millner Bentley, sold French DFP cars in Cricklewood, North London, but W.O, as Walter was known, always wanted to design and build his own cars. At the DFP factory, in 1913, he noticed an aluminium paperweight and thought that aluminium might be a suitable replacement for cast iron to fabricate lighter pistons. The first Bentley aluminium pistons were fitted to Sopwith Camel aero engines during the First World War.\n\nThe same day that the Paris Peace Conference to end World War I started, Walter Owen (\"W.O.\") Bentley founded Bentley Motors Limited, on January 18, 1919 and registered Bentley Motors Ltd. in August 1919.  In October he exhibited a car chassis (with a dummy engine) at the London Motor Show. Ex–Royal Flying Corps officer Clive Gallop designed an innovative four-valves-per-cylinder engine for the chassis. By December the engine was built and running. Delivery of the first cars was scheduled for June 1920, but development took longer than estimated so the date was extended to September 1921. The durability of the first Bentley cars earned widespread acclaim, and they competed in hill climbs and raced at Brooklands.\n\nBentley's first major event was the 1922 Indianapolis 500, a race dominated by specialized cars with Duesenberg racing chassis. They entered a modified road car driven by works driver Douglas Hawkes, accompanied by riding mechanic H. S. \"Bertie\" Browning. Hawkes completed the full  and finished 13th with an average speed of  after starting in 19th position. The team was then rushed back to England to compete in the 1922 RAC Tourist Trophy.\n\nCaptain Woolf Barnato\nIn an ironic reference to his heavyweight boxer's stature, Captain Woolf Barnato was nicknamed \"Babe\". In 1925, he acquired his first Bentley, a 3-litre. With this car, he won numerous Brooklands races. Just a year ",
+     "after": "",
+     "startsArticle": false,
+     "title": "Bentley",
+     "chunk": 7,
+     "link": "https://en.wikipedia.org/wiki/Bentley"
+    }
+   },
+   "log": [
+    {
+     "what": "manifest.json",
+     "bytes": 1113,
+     "ms": 41.9
+    },
+    {
+     "what": "cells",
+     "bytes": 33314,
+     "ms": 42
+    },
+    {
+     "what": "titles",
+     "bytes": 8220,
+     "ms": 43.2
+    },
+    {
+     "what": "titles",
+     "bytes": 6045,
+     "ms": 42.2
+    },
+    {
+     "what": "titles",
+     "bytes": 6543,
+     "ms": 42.5
+    },
+    {
+     "what": "titles",
+     "bytes": 6264,
+     "ms": 42.4
+    },
+    {
+     "what": "titles",
+     "bytes": 2337,
+     "ms": 41.3
+    },
+    {
+     "what": "labels.json",
+     "bytes": 300,
+     "ms": 42.4
+    },
+    {
+     "what": "passage index",
+     "bytes": 4100,
+     "ms": 43
+    },
+    {
+     "what": "passages",
+     "bytes": 3703,
+     "ms": 42.1
+    },
+    {
+     "what": "passages",
+     "bytes": 3743,
+     "ms": 42
+    },
+    {
+     "what": "passage index",
+     "bytes": 4100,
+     "ms": 41.4
+    },
+    {
+     "what": "passages",
+     "bytes": 3594,
+     "ms": 41.9
+    },
+    {
+     "what": "passage index",
+     "bytes": 4100,
+     "ms": 41.3
+    },
+    {
+     "what": "passages",
+     "bytes": 3771,
+     "ms": 41.9
+    }
+   ]
+  },
+  {
+   "world": "wikipedia-standin",
+   "opts": {
+    "previews": "range"
+   },
+   "top": 0,
+   "cells": 768,
+   "steps": [
+    {
+     "step": "before flight: manifest",
+     "requests": 1,
+     "bytes": 1113,
+     "ms": 1.399999976158142
+    },
+    {
+     "step": "enter: cell table",
+     "requests": 2,
+     "bytes": 12522,
+     "ms": 44.10000002384186
+    },
+    {
+     "step": "look: previews of 3 sub-containers",
+     "requests": 5,
+     "bytes": 18246,
+     "ms": 86
+    },
+    {
+     "step": "peek 5 cells",
+     "requests": 10,
+     "bytes": 47655,
+     "ms": 299.89999997615814
+    },
+    {
+     "step": "open 3 items",
+     "requests": 18,
+     "bytes": 75066,
+     "ms": 603.2000000476837
+    }
+   ],
+   "decodeMs": 7.300000190734863,
+   "sample": {
+    "cell": "Signature Bank",
+    "preview": [
+     "Signature Bank",
+     "Dumbell's Bank",
+     "KeyBank"
+    ],
+    "record": {
+     "row": 99359,
+     "passage": "later, he acquired the Bentley business itself.\n\nThe Bentley enterprise was always underfunded, but inspired by the 1924 Le Mans win by John Duff and Frank Clement, Barnato agreed to finance Bentley's business. Barnato had incorporated Baromans Ltd in 1922, which existed as his finance and investment vehicle. Via Baromans, Barnato initially invested in excess of £100,000, saving the business and its workforce. A financial reorganisation of the original Bentley company was carried out and all existing creditors paid off for £75,000. Existing shares were devalued from £1 each to",
+     "own": "later, he acquired the Bentley business itself.\n\nThe Bentley enterprise was always underfunded, but inspired by the 1924 Le Mans win by John Duff and Frank Clement, Barnato agreed to finance Bentley's business. Barnato had incorporated Baromans Ltd in 1922, which existed as his finance and investment vehicle. Via Baromans, Barnato initially invested in excess of £100,000, saving the business and its workforce. A financial reorganisation of the original Bentley company was carried out and all existing creditors paid off for £75,000",
+     "tail": ". Existing shares were devalued from £1 each to",
+     "before": "Bentley Motors Limited is a British designer, manufacturer and marketer of luxury cars and SUVs. Headquartered in Crewe, England, the company was founded by W. O. Bentley (1888–1971) in 1919 in Cricklewood, North London, and became widely known for winning the 24 Hours of Le Mans in 1924, 1927, 1928, 1929 and 1930. Bentley has been a subsidiary of the Volkswagen Group since 1998 and consolidated under VW's premium brand arm Audi since 2022.\n\nProminent models extend from the historic sports-racing Bentley 4½ Litre and Bentley Speed Six; the more recent Bentley R Type Continental, Bentley Turbo R, and Bentley Arnage; to its current model line, including the Flying Spur, Continental GT, Bentayga and the Mulsanne—which are marketed worldwide, with China as its largest market as of November 2012.\n\nToday most Bentley models are assembled at the company's Crewe factory, with a small number assembled at Volkswagen's Dresden factory, Germany, and with bodies for the Continental manufactured in Zwickau and for the Bentayga manufactured at the Volkswagen Bratislava Plant.\n\nThe joining and eventual separation of Bentley and Rolls-Royce followed a series of mergers and acquisitions, beginning with the 1931 purchase by Rolls-Royce of Bentley, then in receivership. In 1971, Rolls-Royce itself was forced into receivership and the UK government nationalised the company—splitting it into an aerospace company (Rolls-Royce Plc) and an automotive company (Rolls-Royce Motors Limited, including Bentley). Rolls-Royce Motors was subsequently sold to engineering conglomerate Vickers, and in 1998 Vickers sold Rolls-Royce to Volkswagen AG, including Bentley with its name and logos (but not the name \"Rolls Royce\").\n\nHistory\n\nCricklewood (1919–1931)\nBefore World War I, Walter Owen Bentley and his brother, Horace Millner Bentley, sold French DFP cars in Cricklewood, North London, but W.O, as Walter was known, always wanted to design and build his own cars. At the DFP factory, in 1913, he noticed an aluminium paperweight and thought that aluminium might be a suitable replacement for cast iron to fabricate lighter pistons. The first Bentley aluminium pistons were fitted to Sopwith Camel aero engines during the First World War.\n\nThe same day that the Paris Peace Conference to end World War I started, Walter Owen (\"W.O.\") Bentley founded Bentley Motors Limited, on January 18, 1919 and registered Bentley Motors Ltd. in August 1919.  In October he exhibited a car chassis (with a dummy engine) at the London Motor Show. Ex–Royal Flying Corps officer Clive Gallop designed an innovative four-valves-per-cylinder engine for the chassis. By December the engine was built and running. Delivery of the first cars was scheduled for June 1920, but development took longer than estimated so the date was extended to September 1921. The durability of the first Bentley cars earned widespread acclaim, and they competed in hill climbs and raced at Brooklands.\n\nBentley's first major event was the 1922 Indianapolis 500, a race dominated by specialized cars with Duesenberg racing chassis. They entered a modified road car driven by works driver Douglas Hawkes, accompanied by riding mechanic H. S. \"Bertie\" Browning. Hawkes completed the full  and finished 13th with an average speed of  after starting in 19th position. The team was then rushed back to England to compete in the 1922 RAC Tourist Trophy.\n\nCaptain Woolf Barnato\nIn an ironic reference to his heavyweight boxer's stature, Captain Woolf Barnato was nicknamed \"Babe\". In 1925, he acquired his first Bentley, a 3-litre. With this car, he won numerous Brooklands races. Just a year ",
+     "after": "",
+     "startsArticle": false,
+     "title": "Bentley",
+     "chunk": 7,
+     "link": "https://en.wikipedia.org/wiki/Bentley"
+    }
+   },
+   "log": [
+    {
+     "what": "manifest.json",
+     "bytes": 1113,
+     "ms": 1.1
+    },
+    {
+     "what": "cells",
+     "bytes": 11409,
+     "ms": 41.9
+    },
+    {
+     "what": "previews",
+     "bytes": 2180,
+     "ms": 1.7
+    },
+    {
+     "what": "previews",
+     "bytes": 1352,
+     "ms": 2.6
+    },
+    {
+     "what": "previews",
+     "bytes": 2192,
+     "ms": 41.4
+    },
+    {
+     "what": "titles",
+     "bytes": 8220,
+     "ms": 41.5
+    },
+    {
+     "what": "titles",
+     "bytes": 6045,
+     "ms": 42.4
+    },
+    {
+     "what": "titles",
+     "bytes": 6543,
+     "ms": 42.3
+    },
+    {
+     "what": "titles",
+     "bytes": 6264,
+     "ms": 42.4
+    },
+    {
+     "what": "titles",
+     "bytes": 2337,
+     "ms": 42.2
+    },
+    {
+     "what": "labels.json",
+     "bytes": 300,
+     "ms": 1.3
+    },
+    {
+     "what": "passage index",
+     "bytes": 4100,
+     "ms": 43.2
+    },
+    {
+     "what": "passages",
+     "bytes": 3703,
+     "ms": 42.8
+    },
+    {
+     "what": "passages",
+     "bytes": 3743,
+     "ms": 43.5
+    },
+    {
+     "what": "passage index",
+     "bytes": 4100,
+     "ms": 42.1
+    },
+    {
+     "what": "passages",
+     "bytes": 3594,
+     "ms": 41.9
+    },
+    {
+     "what": "passage index",
+     "bytes": 4100,
+     "ms": 42.4
+    },
+    {
+     "what": "passages",
+     "bytes": 3771,
+     "ms": 43
+    }
+   ]
+  }
+ ],
+ "chromium": "151.0.7922.34"
+}

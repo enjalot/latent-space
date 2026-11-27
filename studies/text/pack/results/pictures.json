@@ -1,0 +1,252 @@
+{
+ "font": "/data2/hunt-lab/text/render/fonts/inter/extras/ttf/Inter-Regular.ttf",
+ "room": {
+  "cells": 300,
+  "lines": 1200,
+  "chars": 52935,
+  "mean_chars": 44.1125
+ },
+ "sizes": {
+  "13": {
+   "line_box": [
+    418,
+    17
+   ],
+   "mean_line_px": 283,
+   "lines_per_1024_page": 120,
+   "x_height_px": 7.1,
+   "wire_bytes_per_line": {
+    "png": 720.5166666666667,
+    "webp_lossless": 383.4166666666667,
+    "webp_q75": 1613.2833333333333,
+    "ktx2_etc1s": 477.27916666666664,
+    "ktx2_uastc_zstd": 656.0833333333334
+   },
+   "gpu_bytes_per_line": {
+    "r8": 7106,
+    "rgba8": 28424,
+    "bc4_or_eac_r11": 3553,
+    "etc2_rgb_or_bc1": 3553,
+    "astc4x4_or_bc7": 7106,
+    "with_mips_factor": 1.333
+   }
+  },
+  "16": {
+   "line_box": [
+    514,
+    21
+   ],
+   "mean_line_px": 348,
+   "lines_per_1024_page": 48,
+   "x_height_px": 8.7,
+   "wire_bytes_per_line": {
+    "png": 1091.0208333333333,
+    "webp_lossless": 531.3333333333334,
+    "webp_q75": 1983.3333333333333,
+    "ktx2_etc1s": 658.625,
+    "ktx2_uastc_zstd": 1087.9895833333333
+   },
+   "gpu_bytes_per_line": {
+    "r8": 10794,
+    "rgba8": 43176,
+    "bc4_or_eac_r11": 5397,
+    "etc2_rgb_or_bc1": 5397,
+    "astc4x4_or_bc7": 10794,
+    "with_mips_factor": 1.333
+   }
+  },
+  "24": {
+   "line_box": [
+    770,
+    31
+   ],
+   "mean_line_px": 522,
+   "lines_per_1024_page": 33,
+   "x_height_px": 13.1,
+   "wire_bytes_per_line": {
+    "png": 1587.3030303030303,
+    "webp_lossless": 800.0909090909091,
+    "webp_q75": 3257.3939393939395,
+    "ktx2_etc1s": 1130.6515151515152,
+    "ktx2_uastc_zstd": 1685.1515151515152
+   },
+   "gpu_bytes_per_line": {
+    "r8": 23870,
+    "rgba8": 95480,
+    "bc4_or_eac_r11": 11935,
+    "etc2_rgb_or_bc1": 11935,
+    "astc4x4_or_bc7": 23870,
+    "with_mips_factor": 1.333
+   }
+  }
+ },
+ "text": {
+  "wire_bytes_per_line": 15.3075,
+  "wire_bytes_room": 18369,
+  "gpu_bytes_per_glyph_instanced": 16,
+  "gpu_bytes_per_glyph_quads": 80,
+  "gpu_room_instanced": 846960,
+  "gpu_room_quads": 4234800,
+  "atlases": {
+   "atkinson-medium": {
+    "type": "mtsdf",
+    "w": 772,
+    "h": 772,
+    "glyphs": 522,
+    "json": 108388,
+    "json_gz": 25723,
+    "png": 745206,
+    "webp": 504432,
+    "gpu_rgba8": 2383936
+   },
+   "atkinson-regular": {
+    "type": "mtsdf",
+    "w": 756,
+    "h": 756,
+    "glyphs": 522,
+    "json": 104800,
+    "json_gz": 25068,
+    "png": 732723,
+    "webp": 497088,
+    "gpu_rgba8": 2286144
+   },
+   "inter-medium": {
+    "type": "mtsdf",
+    "w": 784,
+    "h": 784,
+    "glyphs": 525,
+    "json": 120455,
+    "json_gz": 27096,
+    "png": 743347,
+    "webp": 471302,
+    "gpu_rgba8": 2458624
+   },
+   "inter-regular-24": {
+    "type": "mtsdf",
+    "w": 508,
+    "h": 508,
+    "glyphs": 525,
+    "json": 110471,
+    "json_gz": 24133,
+    "png": 369749,
+    "webp": 286680,
+    "gpu_rgba8": 1032256
+   },
+   "inter-regular-64": {
+    "type": "mtsdf",
+    "w": 1208,
+    "h": 1208,
+    "glyphs": 525,
+    "json": 111468,
+    "json_gz": 24777,
+    "png": 1298123,
+    "webp": 746172,
+    "gpu_rgba8": 5837056
+   },
+   "inter-regular-ascii": {
+    "type": "mtsdf",
+    "w": 324,
+    "h": 324,
+    "glyphs": 95,
+    "json": 22585,
+    "json_gz": 5738,
+    "png": 118120,
+    "webp": 88254,
+    "gpu_rgba8": 419904
+   },
+   "inter-regular-sdf": {
+    "type": "sdf",
+    "w": 760,
+    "h": 760,
+    "glyphs": 525,
+    "json": 109734,
+    "json_gz": 24322,
+    "png": 205345,
+    "webp": 149928,
+    "gpu_rgba8": 2310400
+   },
+   "inter-regular": {
+    "type": "mtsdf",
+    "w": 784,
+    "h": 784,
+    "glyphs": 525,
+    "json": 109724,
+    "json_gz": 24330,
+    "png": 683415,
+    "webp": 465534,
+    "gpu_rgba8": 2458624
+   },
+   "inter-semibold": {
+    "type": "mtsdf",
+    "w": 792,
+    "h": 792,
+    "glyphs": 525,
+    "json": 120651,
+    "json_gz": 27176,
+    "png": 753250,
+    "webp": 476008,
+    "gpu_rgba8": 2509056
+   },
+   "overpass-regular": {
+    "type": "mtsdf",
+    "w": 760,
+    "h": 760,
+    "glyphs": 522,
+    "json": 168903,
+    "json_gz": 38775,
+    "png": 667799,
+    "webp": 479182,
+    "gpu_rgba8": 2310400
+   },
+   "overpass-semibold": {
+    "type": "mtsdf",
+    "w": 772,
+    "h": 772,
+    "glyphs": 522,
+    "json": 173890,
+    "json_gz": 39861,
+    "png": 674043,
+    "webp": 488512,
+    "gpu_rgba8": 2383936
+   },
+   "plexcond-medium": {
+    "type": "mtsdf",
+    "w": 756,
+    "h": 756,
+    "glyphs": 522,
+    "json": 126044,
+    "json_gz": 30156,
+    "png": 718367,
+    "webp": 478348,
+    "gpu_rgba8": 2286144
+   },
+   "plexcond-regular": {
+    "type": "mtsdf",
+    "w": 740,
+    "h": 740,
+    "glyphs": 522,
+    "json": 124011,
+    "json_gz": 29444,
+    "png": 659917,
+    "webp": 462688,
+    "gpu_rgba8": 2190400
+   },
+   "plexcond-semibold": {
+    "type": "mtsdf",
+    "w": 756,
+    "h": 756,
+    "glyphs": 522,
+    "json": 126420,
+    "json_gz": 30263,
+    "png": 718895,
+    "webp": 478098,
+    "gpu_rgba8": 2286144
+   }
+  }
+ },
+ "peek": {
+  "titles": 983,
+  "chars": 65245,
+  "mean_chars": 66.37334689725331
+ }
+}
