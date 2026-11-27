@@ -1,5 +1,5 @@
 /* The naming gallery. Same palette and bar as gallery.css; every box that changes has a fixed size. */
-#bar .knobs { min-height: 36px; }
+#bar .knobs { min-height: 36px; height: 36px; flex-wrap: nowrap; overflow: hidden; margin-top: 6px; }
 #g-top { flex-wrap: nowrap; overflow: hidden; width: 100%; }
 #g-top .pill { width: 108px; overflow: hidden; text-overflow: ellipsis; padding: 5px 8px; font-size: 13px; text-align: center; }
 #g-arm .pill, #g-lv .pill, #g-ds .pill { font-size: 13px; padding: 4px 10px; }

@@ -14,6 +14,6 @@ const url = process.argv[2] || 'http://127.0.0.1:8800/hunt-lab/text-lab/naming/'
   const after = [await box('#scores'), await box('#subs'), await box('#fine'), await box('#sel'), await box('#bar')];
   await p.screenshot({ path: out + '/page-2.png' });
   await p.setViewportSize({ width: 430, height: 900 }); await p.screenshot({ path: out + '/page-phone.png' });
-  console.log('layout unchanged after clicks:', JSON.stringify(before) === JSON.stringify(after), 'errors:', errs);
+  console.log('layout unchanged after clicks:', JSON.stringify(before) === JSON.stringify(after), 'errors:', errs); if (JSON.stringify(before) !== JSON.stringify(after)) console.log(before, after);
   await b.close();
 })();

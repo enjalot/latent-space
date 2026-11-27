@@ -102,7 +102,7 @@ def main():
                 P = names[data.PARENT[lv]]; pairs = [(nm[i], P[rec['parent']]['name']) for i, rec in N.items() if rec['parent'] in P]
                 r['parent_equal'] = round(sum(1 for c, p in pairs if c.lower() == p.lower()) / max(len(pairs), 1), 4)
                 r['parent_contained'] = round(sum(1 for c, p in pairs if toks(p) and toks(p) <= toks(c)) / max(len(pairs), 1), 4)
-            for f in ('name', 'long', 'both'):
+            for f in ('name', 'long', 'both', 'kw'):
                 p = R.out / arm / f'judge.{f}.json'
                 if p.exists():
                     j = json.loads(p.read_text()).get(lv)

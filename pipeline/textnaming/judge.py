@@ -1,7 +1,7 @@
 """Step 3: the discrimination test. A held-out item of node X is shown with the names of X and its 4 nearest nodes of
 the same level (shuffled); the judge picks one. Accuracy against the 20% chance line, on the fixed panel of prep.py.
 
-  judge.py --dataset openalex --run sub12 --arm B1 [--field name|long|both] [--levels fine,sub,top]
+  judge.py --dataset openalex --run sub12 --arm B1 [--field name|long|both|kw] [--levels fine,sub,top]
 
 The judge is MODELS['judge'] (a different vendor from the namer, temperature 0). It never sees which arm it is scoring.
 Answers are cached by (row, the five strings shown), so arms that share names at a level are not paid for twice.
@@ -37,6 +37,7 @@ def main():
         def text(i):
             n = names.get(i)
             if not n: return None
+            if a.field == 'kw': return f"{n['name']} ({', '.join(n.get('keywords', [])[:4])})"          # the sign with a small second line of key terms
             return n['name'] if a.field == 'name' else n['long'] if a.field == 'long' else f"{n['name']}: {n['long']}"
 
         def one(it):

@@ -103,6 +103,14 @@ class Wikipedia(Base):
         rows = np.asarray(rows, np.int64); tt = self.rt.title(rows); pp = self.rt.passage(rows)
         return [dict(title=t or '', text=clean_wordpiece(p) if ('##' in p or p.startswith('[CLS]')) else p) for t, p in zip(tt, pp)]
 
+    def label_shares(self, lv, k, rows=None, top=5):
+        """The Wikipedia stand-in for labels: the articles that hold most of the node's passages (held-out rows left out)."""
+        rows = self.h.rows(lv, k) if rows is None else rows; rows = rows[~held(rows)]
+        if len(rows) > 20000: rows = np.random.default_rng(0).choice(rows, 20000, replace=False)
+        if not len(rows): return dict(article=[])
+        a, c = np.unique(self.rt.article(np.sort(rows)), return_counts=True); o = np.argsort(-c)[:top]
+        return dict(article=[[t, round(float(c[j] / len(rows)), 3)] for t, j in zip(self.rt.titles.get(a[o]), o)], articles=int(len(a)))
+
     def vectors(self, rows):
         rows = np.asarray(rows, np.int64); o = np.argsort(rows); out = np.empty((len(rows), self.X.shape[1]), np.float32); out[o] = np.asarray(self.X[rows[o]], np.float32); out = unit(out)
         if self.gmean is not None and not self.h.meta.get('centred') and not self.h.meta.get('work_vectors_centred'): out = unit(out - self.gmean[None])

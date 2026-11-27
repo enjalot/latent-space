@@ -34,7 +34,7 @@ function pickArms() { const D = S.data[S.ds]; S.arms = new Set(D.arms.map((a) =>
 function scores() {
   const D = S.data[S.ds], sc = D.scores.arms || {}, lv = S.lv;
   const cols = [
-    ['Picked right, sign', (r) => r.judge_name && r.judge_name.accuracy, 1, 'hi'], ['Picked right, long line', (r) => r.judge_long && r.judge_long.accuracy, 1, 'hi'],
+    ['Picked right, sign', (r) => r.judge_name && r.judge_name.accuracy, 1, 'hi'], ['Picked right, long line', (r) => r.judge_long && r.judge_long.accuracy, 1, 'hi'], ['Picked right, sign + key terms', (r) => r.judge_kw && r.judge_kw.accuracy, 1, 'hi'],
     ['Reads as a name', (r) => r.readable && r.readable.yes, 0, 'hi'], ['Label: same', (r) => r.label_agree && r.label_agree.same, 0, 'hi'], ['Label: same or related', (r) => r.label_agree && r.label_agree.related_or_same, 0, 'hi'],
     ['Same as a sibling', (r) => r.dup_sibling_exact, 1, 'lo'], ['Near a sibling', (r) => r.dup_sibling_near, 1, 'lo'], ['Repeated anywhere', (r) => r.dup_overall_exact, 1, 'lo'],
     ['Equals parent', (r) => r.parent_equal, 1, 'lo'], ['Holds parent words', (r) => r.parent_contained, 1, 'lo'], ['Over 24 chars', (r) => r.over24, 1, 'lo'],
@@ -47,6 +47,8 @@ function scores() {
     h += `<tr><td title="${esc(a.label)}">${esc(a.label)}</td>` + cols.map((cdef, i) => { const v = cdef[1](r); return `<td class="${v != null && v === best[i] ? 'best' : ''}">${pct(v, cdef[2])}</td>`; }).join('')
       + `<td>${r.chars_median}</td><td>${r.words_mean}</td><td class="dimv">${c.calls ?? '·'}</td><td class="dimv">${c.tokens_in != null ? Math.round(c.tokens_in / 1000) + 'K' : '·'}</td><td>${c.usd != null ? c.usd.toFixed(3) : '·'}</td><td class="dimv">${c.call_seconds ?? '·'}</td></tr>`;
   }
+  const ce = (D.scores.ceiling || {})[lv];
+  if (ce) h += `<tr><td class="dimv" title="each held-out item sent to the option whose mean vector is nearest: no names involved">vectors alone (no names)</td><td class="dimv">${pct(ce.accuracy, 1)}</td>` + '<td class="dimv">·</td>'.repeat(cols.length + 5) + '</tr>';
   $('scores').innerHTML = h + '</table>';
   const n = (D.scores.nodes || {})[lv], j = rows.length && sc[rows[0].key][lv].judge_name;
   $('score-note').textContent = `${LVNAME[lv].toLowerCase()}: ${n ? n.toLocaleString() : '?'} nodes in 12 containers; judge panel ${j ? j.n.toLocaleString() : '?'} held-out items, chance 20%, one standard error about 1.4 points`;
@@ -87,7 +89,13 @@ function sel() {
   $('sel').innerHTML = `<ul>${(n.titles || []).map((x) => `<li>${esc(x)}</li>`).join('')}</ul><div class="a">${names}</div>`;
 }
 
-function render() { bar(); scores(); tree(); const f = S.data[S.ds].final; $('foot').textContent = f ? `Full run: ${f.note}` : ''; }
+function render() {
+  bar(); scores(); tree();
+  const D = S.data[S.ds], f = D.final, fa = D.scores.full && D.scores.full.arms && D.scores.full.arms.FINAL;
+  let t = f ? `Delivered names: ${f.note}.` : 'The full-hierarchy run is not finished; the columns above are the comparison subtree only.';
+  if (fa) t += ' Judged on a panel over the whole hierarchy, sign picked right: ' + ['fine', 'sub', 'top'].map((lv) => fa[lv] && fa[lv].judge_name ? `${LVNAME[lv].toLowerCase()} ${pct(fa[lv].judge_name.accuracy, 1)}%` : '').filter(Boolean).join(', ') + '.';
+  $('foot').textContent = t;
+}
 
 (async () => {
   const list = await (await fetch('datasets.json')).json();

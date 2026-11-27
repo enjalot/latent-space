@@ -6,6 +6,8 @@
 
 Arms (see studies/text/naming/README.md for the reasoning):
   B0L   no model: OpenAlex label-majority sign (s5b's rule)                       B0T   no model: class TF-IDF key terms
+  B0A   no model, Wikipedia: the one or two articles holding the most passages (not scored: in the 1-in-10 passage sample no
+        article holds a node; median top-article share of a fine node is 2%)
   B1    top-down direct: titles near the median + random, against the 5 nearest neighbours' terms and titles
   B2    bottom-up: fine from titles + key terms; sub from its children's names (by size); top from its subs' names
   B2t   as B2 but sub / top also see 6 titles                                      B2b8  as B2 but fine nodes named 8 siblings per call
@@ -148,6 +150,11 @@ def no_model(R, arm):
     for lv in data.LEVELS:
         recs = {}
         for n in R.N['levels'][lv]:
+            if arm == 'B0A':
+                ar = (n.get('labels') or {}).get('article') or []
+                if not ar: continue
+                parts = [t for t, s in ar[:2] if s >= .15] or [ar[0][0]]
+                recs[n['id']] = dict(id=n['id'], level=lv, parent=n['parent'], size=n['size'], name=' / '.join(parts), long='; '.join(f"{t} {100 * s:.0f}%" for t, s in ar[:3]), keywords=[t for t, s in ar[:4]], icon_hint=[]); continue
             if arm == 'B0L':
                 s = label_sign(n.get('labels'))
                 if not s: continue
@@ -272,7 +279,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--dataset', required=True); ap.add_argument('--run', required=True); ap.add_argument('--arm', required=True); ap.add_argument('--parallel', type=int, default=8)
     a = ap.parse_args(); R = Run(a.dataset, a.run); arm = a.arm; tag = f'{a.dataset}/{a.run}/{arm}'; t0 = time.time()
-    if arm in ('B0L', 'B0T'): return no_model(R, arm)
+    if arm in ('B0L', 'B0T', 'B0A'): return no_model(R, arm)
     cfg = ARMS[arm]; L = R.N['levels']
     if 'base' in cfg:
         names = {lv: R.load(cfg['base'], lv) for lv in data.LEVELS}

@@ -57,11 +57,21 @@ def key_terms(docs, top=10):
     return out
 
 
+def patch_labels(dataset, run):
+    """Add (or refresh) the `labels` field of an existing pack without touching its samples."""
+    d = data.load(dataset); p = data.NAMING / dataset / 'packs' / run / 'nodes.json'; N = json.loads(p.read_text())
+    for lv in data.LEVELS:
+        for n in N['levels'][lv]: n['labels'] = d.label_shares(lv, n['id'])
+        print('labels', lv, len(N['levels'][lv]), flush=True)
+    p.write_text(json.dumps(N))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--dataset', required=True); ap.add_argument('--run', required=True); ap.add_argument('--tops', default='', help="comma list, 'all', or empty for the rule-picked 12")
-    ap.add_argument('--tfidf-cap', type=int, default=200); ap.add_argument('--cap', type=int, default=CAP); ap.add_argument('--no-panel', action='store_true')
+    ap.add_argument('--tfidf-cap', type=int, default=200); ap.add_argument('--cap', type=int, default=CAP); ap.add_argument('--no-panel', action='store_true'); ap.add_argument('--patch-labels', action='store_true')
     a = ap.parse_args(); t0 = time.time()
+    if a.patch_labels: return patch_labels(a.dataset, a.run)
     d = data.load(a.dataset); h = d.h
     tops = list(range(d.k['top'])) if a.tops == 'all' else [int(x) for x in a.tops.split(',')] if a.tops else pick_tops(d)
     ids = d.subtree(tops); out = data.NAMING / a.dataset / 'packs' / a.run; out.mkdir(parents=True, exist_ok=True)
@@ -80,7 +90,7 @@ def main():
                 far = r.choice(rest, min(RAND, len(rest)), replace=False) if len(rest) else np.array([], int)
                 rec['near' + tag] = [int(c[i]) for i in near]; rec['rand' + tag] = [int(c[i]) for i in far]; need.update(rec['near' + tag]); need.update(rec['rand' + tag])
             docs_rows[(lv, k)] = np.sort(rng.choice(m, a.tfidf_cap, replace=False)) if len(m) > a.tfidf_cap else m
-            if a.dataset == 'openalex': rec['labels'] = d.label_shares(lv, k, rows)
+            rec['labels'] = d.label_shares(lv, k, rows)                 # OpenAlex: field / subfield / topic shares; Wikipedia: the articles holding most passages
             L.append(rec)
             if gi % 500 == 0: print(lv, gi, '/', len(ids[lv]), round(time.time() - t0), 's', flush=True)
         nodes[lv] = L
