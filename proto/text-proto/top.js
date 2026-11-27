@@ -365,7 +365,7 @@ export function createTop({ world, atlas, state, assets, onError }) {
       if (state.surface !== 'sharp') for (const i of [...sharp.keys()]) dropSharp(i);
     },
     update(dt, time, camera, pxPerUnit, root) {
-      posts.setVisible(state.tags && solid.object.visible); posts.update(dt, camera, root);
+      posts.setVisible(state.tags && solid.object.visible); posts.update(dt, camera, root, entered >= 0);
       map?.update(pxPerUnit); solid.uniforms.uTime.value = time; lantern.mat.uniforms.uTime.value = time; lantern.mat.uniforms.uPx.value = pxPerUnit; aim.ringMat.uniforms.uTime.value = time;
       if (state.look === 'cell' && !hull && !vox && object.visible && time >= nextNear) { nextNear = time + 0.25; scanNear(root.worldToLocal(tmp.copy(camera.position))); }
       if (near) { near.membrane.uniforms.uTime.value = time; near.sparks.mat.uniforms.uTime.value = time; near.sparks.mat.uniforms.uPx.value = pxPerUnit; }

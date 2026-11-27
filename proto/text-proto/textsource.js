@@ -14,6 +14,8 @@ export function createTextSource(world) {
   const locate = c => { if (!where.has(c.id)) where.set(c.id, (async () => { const { top, cell } = await tt.locate(c.id, 0), box = await tt.container(top); return { top, base: cell, box, s: c.id - tt.manifest.tops.sub_start[top] }; })().catch(err => { where.delete(c.id); throw err; })); return where.get(c.id); };
   return {
     kind: world.dataset === 'wikipedia' ? 'passages' : 'titles', tiles: tt,
+    /** OpenAlex: Map(topic name -> topic id), from the tiles' label table (a cell is named after its majority topic) */
+    topicIds() { return this._topics ||= tt.labels().then(Lb => new Map((Lb.topic || []).map((n, i) => [n, i]))); },
     get stats() { return tt.stats; },
     async cells(c) {
       const w = await locate(c), pv = await tt.previews(w.top, w.s);

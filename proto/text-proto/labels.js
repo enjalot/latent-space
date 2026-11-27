@@ -17,10 +17,11 @@ export const OUTSIDE = { sign: 'camera-facing sign', band: 'band of text around 
 
 export function createLabels({ world, items, state, assets }) {
   const object = new THREE.Group(), mode = OUTSIDE[state.outside] ? state.outside : 'sign';
-  const near = createTextLayer(assets, { depthTest: true, glyphs: 32768, strings: 4096 });
+  const near = createTextLayer(assets, { depthTest: true, glyphs: 32768, strings: 4096 });         // text that lies on the shells: bands, names on faces
+  const signs = createTextLayer(assets, { depthTest: false, glyphs: 32768, strings: 2048 });      // camera-facing signs and medallions: never half-hidden; the declutter leaves out what is behind a shell
   const far = createTextLayer(assets, { depthTest: false, glyphs: 8192, strings: 256 });        // region labels are drawn over everything: they name what is behind them too
   far.object.traverse(o => { if (o.isMesh) o.renderOrder += 20; });
-  object.add(near.object, far.object);
+  object.add(near.object, signs.object, far.object);
   const labels = [], byItem = items.map(() => ({ labels: [], solid: [] }));
   const made = { sign: 0, band: 0, bandFallback: 0, medallion: 0, face: 0, faceFallback: 0, region: 0 };
 
@@ -29,8 +30,8 @@ export function createLabels({ world, items, state, assets }) {
     let topY = it.position[1] + r;
     if (it.vox) { let my = 0; for (let k = 1; k < it.vox.cells.length; k += 4) my = Math.max(my, it.vox.cells[k]); topY = it.position[1] + ((my + 1) / it.vox.g * 2 - 1) * it.size; }
     const at = [it.position[0], topY + r * 0.08, it.position[2]], P = new THREE.Vector3(...at);
-    const sign = (range, lift = 0) => { const h = near.addSign({ text: name, at, size: r * 0.2, px: [11, 24], maxWidth: 12, maxLines: 2, lift });
-      const L = { handle: h, layer: near, at: P, range, priority: 2, item: i }; labels.push(L); rec.labels.push(L); made.sign++; return L; };
+    const sign = (range, lift = 0) => { const h = signs.addSign({ text: name, at, size: r * 0.2, px: [11, 24], maxWidth: 12, maxLines: 2, lift });
+      const L = { handle: h, layer: signs, at: P, range, priority: 2, item: i }; labels.push(L); rec.labels.push(L); made.sign++; return L; };
     if (mode === 'band') {
       const h = near.addBand({ item: it, text: name, fade: [NEAR * r, NEAR * 1.25 * r] });
       if (h) { rec.solid.push(h); made.band++; sign([NEAR * 1.05 * r, MID * r]); } else { made.bandFallback++; sign([0, MID * r]); }
@@ -38,8 +39,9 @@ export function createLabels({ world, items, state, assets }) {
       const h = near.addFaceName({ item: it, text: name, fade: [NEAR * 2 * r, NEAR * 2.4 * r] });
       if (h) { rec.solid.push(h); made.face++; sign([NEAR * 2.1 * r, MID * r]); } else { made.faceFallback++; sign([0, MID * r]); }
     } else if (mode === 'medallion') {
-      const ih = near.addIcon({ key: c.iconKey ?? c.index, at, size: r * 0.4, px: [22, 48], medallion: true, color: HOT });
-      const icon = { handle: ih, layer: near, at: P, range: [0, MID * 1.5 * r], priority: 2, item: i }; labels.push(icon); rec.labels.push(icon); made.medallion++;
+      const ih = signs.addIcon({ key: c.iconKey ?? c.index, at, size: r * 0.4, px: [22, 48], medallion: true, color: HOT });
+      if (!ih) { made.noIcon = (made.noIcon || 0) + 1; sign([0, MID * r]); return; }                 // no icon was picked for it: its name alone
+      const icon = { handle: ih, layer: signs, at: P, range: [0, MID * 1.5 * r], priority: 2, item: i }; labels.push(icon); rec.labels.push(icon); made.medallion++;
       const L = sign([0, NEAR * 1.6 * r], 3.3); L.priority = 3; L.after = icon;         // the name stands on the medallion (an icon em is twice a name em)
     } else sign([0, MID * r]);
   });
@@ -50,25 +52,27 @@ export function createLabels({ world, items, state, assets }) {
     const mem = items.filter(it => it.cluster.container === g.id); if (!mem.length) continue;
     const mid = new THREE.Vector3(); let w = 0; for (const it of mem) { mid.x += it.position[0] * it.count; mid.y += it.position[1] * it.count; mid.z += it.position[2] * it.count; w += it.count; } mid.divideScalar(w);
     let R = 0; for (const it of mem) R = Math.max(R, Math.hypot(it.position[0] - mid.x, it.position[1] - mid.y, it.position[2] - mid.z) + it.reach);
-    const h = far.addSign({ text: g.label || '—', at: mid.toArray(), size: R * 0.15, px: [15, 30], maxWidth: 15, maxLines: 2, plate: false, halo: 0.09, weight: 0.02, upper: true, tracking: 0.05 });
-    const L = { handle: h, layer: far, at: mid, range: [R * 1.7, Infinity], priority: 0, region: g.id, R }; labels.push(L); regions.push(L); made.region++;
+    const h = far.addSign({ text: g.label || '—', at: mid.toArray(), size: R * 0.15, px: [14, 21], maxWidth: 15, maxLines: 2, plate: false, halo: 0.055, weight: 0.02, upper: true, tracking: 0.05 });
+    const L = { handle: h, layer: far, at: mid, range: [R * 3, Infinity], priority: 0, region: g.id, R }; labels.push(L); regions.push(L); made.region++;
   }
 
-  let hot = -1, tick = 0, shown = 0, visible = true;
-  const setPriority = (i, p) => { if (i < 0) return; for (const L of byItem[i].labels) { L.priority = L.after ? p + 1 : p; near.tint(L.handle, p < 2 ? HOT : INK); } };
+  let hot = -1, tick = 0, shown = 0, visible = true, wasInside = false;
+  const setPriority = (i, p) => { if (i < 0) return; for (const L of byItem[i].labels) { L.priority = L.after ? p + 1 : p; signs.tint(L.handle, p < 2 ? HOT : INK); } };
   return {
-    object, mode, made, regions, labels, get shown() { return shown; }, get stats() { const a = near.stats, b = far.stats; return { glyphs: a.glyphs + b.glyphs, strings: a.strings + b.strings, bytes: a.bytes + b.bytes, draws: a.draws + b.draws, made }; },
+    object, mode, made, regions, labels, get shown() { return shown; }, get stats() { const s = { glyphs: 0, strings: 0, bytes: 0, draws: 0, made }; for (const l of [near, signs, far]) { const a = l.stats; s.glyphs += a.glyphs; s.strings += a.strings; s.bytes += a.bytes; s.draws += a.draws; } return s; },
     /** the aimed cluster's sign wins its place over its neighbours and warms */
     setHot(i) { if (i === hot) return; setPriority(hot, 2); hot = i; setPriority(hot, 1); tick = 0; },
     /** a cluster that is being entered loses its outside text with its shell */
     setHidden(i, v) { for (const L of byItem[i].labels) L.off = v; for (const h of byItem[i].solid) near.show(h, !v); tick = 0; },
     setVisible(v) { visible = v; object.visible = v; },
-    update(dt, camera, root) {
+    /** inside: you are in a cluster; only the name of what you aim at through its wall is shown */
+    update(dt, camera, root, inside = false) {
       if (!visible) return;
       const H = innerHeight, pxPerUnit = H / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
-      if (tick-- <= 0) { tick = 5; shown = declutter(labels, { camera, root: object, width: innerWidth, height: H, pxPerUnit }); }
-      near.update(camera, H); far.update(camera, H);
+      if (inside !== wasInside) { wasInside = inside; tick = 0; if (inside) for (const L of labels) L.layer.show(L.handle, false); }
+      if (tick-- <= 0) { tick = 5; shown = declutter(inside ? labels.filter(L => hot >= 0 && L.item === hot) : labels, { camera, root: object, width: innerWidth, height: H, pxPerUnit, occluders: items }); }
+      near.update(camera, H); signs.update(camera, H); far.update(camera, H);
     },
-    dispose() { near.dispose(); far.dispose(); },
+    dispose() { near.dispose(); signs.dispose(); far.dispose(); },
   };
 }

@@ -2,7 +2,8 @@
  *  behind it can be swapped in one place. Today it is the render track's library (proto/text-lab/render/lib, linked here
  *  as ./textlib): a pre-baked distance-field font atlas, one instanced draw for every glyph, one for every plate.
  *
- *    const assets = await loadTextAssets();                 // the typeface and the icon glyphs, once per page
+ *    const assets = await loadTextAssets();                 // { font, icons }: the typeface and a set of icons, once per page
+ *    const icons = await loadIconSet(url, 'topic');         // another icon set: { font, glyphOf(key) } (see below)
  *    const layer = createTextLayer(assets, { depthTest });  // layer.object goes into the scene; units = its parent's
  *    layer.addSign({ text, at, size, ... })                 // a camera-facing sign standing on a point
  *    layer.addIcon({ key, at, size, ... })                  // a camera-facing (or fixed) icon, optionally on a round medallion
@@ -15,33 +16,49 @@
  *  Every add returns a handle ({ t: [text string ids], i: [icon string ids], ... }). Does not decide WHAT is shown when:
  *  labels.js (outside a cluster) and cell.js (inside) do. */
 import * as THREE from 'three';
-import { loadFontAtlas, createTextBatch, layoutText, layoutInBox, girthLoop, layoutBand, solidFromCells, closeShape, faceRects, DIRS, FACE_FRAME } from './textlib/index.js';
+import { loadFontAtlas, fontFromJson, createTextBatch, layoutText, layoutInBox, girthLoop, layoutBand, solidFromCells, closeShape, faceRects, DIRS, FACE_FRAME } from './textlib/index.js';
 
 const ATLAS = '/hunt-lab/data/text/render/atlas/';
 export const INK = '#f4ead8', PLATE = '#0b0f17', HOT = '#ffd9a0';
 let assets = null;
-/** @returns {Promise<{font, icons, iconKeys}>} iconKeys: the code points of the icon atlas, in a fixed order */
+/** An icon set is { font (an atlas in the library's format), glyphOf(key) -> glyph or null, name, placeholder? }.
+ *  @returns {Promise<{font, icons}>} the typeface, and the render track's placeholder symbols as the icon set: any
+ *  integer key gets one of its 44 symbols (the same key always the same symbol; they mean nothing) */
 export function loadTextAssets() {
   return assets ||= Promise.all([loadFontAtlas(ATLAS + 'plexcond-semibold.json'), loadFontAtlas(ATLAS + 'icons-placeholder.json')])
-    .then(([font, icons]) => ({ font, icons, iconKeys: [...icons.glyphs.keys()].filter(cp => icons.glyphs.get(cp).ink).sort((a, b) => a - b) }));
+    .then(([font, f]) => { const keys = [...f.glyphs.keys()].filter(cp => f.glyphs.get(cp).ink).sort((a, b) => a - b);
+      return { font, icons: { font: f, name: 'placeholder symbols', placeholder: true, glyphOf: key => f.glyphs.get(keys[((key % keys.length) + keys.length) % keys.length]) } }; });
+}
+/** An icon atlas whose JSON also carries a table { key: icon index } under `table` (proto/text-proto/build_icons.py):
+ *  glyphOf(key) is that icon, or null when the key has none. */
+const iconSets = new Map();
+export function loadIconSet(url, table) {
+  if (!iconSets.has(url)) iconSets.set(url, (async () => {
+    const [j, bitmap] = await Promise.all([fetch(url).then(r => { if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`); return r.json(); }),
+      fetch(url.replace(/\.json$/, '.png')).then(r => { if (!r.ok) throw new Error(`icon atlas: HTTP ${r.status}`); return r.blob(); }).then(b => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: 'none' }))]);
+    const texture = new THREE.Texture(bitmap); texture.flipY = false; texture.premultiplyAlpha = false; texture.colorSpace = THREE.NoColorSpace; texture.generateMipmaps = false; texture.minFilter = texture.magFilter = THREE.LinearFilter; texture.needsUpdate = true;
+    const font = fontFromJson(j, texture), map = j[table] || {};
+    return { font, name: j.name, count: font.count, glyphOf: key => { const i = map[key]; return i === undefined ? null : font.glyphs.get(0xE000 + i) || null; } };
+  })().catch(err => { iconSets.delete(url); throw err; }));
+  return iconSets.get(url);
 }
 
 const shapes = new WeakMap();           // a shell's closed solid, made once per shell
 const shapeOf = vox => { if (!shapes.has(vox)) shapes.set(vox, closeShape(solidFromCells(vox.cells, vox.g))); return shapes.get(vox); };
 
-export function createTextLayer({ font, icons, iconKeys }, { depthTest = true, glyphs = 8192, strings = 512 } = {}) {
-  const text = createTextBatch(font, { glyphs, strings, depthTest }), ic = createTextBatch(icons, { glyphs: 256, strings: 256, depthTest });
+export function createTextLayer({ font, icons }, { depthTest = true, glyphs = 8192, strings = 512 } = {}) {
+  const text = createTextBatch(font, { glyphs, strings, depthTest }), ic = createTextBatch(icons.font, { glyphs: 256, strings: 256, depthTest });
   ic.plateMaterial.uniforms.uRadius.value = 9;                    // an icon's plate is a disc: the medallion
   text.plateMaterial.uniforms.uRadius.value = 0.07;               // nearly square plates: the world is made of flat squares
   const object = new THREE.Group(); object.add(text.object, ic.object);
   let dirty = true;
-  const iconGlyph = key => { const g = icons.glyphs.get(iconKeys[((key % iconKeys.length) + iconKeys.length) % iconKeys.length]); return { n: 1, x: [-(g.l + g.r) / 2], y: [-(g.b + g.t) / 2], id: [g.i] }; };
+  const iconGlyph = key => { const g = icons.glyphOf(key); return g ? { n: 1, x: [-(g.l + g.r) / 2], y: [-(g.b + g.t) / 2], id: [g.i] } : null; };
   const shift = (lay, dy) => ({ n: lay.n, x: lay.x, y: lay.y.map(v => v + dy), id: lay.id });
   /** cell coordinates of a shell item -> the layer's units */
   const frame = item => { const k = 2 * item.size / item.vox.g; return { k, p: c => [item.position[0] - item.size + c[0] * k, item.position[1] - item.size + c[1] * k, item.position[2] - item.size + c[2] * k] }; };
 
   const api = {
-    object, font,
+    object, font, hasIcon: key => !!icons.glyphOf(key),
     /** A camera-facing sign whose bottom middle stands on `at`. size = units per em; px = [min, max] size of an em on screen.
      *  lift: ems (of this sign) to raise it by, e.g. to clear an icon under it.  @returns handle with box { w, h } in ems */
     addSign({ text: s, at, size, color = INK, plate = true, plateOpacity = 0.84, px = [0, 0], maxWidth = 13, maxLines = 2, lift = 0, halo = 0, weight = 0, upper = false, tracking = 0 }) {
@@ -51,9 +68,10 @@ export function createTextLayer({ font, icons, iconKeys }, { depthTest = true, g
       dirty = true; return { t: [id], i: [], at, size, px, w: lay.bounds[2] - lay.bounds[0] + (plate ? 1 : 0), h: H + 2 * my, lift, on: false };
     },
     /** An icon. key: any integer (the icon set maps it to a drawing). medallion: a dark disc behind it.
-     *  Camera-facing and standing on `at` unless right / up are given (then it lies in that plane, centred on `at`). */
+     *  Camera-facing and standing on `at` unless right / up are given (then it lies in that plane, centred on `at`).
+     *  @returns handle, or null when the icon set has nothing for this key */
     addIcon({ key, at, size, color = INK, px = [0, 0], medallion = false, right = null, up = null, fade = null, lift = 0 }) {
-      const fixed = !!right, g = iconGlyph(key), R = 0.78, dy = fixed ? 0 : R + lift;
+      const fixed = !!right, g = iconGlyph(key), R = 0.78, dy = fixed ? 0 : R + lift; if (!g) return null;
       const id = ic.add({ glyphs: shift(g, dy), origin: at, right: right || [1, 0, 0], up: up || [0, 1, 0], size, mode: fixed ? 'fixed' : 'billboard', color, px, opacity: fixed ? 1 : 0,
         plate: medallion ? [-R, dy - R, R, dy + R] : null, plateColor: PLATE, plateOpacity: 0.88, ...(fade ? { fade } : {}) });
       dirty = true; return { t: [], i: [id], at, size, px, w: 2 * R, h: 2 * R, lift, on: fixed };
@@ -85,6 +103,7 @@ export function createTextLayer({ font, icons, iconKeys }, { depthTest = true, g
     },
     /** A cube's four upright faces. show: 'title' | 'icon' | 'both' (icon from far, title from near: swap at distance `swap`). */
     addCellTitle({ centre, side, text: s, icon = 0, show = 'title', swap = 1, color = INK, iconColor = INK }) {
+      if (show !== 'title' && !icons.glyphOf(icon)) show = 'title';            // nothing to draw for this cell: its title instead
       const h = { t: [], i: [], on: true }, lay = show !== 'icon' && s ? layoutInBox(font, s, { width: side * 0.86, height: side * 0.8, maxLines: 4, lineHeight: 1.12 }) : null;
       const tf = show === 'both' ? [swap * 0.85, swap * 1.15] : [0, 0], icf = show === 'both' ? [swap * 1.15, swap * 0.85] : null;
       for (const d of [0, 1, 4, 5]) { const n = DIRS[d], { right, up } = FACE_FRAME[d], o = centre.map((v, a) => v + n[a] * side * 0.505);
@@ -106,9 +125,16 @@ export function createTextLayer({ font, icons, iconKeys }, { depthTest = true, g
 /** Which camera-facing labels are drawn this moment: nearest first within a priority, none overlapping on screen.
  *  A label: { handle, layer, at (THREE.Vector3, in `root`'s units), range: [near, far] (units; shown between them), priority (lower wins), centred? }
  *  @returns how many are shown */
-const v = new THREE.Vector3(), wp = new THREE.Vector3();
-export function declutter(labels, { camera, root, width, height, pxPerUnit, margin = 5, top = 58 }) {
+const v = new THREE.Vector3(), wp = new THREE.Vector3(), cl = new THREE.Vector3();
+export function declutter(labels, { camera, root, width, height, pxPerUnit, margin = 5, top = 58, occluders = null }) {
   root.updateWorldMatrix(true, false); const scale = root.matrixWorld.getMaxScaleOnAxis(), cands = [];
+  // occluders: [{ position: [x, y, z], reach }] in root's units. A label whose anchor is behind another shape (a ball of
+  // 0.7 x its reach on the line of sight) is left out, so labels drawn over everything do not name what you cannot see.
+  const cam = root.worldToLocal(cl.copy(camera.position));
+  const hidden = L => { const ax = L.at.x - cam.x, ay = L.at.y - cam.y, az = L.at.z - cam.z, len2 = ax * ax + ay * ay + az * az;
+    for (let k = 0; k < occluders.length; k++) { if (k === L.item) continue; const o = occluders[k], p = o.position, cx = p[0] - cam.x, cy = p[1] - cam.y, cz = p[2] - cam.z, t = (cx * ax + cy * ay + cz * az) / len2;
+      if (t <= 0.02 || t >= 0.97) continue; const dx = cx - ax * t, dy = cy - ay * t, dz = cz - az * t, r = o.reach * 0.7; if (dx * dx + dy * dy + dz * dz < r * r) return true; }
+    return false; };
   for (const L of labels) {
     L.want = false; if (L.off) continue;
     wp.copy(L.at).applyMatrix4(root.matrixWorld); const dist = wp.distanceTo(camera.position), d = dist / scale;
@@ -118,14 +144,15 @@ export function declutter(labels, { camera, root, width, height, pxPerUnit, marg
     if (em < 6) continue;
     const x = (v.x + 1) / 2 * width, y = (1 - v.y) / 2 * height, w = h.w * em, hh = h.h * em, y1 = y - h.lift * em;
     L.rect = [x - w / 2 - margin, y1 - hh - margin, x + w / 2 + margin, y1 + margin]; if (L.rect[3] < top) continue;
+    if (occluders && L.item >= 0 && L.priority >= 2 && hidden(L)) continue;
     L.key = L.priority * 1e9 + dist * (h.on ? 0.8 : 1); cands.push(L);
   }
   cands.sort((a, b) => a.key - b.key);
   const kept = [];
   for (const L of cands) { const r = L.rect; let hit = false;
-    if (!L.free) for (const o of kept) if (r[0] < o[2] && r[2] > o[0] && r[1] < o[3] && r[3] > o[1]) { hit = true; break; }
+    if (L.after && !L.after.want) continue;                // a name over an icon only shows with its icon (which it may touch)
+    for (const o of kept) { if (o === L.after?.rect) continue; if (r[0] < o[2] && r[2] > o[0] && r[1] < o[3] && r[3] > o[1]) { hit = true; break; } }
     if (hit) continue;
-    if (L.after && !L.after.want) continue;                // a name under an icon only shows with its icon
     L.want = true; kept.push(r); }
   let shown = 0; for (const L of labels) { L.layer.show(L.handle, L.want, L.opacity ?? 1); if (L.want) shown++; }
   return shown;

@@ -4,7 +4,8 @@
  *  lit and haloed in proportion to how many items it holds. What is written on it (settings: "cells show") is an icon,
  *  its title, or the icon from far and the title from near; all of that text goes through textlayer.js.
  *  Wraps an empty shared interior (for the drifting motes and the uniforms the shared enter-transition drives).
- *  Everything hangs off one Group, so it inherits the transition's transforms. */
+ *  Everything hangs off one Group, so it inherits the transition's transforms.
+ *  assets: a function returning { font, icons } as they are now (the icon set may arrive after the cell is built). */
 import * as THREE from 'three';
 import { createInterior } from 'shared/interior.js';
 import { loadInterior, fieldColour, flatAtlas } from './world.js';
@@ -81,7 +82,7 @@ export async function createCell({ world, cluster, knobs, inner: INNER = 0.86, s
   function buildTexts() {
     if (texts) { extras.remove(texts.object); texts.dispose(); texts = null; handles = []; }
     if (!info || !assets) return;
-    texts = createTextLayer(assets, { depthTest: true, glyphs: 16384, strings: 1024 });
+    texts = createTextLayer(assets(), { depthTest: true, glyphs: 16384, strings: 1024 });
     const show = { icon: 'icon', title: 'title', both: 'both' }[knobs.cells] || 'both', k = uGrow.value;
     for (let l = 0; l < L; l++) { const s = cubeSide[l] * k;
       handles.push(texts.addCellTitle({ centre: [positions[l * 3], positions[l * 3 + 1], positions[l * 3 + 2]], side: s, text: info.name(l) || '', icon: info.icon(l), show, swap: s * 11, color: INK, iconColor: INK })); }

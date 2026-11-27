@@ -15,7 +15,7 @@ import { createKnobs } from './knobs.js';
 import { createSheet } from './sheet.js';
 import { createCard } from './card.js';
 import { createShip } from './ship.js';
-import { loadTextAssets } from './textlayer.js';
+import { loadTextAssets, loadIconSet } from './textlayer.js';
 import { createTextSource } from './textsource.js';
 import { OUTSIDE } from './labels.js';
 
@@ -96,6 +96,16 @@ async function loadAll(name) {
 try { ({ w: world, a: atlas, type: assets } = await loadAll(state.world)); }
 catch (err) { $('loading').textContent = `could not load ${state.world}: ${err.message}`; throw err; }
 const source = createTextSource(world);                  // titles and passages (the pack track's text tiles)
+// icons: OpenAlex has the icons track's picks per topic (repacked by build_icons.py; fetched only when an option draws
+// icons: a small atlas for the clusters, the full one for cells). Wikipedia has no picks yet: placeholder symbols.
+const ICONS = '/hunt-lab/data/text/proto/icons/', iconSet = { outside: null, inside: null };
+async function needIcons(where) {
+  if (world.dataset !== 'openalex' || iconSet[where]) return;
+  try { iconSet[where] = await loadIconSet(`${ICONS}${where === 'outside' ? 'openalex-clusters' : 'openalex-topics'}.json`, 'topic'); }
+  catch (err) { console.warn(`icons unavailable (${err.message}): placeholder symbols instead`); }
+}
+const assetsFor = where => ({ font: assets.font, icons: iconSet[where] || assets.icons });
+if (state.outside === 'medallion') await needIcons('outside');
 const noun = world.noun;                                 // ['work', 'works'] | ['passage', 'passages']
 
 function setCrumb() {
@@ -112,7 +122,7 @@ const hover = { global: -1, item: -1, leaf: -1, kin: null, ndc: new THREE.Vector
 function buildTop() {
 
   if (top) { worldRoot.remove(top.object); top.dispose(); }
-  top = createTop({ world, atlas, state, assets, onError: (what, err) => console.warn(`${what} unavailable`, err.message) });
+  top = createTop({ world, atlas, state, assets: assetsFor('outside'), onError: (what, err) => console.warn(`${what} unavailable`, err.message) });
   worldRoot.add(top.object);
   if (builtSpread !== state.spread) { camera.position.multiplyScalar(state.spread / builtSpread); builtSpread = state.spread; }
   if (builtLayout !== state.layout || builtSpacer !== state.spacer) { builtLayout = state.layout; builtSpacer = state.spacer; startPose(); }
@@ -185,9 +195,13 @@ function enter(hit) {
   }
   const scaleFor = () => Math.max(1.5, Math.max(state.spacing * 3.5, state.spacing * g / 2) / (hit.item.size * inner)), scale = scaleFor();
   roomSpan = 2 * scale * hit.item.size * inner;
-  const texts = source.cells(c);                         // names, icons and preview lines of its cells: one request, alongside the interior
+  // names, icon keys and preview lines of its cells: one request, alongside the interior (and the icon atlas, the first time icons are wanted)
+  const texts = Promise.all([source.cells(c), world.dataset === 'openalex' ? source.topicIds() : null, state.cells !== 'title' ? needIcons('inside') : null]).then(([tx, topicId]) => ({ ...tx, topicId }));
   texts.catch(err => console.warn(`text of ${c.label} unavailable`, err.message));
-  const build = () => createCell({ world, cluster: c, knobs: state, round, inner, shell, assets }).then(made => { texts.then(tx => { made.texts = tx; made.setTexts(tx); hover.dirty = true; if (cell === made) syncCard(); }, () => {}); return made; });
+  const build = () => createCell({ world, cluster: c, knobs: state, round, inner, shell, assets: () => assetsFor('inside') }).then(made => { texts.then(tx => {
+    // a cell's icon: OpenAlex, the pick for the topic it is named after; Wikipedia, a placeholder symbol per fine node
+    made.texts = { ...tx, icon: world.dataset === 'openalex' ? l => tx.topicId.get(tx.name(l)) ?? -1 : l => (made.leaves[l].fine ?? l) * 5 + 1 };
+    made.setTexts(made.texts); hover.dirty = true; if (cell === made) syncCard(); }, () => {}); return made; });
   live = { scaleFor, build, span: s => 2 * s * hit.item.size * inner };
   savedPose = { position: camera.position.clone(), quaternion: camera.quaternion.clone() };
   entryBytes = net.data; exitViaWall = false; top.setAim(-1);
@@ -269,10 +283,11 @@ function syncCard() {
 knobs.onChange((key) => {
   if (key === 'world') { $('loading').textContent = `travelling to ${BUNDLE_SHORT[state.world] || state.world}…`; $('loading').classList.remove('gone'); setTimeout(() => location.reload(), 60); return; }
   if (['shape', 'spread', 'size', 'sizing', 'gap', 'layout', 'spacer', 'expand', 'palette', 'outside', 'regions'].includes(key)) {
+    if (key === 'outside' && state.outside === 'medallion' && world.dataset === 'openalex' && !iconSet.outside) { needIcons('outside').then(() => { if (transition) topDirty = true; else buildTop(); }); return; }
     if (transition) { topDirty = true; toast('the outside changes once you are back out'); } else buildTop();
     if (key === 'palette') setCrumb();
   }
-  if (key === 'cells') cell?.setTexts();
+  if (key === 'cells') { const c0 = cell; (state.cells !== 'title' ? needIcons('inside') : Promise.resolve()).then(() => { if (cell === c0) cell?.setTexts(); }); }
   if (['rim', 'glow', 'lines', 'glass'].includes(key)) { top.applyKnobs(); hover.dirty = true; if (key === 'lines') top.setAim(hover.global); }
   if (key === 'pointSize') { cell?.setPointSize(); hover.dirty = true; }
   if (key === 'draw') stage.setMood(stage.mood.value);

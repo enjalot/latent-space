@@ -32,7 +32,7 @@ export async function loadWorld(name) {
     c.p = new THREE.Vector3(...c.pos);
     c.long = (c.labels || []).filter((l, k, a) => l && a.indexOf(l) === k).join(' · ');       // until real names arrive: its three commonest labels
     c.region = containers[c.container] || null;
-    c.iconKey = top.dataset === 'openalex' ? (c.subfield ?? c.field ?? i) : c.container * 7 + 3;    // placeholder icons: one per subfield / per region
+    c.iconKey = top.dataset === 'openalex' ? c.topic : c.container * 7 + 3;    // OpenAlex: the icons track's pick for its majority topic; Wikipedia: a placeholder symbol per region
   });
   const nn = clusters.map(c => { let d = Infinity; for (const o of clusters) if (o !== c) d = Math.min(d, c.p.distanceTo(o.p)); return d; }).sort((a, b) => a - b);
   const noun = NOUN[top.dataset] || ['item', 'items'];

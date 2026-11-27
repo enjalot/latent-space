@@ -19,7 +19,7 @@ export function createSheet({ root, source, noun, onClose }) {
         if (open !== mine) return; ht.querySelector('.n').textContent = `${items.length} ${items.length === 1 ? noun[0] : noun[1]}${source.kind === 'passages' ? ' · tap a row to read the passage' : ''}`;
         const frag = document.createDocumentFragment();
         items.forEach((it, i) => {
-          const li = el('li'), main = el('div', 'm'), t = el('div', 't', it.title), s = el('div', 's', it.snippet ? `${it.snippet}…` : it.meta);
+          const li = el('li'), main = el('div', 'm'), t = el('div', 't', it.title), s = el('div', 's', it.snippet ? it.snippet.replace(/[…\s]+$/, '') + '…' : it.meta);
           main.append(t, s); li.append(el('span', 'i', String(i + 1)), main);
           if (it.link) { const a = el('a', 'go', source.kind === 'passages' ? 'Wikipedia ↗' : 'DOI ↗'); a.href = it.link; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.onclick = e => e.stopPropagation(); li.append(a); } else li.append(el('span', 'go none', 'no DOI'));
           if (source.kind === 'passages') { li.classList.add('more'); li.onclick = () => {

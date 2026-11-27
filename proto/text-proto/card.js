@@ -10,8 +10,8 @@ export function createCard({ root, source, noun }) {
   const el = root.firstChild, K = el.querySelector('.k'), Hd = el.querySelector('.h'), F = el.querySelector('.f'), rows = [...el.querySelectorAll('li')];
   let now = null, seq = 0, timer = 0;
   const fill = items => rows.forEach((li, k) => { const it = items[k]; li.className = it ? '' : 'empty'; li.replaceChildren();
-    if (!it) return; const t = document.createElement('b'); t.textContent = it.title; li.append(t);
-    const extra = it.snippet || (it.year ? String(it.year) : ''); if (extra) { const s = document.createElement('span'); s.textContent = extra; li.append(s); } });
+    if (!it) return; const t = document.createElement('b'); t.textContent = it.snippet || !it.year ? it.title : `${it.title} (${it.year})`; li.append(t);      // a title alone takes both lines
+    const extra = it.snippet || ''; if (extra) { const s = document.createElement('span'); s.textContent = extra; li.append(s); } });
   return {
     get leaf() { return now ? now.leaf : -1; },
     hide() { if (!now) return; now = null; seq++; clearTimeout(timer); el.classList.remove('on'); },

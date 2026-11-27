@@ -22,7 +22,9 @@ for (const s of JSON.parse(stepsJson)) {
   if (s.click) await page.mouse.click(...s.click);
   if (s.waitFor) await page.waitForFunction(s.waitFor, null, { timeout: s.timeout || 60000 }).catch(e => console.log(`waitFor ${s.waitFor}: ${e.message.slice(0, 60)}`));
   if (s.wait) await page.waitForTimeout(s.wait);
-  if (s.out) await page.screenshot({ path: s.out, timeout: 120000 }).catch(e => console.log('SHOT FAILED', e.message.slice(0, 80)));
+  // a first, small capture makes the page draw a frame; CSS fades started in that frame are then given time to end
+  if (s.out) { await page.screenshot({ clip: { x: 0, y: 0, width: 8, height: 8 }, timeout: 300000 }).catch(() => {}); await page.waitForTimeout(450);
+    await page.screenshot({ path: s.out, timeout: 300000 }).catch(e => console.log('SHOT FAILED', e.message.slice(0, 80))); }
 }
 console.log('problems:', problems);
 await browser.close();
