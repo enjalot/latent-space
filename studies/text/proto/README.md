@@ -90,9 +90,9 @@ Per entered cluster (one cluster each: OpenAlex 700 "Polymers and Plastics", 8,5
 | opening the list: label table once (56,930 / 300) + the cell's DOI block | 57,441 | 300 (links are made from titles) |
 | Wikipedia, opening one passage: index page + block of 16 passages | – | not measured |
 | **entering and aiming at one cell, as measured** | **259,725** | **84,202** |
-| + topic icon atlas, once, the first time cells show icons (`cells=icon` or `both`, OpenAlex) | 3,992,475 | – |
+| + topic icon atlas, once, the first time cells show icons (`cells=icon` or `both`, OpenAlex); the label table then comes at entry, not at the first list | 3,992,475 | – |
 
-So with the default options the first OpenAlex cluster costs 4.25 MB, 94% of it the icon atlas; `cells=title` costs 0.26 MB.
+So with the default options the first OpenAlex cluster costs 4.31 MB as measured (`jobs/oa-in-icon.log`), 93% of it the icon atlas; `cells=title` costs 0.26 MB.
 In-world text held on the GPU (glyph and string buffers, besides the 3.2 MB atlas texture): outside, sign 0.7 / 0.8 MB,
 medallion 0.9 / 1.1 MB, face 3.2 / 3.2 MB, band 5.0 / 4.4 MB (OpenAlex / Wikipedia); one cluster's cells 0.04 to 0.3 MB.
 
@@ -140,3 +140,31 @@ checked** (not tried with halos or labels off, not measured on a GPU).
   buffers on OpenAlex); it should be built for the nearest few dozen only.
 - The 4 leaf350 worlds were not wired in. Search is off (it was an image search).
 - Scripts outside the atlas (0.3% of OpenAlex titles) draw as squares on cube faces; the card and list are DOM text.
+
+## Screenshots (`gsv:/data2/hunt-lab/text/proto/shots/`, software GL, 1280 x 720)
+
+`oa` = OpenAlex cluster 700, `wiki` = Wikipedia cluster 900. "mid" = from 6 radii, "near" = from 3.
+
+| what | files |
+| --- | --- |
+| start view (region labels only) | `oa-start.png`, `wiki-start.png` |
+| outside (a) sign | `oa-out-sign-mid.png`, `oa-out-sign-near.png`, `wiki-out-sign-mid.png`, `wiki-out-sign-near.png` |
+| outside (b) band | `oa-out-band-mid.png`, `oa-out-band-near.png`, `wiki-out-band-*.png` |
+| outside (c) medallion | `oa-out-medallion-mid.png`, `oa-out-medallion-near.png`, `wiki-out-medallion-*.png` (placeholder symbols) |
+| outside (d) face | `oa-out-face-mid.png`, `oa-out-face-near.png`, `wiki-out-face-*.png` |
+| inside (a) icon only | `oa-in-icon.png`, `wiki-in-icon.png` (placeholder symbols) |
+| inside (b) title on the face | `oa-in-title.png`, `wiki-in-title.png` |
+| inside (c) icon far, title near | `oa-in-both.png`, `wiki-in-both.png` (both clusters are small enough that every cube is "near": titles) |
+| aiming at a cell (card) | `oa-in-*-aim.png`, `wiki-in-*-aim.png` |
+| a cell opened (list) | `oa-open.png`, `wiki-open.png` |
+
+## For the other tracks
+
+- **naming**: publish `final/` and say so; `world.js` `loadNames` attaches `name` (signs, bands, faces), `long` (tag under
+  the ship) per level by id. A distinguishing line per cell would help more than a shared fine name (finding 4).
+- **icons**: picks keyed by the worlds' ids (139 / 1,662 and 143 / 1,852) and anything for Wikipedia; a small atlas per
+  region for cells. The 32 px bitmap atlas would be enough for what is drawn here.
+- **pack**: some Wikipedia snippets start in the middle of a word ("zere People…" under the article Uzere).
+- **render**: a fog term (or a per-batch fade to the scene's fog colour) and a per-string near fade would remove two
+  workarounds here; a billboard's size follows its distance, not its depth, so labels grow by up to 1.3x toward the
+  screen edge (the declutter had to copy that).
