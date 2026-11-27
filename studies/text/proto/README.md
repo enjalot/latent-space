@@ -168,3 +168,51 @@ checked** (not tried with halos or labels off, not measured on a GPU).
 - **render**: a fog term (or a per-batch fade to the scene's fog colour) and a per-string near fade would remove two
   workarounds here; a billboard's size follows its distance, not its depth, so labels grow by up to 1.3x toward the
   screen edge (the declutter had to copy that).
+
+# Round 2 (2026-11-27, later): real names, the adopted changes, final icons
+
+Everything above is round 1. This section replaces its "missing" rows and its frame-rate claim. Screenshots:
+`gsv:/data2/hunt-lab/text/proto/shots/r2/` (same file names as round 1, plus `*-out-sign-terms0-near`, `*-in-term`,
+`wiki-passage`, `slow-*`). 18 scripted flights (both worlds, every option): 0 console errors, warnings or failed requests.
+
+1. **Names.** `build_names.py` repacks the naming track's finals into `proto/names/<world>.json.gz` (name, long line,
+   key terms per region and cluster; 104 / 112 KB) and into the input of the pack track's builder, which was run
+   unchanged (`jobs/tiles.sh`) into `/data2/hunt-lab/text/proto/tiles/<world>/` (the pack track's own tiles were left
+   alone). Region labels, cluster signs, bands, faces, the tag's long line and cell names are now the real names.
+2. **Signs** are the default, drawn over everything; a sign is dropped when its cluster is behind a nearer shell or its
+   plate would overlap one of higher priority (aimed, then nearer, then fuller).
+3. **Key terms under the sign** (`terms=0|1`). Default **on, but only on signs inside 7 radii**: there it is readable and
+   tells neighbours apart; at mid distance two-line plates crowd each other, so farther signs stay one line.
+4. **Regions**: each region's clusters share one of three quiet shades of their colour (`tint=0|1`, default on). No new
+   hues. Neighbouring regions can get the same shade (not a map colouring); on one-colour Wikipedia it is the only
+   region cue besides labels.
+5. **A cell's own line** (`celltext=auto|title|term`). Default `auto`: OpenAlex = fine name + the word of its preview
+   titles fewest sibling cells use ("Knitwear Design: Similarities"), because first titles are long and get cut;
+   Wikipedia = its commonest article title, which is short and concrete (its distinct words were weak: "National").
+   The fine name is the card's heading in both. Wikipedia passage starts now begin at a word. This default was set
+   after the flights: the flights show `title` and `term` separately, `auto` itself was not re-flown.
+6. **Belts** are built only for clusters inside 7 radii (at most 40) and freed on leaving: buffers 0.7 MB, was 5.0 / 4.4.
+   **The slow far view is the shells in software GL, not something added here**: the same view took 107 s per capture
+   by default, 120 s with halos off, 102 s with all labels off, 120 s with count light off (`jobs/slow-*.log`). It is
+   1.6 M triangles of the shared picture shader rasterised on a CPU, as in the picture prototype; nothing was changed.
+   **Correction to round 1:** the page's counter cannot read under 20 (the shared stage clamps a frame to 0.05 s), so
+   "20 to 22 frames a second" meant nothing. Real frames in software GL take seconds. Frame rate is unmeasured.
+7. **Icons**: the icons track's final picks for both worlds, from its bitmap atlases through small tables
+   (`build_iconpicks.py`, so neither the 10 MB picks file nor a manifest is fetched). Medallions: `all/bitmap32.png`
+   (32 px, 537 / 403 KB, only with `outside=medallion`). Cells: the region's `bitmap64.png` (64 px, median 44 / 26 KB)
+   on entering a cluster there. Picks marked `fallback` (53 + 598 on OpenAlex, 28 + 164 on Wikipedia) show a two-letter
+   monogram on cells and the name alone outside. `cells=both` stays the default: the icon from far, text from near.
+
+Bytes, round 2 (Resource Timing):
+
+| | OpenAlex | Wikipedia |
+| --- | ---: | ---: |
+| before flight, default | 6,309,426 | 4,097,197 |
+| before flight with medallions | 6,852,643 | not run to the end of load accounting: +403 KB atlas |
+| enter one cluster and aim, `cells=title` | 268,306 | 75,565 |
+| the same with cell icons (default) | 338,643 (region atlas 69,516) | 121,501 (45,551) |
+| open the list | +57,441 | +300 |
+| open one Wikipedia passage (614 characters) | – | +8,021 |
+
+Not done: no flight by hand, GPU or phone; `auto` not re-flown; the top-level icon atlas (`top/`) is unused (regions
+have labels, not icons); region shades are not guaranteed to differ between neighbours.

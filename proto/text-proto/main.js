@@ -208,7 +208,7 @@ function enter(hit) {
     // a cell's own line (celltext.js), its monogram (drawn when its fine node's pick is marked fallback), and its icon key: its fine node
     const terms = distinctTerms(made.leaves, tx.preview, tx.name);
     made.texts = { ...tx, term: l => terms[l], mono: l => monogram(tx.name(l)), icon: l => made.leaves[l].fine ?? -1,
-      face: l => (state.celltext === 'term' ? [tx.name(l), terms[l]].filter(Boolean).join(': ') : shorten(tx.preview(l)[0]) || tx.name(l)) };
+      face: l => ((state.celltext === 'auto' ? world.dataset === 'openalex' : state.celltext === 'term') ? [tx.name(l), terms[l]].filter(Boolean).join(': ') : shorten(tx.preview(l)[0]) || tx.name(l)) };
     made.setTexts(made.texts); hover.dirty = true; if (cell === made) syncCard(); }, () => {}); return made; });
   live = { scaleFor, build, span: s => 2 * s * hit.item.size * inner };
   savedPose = { position: camera.position.clone(), quaternion: camera.quaternion.clone() };
