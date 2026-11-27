@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Text at scale: 2,000 signs and 100,000 titles</title>
+<link rel="stylesheet" href="./gallery.css">
+<link rel="stylesheet" href="./text-lab.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<header class="wrap">
+  <p class="kicker"><a href="/hunt-lab/">Latent Hunt lab</a> · text worlds · rendering</p>
+  <h1>2,000 signs and 100,000 titles</h1>
+  <p class="lede">A stress test of the instanced text batch: every glyph of every string in a handful of draw calls, with detail chosen by distance. A title is text when near, a bare card further off, nothing far away; a sign is its name near, its icon further off.</p>
+  <div id="nav"></div>
+</header>
+<div id="bar"><div class="wrap">
+  <div class="knobs" id="knobs"></div>
+  <div id="caption" role="status"></div>
+</div></div>
+<div class="wrap"><div id="loading">loading 100,000 titles…</div><div id="stage" style="height:min(72vh,760px);border:1px solid var(--edge);border-radius:12px;margin-top:18px;background:radial-gradient(ellipse at 50% 42%, #1b2538 0%, #0e1420 58%, #090d15 100%);cursor:grab;touch-action:pan-y"></div>
+  <pre id="hud"></pre>
+  <h2 style="font-weight:normal">Frame cost by arm <button class="pill" id="measure" type="button" style="margin-left:12px;vertical-align:middle">measure here</button></h2>
+  <div id="bench" class="note" style="min-height:9em">Press “measure here” to time every arm in this browser. The numbers quoted in the notes are from headless Chromium with software rendering on a CPU, so only their ratios mean anything.</div>
+</div>
+<script type="module" src="./scale.js"></script>
+</body>
+</html>

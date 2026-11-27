@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Titles on the cells inside a cluster</title>
+<link rel="stylesheet" href="./gallery.css">
+<link rel="stylesheet" href="./text-lab.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<header class="wrap">
+  <p class="kicker"><a href="/hunt-lab/">Latent Hunt lab</a> · text worlds · rendering</p>
+  <h1>Titles on the cells inside a cluster</h1>
+  <p class="lede">Inside a cluster there are hundreds of cells and no thumbnails: each cell is a paper or a passage. Eight ways to show its title, in one room of 335 cells, with real OpenAlex and Wikipedia titles.</p>
+  <div id="nav"></div>
+</header>
+<div id="bar"><div class="wrap">
+  <div class="knobs" id="knobs"></div>
+  <div class="knobs" id="knobs2"></div>
+  <div id="caption" role="status"></div>
+</div></div>
+<div class="wrap"><div id="loading">loading the room…</div><div id="grid" class="two"></div>
+  <h2 style="font-weight:normal">How much of a title fits on a face</h2>
+  <div id="fit"></div>
+</div>
+<script type="module" src="./cells.js"></script>
+</body>
+</html>
