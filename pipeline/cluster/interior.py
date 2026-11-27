@@ -50,6 +50,151 @@ def leaf_stats(y, g):
             'under8': int((occ < 8).sum()), 'shareInLeavesOver300': round(float(occ[occ > 300].sum() / len(y)), 4)}
 
 
+def equal_mass_blend(y, alpha):
+    """Blend cube coordinates toward per-axis rank transform (equal mass, study 4b)."""
+    if alpha > 0 and len(y) > 1:
+        rank = np.argsort(np.argsort(y, axis=0, kind='stable'), axis=0) / (len(y) - 1) * 2 - 1
+        return (1 - alpha) * y + alpha * rank
+    return y
+
+
+def select_grid(y, target_leaf=TARGET_LEAF):
+    """Sweep GRIDS and pick the coarsest g whose mean occupied leaf size <= target_leaf."""
+    sweep = [leaf_stats(y, g) for g in GRIDS]
+    g = next((s['g'] for s in sweep if s['mean'] <= target_leaf), GRIDS[-1])
+    return g, sweep
+
+
+def room_pca(xg, seed):
+    """Mean-center unit vectors and project to min(50, n - 1, d) unit PCA coordinates."""
+    n = len(xg)
+    x = unit(xg - xg.mean(0))
+    d = min(50, n - 1, x.shape[1])
+    if n >= 8:
+        from sklearn.decomposition import PCA
+        return unit(PCA(n_components=d, svd_solver='randomized', random_state=seed).fit_transform(x)).astype(np.float32)
+    return x.astype(np.float32)
+
+
+def room_layout(p, seed, mode='umap', alpha=0.0, global_coords=None):
+    """Compute a room's 3D interior coordinates in [-1, 1]^3 using the standard interior recipe."""
+    n = len(p)
+    if mode in ('global', 'refine'):
+        y = np.asarray(global_coords, dtype=np.float64)
+    elif n >= 16:
+        import umap
+        y = umap.UMAP(n_components=3, n_neighbors=min(15, n - 1), min_dist=0.1, metric='cosine',
+                      random_state=seed, n_jobs=1).fit_transform(p)
+    else:
+        y = np.random.default_rng(seed).normal(size=(n, 3))
+    moved = None
+    if mode == 'refine' and n >= 16:
+        import umap
+        y0 = cubify(y.astype(np.float64))
+        y = umap.UMAP(n_components=3, n_neighbors=min(15, n - 1), min_dist=0.1, metric='cosine', init=y0.astype(np.float32),
+                      n_epochs=REFINE_EPOCHS, random_state=seed, n_jobs=1).fit_transform(p)
+        y = cubify(y.astype(np.float64))
+        moved = float(np.median(np.linalg.norm(y - y0, axis=1)))
+    y = cubify(y.astype(np.float64))
+    y = equal_mass_blend(y, alpha)
+    return y, moved
+
+
+def build_landmarks(rows, y, p, seed):
+    """Sub-cluster landmarks via spherical k-means on room PCA vectors (same rule as work())."""
+    import faiss
+    faiss.omp_set_num_threads(1)
+    n = len(rows)
+    landmarks = []
+    sub = None
+    ks = int(np.clip(round(n / 1500), 3, 12)) if n >= 300 else 0
+    if ks:
+        km = faiss.Kmeans(p.shape[1], ks, niter=20, spherical=True, seed=seed, verbose=False)
+        km.train(p)
+        sims, sub_idx = km.index.search(p, 1)
+        sub = sub_idx.reshape(-1)
+        for s in range(ks):
+            m = np.flatnonzero(sub == s)
+            if len(m) == 0:
+                continue
+            rep = m[np.argmax(sims[m, 0])]
+            landmarks.append({'count': int(len(m)), 'pos': np.round(np.median(y[m], 0), 3).tolist(), 'row': int(rows[rep]),
+                              'spread': round(float(np.percentile(np.linalg.norm(y[m] - np.median(y[m], 0), axis=1), 75)), 3)})
+    return landmarks, sub
+
+
+def build_leaves(rows, y, g, per_leaf=PER_LEAF):
+    """Order rows by leaf cell and pick up to `per_leaf` representative tiles per occupied cell."""
+    cid = cells(y, g)
+    order = np.argsort(cid, kind='stable')
+    rows_s, y_s, cid_s = rows[order], y[order], cid[order]
+    uniq, start, count = np.unique(cid_s, return_index=True, return_counts=True)
+    leaves, tiles = [], []
+    for li, (u, s, cnt) in enumerate(zip(uniq, start, count)):
+        centre = y_s[s:s + cnt].mean(0)
+        o = np.argsort(np.linalg.norm(y_s[s:s + cnt] - centre, axis=1))
+        pick = o[np.unique(np.linspace(0, cnt - 1, min(per_leaf, cnt)).astype(int))]
+        leaves.append({'cell': [int(u % g), int(u // g % g), int(u // (g * g))], 'start': int(s), 'count': int(cnt),
+                       'tile': len(tiles), 'tiles': int(len(pick)), 'sample': [int(s + i) for i in pick], 'leaf': int(li)})
+        tiles.extend(int(rows_s[s + i]) for i in pick)
+    return order, rows_s, y_s, cid_s, leaves, tiles
+
+
+def build_room_interior_from_vectors(
+    cid_out,
+    rows,
+    xg,
+    seed,
+    mode='umap',
+    alpha=0.5,
+    global_coords=None,
+    target_leaf=TARGET_LEAF,
+    per_leaf=PER_LEAF,
+):
+    """Reusable standard interior builder for any dataset's vectors (no BL-only load_full dependency).
+
+    Runs `room_pca` -> `room_layout` (with fallback to `global` + `equal_mass_blend` if UMAP fails)
+    -> `select_grid` -> `build_leaves` -> `build_landmarks`. Returns all arrays & metadata needed
+    to write `clusters/<id>.{bin,json}` and atlas pages.
+    """
+    t0 = time.time()
+    xg_f32 = unit(np.asarray(xg, dtype=np.float32))
+    p = room_pca(xg_f32, seed)
+    used_fallback = False
+    fallback_reason = None
+    try:
+        y, moved = room_layout(p, seed, mode=mode, alpha=alpha, global_coords=global_coords)
+    except Exception as exc:
+        if global_coords is None:
+            raise
+        used_fallback = True
+        fallback_reason = str(exc)
+        y, moved = room_layout(p, seed, mode='global', alpha=alpha, global_coords=global_coords)
+    t_layout = time.time() - t0
+
+    g, sweep = select_grid(y, target_leaf=target_leaf)
+    order, rows_s, y_s, cid_s, leaves, tiles = build_leaves(np.asarray(rows, dtype=np.int64), y, g, per_leaf=per_leaf)
+    p_s = p[order]
+    landmarks, _ = build_landmarks(rows_s, y_s, p_s, seed)
+    chosen = next(s for s in sweep if s['g'] == g)
+    return {
+        'id': int(cid_out),
+        'rows_s': rows_s,
+        'y_s': y_s,
+        'order': order,
+        'grid': int(g),
+        'leaves': leaves,
+        'tiles': tiles,
+        'landmarks': landmarks,
+        'leaf_stats': chosen,
+        'used_fallback': used_fallback,
+        'fallback_reason': fallback_reason,
+        'moved': moved,
+        'layout_seconds': round(t_layout, 2),
+        'seconds': round(time.time() - t0, 2),
+    }
+
+
 def work(job):
     c, rows, world, make_atlas, seed, mode, alpha = job
     import faiss

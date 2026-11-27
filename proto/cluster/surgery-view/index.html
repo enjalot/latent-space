@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Local Surgery 3D Map Diff</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0b0e14; color: #e6ecf5; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  #app { display: flex; flex-direction: column; width: 100%; height: 100%; }
+  header { height: 56px; flex: 0 0 56px; display: flex; align-items: center; justify-content: space-between; padding: 0 18px; background: #111621; border-bottom: 1px solid #232c3d; gap: 14px; }
+  .h-left { display: flex; flex-direction: column; min-width: 0; }
+  .h-title { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .h-sub { font-size: 12px; color: #95a4bc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .h-controls { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+  .pill { border: 1px solid #2d384d; background: #171e2d; color: #d3deef; font-size: 12px; padding: 5px 10px; border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; user-select: none; }
+  .pill.active { border-color: #5b78a8; background: #212c42; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .dot-u { background: #6b7688; }
+  .dot-s { background: #f59e0b; }
+  .dot-n { background: #22d3ee; }
+  select { background: #171e2d; color: #e6ecf5; border: 1px solid #2d384d; border-radius: 6px; padding: 5px 8px; font-size: 12px; }
+  main { flex: 1 1 auto; position: relative; overflow: hidden; }
+  #viewport { width: 100%; height: 100%; display: block; }
+  #labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .lbl { position: absolute; transform: translate(-50%, -50%); font-size: 11px; font-weight: 600; padding: 2px 6px; border-radius: 4px; white-space: nowrap; text-shadow: 0 1px 2px #000; border: 1px solid transparent; }
+  .lbl-new { background: rgba(8, 47, 73, 0.82); color: #67e8f9; border-color: rgba(34, 211, 238, 0.45); }
+  .lbl-split { background: rgba(69, 26, 3, 0.82); color: #fcd34d; border-color: rgba(245, 158, 11, 0.45); }
+  .lbl-unchanged { background: rgba(17, 24, 39, 0.65); color: #cbd5e1; border-color: rgba(148, 163, 184, 0.25); font-weight: 500; }
+  #inspector { position: absolute; right: 16px; top: 16px; width: 320px; max-height: calc(100% - 32px); overflow-y: auto; background: rgba(17, 22, 33, 0.94); border: 1px solid #2d384d; border-radius: 10px; padding: 12px; display: none; backdrop-filter: blur(8px); }
+  #inspector.open { display: block; }
+  #inspector img { width: 100%; border-radius: 6px; margin-top: 8px; border: 1px solid #2b3549; }
+  .ins-badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 4px; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .b-unchanged { background: #334155; color: #e2e8f0; }
+  .b-split { background: #78350f; color: #fde68a; }
+  .b-new { background: #164e63; color: #a5f3fc; }
+  footer { height: 40px; flex: 0 0 40px; display: flex; align-items: center; justify-content: space-between; padding: 0 18px; background: #111621; border-top: 1px solid #232c3d; font-size: 12px; color: #95a4bc; }
+  .stat-bar { display: flex; gap: 18px; white-space: nowrap; }
+  .stat-bar strong { color: #e6ecf5; font-weight: 600; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three/three.module.min.js",
+    "three/addons/": "./vendor/three/addons/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="h-left">
+      <div class="h-title" id="title">Loading local surgery world…</div>
+      <div class="h-sub" id="subtitle">&nbsp;</div>
+    </div>
+    <div class="h-controls">
+      <select id="tierSelect" title="Switch tier">
+        <option value="t1">Tier 1 · Withheld MONET</option>
+        <option value="t2b">Tier 2B · MONET + BL 250K</option>
+        <option value="t3-rxrx1">Tier 3A · MONET + RxRx1</option>
+        <option value="t3-rxrx3">Tier 3B · MONET + RxRx3-core</option>
+        <option value="growth">S6 · 8-Round Growth Replay</option>
+      </select>
+      <div id="roundWrap" style="display:none;align-items:center;gap:6px;background:#171e2d;border:1px solid #2d384d;border-radius:999px;padding:3px 10px;font-size:12px;">
+        <span style="color:#95a4bc;">Round</span>
+        <input id="roundSlider" type="range" min="0" max="8" value="8" style="width:92px;accent-color:#14b8a6;" />
+        <strong id="roundVal" style="min-width:14px;text-align:center;color:#5eead4;">8</strong>
+      </div>
+      <button class="pill active" data-toggle="unchanged"><span class="dot dot-u"></span>Unchanged</button>
+      <button class="pill active" data-toggle="split"><span class="dot dot-s"></span>Split</button>
+      <button class="pill active" data-toggle="new"><span class="dot dot-n"></span>New OOD</button>
+      <button class="pill active" id="btnLabels">New Names</button>
+    </div>
+  </header>
+  <main>
+    <canvas id="viewport"></canvas>
+    <div id="labels"></div>
+    <div id="inspector">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span class="ins-badge" id="insBadge">new</span>
+        <button id="insClose" style="background:none;border:none;color:#95a4bc;cursor:pointer;font-size:16px;">×</button>
+      </div>
+      <div style="font-size:15px;font-weight:600;margin-bottom:4px;" id="insName"></div>
+      <div style="font-size:12px;color:#95a4bc;margin-bottom:6px;" id="insCount"></div>
+      <div style="font-size:12px;line-height:1.45;color:#cbd5e1;" id="insDesc"></div>
+      <img id="insImg" alt="Contact sheet" style="display:none;" />
+    </div>
+  </main>
+  <footer>
+    <div class="stat-bar" id="stats">&nbsp;</div>
+    <div id="hoverInfo">Hover or click any room to inspect</div>
+  </footer>
+</div>
+<script type="module">
+import * as THREE from 'three';
+
+class SimpleOrbit {
+  constructor(camera, dom) {
+    this.camera = camera;
+    this.target = new THREE.Vector3(0, 0, 0);
+    const off = camera.position.clone().sub(this.target);
+    this.sph = new THREE.Spherical().setFromVector3(off);
+    this.tSph = this.sph.clone();
+    this.tTarget = this.target.clone();
+    this.drag = 0; this.lx = 0; this.ly = 0;
+    dom.addEventListener('contextmenu', e => e.preventDefault());
+    dom.addEventListener('pointerdown', e => { this.drag = e.button === 2 || e.shiftKey ? 2 : 1; this.lx = e.clientX; this.ly = e.clientY; });
+    window.addEventListener('pointerup', () => { this.drag = 0; });
+    window.addEventListener('pointermove', e => {
+      if (!this.drag) return;
+      const dx = e.clientX - this.lx, dy = e.clientY - this.ly;
+      this.lx = e.clientX; this.ly = e.clientY;
+      if (this.drag === 1) {
+        this.tSph.theta -= dx * 0.006;
+        this.tSph.phi = Math.max(0.08, Math.min(Math.PI - 0.08, this.tSph.phi - dy * 0.006));
+      } else {
+        const s = this.tSph.radius * 0.0014;
+        const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrix, 0).multiplyScalar(-dx * s);
+        const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrix, 1).multiplyScalar(dy * s);
+        this.tTarget.add(right).add(up);
+      }
+    });
+    dom.addEventListener('wheel', e => {
+      e.preventDefault();
+      this.tSph.radius = Math.max(12, Math.min(360, this.tSph.radius * (1 + e.deltaY * 0.001)));
+    }, { passive: false });
+  }
+  update() {
+    this.sph.theta += (this.tSph.theta - this.sph.theta) * 0.14;
+    this.sph.phi += (this.tSph.phi - this.sph.phi) * 0.14;
+    this.sph.radius += (this.tSph.radius - this.sph.radius) * 0.14;
+    this.target.lerp(this.tTarget, 0.14);
+    this.camera.position.copy(this.target).add(new THREE.Vector3().setFromSpherical(this.sph));
+    this.camera.lookAt(this.target);
+  }
+}
+
+const params = new URLSearchParams(location.search);
+let tier = params.get('tier') || 't1';
+const tierSelect = document.getElementById('tierSelect');
+tierSelect.value = tier;
+tierSelect.addEventListener('change', () => {
+  location.search = '?tier=' + encodeURIComponent(tierSelect.value);
+});
+
+const canvas = document.getElementById('viewport');
+const labelsEl = document.getElementById('labels');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setClearColor(0x0b0e14, 1);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000);
+camera.position.set(0, 32, 118);
+
+const controls = new SimpleOrbit(camera, canvas);
+
+scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+const dir1 = new THREE.DirectionalLight(0xffffff, 0.9);
+dir1.position.set(60, 80, 70);
+scene.add(dir1);
+const dir2 = new THREE.DirectionalLight(0x7dd3fc, 0.35);
+dir2.position.set(-70, -40, -60);
+scene.add(dir2);
+
+const COLORS = {
+  unchanged: { fill: 0x64748b, wire: 0x94a3b8, opacity: 0.24 },
+  split:     { fill: 0xf59e0b, wire: 0xfcd34d, opacity: 0.72 },
+  new:       { fill: 0x06b6d4, wire: 0x67e8f9, opacity: 0.84 },
+  born:      { fill: 0x14b8a6, wire: 0x5eead4, opacity: 0.94 },
+};
+
+const groups = { unchanged: new THREE.Group(), split: new THREE.Group(), new: new THREE.Group() };
+Object.values(groups).forEach(g => scene.add(g));
+
+const pickables = [];
+const roomRecords = [];
+let worldData = null;
+let showNewNames = true;
+let activeRound = 8;
+let pointsObj = null, pointsRound = null, pointsKind = null;
+const labelItems = [];
+
+function resize() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  renderer.setSize(rect.width, rect.height, false);
+  camera.aspect = rect.width / Math.max(rect.height, 1);
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+document.querySelectorAll('[data-toggle]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const k = btn.dataset.toggle;
+    btn.classList.toggle('active');
+    groups[k].visible = btn.classList.contains('active');
+  });
+});
+const btnLabels = document.getElementById('btnLabels');
+btnLabels.addEventListener('click', () => {
+  showNewNames = !showNewNames;
+  btnLabels.classList.toggle('active', showNewNames);
+  labelsEl.style.display = showNewNames ? 'block' : 'none';
+});
+document.getElementById('insClose').addEventListener('click', () => {
+  document.getElementById('inspector').classList.remove('open');
+});
+
+function buildMeshForRoom(room) {
+  const cfg = COLORS[room.status] || COLORS.unchanged;
+  let geom;
+  if (room.v && room.v.length >= 4 && room.f && room.f.length >= 4) {
+    const pos = new Float32Array(room.f.length * 9);
+    let p = 0;
+    for (const [a, b, c] of room.f) {
+      const va = room.v[a], vb = room.v[b], vc = room.v[c];
+      pos[p++] = va[0]; pos[p++] = va[1]; pos[p++] = va[2];
+      pos[p++] = vb[0]; pos[p++] = vb[1]; pos[p++] = vb[2];
+      pos[p++] = vc[0]; pos[p++] = vc[1]; pos[p++] = vc[2];
+    }
+    geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geom.computeVertexNormals();
+  } else {
+    geom = new THREE.IcosahedronGeometry(Math.max(0.6, room.radius), 1);
+    geom.translate(room.center[0], room.center[1], room.center[2]);
+  }
+  const mat = new THREE.MeshPhongMaterial({
+    color: cfg.fill,
+    transparent: true,
+    opacity: cfg.opacity,
+    side: THREE.DoubleSide,
+    depthWrite: room.status !== 'unchanged',
+    shininess: 35,
+  });
+  const mesh = new THREE.Mesh(geom, mat);
+  mesh.userData.room = room;
+  groups[room.status].add(mesh);
+  pickables.push(mesh);
+
+  let line = null;
+  if (room.status !== 'unchanged') {
+    const edges = new THREE.EdgesGeometry(geom, 18);
+    line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: cfg.wire, transparent: true, opacity: 0.75 }));
+    groups[room.status].add(line);
+  }
+  roomRecords.push({ room, mesh, line, mat });
+}
+
+function applyRound(r) {
+  activeRound = r;
+  document.getElementById('roundVal').textContent = String(r);
+  for (const rec of roomRecords) {
+    const br = rec.room.birth_round || 0;
+    const sr = rec.room.split_round ?? 99;
+    const vis = br <= r;
+    rec.mesh.visible = vis;
+    if (rec.line) rec.line.visible = vis;
+    if (!vis) continue;
+    if (rec.room.status === 'new') {
+      const cfg = (br === r && r > 0) ? COLORS.born : COLORS.new;
+      rec.mat.color.setHex(cfg.fill);
+      rec.mat.opacity = cfg.opacity;
+      if (rec.line) rec.line.material.color.setHex(cfg.wire);
+    } else if (rec.room.status === 'split') {
+      const isSplitYet = sr <= r;
+      const cfg = isSplitYet ? COLORS.split : COLORS.unchanged;
+      rec.mat.color.setHex(cfg.fill);
+      rec.mat.opacity = cfg.opacity;
+      if (rec.line) rec.line.visible = isSplitYet;
+    }
+  }
+  if (pointsObj && pointsRound && pointsKind) {
+    const colAttr = pointsObj.geometry.getAttribute('color');
+    const posAttr = pointsObj.geometry.getAttribute('position');
+    const orig = pointsObj.userData.origPos;
+    const n = pointsRound.length;
+    for (let i = 0; i < n; i++) {
+      const ar = pointsRound[i];
+      if (ar > r) {
+        posAttr.setXYZ(i, 1e6, 1e6, 1e6);
+      } else {
+        posAttr.setXYZ(i, orig[i*3], orig[i*3+1], orig[i*3+2]);
+        const kd = pointsKind[i];
+        if (ar === r && r > 0 && kd === 3) colAttr.setXYZ(i, 0.08, 0.72, 0.65); // teal born novel
+        else if (kd === 3) colAttr.setXYZ(i, 0.02, 0.71, 0.83); // cyan earlier novel
+        else if (kd === 2) colAttr.setXYZ(i, 0.96, 0.62, 0.04); // amber doubled familiar
+        else colAttr.setXYZ(i, 0.39, 0.45, 0.55); // slate grey
+      }
+    }
+    posAttr.needsUpdate = true;
+    colAttr.needsUpdate = true;
+  }
+  if (worldData && worldData.round_summaries) {
+    const rs = worldData.round_summaries[r];
+    if (rs) {
+      document.getElementById('stats').innerHTML =
+        `<span>Round <strong>${rs.round}/8</strong></span>` +
+        `<span>Rows: <strong>${rs.rows_total.toLocaleString()}</strong> (+${rs.rows_added.toLocaleString()})</span>` +
+        `<span>Rooms: <strong>${rs.rooms_total.toLocaleString()}</strong> (+${rs.rooms_new_this_round} new, ${rs.rooms_split_this_round} split)</span>` +
+        (rs.nov_wide15 != null ? `<span>Novel 15/100: <strong>${rs.nov_wide15}/${rs.nov_wide100}</strong></span>` : '') +
+        `<span>T0 disp p95: <strong>${rs.disp_p95}</strong> rad</span>`;
+    }
+  }
+}
+
+async function loadGrowthPoints(nPts) {
+  const [xyzBuf, rndBuf, kndBuf] = await Promise.all([
+    fetch(`../surgery-${tier}/points_xyz.bin`).then(r => r.arrayBuffer()),
+    fetch(`../surgery-${tier}/points_round.u8.bin`).then(r => r.arrayBuffer()),
+    fetch(`../surgery-${tier}/points_kind.u8.bin`).then(r => r.arrayBuffer()),
+  ]);
+  const origPos = new Float32Array(xyzBuf);
+  pointsRound = new Uint8Array(rndBuf);
+  pointsKind = new Uint8Array(kndBuf);
+  const pos = new Float32Array(origPos);
+  const colors = new Float32Array(nPts * 3);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  const mat = new THREE.PointsMaterial({ size: 0.32, vertexColors: true, transparent: true, opacity: 0.72, sizeAttenuation: true });
+  pointsObj = new THREE.Points(g, mat);
+  pointsObj.userData.origPos = origPos;
+  scene.add(pointsObj);
+  applyRound(activeRound);
+}
+
+async function loadWorld() {
+  const resp = await fetch(`../surgery-${tier}/world.json`);
+  if (!resp.ok) throw new Error(`HTTP ${resp.status} loading surgery-${tier}/world.json`);
+  worldData = await resp.json();
+  document.getElementById('title').textContent = worldData.title;
+  document.getElementById('subtitle').textContent = worldData.subtitle;
+  const c = worldData.counts;
+  document.getElementById('stats').innerHTML =
+    `<span>Rows: <strong>${c.total_rows.toLocaleString()}</strong> (T0 ${c.t0_rows.toLocaleString()} + T1 ${c.t1_rows.toLocaleString()})</span>` +
+    `<span>Unchanged: <strong>${c.rooms_unchanged.toLocaleString()}</strong></span>` +
+    `<span>Split: <strong>${c.rooms_split.toLocaleString()}</strong></span>` +
+    `<span>New OOD: <strong>${c.rooms_new.toLocaleString()}</strong></span>` +
+    `<span>Naming: <strong>$${(worldData.naming_cost_usd || 0).toFixed(3)}</strong></span>`;
+
+  for (const room of worldData.rooms) buildMeshForRoom(room);
+
+  // Add labels for top 28 largest new/split rooms so view stays readable
+  const labeled = worldData.rooms
+    .filter(r => r.status === 'new' || r.status === 'split')
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 28);
+  for (const room of labeled) {
+    const el = document.createElement('div');
+    el.className = 'lbl ' + (room.status === 'new' ? 'lbl-new' : 'lbl-split');
+    el.textContent = room.name;
+    labelsEl.appendChild(el);
+    labelItems.push({ el, pos: new THREE.Vector3(...room.center), status: room.status, birth_round: room.birth_round || 0 });
+  }
+  if (worldData.has_rounds) {
+    const rw = document.getElementById('roundWrap');
+    rw.style.display = 'inline-flex';
+    const sl = document.getElementById('roundSlider');
+    sl.max = String(worldData.max_round || 8);
+    const urlR = params.get('round');
+    activeRound = urlR != null ? Math.max(0, Math.min(worldData.max_round || 8, parseInt(urlR, 10))) : (worldData.max_round || 8);
+    sl.value = String(activeRound);
+    sl.addEventListener('input', () => applyRound(parseInt(sl.value, 10)));
+    applyRound(activeRound);
+    if (worldData.n_points > 0) await loadGrowthPoints(worldData.n_points);
+  }
+  window.__SURGERY_READY = true;
+}
+
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+const hoverInfo = document.getElementById('hoverInfo');
+
+function pick(ev) {
+  const rect = canvas.getBoundingClientRect();
+  mouse.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+  mouse.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(mouse, camera);
+  const vis = pickables.filter(m => m.parent.visible);
+  const hits = raycaster.intersectObjects(vis, false);
+  return hits.length ? hits[0].object.userData.room : null;
+}
+
+canvas.addEventListener('pointermove', ev => {
+  const r = pick(ev);
+  hoverInfo.textContent = r ? `[${r.status.toUpperCase()}] ${r.name} — ${r.count.toLocaleString()} images` : 'Hover or click any room to inspect';
+});
+
+canvas.addEventListener('click', ev => {
+  const r = pick(ev);
+  if (!r) return;
+  const ins = document.getElementById('inspector');
+  const badge = document.getElementById('insBadge');
+  badge.textContent = r.status;
+  badge.className = 'ins-badge b-' + r.status;
+  document.getElementById('insName').textContent = r.name;
+  document.getElementById('insCount').textContent = `Room #${r.id} · ${r.count.toLocaleString()} images`;
+  document.getElementById('insDesc').textContent = r.description || '';
+  const img = document.getElementById('insImg');
+  if (r.sheet) { img.src = r.sheet; img.style.display = 'block'; } else { img.style.display = 'none'; }
+  ins.classList.add('open');
+});
+
+const proj = new THREE.Vector3();
+function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
+  if (showNewNames && labelItems.length) {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    for (const item of labelItems) {
+      if (!groups[item.status].visible || (worldData && worldData.has_rounds && item.birth_round > activeRound)) { item.el.style.display = 'none'; continue; }
+      proj.copy(item.pos).project(camera);
+      if (proj.z > 1) { item.el.style.display = 'none'; continue; }
+      const x = (proj.x * 0.5 + 0.5) * w;
+      const y = (-proj.y * 0.5 + 0.5) * h;
+      item.el.style.display = 'block';
+      item.el.style.left = x + 'px';
+      item.el.style.top = y + 'px';
+    }
+  }
+}
+
+loadWorld().catch(err => {
+  document.getElementById('title').textContent = 'Error: ' + err.message;
+  console.error(err);
+});
+animate();
+</script>
+</body>
+</html>
