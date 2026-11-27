@@ -212,9 +212,11 @@ their judging, $2.02 on Wikipedia's, $1.99 and $1.01 on the two full runs. Ledge
    the top-down pass makes it worse (21% against 13%).
    - Asking again without saying how long each sign is fixed 14% of them; saying the length and retrying three times fixed 75%
      on OpenAlex (left over the limit: 4.8% of fine, 7.3% of sub, 5.0% of top signs, most of them 25 to 28 characters).
-     The fix cost under one point on the test, and some readability at the fine level (74% read as a name against 79% before it).
-   - The hosted model's content filter refused 5 of 2,775 direct prompts on OpenAlex (titles on insecticides, toxins, shaped
-     charges); the local model names those. The judge's provider blocked a few Wikipedia panel items; they count as wrong.
+     On the whole-hierarchy panel the weak first pass scored 48.3 / 49.0 / 55.8 and the final one 48.1 / 48.2 / 55.8, so
+     shortening costs under a point; it costs some readability at the fine level (74% read as a name against 79% before it).
+   - The hosted model's content filter returned nothing for 5 of 2,775 direct prompts on OpenAlex and for 5 of 2,622 fine
+     prompts in B2 (titles on Bacillus thuringiensis toxins, insecticides, shaped charges, atomisers); none on the Wikipedia
+     subtree. The pipeline now hands those to the local model. The judge's provider blocked a few Wikipedia panel items; they count as wrong.
    - The local model without grammar-constrained JSON broke its reply for 11 of 46,500 fine nodes (named on a second try, 3 by
      the hosted model). With ollama's `format: json` every call took 2.4 seconds instead of 0.4.
 6. **Wikipedia is harder, and part of the reason sits upstream of naming.** Signs are picked right 36 to 41% of the time at the fine
@@ -241,7 +243,7 @@ their judging, $2.02 on Wikipedia's, $1.99 and $1.01 on the two full runs. Ledge
 
 ## Not done, not checked
 
-- Arms were compared on 12 containers per dataset, not the whole hierarchy. B2 + titles, 8 per call, B4 and the 32b model ran on OpenAlex only.
+- Arms were compared on 12 containers per dataset, not the whole hierarchy. On OpenAlex, B2, B3 and B4 have 2,617 of 2,622 fine nodes named (the 5 refused prompts ran before the local fallback existed; none of the 5 is in the judge panel). B2 + titles, 8 per call, B4 and the 32b model ran on OpenAlex only.
 - Label agreement is graded by the judge model (same subject / related / different), not by embedding similarity, and only at the
   fine level: 9 sub-containers and no container in the subtree have a topic or subfield over 50%.
 - No person has read the names beyond spot checks; "reads as a name" is the judge model's opinion.
