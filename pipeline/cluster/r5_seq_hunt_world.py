@@ -260,39 +260,86 @@ def _interior_worker(job: tuple[int, int, str, np.ndarray]) -> dict:
     }
 
 
+LATEST_VIEWER_SRC = Path('/home/enjalot/.agent/hunt-lab/cluster-proto')
+VIEWER_VER_TAG = '20261126030000'
+
+
 def stage_viewer():
-    """Stage dedicated viewer copy at /data2/hunt-lab/cluster/surgery-r5-viewer/ (never touching tiles-proto-e3-web!)."""
+    """Stage dedicated viewer copy at /data2/hunt-lab/cluster/surgery-r5-viewer/ from the latest
+    cluster-proto (Nov 24 HEAD 73f93ba) with a fresh cache-busting v/ tag and clean BUNDLES list.
+    Never modifies /home/enjalot/.agent/hunt-lab/cluster-proto or ~/code/latent-hunt-lab."""
     if VIEWER_DST.exists():
         shutil.rmtree(VIEWER_DST)
-    shutil.copytree(VIEWER_SRC, VIEWER_DST)
+    shutil.copytree(LATEST_VIEWER_SRC, VIEWER_DST)
 
-    world_js_files = [VIEWER_DST / 'world.js'] + list(VIEWER_DST.glob('v/*/world.js'))
+    # Rename versioned bundle directory to fresh cache-busting tag so browsers never reuse stale modules
+    old_v_dirs = [p for p in (VIEWER_DST / 'v').iterdir() if p.is_dir()]
+    assert len(old_v_dirs) == 1, f'Expected 1 v/ subdir in {LATEST_VIEWER_SRC}, found {old_v_dirs}'
+    old_ver = old_v_dirs[0].name
+    new_v_dir = VIEWER_DST / 'v' / VIEWER_VER_TAG
+    old_v_dirs[0].rename(new_v_dir)
+
+    # Patch world.js (top-level + versioned copy): clean BUNDLES with R5 first + shard>=65529 blob routing
+    world_js_files = [VIEWER_DST / 'world.js', new_v_dir / 'world.js']
     for wj in world_js_files:
         if not wj.exists():
             continue
         txt = wj.read_text()
+        assert "'world-monet-104m-voronoi-flat':" in txt, f'Unexpected world.js layout in {wj}'
         txt = txt.replace(
-            "'world-monet-v1-e3dbal-flat': 'MONET 19.3M · E3 Voronoi cut, flat: its 1,805 sub-containers at the top level',",
-            "'world-monet-v1-e3dbal-flat': 'MONET 19.3M · E3 Voronoi cut, flat: its 1,805 sub-containers at the top level',\n"
-            f"  '{DST_NAME}': 'MONET 19.3M + 7 Sequential Domains · Local Surgery R5 (standard interiors + balanced rooms)',",
+            "  'world-v3-voronoi': 'British Library · map-aligned (Voronoi) cut · 138 clusters · refined interiors · keeps 77.5% of true neighbours together',",
+            f"  '{DST_NAME}': 'MONET 19.3M + 7 Sequential Domains · Local Surgery R5 (standard interiors + balanced rooms)',\n"
+            "  'world-v3-voronoi': 'British Library · map-aligned (Voronoi) cut · 138 clusters · refined interiors · keeps 77.5% of true neighbours together',",
         )
         txt = txt.replace(
-            "'world-monet-v1-e3dbal-flat': 'MONET E3 Voronoi · flat' };",
-            f"'world-monet-v1-e3dbal-flat': 'MONET E3 Voronoi · flat', '{DST_NAME}': 'MONET + 7 Domains Surgery R5' }};",
+            "export const MONET_WORLDS = ['world-monet-104m-voronoi-flat'];",
+            f"export const MONET_WORLDS = ['{DST_NAME}', 'world-monet-104m-voronoi-flat'];",
         )
         txt = txt.replace(
-            "const url = ref.monet ? `${MONET_THUMBS}${String(ref.shard).padStart(4, '0')}.blob` : `${AUX_ROOT}thumbs/bl/${SUBSETS[ref.subset]}/${String(ref.shard).padStart(5, '0')}.blob`;",
-            f"const url = ref.monet ? (ref.shard >= 65529 ? `${{DATA_ROOT}}{DST_NAME}/thumbs-${{ref.shard}}.blob` : `${{MONET_THUMBS}}${{String(ref.shard).padStart(4, '0')}}.blob`) : `${{AUX_ROOT}}thumbs/bl/${{SUBSETS[ref.subset]}}/${{String(ref.shard).padStart(5, '0')}}.blob`;",
+            "export const BUNDLE_SHORT = { 'world-v3-voronoi': 'BL · Voronoi',",
+            f"export const BUNDLE_SHORT = {{ '{DST_NAME}': 'MONET + 7 Domains Surgery R5', 'surgery-r4-seq-e3dbal-flat': 'MONET + 7 Domains Surgery R4', 'world-v3-voronoi': 'BL · Voronoi',",
         )
+        # Route shards >= 65529 to the active surgery world's thumbs-{shard}.blob (supports both R5 and R4 if opened by hash)
+        old_thumb = "export async function fetchThumb(ref, signal) {\n  if (ref.monet && !ref.len) throw new Error('no thumbnail for this image');\n  const url = ref.monet ? `${MONET_THUMBS}${String(ref.shard).padStart(4, '0')}.blob` : `${AUX_ROOT}thumbs/bl/${SUBSETS[ref.subset]}/${String(ref.shard).padStart(5, '0')}.blob`;"
+        new_thumb = (
+            "export async function fetchThumb(ref, signal) {\n"
+            "  if (ref.monet && !ref.len) throw new Error('no thumbnail for this image');\n"
+            f"  const surgeryWorld = (new URLSearchParams(location.hash.slice(1)).get('world') || '{DST_NAME}').split('/sub/')[0];\n"
+            f"  const blobWorld = surgeryWorld.startsWith('surgery-') ? surgeryWorld : '{DST_NAME}';\n"
+            "  const url = ref.monet ? (ref.shard >= 65529 ? `${DATA_ROOT}${blobWorld}/thumbs-${ref.shard}.blob` : `${MONET_THUMBS}${String(ref.shard).padStart(4, '0')}.blob`) : `${AUX_ROOT}thumbs/bl/${SUBSETS[ref.subset]}/${String(ref.shard).padStart(5, '0')}.blob`;"
+        )
+        assert old_thumb in txt, f'Could not find fetchThumb snippet in {wj}'
+        txt = txt.replace(old_thumb, new_thumb)
         wj.write_text(txt)
 
-    idx_html = VIEWER_DST / 'index.html'
-    idx_html.write_text(idx_html.read_text().replace("#world=world-monet-v1-e3skel-flat", f"#world={DST_NAME}"))
+    # Patch knobs.js (top-level + versioned copy): default world = surgery-r5-seq-e3dbal-flat, and allow any #world= by name
+    for kj in (VIEWER_DST / 'knobs.js', new_v_dir / 'knobs.js'):
+        if not kj.exists():
+            continue
+        txt = kj.read_text()
+        txt = txt.replace("def: 'world-v3-voronoi'", f"def: '{DST_NAME}'")
+        # Also allow opening any world on disk via #world=<name> (as world.js comment intended)
+        txt = txt.replace(
+            "if (item.key === 'world' && item.options.includes(raw.split('/sub/')[0])) return raw;",
+            "if (item.key === 'world' && /^[a-z0-9-]+(\\/sub\\/\\d+)?$/i.test(raw)) return raw;",
+        )
+        kj.write_text(txt)
+
+    # Patch HTML files to point at fresh cache-busting v/<VIEWER_VER_TAG>/ and set TILES_TIER='web' + default hash
+    for hp in VIEWER_DST.glob('*.html'):
+        txt = hp.read_text().replace(old_ver, VIEWER_VER_TAG)
+        if hp.name == 'index.html':
+            txt = txt.replace(
+                '<script type="importmap">',
+                f"<script>window.TILES_TIER='web'; if (!location.hash) history.replaceState(null, '', '#world={DST_NAME}');</script>\n<script type=\"importmap\">",
+            )
+        hp.write_text(txt)
+
     for root, dirs, files in os.walk(VIEWER_DST):
         os.chmod(root, 0o755)
         for f in files:
             os.chmod(Path(root) / f, 0o644)
-    log(f'R5 staged dedicated viewer at {VIEWER_DST}')
+    log(f'R5 staged latest cluster-proto viewer ({old_ver} -> {VIEWER_VER_TAG}) at {VIEWER_DST}')
 
 
 def run_place():
@@ -1088,9 +1135,12 @@ def run_build(workers: int = 10):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--stage', choices=['place', 'build', 'all'], default='all')
+    ap.add_argument('--stage', choices=['place', 'build', 'viewer', 'all'], default='all')
     ap.add_argument('--workers', type=int, default=10)
     args = ap.parse_args()
+    if args.stage == 'viewer':
+        stage_viewer()
+        return
     if args.stage in ('place', 'all'):
         run_place()
     if args.stage in ('build', 'all'):
