@@ -118,6 +118,7 @@ def main():
                 def one(x):
                     return J.ask(x, f"A region of a map of {corpus} carries the sign \"{x[0]}\". Most of the works in it belong to the official category \"{x[1]}\".\n"
                                     "Grade the sign against the category: 2 = the same subject (or a clear synonym), 1 = related: a part of it, or a broader subject that contains it, 0 = a different subject.\nReply with one digit only.", tagp + '/agree')
+                if len(todo) > 1500: rr = np.random.default_rng(4); todo = [todo[i] for i in rr.choice(len(todo), 1500, replace=False)]      # a fixed sample on full-hierarchy runs
                 g = lm.run_many(one, todo, 16); g = [int(x) if x in ('0', '1', '2') else 0 for x in g]
                 if g: r['label_agree'] = dict(n=len(g), same=round(sum(x == 2 for x in g) / len(g), 4), related_or_same=round(sum(x >= 1 for x in g) / len(g), 4))
             # does the sign read as a name at all? (key-term signs can score on the test by sharing rare words with the titles)

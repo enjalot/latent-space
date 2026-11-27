@@ -56,7 +56,8 @@ def main():
         res = lm.run_many(one, items, a.parallel); fh.flush(); n = len(res); ok = sum(r['ok'] for r in res); p = ok / max(n, 1)
         out[lv] = dict(n=n, correct=ok, accuracy=round(p, 4), se=round((p * (1 - p) / max(n, 1)) ** .5, 4), missing=sum(1 for r in res if r.get('missing')), invalid=sum(1 for r in res if not r.get('missing') and r.get('ans') not in list(LET)))
         print(a.arm, a.field, lv, out[lv], f'spent ${lm.spent():.3f}', flush=True)
-    (R.out / a.arm / f'judge.{a.field}.json').write_text(json.dumps(out, indent=1)); lm.summary()
+    p = R.out / a.arm / (f'judge.{a.field}.json' if a.model == 'judge' else f'judge.{a.field}.{a.model}.json')
+    old = json.loads(p.read_text()) if p.exists() else {}; old.update(out); p.write_text(json.dumps(old, indent=1)); lm.summary()      # levels not judged this time keep their earlier result
 
 
 if __name__ == '__main__':

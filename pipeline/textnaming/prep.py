@@ -69,7 +69,7 @@ def patch_labels(dataset, run):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--dataset', required=True); ap.add_argument('--run', required=True); ap.add_argument('--tops', default='', help="comma list, 'all', or empty for the rule-picked 12")
-    ap.add_argument('--tfidf-cap', type=int, default=200); ap.add_argument('--cap', type=int, default=CAP); ap.add_argument('--no-panel', action='store_true'); ap.add_argument('--patch-labels', action='store_true')
+    ap.add_argument('--tfidf-cap', type=int, default=200); ap.add_argument('--tfidf-chars', type=int, default=2000, help='characters of each item used for key terms (the full Wikipedia run ran out of memory at 200 whole passages x 15,055 nodes)'); ap.add_argument('--cap', type=int, default=CAP); ap.add_argument('--no-panel', action='store_true'); ap.add_argument('--patch-labels', action='store_true')
     a = ap.parse_args(); t0 = time.time()
     if a.patch_labels: return patch_labels(a.dataset, a.run)
     d = data.load(a.dataset); h = d.h
@@ -97,7 +97,7 @@ def main():
     # key terms: one pass over the texts of the sampled members
     for lv in data.LEVELS:
         allr = np.concatenate([docs_rows[(lv, n['id'])] for n in nodes[lv]]); cut = np.r_[0, np.cumsum([len(docs_rows[(lv, n['id'])]) for n in nodes[lv]])]
-        its = d.items(allr); txt = [(it['title'] + ' ' + it['text']) for it in its]
+        its = d.items(allr); txt = [(it['title'] + ' ' + it['text'])[:a.tfidf_chars] for it in its]; del its
         if a.dataset == 'wikipedia': txt = [x.lower() for x in txt]
         docs = [' . '.join(txt[cut[i]:cut[i + 1]]) or 'empty' for i in range(len(nodes[lv]))]
         if len(docs) >= 4:
