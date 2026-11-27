@@ -85,7 +85,7 @@ Leaf-size sweep without building (`leaf-sweep/`): OpenAlex 54,570 / 182,604 / 24
 Wikipedia 16,377 / 40,432 / 53,414 / 80,021.
 
 **Recommended leaf size: about 75.** A leaf is then a list a person can read (75 titles), each sub-container has enough leaves
-for its shell to have a shape (OpenAlex 132 shell cubes per shell against 38; Wikipedia 29 against about 9), and the cost is
+for its shell to have a shape (OpenAlex 132 shell cubes per shell against 38; Wikipedia 29 against 9), and the cost is
 2.2 MB more before flight on OpenAlex and 13 KB more json per entered sub-container (2 KB gzipped). 50 gives 365K leaves and
 grids up to 20 for no gain in reading.
 
