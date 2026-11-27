@@ -17,7 +17,7 @@ const { chromium } = require('playwright-core'); const fs = require('fs'); const
     for (const w of await p.$$eval('#g-world button:not(:disabled)', (bs) => bs.map((x) => x.dataset.world))) {
       if (w === 'world-openalex-v1') continue;
       await p.click(`#g-world button[data-world="${w}"]`); await p.waitForFunction((w) => window.tt && window.tt.base.includes('/' + w + '/') && document.querySelector('#cells .cell'), w, { timeout: 30000 }); await p.waitForTimeout(500);
-      await p.click('#cells .cell:nth-child(2)'); await p.waitForSelector('#peek .row'); await p.click('#peek .row:nth-child(3)'); await p.waitForSelector('#rec .rec'); await p.waitForTimeout(400);
+      await p.click('#cells .cell:nth-child(2)'); await p.waitForSelector('#peek .row'); await p.waitForTimeout(300); await p.click('#peek .row:nth-child(3)'); await p.waitForSelector('#rec .rec'); await p.waitForTimeout(400);
       res[name][w] = await p.evaluate('window.demoStats'); res[name][w + ' shift'] = JSON.stringify(await box()) !== JSON.stringify(b0); await p.screenshot({ path: `${out}/${name}-3-${w}.png` });
     }
     if (name === 'desktop') { await p.click('#g-tier button[data-tier="range"]'); await p.waitForTimeout(1500); res.rangeTier = await p.evaluate('window.demoStats'); await p.screenshot({ path: `${out}/${name}-4-range-tier.png` }); }

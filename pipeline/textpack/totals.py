@@ -19,17 +19,19 @@ def col(b, label, scale=1.0, extra=None):
     d.update(extra or {}); d['total'] = sum(d[k] or 0 for k in ('manifest', 'labels', 'previews', 'titles', 'records', 'passages')); return d
 def med(b, f): return float(np.median([f(t) for t in b['tops']]))
 
-oa = load('world-openalex-v1'); oi = load('openalex-interim'); ws = load('wikipedia-standin'); ww = load('wikipedia'); wk = json.loads((RES / 'wikipedia.json').read_text()) if (RES / 'wikipedia.json').exists() else None
+oa = load('world-openalex-v1'); oi = load('openalex-interim'); ws = load('wikipedia-standin'); ww = load('world-wikipedia-v1'); wk = json.loads((RES / 'wikipedia.json').read_text()) if (RES / 'wikipedia.json').exists() else None
 pj = T / 'wikipedia-passages/p/passages.json'; ps = json.loads(pj.read_text()) if pj.exists() else None
 N_WIKI, N_OA125 = 41_969_857, 125_000_000
 cols = [col(oa, f"OpenAlex 18.27M (bundle world-openalex-v1, {oa['totals']['cells']:,} cells of about {oa['totals']['items'] / oa['totals']['cells']:.0f})"),
         col(oi, f"OpenAlex 18.27M, cells of about {oi['totals']['items'] / oi['totals']['cells']:.0f} (interim cut, {oi['totals']['cells']:,} cells)"),
         col(oa, 'OpenAlex 125M (scaled)', N_OA125 / oa['totals']['items'])]
+pas = dict(passages=sum(r['seg'] + r['idx'] for r in ps['shards'])) if ps else {}
 wiki_basis = 'no Wikipedia tiles built'
-if ww or ws:
-    wb = ww or ws; s = 1.0 if ww else N_WIKI / wb['totals']['items']; pas = dict(passages=sum(r['seg'] + r['idx'] for r in ps['shards'])) if ps else {}
-    wiki_basis = 'the worlds track hierarchy' if ww else f"previews and titles scaled from a stand-in cut of {wb['totals']['items']:,} passages in {wb['totals']['cells']:,} cells at true density; the passage store is built in full"
-    cols.append(col(wb, 'Wikipedia 41.97M' + ('' if ww else ' (previews, titles scaled from the stand-in; passages as built)'), s, pas))
+if ww:
+    cols.append(col(ww, f"Wikipedia 4M sample (bundle world-wikipedia-v1, {ww['totals']['cells']:,} cells; passage store for all 41.97M)", 1.0, pas))
+    wiki_basis = f"the worlds track's bundle world-wikipedia-v1, a uniform sample of {ww['totals']['items']:,} passages in {ww['totals']['cells']:,} cells; the passage store holds all 41,969,857"
+if ws:
+    cols.append(col(ws, 'Wikipedia 41.97M (previews and titles scaled from a stand-in cut at true density; passages as built)', N_WIKI / ws['totals']['items'], pas))
 tiers = [dict(key='manifest', label='before flight: names and icon ids of containers and sub-containers (gzip JSON)'), dict(key='labels', label='label names and link pattern (once)'),
          dict(key='names', label='cell names, icons, sizes: the cell tables of all containers (part of the next row)'), dict(key='previews', label='preview packs: cell tables + 3 lines per cell'),
          dict(key='titles', label='titles packs: every item, one block per cell'), dict(key='records', label='records packs (DOI, type)'), dict(key='passages', label='passage store (article order, blocks of 16)'), dict(key='total', label='all tiers')]
@@ -37,9 +39,9 @@ o = oa['totals']; per_cell_tt = o['tt'] / o['cells']; per_cell_rc = o['rc'] / o[
 wl = dict(l1='not built yet', l2='', l3='', l4='')
 if ww or ws:
     w = (ww or ws)['totals']; blk = ps and sum(r['seg'] for r in ps['shards']) / sum(r['blocks'] for r in ps['shards'])
-    wl = dict(l1=f"{fb((ww or ws)['totals']['manifest_gz'])} for the stand-in's names; the real count of names decides",
-              l2=f"{w['pv'] / w['cells']:.0f} B per cell ({w['head'] / w['cells']:.0f} B names only): {fb(w['pv'] / w['cells'] * 1000)} for a container of 1,000 cells",
-              l3=f"{fb(w['tt'] / w['cells'])} per cell, {w['tt'] / w['items']:.1f} B per passage (title once per cell + 90 characters of each passage)",
+    wl = dict(l1=f"{fb(w['manifest_gz'])} ({fb(w['manifest'])} before gzip), 1 request",
+              l2=f"{w['pv'] / w['cells']:.0f} B per cell ({w['head'] / w['cells']:.0f} B names only): median {fb(med(ww or ws, lambda t: t['pv']))} per container",
+              l3=f"{fb(w['tt'] / w['cells'])} per cell, {w['tt'] / w['items']:.1f} B per passage (article title and the first 90 characters of each passage)",
               l4=(f"2 requests the first time in a region: a 4 KB index page, then a block of 16 passages, {fb(blk)} (the passage, its neighbours); 1 request after" if blk else 'passage store not built'))
 levels = [
     dict(level='1. Before flight', text=f"names and icon ids of {o and oa['totals']['tops_built']} containers and {len(json.loads((T / 'world-openalex-v1/manifest.json').read_text())['subs']['name']):,} sub-containers", form='one JSON file, gzip; plain strings and 16-bit ids',
@@ -51,25 +53,26 @@ levels = [
     dict(level='4. Opening an item', text='the rest of the record: DOI link and type (Wikipedia: the passage and its neighbours in the article)', form='one byte range of the records pack (OpenAlex) or of the passage store (Wikipedia)',
          openalex=f"{fb(per_cell_rc)} per cell ({o['rc'] / o['items']:.1f} B per work); later opens in the same cell cost nothing. Label names {fb(o['labels_gz'])} once", wikipedia=wl['l4'])]
 budget = [
-    dict(what='before flight', phone=f"{fb(o['manifest_gz'])} (manifest)", web=f"{fb(o['manifest_gz'])} (manifest)", desktop='everything below is local'),
+    dict(what='before flight', phone=f"{fb(o['manifest_gz'])} (manifest)", web=f"{fb(o['manifest_gz'])} (manifest); optionally every cell name in the world, {fb(o['head'])} more", desktop='everything below is local'),
     dict(what='entering a container', phone=f"cell table only: median {fb(med(oa, lambda t: t['head']))}, 1 request", web=f"whole preview pack: median {fb(med(oa, lambda t: t['pv']))}, 1 request", desktop='read from disk'),
     dict(what='approaching cells', phone=f"preview lines of one sub-container by range: median {fb(med(oa, lambda t: (t['pv'] - t['head']) / t['subs']))}, 1 request per sub-container neared", web='already loaded', desktop='read from disk'),
     dict(what='peeking at a cell', phone=f"{fb(per_cell_tt)}, 1 request", web=f"{fb(per_cell_tt)}, 1 request; neighbours of the aimed cell can be fetched ahead", desktop='read from disk'),
     dict(what='opening an item', phone=f"{fb(per_cell_rc)} (+ {fb(o['labels_gz'])} label names once)", web='the same', desktop='read from disk'),
     dict(what='in the background', phone='nothing', web=f"all preview packs of the world: {fb(o['pv'])} (OpenAlex 18.27M), so every cell of every container has its name and lines without a request", desktop='n/a'),
-    dict(what='total held / stored', phone='24 MB cache cap in the loader (about 2,000 peeked cells)', web=f"previews {fb(o['pv'])} + cache; titles ({fb(o['tt'])}) and records ({fb(o['rc'])}) stream", desktop=f"everything: {fb(o['pv'] + o['tt'] + o['rc'])} for OpenAlex 18.27M, inside the 1 GB bundle with room for little else"),
+    dict(what='total held / stored', phone='24 MB cache cap in the loader (about 2,000 peeked cells)', web=f"previews {fb(o['pv'])} + cache; titles ({fb(o['tt'])}) and records ({fb(o['rc'])}) stream", desktop=f"everything: {fb(o['pv'] + o['tt'] + o['rc'])} for OpenAlex 18.27M, most of a 1 GB bundle"),
 ]
 handoff = [
     dict(track='Render', text="Import proto/text-lab/pack/texttiles.js. Call open() before flight for container and sub-container names; container(top) on entering for the cell table (name, icon id, size per cell, in bundle leaf order); previews(top, s) for the lines on cell faces; titles(top, cell) for the peek list; record(top, cell, i) for the opened card. locate(sub, leaf) maps a bundle's ids to (top, cell). Strings arrive whole and already shortened to 60 characters for previews; lay them out from the shared glyph atlas. Characters outside the atlas need a fallback (draw that line once into a canvas texture)."),
-    dict(track='Worlds', text="Nothing changes in the bundle. After a bundle is (re)built run pipeline/textpack/bundle.py <bundle> and build.py --all (36 seconds for OpenAlex). The builder takes the bundle's leaves as cells and each leaf's `sample` rows as its preview lines, so keep `sample` ordered nearest-first. For Wikipedia the passage store needs only the global passage row of each hierarchy row (rows.global)."),
+    dict(track='Worlds', text="Nothing changes in the bundle. After a bundle is (re)built run pipeline/textpack/bundle.py <bundle> and build.py --all (36 seconds for OpenAlex). The builder takes the bundle's leaves as cells and each leaf's `sample` rows as its preview lines, so keep `sample` ordered nearest-first. For Wikipedia the passage store is built once for all 41,969,857 passages and needs only the global passage row of each hierarchy row (rows.global), so a larger sample or the full corpus reuses it."),
     dict(track='Naming and icons', text="Hand the builder one JSON: {top, sub, fine: [names], top_icon, sub_icon, fine_icon: [ids]} indexed by hierarchy id (--names). Names go into the manifest (containers, sub-containers) and the cell tables (cells); until then cells carry their majority topic and containers their majority subfields. A cell name costs about its length in bytes before compression, so there is no pressure to shorten names for transfer."),
 ]
 not_done = [
     'Nothing was run on a real phone or on a CDN bucket of our own: the R2 and CloudFront behaviour is from requests to the existing public buckets, and decode times are from headless Chromium with software rendering on gsv.',
     'No WebGL text was drawn here: GPU sizes for text are computed (16 bytes per glyph instance, the render track\'s atlas dimensions), and picture sizes are from tiles rendered with Pillow, not from the game.',
-    'The token-id encoding (about half the titles tier) was measured but not built into the format.',
+    'The token-id encoding and brotli blocks (each about a fifth off the titles tier) were measured but not built into the format.',
     'Preview lines are the bundle\'s rows nearest each leaf centre, shortened; whether those are the most telling titles was not judged.',
 ]
+if ww: not_done.append('The Wikipedia bundle is a 4,000,000-passage sample, so its cells are about a tenth as dense as a full world: the 41.97M column is scaled from a separate stand-in cut at full density (48 neighbourhoods), not from a full hierarchy.')
 if not ww: not_done.append('The Wikipedia tiles are built on a stand-in cut (48 neighbourhoods), because the worlds track\'s Wikipedia hierarchy and bundle were not ready; the passage store is complete and does not depend on the hierarchy.')
 out = dict(datasets=cols, tiers=tiers, levels=levels, budget=budget, handoff=handoff, not_done=not_done, openalex=dict(cells=o['cells'], items=o['items']), wikipedia=dict(basis=wiki_basis),
            note='Scaled columns multiply bytes by the number of items; names of containers are not scaled. Cache-control and CDN overheads are not included.')

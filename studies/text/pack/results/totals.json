@@ -40,7 +40,20 @@
    "total": 6130672272.5684395
   },
   {
-   "label": "Wikipedia 41.97M (previews, titles scaled from the stand-in; passages as built)",
+   "label": "Wikipedia 4M sample (bundle world-wikipedia-v1, 53,414 cells; passage store for all 41.97M)",
+   "items": 4000000,
+   "cells": 53414,
+   "manifest": 32287,
+   "labels": 300,
+   "names": 766507.0,
+   "previews": 2549943.0,
+   "titles": 226966807.0,
+   "records": null,
+   "passages": 8758098099,
+   "total": 8987647436.0
+  },
+  {
+   "label": "Wikipedia 41.97M (previews and titles scaled from a stand-in cut at true density; passages as built)",
    "items": 41969857,
    "cells": 329064,
    "manifest": 1113,
@@ -93,21 +106,21 @@
    "text": "names and icon ids of 139 containers and 1,662 sub-containers",
    "form": "one JSON file, gzip; plain strings and 16-bit ids",
    "openalex": "15.6 KB (70.5 KB before gzip), 1 request",
-   "wikipedia": "1.1 KB for the stand-in's names; the real count of names decides"
+   "wikipedia": "32.3 KB (79.0 KB before gzip), 1 request"
   },
   {
    "level": "2. Entering a container",
    "text": "per cell: name, icon id, size; up to 3 preview lines of 60 characters",
    "form": "one preview pack per container: cell table, then a block of lines per sub-container; whole on the web, cell table first and lines by range on a phone",
    "openalex": "median 110.0 KB per container (largest 252.5 KB); names only 12.7 KB; 70 B per cell, 7.6 B of it the name row",
-   "wikipedia": "45 B per cell (15 B names only): 44.5 KB for a container of 1,000 cells"
+   "wikipedia": "48 B per cell (14 B names only): median 17.3 KB per container"
   },
   {
    "level": "3. Aiming at a cell (peek)",
    "text": "every item of the cell: full title, year, topic (Wikipedia: article title, first words, position)",
    "form": "one byte range of the container's titles pack; one deflate block per cell",
    "openalex": "3.0 KB per cell, 39.5 B per title (90 B before compression)",
-   "wikipedia": "6.4 KB per cell, 49.8 B per passage (title once per cell + 90 characters of each passage)"
+   "wikipedia": "4.2 KB per cell, 56.7 B per passage (article title and the first 90 characters of each passage)"
   },
   {
    "level": "4. Opening an item",
@@ -121,7 +134,7 @@
   {
    "what": "before flight",
    "phone": "15.6 KB (manifest)",
-   "web": "15.6 KB (manifest)",
+   "web": "15.6 KB (manifest); optionally every cell name in the world, 1.9 MB more",
    "desktop": "everything below is local"
   },
   {
@@ -158,7 +171,7 @@
    "what": "total held / stored",
    "phone": "24 MB cache cap in the loader (about 2,000 peeked cells)",
    "web": "previews 17.0 MB + cache; titles (722.2 MB) and records (157.0 MB) stream",
-   "desktop": "everything: 896.2 MB for OpenAlex 18.27M, inside the 1 GB bundle with room for little else"
+   "desktop": "everything: 896.2 MB for OpenAlex 18.27M, most of a 1 GB bundle"
   }
  ],
  "handoff": [
@@ -168,7 +181,7 @@
   },
   {
    "track": "Worlds",
-   "text": "Nothing changes in the bundle. After a bundle is (re)built run pipeline/textpack/bundle.py <bundle> and build.py --all (36 seconds for OpenAlex). The builder takes the bundle's leaves as cells and each leaf's `sample` rows as its preview lines, so keep `sample` ordered nearest-first. For Wikipedia the passage store needs only the global passage row of each hierarchy row (rows.global)."
+   "text": "Nothing changes in the bundle. After a bundle is (re)built run pipeline/textpack/bundle.py <bundle> and build.py --all (36 seconds for OpenAlex). The builder takes the bundle's leaves as cells and each leaf's `sample` rows as its preview lines, so keep `sample` ordered nearest-first. For Wikipedia the passage store is built once for all 41,969,857 passages and needs only the global passage row of each hierarchy row (rows.global), so a larger sample or the full corpus reuses it."
   },
   {
    "track": "Naming and icons",
@@ -178,16 +191,16 @@
  "not_done": [
   "Nothing was run on a real phone or on a CDN bucket of our own: the R2 and CloudFront behaviour is from requests to the existing public buckets, and decode times are from headless Chromium with software rendering on gsv.",
   "No WebGL text was drawn here: GPU sizes for text are computed (16 bytes per glyph instance, the render track's atlas dimensions), and picture sizes are from tiles rendered with Pillow, not from the game.",
-  "The token-id encoding (about half the titles tier) was measured but not built into the format.",
+  "The token-id encoding and brotli blocks (each about a fifth off the titles tier) were measured but not built into the format.",
   "Preview lines are the bundle's rows nearest each leaf centre, shortened; whether those are the most telling titles was not judged.",
-  "The Wikipedia tiles are built on a stand-in cut (48 neighbourhoods), because the worlds track's Wikipedia hierarchy and bundle were not ready; the passage store is complete and does not depend on the hierarchy."
+  "The Wikipedia bundle is a 4,000,000-passage sample, so its cells are about a tenth as dense as a full world: the 41.97M column is scaled from a separate stand-in cut at full density (48 neighbourhoods), not from a full hierarchy."
  ],
  "openalex": {
   "cells": 243667,
   "items": 18273675
  },
  "wikipedia": {
-  "basis": "previews and titles scaled from a stand-in cut of 393,216 passages in 3,083 cells at true density; the passage store is built in full"
+  "basis": "the worlds track's bundle world-wikipedia-v1, a uniform sample of 4,000,000 passages in 53,414 cells; the passage store holds all 41,969,857"
  },
  "note": "Scaled columns multiply bytes by the number of items; names of containers are not scaled. Cache-control and CDN overheads are not included."
 }

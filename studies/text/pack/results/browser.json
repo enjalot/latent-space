@@ -12,60 +12,60 @@
    "ok": true,
    "raw": 3418666,
    "deflate": 1305283,
-   "parse_ms_per_1000_titles": 0.09754367243411684,
-   "inflate_ms_per_1000_titles": 1.707014276846679,
-   "inflate_ms_per_block": 0.1925,
-   "parse_ms_per_block": 0.010999999940395355
+   "parse_ms_per_1000_titles": 0.08424226459886437,
+   "inflate_ms_per_1000_titles": 1.4055156507971567,
+   "inflate_ms_per_block": 0.15849999994039535,
+   "parse_ms_per_block": 0.009500000178813934
   },
   "off32": {
    "ok": true,
    "raw": 3555990,
    "deflate": 1430941,
-   "parse_ms_per_1000_titles": 0.3613549692364167,
-   "inflate_ms_per_1000_titles": 1.8932340156104934,
-   "inflate_ms_per_block": 0.21349999994039537,
-   "parse_ms_per_block": 0.04074999988079071
+   "parse_ms_per_1000_titles": 0.30814932996714867,
+   "inflate_ms_per_1000_titles": 1.4565043905223845,
+   "inflate_ms_per_block": 0.1642500001192093,
+   "parse_ms_per_block": 0.034749999940395356
   },
   "lenprefix": {
    "ok": true,
    "raw": 3421620,
    "deflate": 1342875,
-   "parse_ms_per_1000_titles": 0.33696905310995207,
-   "inflate_ms_per_1000_titles": 1.9043185239017058,
-   "inflate_ms_per_block": 0.21474999994039534,
-   "parse_ms_per_block": 0.03800000011920929
+   "parse_ms_per_1000_titles": 0.29928172386272944,
+   "inflate_ms_per_1000_titles": 1.4166001590883688,
+   "inflate_ms_per_block": 0.15974999994039535,
+   "parse_ms_per_block": 0.03375
   },
   "front": {
    "ok": true,
    "raw": 3177970,
    "deflate": 1352791,
-   "parse_ms_per_1000_titles": 0.8269043174673292,
-   "inflate_ms_per_1000_titles": 1.8267269658632201,
-   "inflate_ms_per_block": 0.20599999994039536,
-   "parse_ms_per_block": 0.0932499998807907
+   "parse_ms_per_1000_titles": 0.6429014808903077,
+   "inflate_ms_per_1000_titles": 1.4542874883355914,
+   "inflate_ms_per_block": 0.16400000005960463,
+   "parse_ms_per_block": 0.0725
   },
   "tile_dict": {
    "ok": true,
    "raw": 2400149,
    "deflate": 1578750,
-   "parse_ms_per_1000_titles": 0.5254056914178068,
-   "inflate_ms_per_1000_titles": 1.6671100480554162,
-   "inflate_ms_per_block": 0.18800000011920928,
-   "parse_ms_per_block": 0.05924999982118607
+   "parse_ms_per_1000_titles": 0.4677662504177054,
+   "inflate_ms_per_1000_titles": 1.427684667379581,
+   "inflate_ms_per_block": 0.16099999994039535,
+   "parse_ms_per_block": 0.052750000059604646
   },
   "global_ids": {
    "ok": true,
    "raw": 1045984,
    "deflate": 701134,
-   "parse_ms_per_1000_titles": 0.2948479194891435,
-   "inflate_ms_per_1000_titles": 1.5562649651432943,
-   "inflate_ms_per_block": 0.1755000001192093,
-   "parse_ms_per_block": 0.033249999880790714
+   "parse_ms_per_1000_titles": 0.26824510117588585,
+   "inflate_ms_per_1000_titles": 1.3478762097970554,
+   "inflate_ms_per_block": 0.15200000017881393,
+   "parse_ms_per_block": 0.030250000059604643
   }
  },
  "titles": 45108,
  "cells": 400,
- "inflate_parallel_ms_per_block": 0.18275000005960465,
+ "inflate_parallel_ms_per_block": 0.15274999976158143,
  "flights": [
   {
    "world": "world-openalex-v1",
@@ -79,40 +79,40 @@
      "step": "before flight: manifest",
      "requests": 1,
      "bytes": 15559,
-     "ms": 3.5
+     "ms": 2.399999976158142
     },
     {
      "step": "enter: cell table",
      "requests": 2,
      "bytes": 216779,
-     "ms": 6.200000047683716
+     "ms": 4.899999976158142
     },
     {
      "step": "look: previews of 3 sub-containers",
      "requests": 2,
      "bytes": 216779,
-     "ms": 7.100000023841858
+     "ms": 5.600000023841858
     },
     {
      "step": "all previews of the container",
      "requests": 2,
      "bytes": 216779,
-     "ms": 7.100000023841858
+     "ms": 5.700000047683716
     },
     {
      "step": "peek 5 cells",
      "requests": 7,
      "bytes": 228114,
-     "ms": 222
+     "ms": 215.79999995231628
     },
     {
      "step": "open 3 items",
      "requests": 10,
      "bytes": 285082,
-     "ms": 352.8000000715256
+     "ms": 345.10000002384186
     }
    ],
-   "decodeMs": 6.799999952316284,
+   "decodeMs": 5.600000500679016,
    "sample": {
     "cell": "Diversity and Impact of Dance",
     "preview": [
@@ -136,17 +136,17 @@
     {
      "what": "manifest.json",
      "bytes": 15559,
-     "ms": 2.7
+     "ms": 1.6
     },
     {
      "what": "cells",
      "bytes": 201220,
-     "ms": 1.5
+     "ms": 1.3
     },
     {
      "what": "titles",
      "bytes": 1349,
-     "ms": 41.9
+     "ms": 41.5
     },
     {
      "what": "titles",
@@ -156,32 +156,32 @@
     {
      "what": "titles",
      "bytes": 3964,
-     "ms": 43.1
+     "ms": 41.8
     },
     {
      "what": "titles",
      "bytes": 3423,
-     "ms": 42.5
+     "ms": 41.2
     },
     {
      "what": "titles",
      "bytes": 1341,
-     "ms": 42.3
+     "ms": 41.4
     },
     {
      "what": "labels.json",
      "bytes": 56930,
-     "ms": 42.1
+     "ms": 41.6
     },
     {
      "what": "records",
      "bytes": 8,
-     "ms": 42.3
+     "ms": 41.8
     },
     {
      "what": "records",
      "bytes": 30,
-     "ms": 42.1
+     "ms": 42.6
     }
    ]
   },
@@ -197,34 +197,34 @@
      "step": "before flight: manifest",
      "requests": 1,
      "bytes": 15559,
-     "ms": 1.7999999523162842
+     "ms": 1.100000023841858
     },
     {
      "step": "enter: cell table",
      "requests": 2,
      "bytes": 45415,
-     "ms": 3.5
+     "ms": 2.3000000715255737
     },
     {
      "step": "look: previews of 3 sub-containers",
      "requests": 5,
      "bytes": 66732,
-     "ms": 5.399999976158142
+     "ms": 3.9000000953674316
     },
     {
      "step": "peek 5 cells",
      "requests": 10,
      "bytes": 78067,
-     "ms": 218.79999995231628
+     "ms": 216.60000002384186
     },
     {
      "step": "open 3 items",
      "requests": 13,
      "bytes": 135035,
-     "ms": 306.89999997615814
+     "ms": 302.60000002384186
     }
    ],
-   "decodeMs": 5.899999976158142,
+   "decodeMs": 5.300000309944153,
    "sample": {
     "cell": "Diversity and Impact of Dance",
     "preview": [
@@ -248,7 +248,7 @@
     {
      "what": "manifest.json",
      "bytes": 15559,
-     "ms": 1.1
+     "ms": 0.5
     },
     {
      "what": "cells",
@@ -258,57 +258,344 @@
     {
      "what": "previews",
      "bytes": 2274,
-     "ms": 0.8
+     "ms": 0.7
     },
     {
      "what": "previews",
      "bytes": 15704,
-     "ms": 1
+     "ms": 0.8
     },
     {
      "what": "previews",
      "bytes": 3339,
-     "ms": 1.1
+     "ms": 0.9
     },
     {
      "what": "titles",
      "bytes": 1349,
-     "ms": 42.7
+     "ms": 41.1
     },
     {
      "what": "titles",
      "bytes": 1258,
-     "ms": 42.5
-    },
-    {
-     "what": "titles",
-     "bytes": 3964,
      "ms": 41.5
     },
     {
      "what": "titles",
+     "bytes": 3964,
+     "ms": 42.4
+    },
+    {
+     "what": "titles",
      "bytes": 3423,
-     "ms": 41.4
+     "ms": 42.1
     },
     {
      "what": "titles",
      "bytes": 1341,
-     "ms": 42.3
+     "ms": 42.7
     },
     {
      "what": "labels.json",
      "bytes": 56930,
-     "ms": 0.9
+     "ms": 0.8
     },
     {
      "what": "records",
      "bytes": 8,
-     "ms": 43
+     "ms": 41.1
     },
     {
      "what": "records",
      "bytes": 30,
+     "ms": 41.7
+    }
+   ]
+  },
+  {
+   "world": "world-wikipedia-v1",
+   "opts": {
+    "previews": "whole"
+   },
+   "top": 0,
+   "cells": 357,
+   "steps": [
+    {
+     "step": "before flight: manifest",
+     "requests": 1,
+     "bytes": 32287,
+     "ms": 43.5
+    },
+    {
+     "step": "enter: cell table",
+     "requests": 2,
+     "bytes": 50506,
+     "ms": 86
+    },
+    {
+     "step": "look: previews of 3 sub-containers",
+     "requests": 2,
+     "bytes": 50506,
+     "ms": 86.5
+    },
+    {
+     "step": "all previews of the container",
+     "requests": 2,
+     "bytes": 50506,
+     "ms": 86.60000002384186
+    },
+    {
+     "step": "peek 5 cells",
+     "requests": 7,
+     "bytes": 70060,
+     "ms": 297.7000000476837
+    },
+    {
+     "step": "open 3 items",
+     "requests": 14,
+     "bytes": 90470,
+     "ms": 590.8999999761581
+    }
+   ],
+   "decodeMs": 5.0000001192092896,
+   "sample": {
+    "cell": "Whitley Warriors",
+    "preview": [
+     "Whitley Warriors",
+     "Metro FC (Australia)",
+     "FC Differdange 03"
+    ],
+    "record": {
+     "row": 607582,
+     "passage": ", 2010/11\nRunners-up  –  1997/98, 1999/00, 2000/01, 2006/07, 2007/08\n\nEnglish Cup:\nWinners  –  2001/02\nRunners-up  –  2000/01\n\nAnglo Scottish Cup:\nWinners  –  2000/01\n\nScottish Cup:\nWinners  –  1991/92,\nRunners-up  –  1992/93\n\nHeineken British Premier League:\nRunners-up  –  1987/88\n\nBenson & Hedges Cup:\nRunners-up  –  1992/93\n\nAutumn Cup:\nWinners  –  1971/72\nRunners-up  –  1972/73, 1974/75, 1976/77\n\nBIHA Cup:",
+     "own": ", 2010/11\nRunners-up  –  1997/98, 1999/00, 2000/01, 2006/07, 2007/08\n\nEnglish Cup:\nWinners  –  2001/02\nRunners-up  –  2000/01\n\nAnglo Scottish Cup:\nWinners  –  2000/01\n\nScottish Cup:\nWinners  –  1991/92,\nRunners-up  –  1992/93\n\nHeineken British Premier League:\nRunners-up  –  1987/88\n\nBenson & Hedges Cup:\nRunners-up  –  1992/93\n\nAutumn Cup:\nWinners  –  1971/72\nRunners-up  –  1972/73",
+     "tail": ", 1974/75, 1976/77\n\nBIHA Cup:",
+     "before": "The Whitley Warriors are an ice hockey team based in Whitley Bay in the north east of England. Founded in 1957 as the Bees, they changed their name to the Whitley Warriors in 1964. The Warriors played at the highest level of British ice hockey for much of their history but currently play in the third tier, National Ice Hockey League North Division 1.\n\nTheir home arena is The Whitley Bay Ice Rink.\n\nClub roster 2022-23\n(*) Denotes a Non-British Trained player (Import)\n\n2021/22 Outgoing\n\nHonours\nBritish Championship:\nWinners  –  1972/73, 1973/74\n\nEnglish National League Championship:\nWinners – 1999/2000, 2000/01, 2001/02, 2007/08\n\nEnglish National League:\nRunners-up  –  1997/98\n\nNorthern League:\nWinners  –  1973/74, 1974/75\nRunners-up  –  1976/77, 1977/78, 2006/07, 2010/11\n\nNorthern League Play-offs:\nWinners: 2006/07\nRunners-up  –  1967/68, 1976/77\n\nEnglish National League North:\nWinners  –  2001/02, 2009/10",
+     "after": ", 1974/75, 1976/77\n\nBIHA Cup:\nWinners  –  1957/58, 1958/59 (as Whitley Bees)\n\nNIHL North Cup:\nRunners-up  –  2019/20\nRunners-up  –  2021/22\n\nNIHL North Division 1 Moralee:\nWinners - 2019/20\nRunners-up  –  2021/22\n\nIce Hockey Journalists UK Hall of Fame:\nTerry Matthews (1987), Alfie Miller (1988), J.J. 'Icy' Smith (1988), Hilton Ruggles (2009), David Longsta",
+     "startsArticle": false,
+     "title": "Whitley Warriors",
+     "chunk": 2,
+     "link": "https://en.wikipedia.org/wiki/Whitley_Warriors"
+    }
+   },
+   "log": [
+    {
+     "what": "manifest.json",
+     "bytes": 32287,
+     "ms": 42.6
+    },
+    {
+     "what": "cells",
+     "bytes": 18219,
+     "ms": 41.9
+    },
+    {
+     "what": "titles",
+     "bytes": 4571,
+     "ms": 42.8
+    },
+    {
+     "what": "titles",
+     "bytes": 3380,
      "ms": 41.6
+    },
+    {
+     "what": "titles",
+     "bytes": 3675,
+     "ms": 41.4
+    },
+    {
+     "what": "titles",
+     "bytes": 3687,
+     "ms": 41.8
+    },
+    {
+     "what": "titles",
+     "bytes": 4241,
+     "ms": 41.4
+    },
+    {
+     "what": "labels.json",
+     "bytes": 300,
+     "ms": 41.6
+    },
+    {
+     "what": "passage index",
+     "bytes": 4100,
+     "ms": 41.5
+    },
+    {
+     "what": "passages",
+     "bytes": 3346,
+     "ms": 42
+    },
+    {
+     "what": "passage index",
+     "bytes": 4100,
+     "ms": 41.2
+    },
+    {
+     "what": "passages",
+     "bytes": 1175,
+     "ms": 40.9
+    },
+    {
+     "what": "passage index",
+     "bytes": 4100,
+     "ms": 42.6
+    },
+    {
+     "what": "passages",
+     "bytes": 3289,
+     "ms": 41.1
+    }
+   ]
+  },
+  {
+   "world": "world-wikipedia-v1",
+   "opts": {
+    "previews": "range"
+   },
+   "top": 0,
+   "cells": 357,
+   "steps": [
+    {
+     "step": "before flight: manifest",
+     "requests": 1,
+     "bytes": 32287,
+     "ms": 1.3000000715255737
+    },
+    {
+     "step": "enter: cell table",
+     "requests": 2,
+     "bytes": 37637,
+     "ms": 2.100000023841858
+    },
+    {
+     "step": "look: previews of 3 sub-containers",
+     "requests": 5,
+     "bytes": 40164,
+     "ms": 3.399999976158142
+    },
+    {
+     "step": "peek 5 cells",
+     "requests": 10,
+     "bytes": 59718,
+     "ms": 213.80000007152557
+    },
+    {
+     "step": "open 3 items",
+     "requests": 17,
+     "bytes": 80128,
+     "ms": 464.89999997615814
+    }
+   ],
+   "decodeMs": 4.700000166893005,
+   "sample": {
+    "cell": "Whitley Warriors",
+    "preview": [
+     "Whitley Warriors",
+     "Metro FC (Australia)",
+     "FC Differdange 03"
+    ],
+    "record": {
+     "row": 607582,
+     "passage": ", 2010/11\nRunners-up  –  1997/98, 1999/00, 2000/01, 2006/07, 2007/08\n\nEnglish Cup:\nWinners  –  2001/02\nRunners-up  –  2000/01\n\nAnglo Scottish Cup:\nWinners  –  2000/01\n\nScottish Cup:\nWinners  –  1991/92,\nRunners-up  –  1992/93\n\nHeineken British Premier League:\nRunners-up  –  1987/88\n\nBenson & Hedges Cup:\nRunners-up  –  1992/93\n\nAutumn Cup:\nWinners  –  1971/72\nRunners-up  –  1972/73, 1974/75, 1976/77\n\nBIHA Cup:",
+     "own": ", 2010/11\nRunners-up  –  1997/98, 1999/00, 2000/01, 2006/07, 2007/08\n\nEnglish Cup:\nWinners  –  2001/02\nRunners-up  –  2000/01\n\nAnglo Scottish Cup:\nWinners  –  2000/01\n\nScottish Cup:\nWinners  –  1991/92,\nRunners-up  –  1992/93\n\nHeineken British Premier League:\nRunners-up  –  1987/88\n\nBenson & Hedges Cup:\nRunners-up  –  1992/93\n\nAutumn Cup:\nWinners  –  1971/72\nRunners-up  –  1972/73",
+     "tail": ", 1974/75, 1976/77\n\nBIHA Cup:",
+     "before": "The Whitley Warriors are an ice hockey team based in Whitley Bay in the north east of England. Founded in 1957 as the Bees, they changed their name to the Whitley Warriors in 1964. The Warriors played at the highest level of British ice hockey for much of their history but currently play in the third tier, National Ice Hockey League North Division 1.\n\nTheir home arena is The Whitley Bay Ice Rink.\n\nClub roster 2022-23\n(*) Denotes a Non-British Trained player (Import)\n\n2021/22 Outgoing\n\nHonours\nBritish Championship:\nWinners  –  1972/73, 1973/74\n\nEnglish National League Championship:\nWinners – 1999/2000, 2000/01, 2001/02, 2007/08\n\nEnglish National League:\nRunners-up  –  1997/98\n\nNorthern League:\nWinners  –  1973/74, 1974/75\nRunners-up  –  1976/77, 1977/78, 2006/07, 2010/11\n\nNorthern League Play-offs:\nWinners: 2006/07\nRunners-up  –  1967/68, 1976/77\n\nEnglish National League North:\nWinners  –  2001/02, 2009/10",
+     "after": ", 1974/75, 1976/77\n\nBIHA Cup:\nWinners  –  1957/58, 1958/59 (as Whitley Bees)\n\nNIHL North Cup:\nRunners-up  –  2019/20\nRunners-up  –  2021/22\n\nNIHL North Division 1 Moralee:\nWinners - 2019/20\nRunners-up  –  2021/22\n\nIce Hockey Journalists UK Hall of Fame:\nTerry Matthews (1987), Alfie Miller (1988), J.J. 'Icy' Smith (1988), Hilton Ruggles (2009), David Longsta",
+     "startsArticle": false,
+     "title": "Whitley Warriors",
+     "chunk": 2,
+     "link": "https://en.wikipedia.org/wiki/Whitley_Warriors"
+    }
+   },
+   "log": [
+    {
+     "what": "manifest.json",
+     "bytes": 32287,
+     "ms": 0.6
+    },
+    {
+     "what": "cells",
+     "bytes": 5350,
+     "ms": 0.5
+    },
+    {
+     "what": "previews",
+     "bytes": 604,
+     "ms": 0.6
+    },
+    {
+     "what": "previews",
+     "bytes": 1037,
+     "ms": 0.9
+    },
+    {
+     "what": "previews",
+     "bytes": 886,
+     "ms": 1
+    },
+    {
+     "what": "titles",
+     "bytes": 4571,
+     "ms": 42
+    },
+    {
+     "what": "titles",
+     "bytes": 3380,
+     "ms": 41.6
+    },
+    {
+     "what": "titles",
+     "bytes": 3675,
+     "ms": 41.5
+    },
+    {
+     "what": "titles",
+     "bytes": 3687,
+     "ms": 41.6
+    },
+    {
+     "what": "titles",
+     "bytes": 4241,
+     "ms": 41.7
+    },
+    {
+     "what": "labels.json",
+     "bytes": 300,
+     "ms": 0.7
+    },
+    {
+     "what": "passage index",
+     "bytes": 4100,
+     "ms": 41.5
+    },
+    {
+     "what": "passages",
+     "bytes": 3346,
+     "ms": 41.1
+    },
+    {
+     "what": "passage index",
+     "bytes": 4100,
+     "ms": 41.6
+    },
+    {
+     "what": "passages",
+     "bytes": 1175,
+     "ms": 41
+    },
+    {
+     "what": "passage index",
+     "bytes": 4100,
+     "ms": 41.2
+    },
+    {
+     "what": "passages",
+     "bytes": 3289,
+     "ms": 42
     }
    ]
   },
@@ -324,40 +611,40 @@
      "step": "before flight: manifest",
      "requests": 1,
      "bytes": 20025,
-     "ms": 42.5
+     "ms": 42.300000071525574
     },
     {
      "step": "enter: cell table",
      "requests": 2,
      "bytes": 50081,
-     "ms": 86.10000002384186
+     "ms": 84.10000002384186
     },
     {
      "step": "look: previews of 3 sub-containers",
      "requests": 2,
      "bytes": 50081,
-     "ms": 86.79999995231628
+     "ms": 84.89999997615814
     },
     {
      "step": "all previews of the container",
      "requests": 2,
      "bytes": 50081,
-     "ms": 86.89999997615814
+     "ms": 84.89999997615814
     },
     {
      "step": "peek 5 cells",
      "requests": 7,
      "bytes": 78113,
-     "ms": 300.60000002384186
+     "ms": 297
     },
     {
      "step": "open 3 items",
      "requests": 10,
      "bytes": 137159,
-     "ms": 431.1999999284744
+     "ms": 435.2000000476837
     }
    ],
-   "decodeMs": 7,
+   "decodeMs": 7.699999809265137,
    "sample": {
     "cell": "Latin American history and culture",
     "preview": [
@@ -381,52 +668,52 @@
     {
      "what": "manifest.json",
      "bytes": 20025,
-     "ms": 41.4
+     "ms": 41.5
     },
     {
      "what": "cells",
      "bytes": 30056,
-     "ms": 42.9
+     "ms": 41.2
     },
     {
      "what": "titles",
      "bytes": 7197,
-     "ms": 41.5
+     "ms": 42.5
     },
     {
      "what": "titles",
      "bytes": 6443,
-     "ms": 42.2
-    },
-    {
-     "what": "titles",
-     "bytes": 4024,
-     "ms": 42.4
-    },
-    {
-     "what": "titles",
-     "bytes": 3402,
      "ms": 41.6
     },
     {
      "what": "titles",
+     "bytes": 4024,
+     "ms": 40.9
+    },
+    {
+     "what": "titles",
+     "bytes": 3402,
+     "ms": 42.3
+    },
+    {
+     "what": "titles",
      "bytes": 6966,
-     "ms": 42.4
+     "ms": 42.5
     },
     {
      "what": "labels.json",
      "bytes": 56930,
-     "ms": 41.9
+     "ms": 41.5
     },
     {
      "what": "records",
      "bytes": 783,
-     "ms": 42.3
+     "ms": 49.1
     },
     {
      "what": "records",
      "bytes": 1333,
-     "ms": 43.2
+     "ms": 42.7
     }
    ]
   },
@@ -448,28 +735,28 @@
      "step": "enter: cell table",
      "requests": 2,
      "bytes": 25172,
-     "ms": 2.700000047683716
+     "ms": 2.399999976158142
     },
     {
      "step": "look: previews of 3 sub-containers",
      "requests": 5,
      "bytes": 40813,
-     "ms": 4.700000047683716
+     "ms": 4.100000023841858
     },
     {
      "step": "peek 5 cells",
      "requests": 10,
      "bytes": 68845,
-     "ms": 218.70000004768372
+     "ms": 217.19999992847443
     },
     {
      "step": "open 3 items",
      "requests": 13,
      "bytes": 127891,
-     "ms": 306.60000002384186
+     "ms": 303.5
     }
    ],
-   "decodeMs": 6.300000071525574,
+   "decodeMs": 5.400000095367432,
    "sample": {
     "cell": "Latin American history and culture",
     "preview": [
@@ -498,62 +785,62 @@
     {
      "what": "cells",
      "bytes": 5147,
-     "ms": 0.8
+     "ms": 0.6
     },
     {
      "what": "previews",
      "bytes": 5430,
-     "ms": 0.7
+     "ms": 0.5
     },
     {
      "what": "previews",
      "bytes": 5536,
-     "ms": 1.1
+     "ms": 1
     },
     {
      "what": "previews",
      "bytes": 4675,
-     "ms": 1.4
+     "ms": 1.1
     },
     {
      "what": "titles",
      "bytes": 7197,
-     "ms": 41.5
-    },
-    {
-     "what": "titles",
-     "bytes": 6443,
-     "ms": 42.1
-    },
-    {
-     "what": "titles",
-     "bytes": 4024,
      "ms": 42.2
     },
     {
      "what": "titles",
+     "bytes": 6443,
+     "ms": 42.4
+    },
+    {
+     "what": "titles",
+     "bytes": 4024,
+     "ms": 41.2
+    },
+    {
+     "what": "titles",
      "bytes": 3402,
-     "ms": 43.3
+     "ms": 42.6
     },
     {
      "what": "titles",
      "bytes": 6966,
-     "ms": 41.5
+     "ms": 41.8
     },
     {
      "what": "labels.json",
      "bytes": 56930,
-     "ms": 0.8
+     "ms": 0.9
     },
     {
      "what": "records",
      "bytes": 783,
-     "ms": 42.8
+     "ms": 41.7
     },
     {
      "what": "records",
      "bytes": 1333,
-     "ms": 41.3
+     "ms": 41.7
     }
    ]
   },
@@ -569,40 +856,40 @@
      "step": "before flight: manifest",
      "requests": 1,
      "bytes": 1113,
-     "ms": 42.39999997615814
+     "ms": 43.60000002384186
     },
     {
      "step": "enter: cell table",
      "requests": 2,
      "bytes": 34427,
-     "ms": 85.29999995231628
+     "ms": 86.89999997615814
     },
     {
      "step": "look: previews of 3 sub-containers",
      "requests": 2,
      "bytes": 34427,
-     "ms": 86.19999992847443
+     "ms": 87.5
     },
     {
      "step": "all previews of the container",
      "requests": 2,
      "bytes": 34427,
-     "ms": 86.19999992847443
+     "ms": 87.5
     },
     {
      "step": "peek 5 cells",
      "requests": 7,
      "bytes": 63836,
-     "ms": 301
+     "ms": 299.2999999523163
     },
     {
      "step": "open 3 items",
      "requests": 15,
      "bytes": 91247,
-     "ms": 640.7999999523163
+     "ms": 638.1999999284744
     }
    ],
-   "decodeMs": 7.700000166893005,
+   "decodeMs": 7.1000001430511475,
    "sample": {
     "cell": "Signature Bank",
     "preview": [
@@ -627,62 +914,62 @@
     {
      "what": "manifest.json",
      "bytes": 1113,
-     "ms": 41.9
+     "ms": 42.7
     },
     {
      "what": "cells",
      "bytes": 33314,
-     "ms": 42
+     "ms": 42.4
     },
     {
      "what": "titles",
      "bytes": 8220,
-     "ms": 43.2
+     "ms": 42.3
     },
     {
      "what": "titles",
      "bytes": 6045,
-     "ms": 42.2
+     "ms": 41.6
     },
     {
      "what": "titles",
      "bytes": 6543,
-     "ms": 42.5
+     "ms": 41.4
     },
     {
      "what": "titles",
      "bytes": 6264,
-     "ms": 42.4
+     "ms": 42.3
     },
     {
      "what": "titles",
      "bytes": 2337,
-     "ms": 41.3
+     "ms": 41.5
     },
     {
      "what": "labels.json",
      "bytes": 300,
-     "ms": 42.4
+     "ms": 41.3
     },
     {
      "what": "passage index",
      "bytes": 4100,
-     "ms": 43
+     "ms": 42.8
     },
     {
      "what": "passages",
      "bytes": 3703,
-     "ms": 42.1
+     "ms": 41.9
     },
     {
      "what": "passages",
      "bytes": 3743,
-     "ms": 42
+     "ms": 41.3
     },
     {
      "what": "passage index",
      "bytes": 4100,
-     "ms": 41.4
+     "ms": 42.7
     },
     {
      "what": "passages",
@@ -692,12 +979,12 @@
     {
      "what": "passage index",
      "bytes": 4100,
-     "ms": 41.3
+     "ms": 42.4
     },
     {
      "what": "passages",
      "bytes": 3771,
-     "ms": 41.9
+     "ms": 41.8
     }
    ]
   },
@@ -713,34 +1000,34 @@
      "step": "before flight: manifest",
      "requests": 1,
      "bytes": 1113,
-     "ms": 1.399999976158142
+     "ms": 1.100000023841858
     },
     {
      "step": "enter: cell table",
      "requests": 2,
      "bytes": 12522,
-     "ms": 44.10000002384186
+     "ms": 2.100000023841858
     },
     {
      "step": "look: previews of 3 sub-containers",
      "requests": 5,
      "bytes": 18246,
-     "ms": 86
+     "ms": 3.9000000953674316
     },
     {
      "step": "peek 5 cells",
      "requests": 10,
      "bytes": 47655,
-     "ms": 299.89999997615814
+     "ms": 216.90000009536743
     },
     {
      "step": "open 3 items",
      "requests": 18,
      "bytes": 75066,
-     "ms": 603.2000000476837
+     "ms": 510
     }
    ],
-   "decodeMs": 7.300000190734863,
+   "decodeMs": 5.4000004529953,
    "sample": {
     "cell": "Signature Bank",
     "preview": [
@@ -765,32 +1052,32 @@
     {
      "what": "manifest.json",
      "bytes": 1113,
-     "ms": 1.1
+     "ms": 0.8
     },
     {
      "what": "cells",
      "bytes": 11409,
-     "ms": 41.9
-    },
-    {
-     "what": "previews",
-     "bytes": 2180,
-     "ms": 1.7
-    },
-    {
-     "what": "previews",
-     "bytes": 1352,
-     "ms": 2.6
+     "ms": 0.5
     },
     {
      "what": "previews",
      "bytes": 2192,
-     "ms": 41.4
+     "ms": 0.5
+    },
+    {
+     "what": "previews",
+     "bytes": 2180,
+     "ms": 1.1
+    },
+    {
+     "what": "previews",
+     "bytes": 1352,
+     "ms": 1.4
     },
     {
      "what": "titles",
      "bytes": 8220,
-     "ms": 41.5
+     "ms": 42.7
     },
     {
      "what": "titles",
@@ -800,57 +1087,57 @@
     {
      "what": "titles",
      "bytes": 6543,
-     "ms": 42.3
+     "ms": 42.5
     },
     {
      "what": "titles",
      "bytes": 6264,
-     "ms": 42.4
+     "ms": 41.6
     },
     {
      "what": "titles",
      "bytes": 2337,
-     "ms": 42.2
+     "ms": 41.4
     },
     {
      "what": "labels.json",
      "bytes": 300,
-     "ms": 1.3
+     "ms": 0.6
     },
     {
      "what": "passage index",
      "bytes": 4100,
-     "ms": 43.2
+     "ms": 40.7
     },
     {
      "what": "passages",
      "bytes": 3703,
-     "ms": 42.8
+     "ms": 41.1
     },
     {
      "what": "passages",
      "bytes": 3743,
-     "ms": 43.5
+     "ms": 41.7
     },
     {
      "what": "passage index",
      "bytes": 4100,
-     "ms": 42.1
+     "ms": 41.1
     },
     {
      "what": "passages",
      "bytes": 3594,
-     "ms": 41.9
+     "ms": 41
     },
     {
      "what": "passage index",
      "bytes": 4100,
-     "ms": 42.4
+     "ms": 42.6
     },
     {
      "what": "passages",
      "bytes": 3771,
-     "ms": 43
+     "ms": 42
     }
    ]
   }
