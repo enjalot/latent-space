@@ -43,6 +43,18 @@ export function loadIconSet(url, table) {
   return iconSets.get(url);
 }
 
+/** Icons from a plain coverage bitmap (the icons track's 32 / 64 px atlases: grey, one square cell per icon in a grid).
+ *  The coverage is read as a very short distance field (edge at one half), so the same batch draws them.
+ *  indexOf(key) -> cell index or -1 (no icon: the caller shows a monogram). */
+export async function loadBitmapIcons(pngUrl, cell, indexOf, name = 'icons') {
+  const bitmap = await fetch(pngUrl).then(r => { if (!r.ok) throw new Error(`icon atlas: HTTP ${r.status}`); return r.blob(); }).then(b => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: 'none' }));
+  const texture = new THREE.Texture(bitmap); texture.flipY = false; texture.premultiplyAlpha = false; texture.colorSpace = THREE.NoColorSpace; texture.generateMipmaps = false; texture.minFilter = texture.magFilter = THREE.LinearFilter; texture.needsUpdate = true;
+  const cols = Math.floor(bitmap.width / cell), n = cols * Math.floor(bitmap.height / cell), glyphs = [];
+  for (let i = 0; i < n; i++) { const x = (i % cols) * cell, y = Math.floor(i / cols) * cell; glyphs.push(0xE000 + i, 1, 0, 0, 1, 1, x + 0.5, y + 0.5, x + cell - 0.5, y + cell - 0.5); }
+  const font = fontFromJson({ name, type: 'sdf', size: cell, range: 2, w: bitmap.width, h: bitmap.height, ascender: 1, descender: 0, lineHeight: 1, capHeight: 1, xHeight: 1, glyphs, kerning: [] }, texture);
+  return { font, name, glyphOf: key => { const i = indexOf(key); return i >= 0 ? font.glyphs.get(0xE000 + i) || null : null; } };
+}
+
 const shapes = new WeakMap();           // a shell's closed solid, made once per shell
 const shapeOf = vox => { if (!shapes.has(vox)) shapes.set(vox, closeShape(solidFromCells(vox.cells, vox.g))); return shapes.get(vox); };
 
@@ -61,11 +73,14 @@ export function createTextLayer({ font, icons }, { depthTest = true, glyphs = 81
     object, font, belts: 0, hasIcon: key => !!icons.glyphOf(key),
     /** A camera-facing sign whose bottom middle stands on `at`. size = units per em; px = [min, max] size of an em on screen.
      *  lift: ems (of this sign) to raise it by, e.g. to clear an icon under it.  @returns handle with box { w, h } in ems */
-    addSign({ text: s, at, size, color = INK, plate = true, plateOpacity = 0.84, px = [0, 0], maxWidth = 13, maxLines = 2, lift = 0, halo = 0, weight = 0, upper = false, tracking = 0 }) {
-      const lay = layoutText(font, upper ? s.toUpperCase() : s, { maxWidth, maxLines, tracking }), H = lay.bounds[3] - lay.bounds[1], my = plate ? 0.36 : 0, dy = -lay.bounds[1] + my + lift;
+    addSign({ text: s, sub = '', at, size, color = INK, plate = true, plateOpacity = 0.84, px = [0, 0], maxWidth = 13, maxLines = 2, lift = 0, halo = 0, weight = 0, upper = false, tracking = 0 }) {
+      // sub: a second, smaller line under the name (key terms), on the same plate
+      const K = 0.6, sl = sub ? layoutText(font, sub, { maxWidth: maxWidth * 1.25 / K, maxLines: 1 }) : null, Hs = sl ? (sl.bounds[3] - sl.bounds[1]) * K + 0.26 : 0;
+      const lay = layoutText(font, upper ? s.toUpperCase() : s, { maxWidth, maxLines, tracking }), H = lay.bounds[3] - lay.bounds[1], my = plate ? 0.36 : 0, dy = -lay.bounds[1] + my + lift + Hs, W = Math.max(lay.bounds[2] - lay.bounds[0], sl ? (sl.bounds[2] - sl.bounds[0]) * K : 0);
       const id = text.add({ glyphs: shift(lay, dy), origin: at, right: [1, 0, 0], up: [0, 1, 0], size, mode: 'billboard', color, px, halo, haloColor: PLATE, weight, opacity: 0,
-        plate: plate ? [lay.bounds[0] - 0.5, lift, lay.bounds[2] + 0.5, lift + H + 2 * my] : null, plateColor: PLATE, plateOpacity });
-      dirty = true; return { t: [id], i: [], at, size, px, w: lay.bounds[2] - lay.bounds[0] + (plate ? 1 : 0), h: H + 2 * my, lift, on: false };
+        plate: plate ? [-W / 2 - 0.5, lift, W / 2 + 0.5, lift + H + 2 * my + Hs] : null, plateColor: PLATE, plateOpacity });
+      const ids = [id]; if (sl) ids.push(text.add({ glyphs: shift(sl, (my * 0.9 + lift) / K - sl.bounds[1]), origin: at, right: [1, 0, 0], up: [0, 1, 0], size: size * K, mode: 'billboard', color: '#aebfc9', px: [px[0] * K, px[1] * K], opacity: 0 }));
+      dirty = true; return { t: ids, i: [], at, size, px, w: W + (plate ? 1 : 0), h: H + 2 * my + Hs, lift, on: false, name: 1 };
     },
     /** An icon. key: any integer (the icon set maps it to a drawing). medallion: a dark disc behind it.
      *  Camera-facing and standing on `at` unless right / up are given (then it lies in that plane, centred on `at`).
@@ -106,18 +121,21 @@ export function createTextLayer({ font, icons }, { depthTest = true, glyphs = 81
       dirty = true; return h.t.length ? h : null;
     },
     /** A cube's four upright faces. show: 'title' | 'icon' | 'both' (icon from far, title from near: swap at distance `swap`). */
-    addCellTitle({ centre, side, text: s, icon = 0, show = 'title', swap = 1, color = INK, iconColor = INK }) {
-      if (show !== 'title' && !icons.glyphOf(icon)) show = 'title';            // nothing to draw for this cell: its title instead
+    addCellTitle({ centre, side, text: s, icon = 0, mono = '', show = 'title', swap = 1, color = INK, iconColor = INK }) {
+      // a cell without an icon shows a monogram (two initials) where the icon would be
+      const noIcon = show !== 'title' && !icons.glyphOf(icon), ml = noIcon && mono ? layoutInBox(font, mono, { width: side * 0.7, height: side * 0.5, maxLines: 1 }) : null;
+      if (noIcon && !ml) show = 'title';
       const h = { t: [], i: [], on: true }, lay = show !== 'icon' && s ? layoutInBox(font, s, { width: side * 0.86, height: side * 0.8, maxLines: 4, lineHeight: 1.12 }) : null;
       const tf = show === 'both' ? [swap * 0.85, swap * 1.15] : [0, 0], icf = show === 'both' ? [swap * 1.15, swap * 0.85] : null;
       for (const d of [0, 1, 4, 5]) { const n = DIRS[d], { right, up } = FACE_FRAME[d], o = centre.map((v, a) => v + n[a] * side * 0.505);
         if (lay) h.t.push(text.add({ glyphs: lay, origin: o, right, up, size: lay.size, mode: 'fixed', color, fade: tf, halo: 0.06, haloColor: PLATE, weight: 0.015 }));
-        if (show !== 'title') h.i.push(...api.addIcon({ key: icon, at: o, size: side * 0.62, color: iconColor, right, up, fade: icf }).i); }
+        if (show !== 'title' && ml) h.t.push(text.add({ glyphs: ml, origin: o, right, up, size: ml.size, mode: 'fixed', color: iconColor, fade: icf || [0, 0], weight: 0.03 }));
+        else if (show !== 'title') h.i.push(...api.addIcon({ key: icon, at: o, size: side * 0.62, color: iconColor, right, up, fade: icf }).i); }
       dirty = true; return h;
     },
     /** switch a label on or off (opacity; nothing is rebuilt) */
     show(h, on, opacity = 1) { if (!h || (h.on === on && h.opacity === opacity)) return; h.on = on; h.opacity = opacity; const o = on ? opacity : 0; for (const id of h.t) text.set(id, { opacity: o }); for (const id of h.i) ic.set(id, { opacity: o }); dirty = true; },
-    tint(h, color) { if (!h || h.color === color) return; h.color = color; for (const id of h.t) text.set(id, { color }); dirty = true; },
+    tint(h, color) { if (!h || h.color === color) return; h.color = color; text.set(h.t[0], { color }); dirty = true; },
     clear() { text.clear(); ic.clear(); dirty = true; },
     update(camera, heightPx) { if (dirty) { text.commit(); ic.commit(); dirty = false; } text.view(camera, heightPx); ic.view(camera, heightPx); },
     get stats() { const a = text.stats, b = ic.stats; return { glyphs: a.glyphs + b.glyphs, strings: a.strings + b.strings, bytes: a.glyphBytes + a.stringBytes + b.glyphBytes + b.stringBytes, draws: a.drawCalls + b.drawCalls }; },
@@ -150,7 +168,7 @@ export function declutter(labels, { camera, root, width, height, pxPerUnit, marg
     const x = (v.x + 1) / 2 * width, y = (1 - v.y) / 2 * height, w = h.w * em, hh = h.h * em, y1 = y - h.lift * em;
     L.rect = [x - w / 2 - margin, y1 - hh - margin, x + w / 2 + margin, y1 + margin]; if (L.rect[3] < top) continue;
     if (occluders && L.item >= 0 && L.priority >= 2 && hidden(L)) continue;
-    L.key = L.priority * 1e9 + dist * (h.on ? 0.8 : 1); cands.push(L);
+    L.key = L.priority * 1e9 + dist * (h.on ? 0.8 : 1) * (L.weight ?? 1); cands.push(L);        // aimed first, then nearer, then larger (weight < 1 for a fuller cluster)
   }
   cands.sort((a, b) => a.key - b.key);
   const kept = [];

@@ -32,7 +32,7 @@ export async function loadWorld(name) {
     c.p = new THREE.Vector3(...c.pos);
     c.long = (c.labels || []).filter((l, k, a) => l && a.indexOf(l) === k).join(' · ');       // until real names arrive: its three commonest labels
     c.region = containers[c.container] || null;
-    c.iconKey = top.dataset === 'openalex' ? c.topic : c.container * 7 + 3;    // OpenAlex: the icons track's pick for its majority topic; Wikipedia: a placeholder symbol per region
+    c.iconKey = c.id;                              // the icons track's pick for this cluster (by hierarchy sub id)
   });
   const nn = clusters.map(c => { let d = Infinity; for (const o of clusters) if (o !== c) d = Math.min(d, c.p.distanceTo(o.p)); return d; }).sort((a, b) => a - b);
   const noun = NOUN[top.dataset] || ['item', 'items'];
@@ -93,9 +93,11 @@ export function fieldColour(world, field, mode) {
 }
 export const domainOf = (world, field) => DOMAIN_OF[world.top.labelNames?.field?.[field]] || null;
 /** Linear RGB per cluster (top.json order). */
-export function palette(world, mode) {
+export function palette(world, mode, tint = true) {
   if (world.dataset !== 'openalex') mode = 'mono';
-  return world.clusters.map(c => fieldColour(world, c.field, mode));
+  // regions: every cluster of a region takes the same one of three quiet shades of its colour, so a region reads as a
+  // patch without a new hue (neighbouring regions can share a shade: it is a hint, not a map colouring)
+  return world.clusters.map(c => { const col = fieldColour(world, c.field, mode), k = tint ? [0.74, 1, 1.24][(c.container * 7 + (c.container >> 2)) % 3] : 1; return col.map(v => Math.min(1, v * k)); });
 }
 /** the legend of the palette in use: [[css colour, name], ...] */
 export function legend(world, mode) {
@@ -110,6 +112,12 @@ export async function loadNames(world) {
   if (!res.ok) throw new Error(`names.json: HTTP ${res.status}`);
   const j = await res.json(); world.names = j;
   world.clusters.forEach((c, i) => { const rec = j.clusters[i]; if (rec?.name) c.label = rec.name; c.blurb = rec?.description || ''; });
+  // the naming track's names (repacked by build_names.py): [name, long line, key terms] per region and per cluster, by hierarchy id
+  const real = await fetchGz(`${TEXT_ROOT}proto/names/${world.name}.json`).then(r => (r.ok ? r.json() : null), () => null);
+  if (!real) { console.warn('real names unavailable: placeholder names from labels'); return; }
+  world.containers.forEach((g, i) => { const n = real.top[i]; if (n?.[0]) { g.label = n[0]; g.long = n[1]; g.terms = n[2]; } });
+  world.clusters.forEach(c => { const n = real.sub[c.id]; if (n?.[0]) { c.label = n[0]; c.long = n[1]; c.terms = n[2]; } });
+  world.nameSource = 'names by the naming track';
 }
 
 /** Voxel shapes and the cuboid shrink-wrap shells (build_shapes.py, build_hull.py, run by the worlds track). */

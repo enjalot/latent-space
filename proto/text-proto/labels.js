@@ -30,20 +30,20 @@ export function createLabels({ world, items, state, assets }) {
     let topY = it.position[1] + r;
     if (it.vox) { let my = 0; for (let k = 1; k < it.vox.cells.length; k += 4) my = Math.max(my, it.vox.cells[k]); topY = it.position[1] + ((my + 1) / it.vox.g * 2 - 1) * it.size; }
     const at = [it.position[0], topY + r * 0.08, it.position[2]], P = new THREE.Vector3(...at);
-    const sign = (range, lift = 0) => { const h = signs.addSign({ text: name, at, size: r * 0.2, px: [11, 24], maxWidth: 12, maxLines: 2, lift });
-      const L = { handle: h, layer: signs, at: P, range, priority: 2, item: i }; labels.push(L); rec.labels.push(L); made.sign++; return L; };
+    const sign = (range, lift = 0, sub = '') => { const h = signs.addSign({ text: name, sub, at, size: r * 0.2, px: [11, 24], maxWidth: 12, maxLines: 2, lift });
+      const L = { handle: h, layer: signs, at: P, range, priority: 2, item: i, weight: 1 - 0.2 * (it.glow || 0) }; labels.push(L); rec.labels.push(L); made.sign++; return L; };
     if (mode === 'band') {
-      const h = near.addBand({ item: it, text: name, fade: [NEAR * r, NEAR * 1.25 * r] });
-      if (h) { rec.solid.push(h); made.band++; sign([NEAR * 1.05 * r, MID * r]); } else { made.bandFallback++; sign([0, MID * r]); }
+      sign([NEAR * 1.05 * r, MID * r]);                   // the belt itself is built only while you are near (see update)
     } else if (mode === 'face') {
       const h = near.addFaceName({ item: it, text: name, fade: [NEAR * 2 * r, NEAR * 2.4 * r] });
       if (h) { rec.solid.push(h); made.face++; sign([NEAR * 2.1 * r, MID * r]); } else { made.faceFallback++; sign([0, MID * r]); }
     } else if (mode === 'medallion') {
       const ih = signs.addIcon({ key: c.iconKey ?? c.index, at, size: r * 0.4, px: [22, 48], medallion: true, color: HOT });
-      if (!ih) { made.noIcon = (made.noIcon || 0) + 1; sign([0, MID * r]); return; }                 // no icon was picked for it: its name alone
+      if (!ih) { made.noIcon = (made.noIcon || 0) + 1; sign([0, MID * r], 0, state.terms ? c.terms || '' : ''); return; }                 // no icon was picked for it: its name alone
       const icon = { handle: ih, layer: signs, at: P, range: [0, MID * 1.5 * r], priority: 2, item: i }; labels.push(icon); rec.labels.push(icon); made.medallion++;
       const L = sign([0, NEAR * 1.6 * r], 3.3); L.priority = 3; L.after = icon;         // the name stands on the medallion (an icon em is twice a name em)
-    } else sign([0, MID * r]);
+    } else if (state.terms && c.terms) { sign([0, NEAR * 1.3 * r], 0, c.terms); sign([NEAR * 1.3 * r, MID * r]); }      // key terms only on the signs nearest you: two lines everywhere would crowd the mid distance
+    else sign([0, MID * r]);
   });
 
   // region labels: one per container of the hierarchy, over the middle of its clusters
@@ -57,18 +57,29 @@ export function createLabels({ world, items, state, assets }) {
   }
 
   let hot = -1, tick = 0, shown = 0, visible = true, wasInside = false;
+  // belts: only for the clusters you are near (inside 1.3 x the distance at which a belt shows, at most 40). The set is
+  // looked at twice a second; when it changes the belt layer is emptied and rebuilt (a few milliseconds), so leaving frees them.
+  let beltKey = '', beltTick = 0; const cl = new THREE.Vector3(), hiddenItems = new Set();
+  function belts(camera) {
+    object.updateWorldMatrix(true, false); object.worldToLocal(cl.copy(camera.position)); const list = [];
+    items.forEach((it, i) => { const d = Math.hypot(it.position[0] - cl.x, it.position[1] - cl.y, it.position[2] - cl.z); if (d < NEAR * 1.3 * it.reach && !hiddenItems.has(i)) list.push([d, i]); });
+    list.sort((a, b) => a[0] - b[0]); const ids = list.slice(0, 40).map(x => x[1]).sort((a, b) => a - b), key = ids.join(','); if (key === beltKey) return;
+    beltKey = key; near.clear(); made.band = 0;
+    for (const i of ids) { const it = items[i]; if (near.addBand({ item: it, text: it.cluster.label || '—', fade: [NEAR * it.reach, NEAR * 1.25 * it.reach] })) made.band++; }
+  }
   const setPriority = (i, p) => { if (i < 0) return; for (const L of byItem[i].labels) { L.priority = L.after ? p + 1 : p; signs.tint(L.handle, p < 2 ? HOT : INK); } };
   return {
     object, mode, made, regions, labels, get shown() { return shown; }, get stats() { const s = { glyphs: 0, strings: 0, bytes: 0, draws: 0, made }; for (const l of [near, signs, far]) { const a = l.stats; s.glyphs += a.glyphs; s.strings += a.strings; s.bytes += a.bytes; s.draws += a.draws; } return s; },
     /** the aimed cluster's sign wins its place over its neighbours and warms */
     setHot(i) { if (i === hot) return; setPriority(hot, 2); hot = i; setPriority(hot, 1); tick = 0; },
     /** a cluster that is being entered loses its outside text with its shell */
-    setHidden(i, v) { for (const L of byItem[i].labels) L.off = v; for (const h of byItem[i].solid) near.show(h, !v); tick = 0; },
+    setHidden(i, v) { for (const L of byItem[i].labels) L.off = v; for (const h of byItem[i].solid) near.show(h, !v); if (v) hiddenItems.add(i); else hiddenItems.delete(i); beltKey = ''; beltTick = 0; tick = 0; },
     setVisible(v) { visible = v; object.visible = v; },
     /** inside: you are in a cluster; only the name of what you aim at through its wall is shown */
     update(dt, camera, root, inside = false) {
       if (!visible) return;
       const H = innerHeight, pxPerUnit = H / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
+      if (mode === 'band' && beltTick-- <= 0) { beltTick = 30; belts(camera); }
       if (inside !== wasInside) { wasInside = inside; tick = 0; if (inside) for (const L of labels) L.layer.show(L.handle, false); }
       if (tick-- <= 0) { tick = 5; shown = declutter(inside ? labels.filter(L => hot >= 0 && L.item === hot) : labels, { camera, root: object, width: innerWidth, height: H, pxPerUnit, occluders: items }); }
       near.update(camera, H); signs.update(camera, H); far.update(camera, H);

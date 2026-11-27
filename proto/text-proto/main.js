@@ -15,9 +15,10 @@ import { createKnobs } from './knobs.js';
 import { createSheet } from './sheet.js';
 import { createCard } from './card.js';
 import { createShip } from './ship.js';
-import { loadTextAssets, loadIconSet } from './textlayer.js';
+import { loadTextAssets, loadBitmapIcons } from './textlayer.js';
 import { createTextSource } from './textsource.js';
 import { OUTSIDE } from './labels.js';
+import { shorten, distinctTerms, monogram } from './celltext.js';
 
 const $ = id => document.getElementById(id);
 const fmt = n => Number(n).toLocaleString('en-US');
@@ -96,15 +97,20 @@ async function loadAll(name) {
 try { ({ w: world, a: atlas, type: assets } = await loadAll(state.world)); }
 catch (err) { $('loading').textContent = `could not load ${state.world}: ${err.message}`; throw err; }
 const source = createTextSource(world);                  // titles and passages (the pack track's text tiles)
-// icons: OpenAlex has the icons track's picks per topic (repacked by build_icons.py; fetched only when an option draws
-// icons: a small atlas for the clusters, the full one for cells). Wikipedia has no picks yet: placeholder symbols.
-const ICONS = '/hunt-lab/data/text/proto/icons/', iconSet = { outside: null, inside: null };
-async function needIcons(where) {
-  if (world.dataset !== 'openalex' || iconSet[where]) return;
-  try { iconSet[where] = await loadIconSet(`${ICONS}${where === 'outside' ? 'openalex-clusters' : 'openalex-topics'}.json`, 'topic'); }
-  catch (err) { console.warn(`icons unavailable (${err.message}): placeholder symbols instead`); }
+// icons: the icons track's final picks on the real names, from its bitmap atlases, addressed through build_iconpicks.py's
+// small tables. Fetched only when an option draws icons: one 32 px atlas of every cluster's icon for the medallions
+// (drawn at 22 to 48 px), and per region a 64 px atlas of its cells' icons, on entering a cluster there.
+const ICONS = `/hunt-lab/data/text/icons/atlas/${world.dataset}/`, PICKS = `/hunt-lab/data/text/proto/iconpicks/${world.dataset}/`, iconSet = { outside: null }, regionIcons = new Map();
+const table = url => fetch(url).then(r => { if (!r.ok) throw new Error(`icon picks: HTTP ${r.status}`); return r.json(); });
+async function needIcons(where, top = -1) {
+  try {
+    if (where === 'outside') { if (!iconSet.outside) { const t = await table(PICKS + 'sub.json'); iconSet.outside = await loadBitmapIcons(ICONS + 'all/bitmap32.png', 32, id => t.icons[id] ?? -1, 'cluster icons'); } }
+    else if (!regionIcons.has(top)) { const t = await table(`${PICKS}region/${top}.json`); regionIcons.set(top, await loadBitmapIcons(`${ICONS}region/${top}/bitmap64.png`, 64, fine => t.icons[fine - t.start] ?? -1, `icons of region ${top}`)); }
+  } catch (err) { console.warn(`icons unavailable (${err.message}): monograms instead`); }
 }
-const assetsFor = where => ({ font: assets.font, icons: iconSet[where] || assets.icons });
+// no picked icon: nothing is drawn (a monogram or the name alone takes its place), never a symbol that means nothing
+const noIcons = { font: assets.icons.font, name: 'none', glyphOf: () => null };
+const assetsFor = (where, top = -1) => ({ font: assets.font, icons: (where === 'outside' ? iconSet.outside : regionIcons.get(top)) || noIcons });
 if (state.outside === 'medallion') await needIcons('outside');
 const noun = world.noun;                                 // ['work', 'works'] | ['passage', 'passages']
 
@@ -196,11 +202,13 @@ function enter(hit) {
   const scaleFor = () => Math.max(1.5, Math.max(state.spacing * 3.5, state.spacing * g / 2) / (hit.item.size * inner)), scale = scaleFor();
   roomSpan = 2 * scale * hit.item.size * inner;
   // names, icon keys and preview lines of its cells: one request, alongside the interior (and the icon atlas, the first time icons are wanted)
-  const texts = Promise.all([source.cells(c), world.dataset === 'openalex' ? source.topicIds() : null, state.cells !== 'title' ? needIcons('inside') : null]).then(([tx, topicId]) => ({ ...tx, topicId }));
+  const texts = Promise.all([source.cells(c), state.cells !== 'title' ? needIcons('inside', c.container) : null]).then(([tx]) => tx);
   texts.catch(err => console.warn(`text of ${c.label} unavailable`, err.message));
-  const build = () => createCell({ world, cluster: c, knobs: state, round, inner, shell, assets: () => assetsFor('inside') }).then(made => { texts.then(tx => {
-    // a cell's icon: OpenAlex, the pick for the topic it is named after; Wikipedia, a placeholder symbol per fine node
-    made.texts = { ...tx, icon: world.dataset === 'openalex' ? l => tx.topicId.get(tx.name(l)) ?? -1 : l => (made.leaves[l].fine ?? l) * 5 + 1 };
+  const build = () => createCell({ world, cluster: c, knobs: state, round, inner, shell, assets: () => assetsFor('inside', c.container) }).then(made => { texts.then(tx => {
+    // a cell's own line (celltext.js), its monogram (drawn when its fine node's pick is marked fallback), and its icon key: its fine node
+    const terms = distinctTerms(made.leaves, tx.preview, tx.name);
+    made.texts = { ...tx, term: l => terms[l], mono: l => monogram(tx.name(l)), icon: l => made.leaves[l].fine ?? -1,
+      face: l => (state.celltext === 'term' ? [tx.name(l), terms[l]].filter(Boolean).join(': ') : shorten(tx.preview(l)[0]) || tx.name(l)) };
     made.setTexts(made.texts); hover.dirty = true; if (cell === made) syncCard(); }, () => {}); return made; });
   live = { scaleFor, build, span: s => 2 * s * hit.item.size * inner };
   savedPose = { position: camera.position.clone(), quaternion: camera.quaternion.clone() };
@@ -282,12 +290,12 @@ function syncCard() {
 // ---- knob reactions ----------------------------------------------------------------------------------------------
 knobs.onChange((key) => {
   if (key === 'world') { $('loading').textContent = `travelling to ${BUNDLE_SHORT[state.world] || state.world}…`; $('loading').classList.remove('gone'); setTimeout(() => location.reload(), 60); return; }
-  if (['shape', 'spread', 'size', 'sizing', 'gap', 'layout', 'spacer', 'expand', 'palette', 'outside', 'regions'].includes(key)) {
-    if (key === 'outside' && state.outside === 'medallion' && world.dataset === 'openalex' && !iconSet.outside) { needIcons('outside').then(() => { if (transition) topDirty = true; else buildTop(); }); return; }
+  if (['shape', 'spread', 'size', 'sizing', 'gap', 'layout', 'spacer', 'expand', 'palette', 'outside', 'regions', 'terms', 'tint'].includes(key)) {
+    if (key === 'outside' && state.outside === 'medallion' && !iconSet.outside) { needIcons('outside').then(() => { if (transition) topDirty = true; else buildTop(); }); return; }
     if (transition) { topDirty = true; toast('the outside changes once you are back out'); } else buildTop();
     if (key === 'palette') setCrumb();
   }
-  if (key === 'cells') { const c0 = cell; (state.cells !== 'title' ? needIcons('inside') : Promise.resolve()).then(() => { if (cell === c0) cell?.setTexts(); }); }
+  if (key === 'cells' || key === 'celltext') { const c0 = cell; (c0 && state.cells !== 'title' ? needIcons('inside', c0.cluster.container) : Promise.resolve()).then(() => { if (cell === c0) cell?.setTexts(); }); }
   if (['rim', 'glow', 'lines', 'glass'].includes(key)) { top.applyKnobs(); hover.dirty = true; if (key === 'lines') top.setAim(hover.global); }
   if (key === 'pointSize') { cell?.setPointSize(); hover.dirty = true; }
   if (key === 'draw') stage.setMood(stage.mood.value);

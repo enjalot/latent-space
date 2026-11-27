@@ -85,7 +85,7 @@ export async function createCell({ world, cluster, knobs, inner: INNER = 0.86, s
     texts = createTextLayer(assets(), { depthTest: true, glyphs: 16384, strings: 1024 });
     const show = { icon: 'icon', title: 'title', both: 'both' }[knobs.cells] || 'both', k = uGrow.value;
     for (let l = 0; l < L; l++) { const s = cubeSide[l] * k;
-      handles.push(texts.addCellTitle({ centre: [positions[l * 3], positions[l * 3 + 1], positions[l * 3 + 2]], side: s, text: info.name(l) || '', icon: info.icon(l), show, swap: s * 11, color: INK, iconColor: INK })); }
+      handles.push(texts.addCellTitle({ centre: [positions[l * 3], positions[l * 3 + 1], positions[l * 3 + 2]], side: s, text: (info.face ? info.face(l) : info.name(l)) || '', icon: info.icon(l), mono: info.mono ? info.mono(l) : '', show, swap: s * 11, color: INK, iconColor: INK })); }
     extras.add(texts.object);
   }
 

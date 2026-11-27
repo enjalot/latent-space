@@ -33,7 +33,7 @@ export function createTop({ world, atlas, state, assets, onError }) {
   const meanR = Math.cbrt(world.clusters.reduce((a, c) => a + 4.19 * c.radius ** 3, 0) / world.clusters.length / 4.19);
   const perImage = world.clusters.reduce((a, c) => a + 4.19 * c.radius ** 3, 0) / world.clusters.reduce((a, c) => a + c.count, 0);
   const dust = state.wild === 'dust';
-  const colors = palette(world, state.palette), mono = state.palette === 'mono';
+  const colors = palette(world, state.palette, state.tint !== false), mono = state.palette === 'mono';
   const most = Math.max(...world.clusters.map(c => c.count));
   // one factory for every shape layer, so hulls and the instanced shapes are interchangeable below
   const fogScale = { value: 1 };        // > 1 while you are inside a cluster, so the clusters beyond its walls are not lost in the room's fog
