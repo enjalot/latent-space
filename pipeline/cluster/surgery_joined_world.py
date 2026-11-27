@@ -1,6 +1,6 @@
 """surgery-r5-joined-e3dbal-flat: the local-surgery R5 world with the arrivals that joined existing rooms put in those rooms.
 
-  python surgery_joined_world.py [--workers 16]
+  python surgery_joined_world.py [--src <surgery world>] [--dst <new world>] [--state <end state dir>] [--workers 16]
 
 The other session's world (surgery-r5-seq-e3dbal-flat, read only here) holds the 899,343 arriving images that formed new
 rooms and leaves out the 44,048 that the update placed in rooms the map already had: its 1,805 original clusters are
@@ -26,7 +26,7 @@ import numpy as np
 S = Path('/data2/latent-basemap-research/local-surgery-20261123'); D = S / 'r5' / 'forward_end_state'; T = S / 't0_monet19m'
 ROOT = Path('/data2/hunt-lab/cluster'); AUX = ROOT / 'proto-aux'; SRC = 'surgery-r5-seq-e3dbal-flat'; DST = 'surgery-r5-joined-e3dbal-flat'
 E3 = ROOT / 'work' / 'e3w' / 'dbal'; M = Path('/data2/latent-basemap-research/ruler-20261109/m/hunt-monet'); SHARD = 65528
-sys.path.insert(0, '/home/enjalot/code/latent-hunt-lab-surgery/pipeline/cluster')
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 
 def log(*a):
@@ -44,7 +44,7 @@ def main(workers):
     import gzip
     import pyarrow.parquet as pq
     from PIL import Image
-    from r4_d4_seq_hunt_world import DS_CONFIG
+    from surgery_datasets import DS_CONFIG
     t = time.monotonic(); W = ROOT / DST; assert not (W / 'top.json').exists(), f'{DST} exists: nothing is overwritten'
     man = json.loads((D / 'arrival_manifest.json').read_text()); K0 = man['n_monet_rooms']; N0 = man['n_monet_rows']
     rr = np.load(D / 'row_room_arrivals.i32.npy'); c0 = np.load(D / 'c0_arrivals.i32.npy'); pos = np.load(D / 'pos_arrivals.f32.npy')
@@ -132,4 +132,10 @@ def main(workers):
 
 
 if __name__ == '__main__':
-    main(int(sys.argv[sys.argv.index('--workers') + 1]) if '--workers' in sys.argv else 16)
+    import argparse
+    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    ap.add_argument('--src', default=SRC, help='the surgery world to start from (new rooms only)'); ap.add_argument('--dst', default=DST, help='the world to write')
+    ap.add_argument('--state', default=str(D), help="the campaign run's end state (arrival_manifest.json, row_room_arrivals, c0_arrivals, pos_arrivals)")
+    ap.add_argument('--workers', type=int, default=16); a = ap.parse_args()
+    SRC, DST, D = a.src, a.dst, Path(a.state)
+    main(a.workers)

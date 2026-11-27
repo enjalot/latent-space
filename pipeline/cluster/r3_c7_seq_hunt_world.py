@@ -44,9 +44,9 @@ from PIL import Image
 from scipy.spatial import cKDTree
 
 sys.path.insert(0, '/home/enjalot/code/latent-basemap')
-sys.path.insert(0, '/home/enjalot/code/latent-hunt-lab-surgery/pipeline/cluster')
-sys.path.insert(0, '/home/enjalot/code/latent-hunt-lab-surgery/pipeline/naming')
-sys.path.insert(0, '/home/enjalot/code/latent-hunt-lab-surgery/proto/cluster')
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'naming'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'proto' / 'cluster'))
 
 from r2_b6_bl_hunt_world import (
     AUX,
