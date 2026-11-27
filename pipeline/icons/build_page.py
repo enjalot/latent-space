@@ -112,5 +112,25 @@ def main():
     (SITE / 'data/page.json').write_text(json.dumps(page, separators=(',', ':'))); print('page.json', (SITE / 'data/page.json').stat().st_size, 'bytes;', len(icons), 'icon outlines', file=sys.stderr)
 
 
+def real_names():
+    """data/names.json: the picks on the naming track's final names (both datasets): scores, atlas sizes, 48 panel nodes a level."""
+    import names as N
+    out = dict(datasets={}, icons=[]); index = {}
+    def ix(i):
+        if i not in index: r = draw.record(i); index[i] = len(out['icons']); out['icons'].append(dict(name=r['name'], src=SRCNAME.get(r['source'], r['source']), d=draw.path(i)))
+        return index[i]
+    for ds in ('openalex', 'wikipedia'):
+        fin = ROOT / 'final' / ds
+        if not (fin / 'scores.json').exists(): continue
+        D = dict(scores=json.loads((fin / 'scores.json').read_text()), sizes={k: v for k, v in json.loads((ROOT / 'atlas' / ds / 'sizes.json').read_text()).items() if k != 'region'}, levels={}, meta={})
+        D['sizes']['region'] = {k: v for k, v in json.loads((ROOT / 'atlas' / ds / 'sizes.json').read_text())['region'].items() if k != 'per_region'}
+        for lv in N.LEVELS:
+            pk = json.loads((fin / f'picks.{lv}.json').read_text()); P = pk['picks']; J = json.loads((fin / f'judge.{lv}.json').read_text()); recs = N.read(N.NAMING / ds / 'final', lv); D['meta'][lv] = pk['meta']
+            D['levels'][lv] = [dict(name=recs[i]['name'], long=recs[i].get('long') or '', hints=N.clean_hints(recs[i]), i=ix(P[str(i)]['icon']), method=P[str(i)]['method'], score=P[str(i)]['score'], fb=P[str(i)]['fallback'],
+                                    rel=J['relevance'].get(str(i), -1), seen=J['seen'].get(str(i), -1)) for i in J['panel'][:48]]
+        out['datasets'][ds] = D
+    (SITE / 'data/names.json').write_text(json.dumps(out, separators=(',', ':'))); print('names.json', (SITE / 'data/names.json').stat().st_size, file=sys.stderr)
+
+
 if __name__ == '__main__':
-    main()
+    main(); real_names()

@@ -75,6 +75,28 @@ def bitmap(ids, outdir, px):
     im.save(outdir / f'bitmap{px}.png', optimize=True); return rects, im.size
 
 
+def credit(ids):
+    a = {}
+    for i in ids:
+        r = draw.record(i)
+        if r['source'] == 'game-icons' and r['licence'] != 'CC0-1.0': a[r['author']] = a.get(r['author'], 0) + 1
+    srcs = {draw.record(i)['source'] for i in ids}; parts = []
+    if a: parts.append('Icons from game-icons.net, CC BY 3.0, by ' + ', '.join(k for k, _ in sorted(a.items(), key=lambda kv: -kv[1])) + '.')
+    if 'noto' in srcs: parts.append('Noto Emoji, (c) Google, SIL Open Font License 1.1.')
+    if 'material' in srcs: parts.append('Material Symbols, (c) Google, Apache License 2.0.')
+    return ' '.join(parts)
+
+
+def build_bitmaps(ids, outdir):
+    """Bitmap atlases only (64 and 32 px) with a manifest: the light form, for per-region fetches."""
+    outdir = Path(outdir); outdir.mkdir(parents=True, exist_ok=True); r32, s32 = bitmap(ids, outdir, 32); r64, s64 = bitmap(ids, outdir, 64); icons = {}
+    for i, icon in enumerate(ids):
+        r = draw.record(icon); icons[icon] = dict(i=i, name=r['name'], source=r['source'], licence=r['licence'], author=r.get('author'), b32=r32[i], b64=r64[i])
+    meta = dict(count=len(ids), bitmap32=dict(file='bitmap32.png', size=list(s32), cell=32, bytes=(outdir / 'bitmap32.png').stat().st_size), bitmap64=dict(file='bitmap64.png', size=list(s64), cell=64, bytes=(outdir / 'bitmap64.png').stat().st_size),
+                credit=credit(ids), uv_origin='top-left, pixels; divide by size for 0..1')
+    (outdir / 'manifest.json').write_text(json.dumps(dict(meta=meta, icons=icons))); return meta
+
+
 def build(ids, outdir, size=40, rng=6):
     from PIL import Image
     outdir = Path(outdir); outdir.mkdir(parents=True, exist_ok=True); build_font(ids, outdir / 'icons.ttf')
@@ -90,7 +112,7 @@ def build(ids, outdir, size=40, rng=6):
                            msdf=[c['x'], c['y'], c['width'], c['height']] if c else None, plane=plane, b32=r32[i], b64=r64[i])
     meta = dict(count=len(ids), msdf=dict(file='msdf.png', size=[im.width, im.height], em_px=size, distance_range_px=rng, channels='RGB, median of three = signed distance, 0.5 = edge', bytes=(outdir / 'msdf.png').stat().st_size),
                 bitmap32=dict(file='bitmap32.png', size=list(s32), cell=32, bytes=(outdir / 'bitmap32.png').stat().st_size), bitmap64=dict(file='bitmap64.png', size=list(s64), cell=64, bytes=(outdir / 'bitmap64.png').stat().st_size),
-                font=dict(file='icons.ttf', units_per_em=1000, bytes=(outdir / 'icons.ttf').stat().st_size), missing_in_msdf=missing, uv_origin='top-left, pixels; divide by size for 0..1')
+                font=dict(file='icons.ttf', units_per_em=1000, bytes=(outdir / 'icons.ttf').stat().st_size), missing_in_msdf=missing, credit=credit(ids), uv_origin='top-left, pixels; divide by size for 0..1')
     for f in ('charset.txt', 'msdf-bmfont.json'): (outdir / f).unlink(missing_ok=True)
     (outdir / 'manifest.json').write_text(json.dumps(dict(meta=meta, icons=icons))); return meta
 

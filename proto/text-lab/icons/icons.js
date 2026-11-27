@@ -7,8 +7,8 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 const INK = '#efe6d2', DIM = '#a9a394', AMBER = '#f6c98b';
 const DOM = { Physical: '#7fa6c9', Life: '#8fb58a', Health: '#d98f7a', Social: '#c9a45c' };   // the only four hues on the page besides ink and amber
 const PER_PAGE = 6;
-const state = { level: 'l1', filter: 'all', page: 0, arm: 'dedupe.pool', atlas: 'msdf', turn: 35 };
-let D, manifest;
+const state = { rds: 'openalex', rlv: 'sub', level: 'l1', filter: 'all', page: 0, arm: 'dedupe.pool', atlas: 'msdf', turn: 35 };
+let D, manifest, R;
 
 const icon = (i, px, color = INK) => i == null || i < 0 ? '' : `<svg viewBox="0 0 1000 1000" width="${px}" height="${px}" aria-hidden="true"><path fill="${color}" d="${D.icons[i].d}"/></svg>`;
 const pct = v => v == null ? '' : Math.round(100 * v) + '%';
@@ -117,6 +117,24 @@ function renderStatic() {
 }
 const kb = b => b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.round(b / 1024) + ' KB';
 
+// ---------- real names ----------
+function renderReal() {
+  if (!R) return;
+  const LV = { top: 'containers', sub: 'sub-containers', fine: 'fine nodes' }, rows = [];
+  for (const [ds, X] of Object.entries(R.datasets)) for (const lv of ['top', 'sub', 'fine']) {
+    const s = X.scores[lv], m = X.meta[lv];
+    rows.push(`<tr class="${ds === state.rds && lv === state.rlv ? 'best' : ''}"><td>${ds} · ${LV[lv]}</td><td>${s.nodes.toLocaleString()}</td><td>${(m.by_method.model || 0).toLocaleString()} / ${((m.by_method.hint || 0) + (m.by_method['name match'] || 0)).toLocaleString()}</td><td>${s.panel}</td><td>${pct(s.coverage)}</td><td>${s.relevance}</td><td>${pct(m.collided_with_a_sibling_before / m.nodes)}</td><td>${pct(s.differs_all)}</td><td>${s.distinct_icons_all.toLocaleString()}</td><td>${pct(s.seen_sibling)} (${s.seen_n})</td><td>${s.model.seen_n ? pct(s.model.seen_sibling) + ' (' + s.model.seen_n + ')' : ''}</td><td>${s.hint.seen_n ? pct(s.hint.seen_sibling) + ' (' + s.hint.seen_n + ')' : ''}</td><td>${pct(s.fallback_all)}</td></tr>`);
+  }
+  $('#real-table').innerHTML = `<tr><th>dataset · level</th><th>nodes</th><th>picked by model / by hint</th><th>panel N</th><th>relevant icon</th><th>relevance 0–3</th><th>collided before de-duplication</th><th>differs from 5 nearest siblings (all nodes)</th><th>distinct icons</th><th>guessed from the drawing vs 4 siblings</th><th>… model picks</th><th>… hint picks</th><th>marked fallback</th></tr>` + rows.join('');
+  $('#real-atlas').innerHTML = `<tr><th>atlas</th><th>icons</th><th>bitmap 64</th><th>bitmap 32</th><th>distance field</th><th>manifest (gzip)</th><th>containers-only: 64 / 32</th><th>one container's region, median (largest): 64</th><th>… 32, median</th></tr>` +
+    Object.entries(R.datasets).map(([ds, X]) => { const a = X.sizes.all, t = X.sizes.top, g = X.sizes.region; return `<tr><td>${ds}, whole dataset</td><td>${a.icons.toLocaleString()}</td><td>${kb(a.bitmap64)}</td><td>${kb(a.bitmap32)}</td><td>${kb(a.msdf)}</td><td>${kb(a.manifest)} (${kb(a.manifest_gz)})</td><td>${kb(t.bitmap64)} / ${kb(t.bitmap32)} · ${t.icons} icons</td><td>${kb(g.bitmap64_median)} (${kb(g.bitmap64_max)}) · ${g.icons_median} icons</td><td>${kb(g.bitmap32_median)}</td></tr>`; }).join('');
+  $('#real-note').textContent = `Icons for every node of the worlds track's hierarchy, from the naming track's final names. Containers and OpenAlex sub-containers were picked by the model from a shortlist built from the name's icon_hint words; the budget ran out after the 180 largest Wikipedia sub-containers, so the other 1,672 and every fine node use the free hint match (the hint word matched to an icon name). Siblings are de-duplicated at every level. Scores are on a fixed panel (every container; about 300 sub-containers and 300 fine nodes as whole families); "guessed" = the judge sees the drawing and five sibling names, chance 20%. Below: the first 48 panel nodes of the dataset and level chosen in the bar; a dot is filled when the judge guessed it, a dashed frame marks a fallback pick.`;
+  const X = R.datasets[state.rds]; if (!X) return;
+  const ic = (i, px) => `<svg viewBox="0 0 1000 1000" width="${px}" height="${px}" aria-hidden="true"><path fill="${INK}" d="${R.icons[i].d}"/></svg>`;
+  const items = X.levels[state.rlv];
+  $('#real-grid').innerHTML = items.map(n => `<div class="rn${n.fb ? ' fb' : ''}"><div class="ic">${ic(n.i, 44)}</div><div class="tx"><b>${esc(n.name)}</b><span>${esc(n.long)}</span><span>hints: ${esc(n.hints.join(', '))}</span><span><i>${n.seen === 1 ? '●' : n.seen === 0 ? '○' : ' '}</i> ${esc(R.icons[n.i].name)} · ${esc(n.method)} · ${n.rel >= 0 ? n.rel + '/3' : ''}</span></div></div>`).join('') + '<div class="rn" style="visibility:hidden"></div>'.repeat(Math.max(0, 48 - items.length));
+}
+
 // ---------- WebGL ----------
 const VERT = `varying vec2 vUv; uniform vec4 rect; void main(){ vUv = vec2(rect.x + uv.x * rect.z, rect.y + (1.0 - uv.y) * rect.w); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 const FRAG = `precision highp float; varying vec2 vUv; uniform sampler2D map; uniform float mode; uniform float pxRange; uniform vec2 texSize; uniform vec3 color;
@@ -194,13 +212,16 @@ function worldPanel() {
 
 // ---------- wiring ----------
 function sync() {
-  for (const k of ['level', 'filter', 'atlas']) $$(`[data-${k}]`).forEach(b => b.setAttribute('aria-pressed', String(b.dataset[k] === state[k])));
+  for (const k of ['level', 'filter', 'atlas', 'rds', 'rlv']) $$(`[data-${k}]`).forEach(b => b.setAttribute('aria-pressed', String(b.dataset[k] === state[k])));
   $('#turn-v').textContent = state.turn + '°'; $('#arm').value = state.arm;
 }
 async function main() {
   D = await (await fetch('data/page.json')).json(); manifest = await (await fetch(`atlas/${D.atlas.shown}/manifest.json`)).json();
   $('#arm').innerHTML = D.methodArms.concat(D.srcArms).map(([a]) => `<option value="${a}">${esc(D.armLabels[a] || a)}</option>`).join('');
   for (const k of ['level', 'filter', 'atlas']) $$(`[data-${k}]`).forEach(b => b.addEventListener('click', () => { state[k] = b.dataset[k]; if (k !== 'atlas') { state.page = 0; renderCards(); renderScores(); } else world.apply(); sync(); }));
+  for (const k of ['rds', 'rlv']) $$(`[data-${k}]`).forEach(b => b.addEventListener('click', () => { state[k] = b.dataset[k]; renderReal(); sync(); }));
+  try { R = await (await fetch('data/names.json')).json(); } catch (e) { R = null; }
+  renderReal();
   $('#prev').addEventListener('click', () => { state.page = Math.max(0, state.page - 1); renderCards(); });
   $('#next').addEventListener('click', () => { state.page++; renderCards(); });
   $('#arm').addEventListener('change', e => { state.arm = e.target.value; renderCards(); renderScores(); });

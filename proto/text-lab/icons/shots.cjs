@@ -15,7 +15,8 @@ const URL = process.env.ICONS_URL || 'http://gsv.local:8800/hunt-lab/text-lab/ic
   // layout shift check: the positions of the bar's controls and of the first card before and after changing every control
   const boxes = () => page.evaluate(() => [...document.querySelectorAll('#bar .group, #grid .card:nth-child(1), #grid .card:nth-child(4), #scores, #world')].map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top + scrollY), Math.round(r.width), Math.round(r.height)]; }));
   await page.evaluate(() => scrollTo(0, 0)); const before = await boxes();
-  await shot('01-top'); await shot('02-cards-l1', '#grid');
+  await shot('01-top'); await shot('18-real-openalex-sub', '#real-grid'); await shot('19-real-tables', '.tablebox.real'); await page.click('[data-rds="wikipedia"]'); await page.click('[data-rlv="fine"]'); await page.waitForTimeout(300); await shot('20-real-wikipedia-fine', '#real-grid'); await page.click('[data-rlv="top"]'); await page.waitForTimeout(300); await shot('21-real-wikipedia-top', '#real-grid');
+  await shot('02-cards-l1', '#grid');
   await page.click('[data-level="l2"]'); await page.waitForTimeout(300); await shot('03-cards-l2', '#grid');
   await page.click('[data-filter="abstract"]'); await page.waitForTimeout(300); await shot('04-cards-l2-abstract', '#grid');
   await page.selectOption('#arm', 'pair-field.pool'); await page.waitForTimeout(300); await shot('05-cards-l2-pairs', '#grid');

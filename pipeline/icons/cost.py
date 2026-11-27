@@ -12,7 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'naming'))
 import llm  # noqa: E402
 
-DIR = Path('/data2/hunt-lab/text/icons/llm'); CAP = 4.0; STOP_AT = 3.85; MODEL = 'anthropic/claude-haiku-5.5'
+DIR = Path('/data2/hunt-lab/text/icons/llm'); CAP = 4.0; STOP_AT = 3.95; MODEL = 'anthropic/claude-haiku-5.5'
 PRICE_IN, PRICE_OUT = 1.0e-6, 5.0e-6   # only used if the provider does not report a cost
 _lock = threading.Lock()
 

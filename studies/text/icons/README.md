@@ -130,15 +130,38 @@ bars, word shape and contents need about 50 px and say "how mixed" more than "wh
   cube the 32 px bitmap blurs, the 64 px bitmap holds, the distance field stays sharp at any size. Tilted 55° all
   three read. Fine line icons (Material outlines) fade below 16 px; solid silhouettes (game-icons) survive.
 
+## Rerun on the naming track's final names (both datasets, later on 2026-11-27)
+
+Picks for every node of both hierarchies: `gsv:/data2/hunt-lab/text/icons/final/<dataset>/picks.{top,sub,fine}.json`
+(README and `READY` there), atlases `gsv:/data2/hunt-lab/text/icons/atlas/<dataset>/{all,top,region/<top id>}/`.
+Commands: `names.py picks <dataset>`, `names.py judge <dataset>`, `final.py atlas <dataset>`.
+
+| level | nodes | by model / by hint | panel N | relevant icon | collided before de-duplication | differs from 5 nearest siblings | distinct icons | guessed from the drawing vs 4 siblings | fallback nodes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| OpenAlex containers | 139 | 138 / 1 | 139 | 84% | 17% | 99% | 124 | 83% | 1 |
+| OpenAlex sub-containers | 1,662 | 1,662 / 0 | 303 | 67% | 31% | 97% | 811 | 71% | 53 |
+| OpenAlex fine | 31,445 | 0 / 31,445 | 308 | 33% | 48% | 94% | 1,851 | 47% | 598 |
+| Wikipedia containers | 143 | 143 / 0 | 143 | 82% | 24% | 99% | 127 | 76% | 3 |
+| Wikipedia sub-containers | 1,852 | 180 / 1,672 | 311 | 63% | 49% | 96% | 618 | 61% (model 73%, n=30; hint 60%, n=281) | 28 |
+| Wikipedia fine | 15,055 | 0 / 15,055 | 307 | 36% | 44% | 97% | 1,570 | 50% | 164 |
+
+- The model was used where the money reached: all containers, all OpenAlex sub-containers, the 180 largest Wikipedia
+  sub-containers. Everything else is the free hint match. `method` is recorded in every pick.
+- **Fine-level icons are weak**: a third are rated relevant and about half are guessed among siblings. The limit is
+  the hint words, which are generic at this depth ("gavel, book, lightbulb" for three different Senate nodes); a hint
+  matched perfectly (cosine 1.0) is still guessed only 51% of the time. The `fallback` flag (1 to 2% of fine nodes) only
+  catches hints with no close icon, not generic ones. Treat a fine cell's icon as a hint of subject beside the name,
+  not as an identifier.
+- "Differs" is under 100% after de-duplication because nearest-sibling lists are not symmetric.
+- The name-based guess test was not rerun (it costs more per question than the drawing test); numbers above are from drawings.
+- Atlas sizes at 64 px / 32 px: OpenAlex 1.17 MB / 524 KB for 2,432 icons; Wikipedia 910 KB / 403 KB for 1,803.
+  Both are over 500 KB at 64 px, so they are also split: containers-only atlas about 120 KB / 52 KB, and one atlas per
+  container (median 44 KB / 19 KB on OpenAlex, 26 KB / 12 KB on Wikipedia; largest 85 KB). Distance field for
+  comparison: 5.10 MB and 3.92 MB.
+
 ## Not done / not checked
 
-- Naming-track final names did not exist by the end of the run (`/data2/hunt-lab/text/naming/<dataset>/final/`);
-  the rerun is one command: `HF_HOME=/data/hf python pipeline/icons/names.py <dataset> <final dir> --llm top,sub`,
-  then `final.py atlas` adapted to those picks. $0.59 of budget is left: enough for OpenAlex containers +
-  sub-containers by model (about $0.27); fine nodes would use the hint match (no cost) unless more budget is given
-  (31,445 fine nodes by model: about $4.70).
-- Wikipedia: no clusters with names yet, so nothing was run on it; the Wikipedia vital-1,000 probe is the only
-  general-knowledge evidence (pool matches 86%).
+- Model picks for 1,672 Wikipedia sub-containers and for all fine nodes (about $7 more at the measured price).
 - The judge is the same model family as the picker. No human guessability test.
 - Pairs and the no-drawing previews were not judged from drawings.
 - Real GPU rendering not checked (software GL only).

@@ -52,3 +52,10 @@ tr.best td { color: var(--amber); } td .bar { display: inline-block; height: 7px
 #scores-note, #fails-note { height: 9.4em; overflow: auto; }
 #fail-grid { height: 430px; overflow: hidden; }
 .fail .tx .t1 { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tablebox.real { height: 262px; margin-bottom: 14px; } .tablebox.real2 { height: 150px; margin-bottom: 14px; }
+#real-note { height: 7.8em; overflow: auto; }
+#real-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(226px, 1fr)); gap: 8px; height: 760px; overflow: auto; align-content: start; }
+.rn { display: flex; gap: 9px; height: 86px; padding: 8px 9px; border: 1px solid var(--edge); border-radius: 8px; background: var(--panel); overflow: hidden; }
+.rn .ic { flex: none; width: 56px; height: 56px; background: #0c111b; border-radius: 4px; display: grid; place-items: center; } .rn.fb .ic { outline: 1px dashed var(--dim); }
+.rn .tx { min-width: 0; font-size: 11.5px; line-height: 1.3; color: var(--dim); } .rn .tx b { display: block; color: var(--ink); font-weight: normal; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rn .tx span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .rn .tx i { font-style: normal; color: var(--amber); }

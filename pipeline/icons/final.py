@@ -87,6 +87,35 @@ def atlases():
     out['reuse'] = reuse; (FIN / 'reuse.json').write_text(json.dumps(out, indent=1)); print(json.dumps(reuse, indent=1))
 
 
+def atlases_names(dataset):
+    """Atlases for the picks on the naming track's final names (final/<dataset>/picks.<level>.json), and nothing else.
+      atlas/<dataset>/all/           every icon the dataset uses: bitmap64, bitmap32, distance field, font, manifest
+      atlas/<dataset>/top/           only the icons of the top-level containers (what is seen from afar): bitmaps + manifest
+      atlas/<dataset>/region/<top>/  the icons of one container's sub-containers and fine nodes: bitmaps + manifest
+      atlas/<dataset>/sizes.json     byte counts of all of the above"""
+    import names as N
+    P = {lv: json.loads((FIN / dataset / f'picks.{lv}.json').read_text())['picks'] for lv in ('top', 'sub', 'fine')}
+    recs = {lv: N.read(N.NAMING / dataset / 'final', lv) for lv in ('sub', 'fine')}
+    def order(pairs):
+        c = Counter(pairs); return [i for i, _ in c.most_common()]
+    out = ROOT / 'atlas' / dataset; allids = order([v['icon'] for lv in P for v in P[lv].values()] + [v['modifier'] for lv in ('top', 'sub') for v in P[lv].values() if v.get('modifier')])
+    m = atlas.build(allids, out / 'all'); man = (out / 'all/manifest.json').read_bytes()
+    sizes = dict(dataset=dataset, uses={lv: len(P[lv]) for lv in P}, all=dict(icons=len(allids), bitmap64=m['bitmap64']['bytes'], bitmap32=m['bitmap32']['bytes'], msdf=m['msdf']['bytes'], msdf_px=m['msdf']['size'][0], font=m['font']['bytes'],
+                                                                              manifest=len(man), manifest_gz=len(gzip.compress(man))))
+    t = atlas.build_bitmaps(order([v['icon'] for v in P['top'].values()] + [v['modifier'] for v in P['top'].values() if v.get('modifier')]), out / 'top')
+    sizes['top'] = dict(icons=t['count'], bitmap64=t['bitmap64']['bytes'], bitmap32=t['bitmap32']['bytes'], manifest=(out / 'top/manifest.json').stat().st_size)
+    by = {}
+    for k, v in P['sub'].items(): by.setdefault(recs['sub'][int(k)]['parent'], []).extend([v['icon']] + ([v['modifier']] if v.get('modifier') else []))
+    for k, v in P['fine'].items(): by.setdefault(recs['sub'][recs['fine'][int(k)]['parent']]['parent'], []).append(v['icon'])
+    reg = {}
+    for top, il in sorted(by.items()):
+        r = atlas.build_bitmaps(order(il), out / 'region' / str(top)); reg[str(top)] = dict(icons=r['count'], bitmap64=r['bitmap64']['bytes'], bitmap32=r['bitmap32']['bytes'], manifest=(out / 'region' / str(top) / 'manifest.json').stat().st_size)
+    b = sorted(x['bitmap64'] for x in reg.values()); n = sorted(x['icons'] for x in reg.values())
+    sizes['region'] = dict(count=len(reg), icons_median=n[len(n) // 2], icons_max=n[-1], bitmap64_median=b[len(b) // 2], bitmap64_max=b[-1], bitmap64_sum=sum(b), bitmap32_median=sorted(x['bitmap32'] for x in reg.values())[len(reg) // 2],
+                           bitmap32_sum=sum(x['bitmap32'] for x in reg.values()), manifest_median=sorted(x['manifest'] for x in reg.values())[len(reg) // 2], per_region=reg)
+    (out / 'sizes.json').write_text(json.dumps(sizes, indent=1)); print(json.dumps({k: v for k, v in sizes.items() if k != 'region'} | {'region': {k: v for k, v in sizes['region'].items() if k != 'per_region'}}, indent=1))
+
+
 if __name__ == '__main__':
     if sys.argv[1] == 'picks': picks(*sys.argv[2:3])
-    elif sys.argv[1] == 'atlas': atlases()
+    elif sys.argv[1] == 'atlas': atlases_names(sys.argv[2]) if len(sys.argv) > 2 else atlases()

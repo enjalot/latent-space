@@ -12,7 +12,7 @@
 <header class="wrap">
   <p class="kicker"><a href="/hunt-lab/">Latent Hunt lab</a> · text worlds · OpenAlex, 18,273,675 paper titles</p>
   <h1>What stands for a cluster when there are no pictures?</h1>
-  <p class="lede">Real OpenAlex clusters at three levels, each with an icon picked from open icon sets by several methods, and with six previews that need no drawing at all. Scores, the cases where icons fail, and how the icons hold up on a cube face in WebGL are further down. Jump to: <a href="#cards">clusters</a> · <a href="#scores">scores</a> · <a href="#fails">failures</a> · <a href="#world">in the world</a> · <a href="#atlas">atlas</a> · <a href="#sources">sources and licences</a>.</p>
+  <p class="lede">Real OpenAlex clusters at three levels, each with an icon picked from open icon sets by several methods, and with six previews that need no drawing at all. Scores, the cases where icons fail, and how the icons hold up on a cube face in WebGL are further down. Jump to: <a href="#real">real names</a> · <a href="#cards">test clusters</a> · <a href="#scores">scores</a> · <a href="#fails">failures</a> · <a href="#world">in the world</a> · <a href="#atlas">atlas</a> · <a href="#sources">sources and licences</a>.</p>
 </header>
 <div id="bar"><div class="wrap">
   <div class="knobs">
@@ -24,13 +24,22 @@
     <div class="group"><span class="lbl">big preview</span><select id="arm" aria-label="Picking method for the large preview"></select></div>
     <div class="group" role="group" aria-label="Atlas used in the WebGL panels"><span class="lbl">WebGL atlas</span>
       <button class="pill" data-atlas="msdf" type="button">distance field</button><button class="pill" data-atlas="b64" type="button">bitmap 64</button><button class="pill" data-atlas="b32" type="button">bitmap 32</button></div>
+    <div class="group" role="group" aria-label="Real names: dataset and level"><span class="lbl">real names</span>
+      <button class="pill" data-rds="openalex" type="button">OpenAlex</button><button class="pill" data-rds="wikipedia" type="button">Wikipedia</button>
+      <button class="pill" data-rlv="top" type="button">containers</button><button class="pill" data-rlv="sub" type="button">sub</button><button class="pill" data-rlv="fine" type="button">fine</button></div>
     <div class="group"><span class="lbl">turn</span><input id="turn" type="range" min="0" max="75" step="1" value="35" aria-label="Turn the cubes"><output id="turn-v"></output></div>
   </div>
   <div id="caption" role="status"></div>
 </div></div>
 
 <div class="wrap">
-  <h2 id="cards">Clusters, side by side</h2>
+  <h2 id="real">On the real names (both datasets)</h2>
+  <p class="note" id="real-note"></p>
+  <div class="tablebox real"><table id="real-table"></table></div>
+  <div class="tablebox real2"><table id="real-atlas"></table></div>
+  <div id="real-grid"></div>
+
+  <h2 id="cards">Test clusters, side by side</h2>
   <p class="note">Each card: the large preview from the method chosen in the bar; six previews that use no drawing; then the same cluster under every icon source (picked by embedding similarity) and under every picking method. A small dot under an icon is the judge's verdict: filled = guessed from the icon's name among five neighbouring clusters, hollow = missed.</p>
   <div id="loading">loading clusters…</div>
   <div id="grid"></div>
