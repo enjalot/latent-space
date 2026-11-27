@@ -7,7 +7,7 @@ Strict rules:
   `/data2/hunt-lab/cluster/proto-aux/{shapes,faces,map,names,tiles}/surgery-r3-seq-e3dbal-flat/`
   and `/data2/hunt-lab/cluster/proto-aux/surgery-r3-seq-e3dbal-flat/refs/`.
 - Stages dedicated viewer copy at `/data2/hunt-lab/cluster/surgery-r3-viewer/`, served on LAN at:
-    http://gsv.local:8800/hunt-lab/data/cluster/surgery-r4-viewer/#world=surgery-r3-seq-e3dbal-flat
+    http://gsv.local:8800/hunt-lab/data/cluster/surgery-r3-viewer/#world=surgery-r3-seq-e3dbal-flat
 - Symlinks ALL 1,805 untouched MONET rooms (interiors, mosaics, atlases, refs, 1,805 near/*.ktx2,
   and 10 mid-0..9.ktx2 pages = 1,815 tile files) and verifies SHA-256 byte-identity of every single one!
 - Strict licence safety for naming:
@@ -44,9 +44,9 @@ from PIL import Image
 from scipy.spatial import cKDTree
 
 sys.path.insert(0, '/home/enjalot/code/latent-basemap')
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'naming'))
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'proto' / 'cluster'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'naming'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'proto' / 'cluster'))
 
 from r2_b6_bl_hunt_world import (
     AUX,
@@ -65,14 +65,23 @@ from r2_b6_bl_hunt_world import (
     sha256_file,
 )
 
-DST_NAME = 'surgery-r4-seq-e3dbal-flat'
+DST_NAME = 'surgery-r3-seq-e3dbal-flat'
 DST = ROOT / DST_NAME
-VIEWER_DST = ROOT / 'surgery-r4-viewer'
-C6_END = SURGERY_DATA / 'r4' / 'd4_final_run' / 'forward_end_state'
-R3_C7 = SURGERY_DATA / 'r4' / 'd4_hunt_world'
-NAMING_CAP_USD = 2.00
+VIEWER_DST = ROOT / 'surgery-r3-viewer'
+C6_END = SURGERY_DATA / 'r3' / 'c6_holdouts' / 'forward_end_state'
+R3_C7 = SURGERY_DATA / 'r3' / 'c7_hunt_world'
+NAMING_CAP_USD = 3.00
 
-from surgery_datasets import DS_CONFIG, local_metadata_name as _local_metadata_name  # noqa: E402,F401  (one home: surgery_datasets.py)
+# Shard IDs 65529..65535 map 1-to-1 to the 7 arriving datasets so every blob stays << 4 GiB (uint32 off)
+DS_CONFIG = {
+    'bl250k':    {'shard': 65529, 'color': '#22d3ee', 'commercial_ok': True,  'pretty': 'British Library',       'meta': SURGERY_DATA / 's0' / 'bl250k' / 'meta.parquet',               'lcol': 'subset'},
+    'rxrx1':     {'shard': 65530, 'color': '#a855f7', 'commercial_ok': False, 'pretty': 'RxRx1 Cell Painting',   'meta': SURGERY_DATA / 's0' / 'rxrx1' / 'meta.parquet',                'lcol': 'cell_type'},
+    'nct_crc':   {'shard': 65531, 'color': '#f43f5e', 'commercial_ok': True,  'pretty': 'Colorectal Histology',  'meta': SURGERY_DATA / 'r3' / 'holdouts' / 'nct_crc' / 'meta.parquet', 'lcol': 'label'},
+    'rxrx3':     {'shard': 65532, 'color': '#f97316', 'commercial_ok': False, 'pretty': 'RxRx3-core Microscopy', 'meta': SURGERY_DATA / 's0' / 'rxrx3' / 'meta.parquet',                'lcol': 'perturbation_type'},
+    'prelinger': {'shard': 65533, 'color': '#eab308', 'commercial_ok': True,  'pretty': 'Prelinger Film Frames', 'meta': SURGERY_DATA / 'r2' / 'b5_fresh' / 'prelinger' / 'meta.parquet', 'lcol': 'film_id'},
+    'gz2':       {'shard': 65534, 'color': '#38bdf8', 'commercial_ok': False, 'pretty': 'Galaxy Zoo 2',          'meta': SURGERY_DATA / 'r3' / 'holdouts' / 'gz2' / 'meta.parquet',     'lcol': 'label'},
+    'nih_cxr':   {'shard': 65535, 'color': '#10b981', 'commercial_ok': True,  'pretty': 'NIH Chest X-Rays',      'meta': SURGERY_DATA / 'r3' / 'holdouts' / 'nih_cxr' / 'meta.parquet', 'lcol': 'label'},
+}
 
 
 def stage_viewer():
@@ -89,11 +98,11 @@ def stage_viewer():
         txt = txt.replace(
             "'world-monet-v1-e3dbal-flat': 'MONET 19.3M · E3 Voronoi cut, flat: its 1,805 sub-containers at the top level',",
             "'world-monet-v1-e3dbal-flat': 'MONET 19.3M · E3 Voronoi cut, flat: its 1,805 sub-containers at the top level',\n"
-            f"  '{DST_NAME}': 'MONET 19.3M + 7 Sequential Domains · Local Surgery Final R4 (selective tile diff)',",
+            f"  '{DST_NAME}': 'MONET 19.3M + 7 Sequential Domains · Local Surgery R3 (1c + home, selective tile diff)',",
         )
         txt = txt.replace(
             "'world-monet-v1-e3dbal-flat': 'MONET E3 Voronoi · flat' };",
-            f"'world-monet-v1-e3dbal-flat': 'MONET E3 Voronoi · flat', '{DST_NAME}': 'MONET + 7 Domains Surgery R4' }};",
+            f"'world-monet-v1-e3dbal-flat': 'MONET E3 Voronoi · flat', '{DST_NAME}': 'MONET + 7 Domains Surgery R3' }};",
         )
         txt = txt.replace(
             "const url = ref.monet ? `${MONET_THUMBS}${String(ref.shard).padStart(4, '0')}.blob` : `${AUX_ROOT}thumbs/bl/${SUBSETS[ref.subset]}/${String(ref.shard).padStart(5, '0')}.blob`;",
@@ -107,19 +116,17 @@ def stage_viewer():
         os.chmod(root, 0o755)
         for f in files:
             os.chmod(Path(root) / f, 0o644)
-    log(f'D4 staged dedicated viewer at {VIEWER_DST}')
+    log(f'C7 staged dedicated viewer at {VIEWER_DST}')
 
 
 def run_place():
     """Stage 1 (PY_OCT): Map C6 forward_end_state's new rooms into e3dbal-flat scene & layout coordinates
-    with ALL 1,805 MONET rooms hard-pinned (zero displacement) and save d4_state.npz."""
+    with ALL 1,805 MONET rooms hard-pinned (zero displacement) and save c7_state.npz."""
     t0 = time.monotonic()
     R3_C7.mkdir(parents=True, exist_ok=True)
     from experiments.local_surgery_20261123.r2_b2_creep_24r import space_rooms_r2
 
     man = json.loads((C6_END / 'arrival_manifest.json').read_text())
-    from experiments.local_surgery_20261123.r4_settings import FINAL_FROZEN, verify_run_settings
-    verify_run_settings(man, FINAL_FROZEN, context='d4_hunt_place_manifest')
     pos_arr = np.load(C6_END / 'pos_arrivals.f32.npy')
     rr_arr = np.load(C6_END / 'row_room_arrivals.i32.npy')
     rcen_h2 = np.load(C6_END / 'rcen.f64.npy')
@@ -149,7 +156,7 @@ def run_place():
                 'h2_center': rcen_h2[h2_rid].tolist(),
             })
     k_new = len(new_rooms_meta)
-    log(f'D4 place: {k_new} non-empty new rooms across {len(man["order"])} arriving domains')
+    log(f'C7 place: {k_new} non-empty new rooms across {len(man["order"])} arriving domains')
 
     src_top = json.loads((SRC / 'top.json').read_text())
     src_clusters = src_top['clusters']
@@ -201,14 +208,35 @@ def run_place():
 
     (R3_C7 / 'new_rooms_meta.json').write_text(json.dumps(new_rooms_meta, indent=1))
     np.savez(
-        R3_C7 / 'd4_state.npz',
+        R3_C7 / 'c7_state.npz',
         new_pos_scene=new_pos_scene,
         new_r_scene=new_r_scene,
         new_near_monet=new_near_monet,
         all_ly_spaced=all_ly_spaced,
         place_wall_s=np.float64(time.monotonic() - t0),
     )
-    log(f'D4 stage place DONE in {time.monotonic() - t0:.1f}s: 0/1,805 MONET rooms moved; {k_new} new rooms placed.')
+    log(f'C7 stage place DONE in {time.monotonic() - t0:.1f}s: 0/1,805 MONET rooms moved; {k_new} new rooms placed.')
+
+
+def _local_metadata_name(ds_name: str, room_idx_in_ds: int, lab_vals: list[str], count: int) -> dict:
+    """Strictly local metadata naming for non-commercial datasets (RxRx1, RxRx3, GZ2) — ZERO external API calls!"""
+    vals, cnts = np.unique(lab_vals, return_counts=True)
+    top = sorted(zip(cnts, vals), reverse=True)[:3]
+    pretty_ds = DS_CONFIG[ds_name]['pretty']
+    top_lbl = str(top[0][1]).replace('_', ' ').title()
+    top_pct = int(round(100.0 * top[0][0] / max(len(lab_vals), 1)))
+    if ds_name == 'gz2':
+        name = f'{top_lbl} Galaxies'
+        if room_idx_in_ds > 0:
+            name = f'{top_lbl} Galaxies {room_idx_in_ds + 1}'
+        desc = f'Galaxy Zoo 2 SDSS telescope images ({count:,} galaxies), {top_pct}% {top_lbl.lower()} morphology (local metadata name; non-commercial).'
+    elif ds_name == 'rxrx1':
+        name = f'{top_lbl} Cell Assay {room_idx_in_ds + 1}'
+        desc = f'RxRx1 fluorescence microscopy ({count:,} wells), {top_pct}% {top_lbl} cell line (local metadata name; non-commercial).'
+    else:
+        name = f'RxRx3 {top_lbl} {room_idx_in_ds + 1}'
+        desc = f'RxRx3-core 6-channel Cell Painting ({count:,} wells), {top_pct}% {top_lbl} perturbations (local metadata name; non-commercial).'
+    return {'name': name, 'description': desc, 'source': 'local_metadata'}
 
 
 def run_build():
@@ -222,7 +250,7 @@ def run_build():
 
     man = json.loads((C6_END / 'arrival_manifest.json').read_text())
     new_rooms_meta = json.loads((R3_C7 / 'new_rooms_meta.json').read_text())
-    st = np.load(R3_C7 / 'd4_state.npz')
+    st = np.load(R3_C7 / 'c7_state.npz')
     new_pos_scene = st['new_pos_scene']
     new_r_scene = st['new_r_scene']
     new_near_monet = st['new_near_monet'].tolist()
@@ -259,7 +287,7 @@ def run_build():
     n_total_rooms = n_orig + k_new
 
     # Step 2: Symlink ALL 1,805 untouched MONET rooms!
-    log('D4 Step 2: Symlinking all 1,805 untouched MONET rooms...')
+    log('C7 Step 2: Symlinking all 1,805 untouched MONET rooms...')
     refs_dst = AUX / DST_NAME / 'refs'
     refs_dst.mkdir(parents=True, exist_ok=True)
     for c in src_clusters:
@@ -318,7 +346,7 @@ def run_build():
                 bf.write(raw)
                 cursor += len(raw)
         blob_bytes_by_ds[ds_name] = int(blob_p.stat().st_size)
-        log(f'D4 packed {ds_name} (shard {sh_id}): {len(u_rows):,} thumbs -> {blob_bytes_by_ds[ds_name]/1e6:.1f} MB')
+        log(f'C7 packed {ds_name} (shard {sh_id}): {len(u_rows):,} thumbs -> {blob_bytes_by_ds[ds_name]/1e6:.1f} MB')
     blob_wall_s = time.monotonic() - t_blob0
 
     # Load existing MONET sidecars
@@ -565,7 +593,7 @@ def run_build():
         new_clusters_json[bi]['label'] = res_n['name']
         src_names_j.append({'name': res_n['name'], 'description': res_n.get('description', ''), 'named': 1, 'cores': []})
     naming_wall_s = time.monotonic() - t_name0
-    log(f'D4 naming done: {n_haiku_named} Haiku (${naming_spent:.4f}), {n_local_named} local-metadata (non-commercial safe)')
+    log(f'C7 naming done: {n_haiku_named} Haiku (${naming_spent:.4f}), {n_local_named} local-metadata (non-commercial safe)')
 
     # Step 5: Write shared monolithic sidecars
     all_clusters = src_clusters + new_clusters_json
@@ -587,7 +615,7 @@ def run_build():
     new_top = dict(src_top)
     new_top['n'] = int(src_top['n']) + int(total_new_rows_in_rooms)
     new_top['k'] = n_total_rooms
-    new_top['method'] = f'Local Surgery R4 Final Recipe adding {k_new} rooms across 7 sequential domains to {SRC_NAME}'
+    new_top['method'] = f'Local Surgery R3 (1c + home) adding {k_new} rooms across 7 sequential domains to {SRC_NAME}'
     new_top['topAtlas'] = dict(file='top-atlas.webp', cellPx=64, cellsPerSide=tc, tilesPerCell=4, note='cluster i of top.json is at column i % cellsPerSide')
     new_top['clusters'] = all_clusters
     new_tl = dict(src_top['tilesLayout'])
@@ -608,7 +636,7 @@ def run_build():
     (sh_out / 'wrap2.bin').write_bytes(bytes(src_wrap2_b))
 
     map_out = AUX / 'map' / DST_NAME; map_out.mkdir(parents=True, exist_ok=True)
-    (map_out / 'hulls.json').write_text(json.dumps(dict(stats=dict(keep=0.3, note='selective R4 D4 update'), hulls=src_hulls_j), separators=(',', ':')))
+    (map_out / 'hulls.json').write_text(json.dumps(dict(stats=dict(keep=0.3, note='selective R3 C7 update'), hulls=src_hulls_j), separators=(',', ':')))
     nm_out = AUX / 'names' / DST_NAME; nm_out.mkdir(parents=True, exist_ok=True)
     (nm_out / 'names.json').write_text(json.dumps(dict(version=2, models={'caption': 'anthropic/claude-haiku-5.5 (commercial_ok only) + local metadata (NC)', 'name': 'mixed'}, cores=[], clusters=src_names_j), separators=(',', ':')))
 
@@ -740,7 +768,7 @@ def run_build():
         mid=dict(cols=cols_m, blockPx=bpx_m, cells=cells_m, tilePx=tpx_m, width=W_m, height=H_m, levels=int(src_man['mid']['levels']), pages=new_pages, bytes=int(sum(p['bytes'] for p in new_pages))),
         near=dict(pattern='near/{slot}.ktx2', cells=near_cells, tilePx=near_px, blockPx=near_cells * near_px, bytes=int(orig_near_bytes + rebuilt_near_bytes)),
         colour=dict(file='colour.png', cells=cells_m, width=int(new_col.shape[1]), height=int(new_col.shape[0]), bytes=(dst_tiles / 'colour.png').stat().st_size),
-        pictures=f'Selective R4 D4 update: 1,805 MONET near + 10 mid untouched; {k_new} near + {len(rebuilt_mid_files)} mid + far + colour built',
+        pictures=f'Selective R3 C7 update: 1,805 MONET near + 10 mid untouched; {k_new} near + {len(rebuilt_mid_files)} mid + far + colour built',
         seconds=round(time.monotonic() - t_tiles0, 1),
     )
     (dst_tiles / 'manifest.json').write_text(json.dumps(new_man, separators=(',', ':')))
@@ -836,12 +864,9 @@ def run_build():
                     rebuilt_world_bytes += fp.stat().st_size
 
     summary = {
-        'settings_file': man['settings_file'],
-        'settings_sha256': man['settings_sha256'],
-        'settings_used': man['settings_used'],
         'world': DST_NAME,
         'source_world': SRC_NAME,
-        'lan_url': f'http://gsv.local:8800/hunt-lab/data/cluster/surgery-r4-viewer/#world={DST_NAME}',
+        'lan_url': f'http://gsv.local:8800/hunt-lab/data/cluster/surgery-r3-viewer/#world={DST_NAME}',
         'counts': {'orig_rooms': n_orig, 'new_rooms': k_new, 'total_rooms': n_total_rooms, 'new_rows_in_rooms': int(total_new_rows_in_rooms)},
         'mid_atlas_dims': {'width': W_m, 'height': H_m, 'fits_8192': mid_fits_8192, 'mid_pages_rebuilt': [str(x) for x in rebuilt_mid_files]},
         'tile_verification': {
@@ -870,8 +895,8 @@ def run_build():
             'tiles': round(time.monotonic() - t_tiles0, 1), 'total': round(place_wall_s + (time.monotonic() - t0_all), 1),
         },
     }
-    (R3_C7 / 'd4_hunt_summary.json').write_text(json.dumps(summary, indent=1))
-    log('D4 COMPLETE:', json.dumps(summary['tile_verification']))
+    (R3_C7 / 'c7_summary.json').write_text(json.dumps(summary, indent=1))
+    log('C7 COMPLETE:', json.dumps(summary['tile_verification']))
 
 
 def main():

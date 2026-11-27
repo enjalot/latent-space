@@ -20,7 +20,7 @@ import pyarrow.parquet as pq
 from PIL import Image
 from scipy.spatial import ConvexHull, cKDTree
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'naming'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'naming'))
 from llm import DEFAULT_MODEL, LAST, complete  # noqa: E402
 
 OUT_CLUSTER = Path('/data2/hunt-lab/cluster')

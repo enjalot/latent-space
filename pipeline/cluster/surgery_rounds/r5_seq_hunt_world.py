@@ -1,20 +1,28 @@
-"""Round 6 — Far-novel outskirt seeding selective 20M hunt world (`surgery-r6-outskirts-e3dbal-flat`).
+"""Round 5 — Standard interiors + balanced new-room cut selective hunt world (`surgery-r5-seq-e3dbal-flat`).
 
-Strictly isolated from all existing worlds and viewers:
-  - Leaves `world-monet-v1-e3dbal-flat`, `surgery-r4-seq-e3dbal-flat`, `surgery-r5-seq-e3dbal-flat`,
-    `surgery-r5-joined-e3dbal-flat`, and `surgery-r5-viewer` 100% untouched.
-  - Writes fresh world to `/data2/hunt-lab/cluster/surgery-r6-outskirts-e3dbal-flat/` and
-    dedicated viewer to `/data2/hunt-lab/cluster/surgery-r6-outskirts-viewer/`.
-  - Uses exact Umeyama H2 -> scene/layout similarity transform for outskirt islands (and
-    Umeyama-rotated local IDW offset for interior-docked near-novel rooms) with all 1,805
-    MONET rooms hard-pinned (`0` displacement).
-  - Builds standard `interior.py` interiors (UMAP + alpha=0.5 + TARGET_LEAF=74).
-  - Zero external LLM API spend ($0.00):
-      * Non-commercial datasets (`rxrx1`, `rxrx3`, `gz2`): local metadata naming only.
-      * Commercial-safe datasets (`bl250k`, `nct_crc`, `prelinger`, `nih_cxr`): matched by
-        maximum row-ID overlap against verified R5 (`surgery-r5-seq-e3dbal-flat`) and R4 rooms.
-  - Symlinks all 1,805 untouched MONET rooms and 1,815 untouched KTX2 tile files, verifying
-    SHA-256 byte-identity of every single one.
+Plan: latent-labs/guides/plan-local-surgery-interiors-20261126.md
+
+Key changes from `r4_d4_seq_hunt_world.py`:
+  1. Reads the balanced-room-cut end state from `r5/forward_end_state/` (`frozen-settings-r5.json`,
+     strictly verified via `verify_run_settings`).
+  2. Replaces the Round 2-4 fixed 8x8x8 map-position voxel shortcut with the standard interior
+     builder (`pipeline/cluster/interior.py` functions called directly — NOT copied):
+       - Room-level 3D layout from each room's own 768-d frozen-PCA vectors (`room_pca` +
+         `room_layout(mode='umap', alpha=0.5)` matching `run_worlds.sh` `world-v1-cleiden-blend`
+         and `pipeline/grid` Study 4b equal-mass blend `alpha=0.5`),
+       - Grid size chosen by `TARGET_LEAF = 74` (`select_grid`),
+       - Sub-cluster landmarks (`build_landmarks`) and leaf tiles (`build_leaves`, `PER_LEAF = 8`),
+       - Automatic fallback to `mode='global'` + `equal_mass_blend(alpha=0.5)` + `select_grid(74)`
+         if room-level UMAP fails for any room (fallback rooms explicitly logged).
+  3. Reuses exact R4 room names/descriptions when a new room's row membership is identical to an
+     R4 room; names only changed commercial-safe rooms via Haiku (strict cap `$1.00`) and
+     non-commercial rooms (`rxrx1`, `rxrx3`, `gz2`) strictly from local metadata (`$0.00`, 0 images
+     sent externally).
+  4. Leaves `world-monet-v1-e3dbal-flat`, `surgery-r4-seq-e3dbal-flat`, and all earlier surgery
+     worlds 100% untouched. Stages dedicated viewer at `/data2/hunt-lab/cluster/surgery-r5-viewer/`.
+  5. Verifies SHA-256 byte-identity of all 1,815 untouched MONET tile files AND all 1,805 existing
+     room cluster files (`clusters/*.{bin,json}`), and maps former R4 key rooms (1805, 1846, 1882)
+     to their R5 room IDs.
 """
 from __future__ import annotations
 
@@ -25,6 +33,7 @@ import io
 import json
 import math
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -38,9 +47,9 @@ from PIL import Image
 from scipy.spatial import cKDTree
 
 sys.path.insert(0, '/home/enjalot/code/latent-basemap')
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'naming'))
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'proto' / 'cluster'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'naming'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'proto' / 'cluster'))
 
 from r2_b6_bl_hunt_world import (
     AUX,
@@ -49,6 +58,7 @@ from r2_b6_bl_hunt_world import (
     SRC_NAME,
     SURGERY_DATA,
     T0_19M,
+    VIEWER_SRC,
     basisu,
     build_shapes_and_wrap2_for_meta,
     cover_crop,
@@ -57,42 +67,50 @@ from r2_b6_bl_hunt_world import (
     sha256_file,
 )
 from r4_d4_seq_hunt_world import DS_CONFIG, _local_metadata_name
-from r5_seq_hunt_world import (
-    DS_PCA_PATHS,
-    INTERIOR_BLEND_ALPHA,
-    LATEST_VIEWER_SRC,
-    _gather_vectors_for_rows,
-)
 
-DST_NAME = 'surgery-r6-outskirts-e3dbal-flat'
+DST_NAME = 'surgery-r5-seq-e3dbal-flat'
 DST = ROOT / DST_NAME
-VIEWER_DST = ROOT / 'surgery-r6-outskirts-viewer'
-VIEWER_VER_TAG = '20261126213000'
+VIEWER_DST = ROOT / 'surgery-r5-viewer'
+R4_WORLD = ROOT / 'surgery-r4-seq-e3dbal-flat'
+R4_NAMES = AUX / 'names' / 'surgery-r4-seq-e3dbal-flat' / 'names.json'
+R5_END = SURGERY_DATA / 'r5' / 'forward_end_state'
+R5_HUNT = SURGERY_DATA / 'r5' / 'hunt_world'
+R5_FROZEN = SURGERY_DATA / 'frozen-settings-r5.json'
 
-R5_WORLD = ROOT / 'surgery-r5-seq-e3dbal-flat'
-R5_NAMES = AUX / 'names' / 'surgery-r5-seq-e3dbal-flat' / 'names.json'
-R6_END = SURGERY_DATA / 'r6_outskirts' / 'forward_end_state'
-R6_HUNT = SURGERY_DATA / 'r6_outskirts' / 'hunt_world'
-R6_FROZEN = SURGERY_DATA / 'frozen-settings-r6-outskirts.json'
+NAMING_CAP_USD = 1.00
+INTERIOR_BLEND_ALPHA = 0.5  # From pipeline/cluster/run_worlds.sh (world-v1-cleiden-blend) & Study 4b
 
+# Frozen-PCA 768-d fp16 vector paths per arriving dataset
+DS_PCA_PATHS = {
+    'bl250k':    SURGERY_DATA / 's0' / 'bl250k' / 'pca768.f16.npy',
+    'rxrx1':     SURGERY_DATA / 's0' / 'rxrx1' / 'pca768.f16.npy',
+    'nct_crc':   SURGERY_DATA / 'r3' / 'holdouts' / 'nct_crc' / 'pca768.f16.npy',
+    'rxrx3':     SURGERY_DATA / 's0' / 'rxrx3' / 'pca768.f16.npy',
+    'prelinger': SURGERY_DATA / 'r2' / 'b5_fresh' / 'prelinger' / 'pca768.f16.npy',
+    'gz2':       SURGERY_DATA / 'r3' / 'holdouts' / 'gz2' / 'pca768.f16.npy',
+    'nih_cxr':   SURGERY_DATA / 'r3' / 'holdouts' / 'nih_cxr' / 'pca768.f16.npy',
+}
+
+# Shared read-only state for fork worker pool (populated before fork, before umap/faiss import)
 _WORK_CTX: dict = {}
 
 
-def _fit_umeyama(A: np.ndarray, B: np.ndarray) -> tuple[float, np.ndarray, np.ndarray, np.ndarray]:
-    """Fit isotropic similarity transform B ≈ scale * ((A - ma) @ R.T) + mb with det(R) = +1."""
-    ma, mb = A.mean(axis=0), B.mean(axis=0)
-    Ac, Bc = A - ma, B - mb
-    H = (Ac.T @ Bc) / len(A)
-    U, S, Vt = np.linalg.svd(H)
-    d = np.sign(np.linalg.det(Vt.T @ U.T))
-    D = np.diag([1.0, 1.0, d])
-    R = Vt.T @ D @ U.T
-    scale = float(np.trace(np.diag(S) @ D) / max((Ac ** 2).sum() / len(A), 1e-12))
-    return scale, R, ma, mb
+def _gather_vectors_for_rows(row_ids: np.ndarray, ds_order: list[str], ds_ranges: dict[str, tuple[int, int]]) -> np.ndarray:
+    """Gather exact 768-d fp32 vectors for `row_ids` (indices into concatenated arriving datasets)."""
+    out = np.empty((len(row_ids), 768), dtype=np.float32)
+    for ds_name in ds_order:
+        la, lb = ds_ranges[ds_name]
+        mask = (row_ids >= la) & (row_ids < lb)
+        if not mask.any():
+            continue
+        loc = row_ids[mask] - la
+        mm = np.load(DS_PCA_PATHS[ds_name], mmap_mode='r')
+        out[mask] = np.asarray(mm[loc], dtype=np.float32)
+    return out
 
 
 def _interior_worker(job: tuple[int, int, str, np.ndarray]) -> dict:
-    """CPU worker calling `interior.build_room_interior_from_vectors` directly."""
+    """CPU worker calling `interior.build_room_interior_from_vectors` directly (no copied code)."""
     os.environ['OMP_NUM_THREADS'] = '1'
     os.environ['NUMBA_NUM_THREADS'] = '1'
     bi, cid, ds_name, row_ids = job
@@ -129,6 +147,7 @@ def _interior_worker(job: tuple[int, int, str, np.ndarray]) -> dict:
     row_lens = ctx['row_lens']
     all_shards_np = ctx['all_shards_np']
 
+    # Build atlas pages (64px tiles, 32x32 per 2048px page, matching interior.py TILE/PAGE)
     t_atlas0 = time.monotonic()
     per_page = int_mod.PAGE * int_mod.PAGE
     n_pages = max(1, math.ceil(len(tiles) / per_page))
@@ -149,6 +168,7 @@ def _interior_worker(job: tuple[int, int, str, np.ndarray]) -> dict:
         r_files.append(ap)
     atlas_s = time.monotonic() - t_atlas0
 
+    # Write clusters/<cid>.bin
     xyz_i16 = np.clip(np.round(y_s * 32767.0), -32767, 32767).astype('<i2')
     bp = dst / 'clusters' / f'{cid}.bin'
     with open(bp, 'wb') as f:
@@ -173,6 +193,7 @@ def _interior_worker(job: tuple[int, int, str, np.ndarray]) -> dict:
     jp.write_text(json.dumps(int_meta, separators=(',', ':')))
     r_files.append(jp)
 
+    # Write proto-aux/<world>/refs/<cid>.bin
     rfp = refs_dst / f'{cid}.bin'
     with open(rfp, 'wb') as f:
         f.write(row_offs[row_ids_s].astype('<u4').tobytes())
@@ -180,6 +201,7 @@ def _interior_worker(job: tuple[int, int, str, np.ndarray]) -> dict:
         f.write(all_shards_np[row_ids_s].astype('<u2').tobytes())
     r_files.append(rfp)
 
+    # Representatives (64 unique rows from largest leaves for KTX2 near/mid tiles + 16-tile mosaic)
     rep_ids = []
     seen_r = set()
     for lv in sorted(leaves_meta, key=lambda x: -x['count']):
@@ -206,7 +228,9 @@ def _interior_worker(job: tuple[int, int, str, np.ndarray]) -> dict:
     mos.save(mp, format='WEBP', quality=82)
     r_files.append(mp)
 
+    # Shapes & wrap2 (exact build_shapes_and_wrap2_for_meta from r2_b6_bl_hunt_world.py)
     sh_e, sh_b, wr_b, w2_e, w2_b = build_shapes_and_wrap2_for_meta(int_meta)
+
     lc = np.array([l['count'] for l in leaves_meta], dtype=np.int64)
     return {
         'bi': bi,
@@ -236,65 +260,72 @@ def _interior_worker(job: tuple[int, int, str, np.ndarray]) -> dict:
     }
 
 
+LATEST_VIEWER_SRC = Path('/home/enjalot/.agent/hunt-lab/cluster-proto')
+VIEWER_VER_TAG = '20261126030000'
+
+
 def stage_viewer():
-    """Stage dedicated viewer at `/data2/hunt-lab/cluster/surgery-r6-outskirts-viewer/` with
-    both R6 Outskirts (default) and R5 Baseline registered for instant side-by-side comparison."""
+    """Stage dedicated viewer copy at /data2/hunt-lab/cluster/surgery-r5-viewer/ from the latest
+    cluster-proto (Nov 24 HEAD 73f93ba) with a fresh cache-busting v/ tag and clean BUNDLES list.
+    Never modifies /home/enjalot/.agent/hunt-lab/cluster-proto or ~/code/latent-hunt-lab."""
     if VIEWER_DST.exists():
         shutil.rmtree(VIEWER_DST)
     shutil.copytree(LATEST_VIEWER_SRC, VIEWER_DST)
 
+    # Rename versioned bundle directory to fresh cache-busting tag so browsers never reuse stale modules
     old_v_dirs = [p for p in (VIEWER_DST / 'v').iterdir() if p.is_dir()]
     assert len(old_v_dirs) == 1, f'Expected 1 v/ subdir in {LATEST_VIEWER_SRC}, found {old_v_dirs}'
     old_ver = old_v_dirs[0].name
     new_v_dir = VIEWER_DST / 'v' / VIEWER_VER_TAG
     old_v_dirs[0].rename(new_v_dir)
 
-    for wj in (VIEWER_DST / 'world.js', new_v_dir / 'world.js'):
+    # Patch world.js (top-level + versioned copy): clean BUNDLES with R5 first + shard>=65529 blob routing
+    world_js_files = [VIEWER_DST / 'world.js', new_v_dir / 'world.js']
+    for wj in world_js_files:
         if not wj.exists():
             continue
         txt = wj.read_text()
         assert "'world-monet-104m-voronoi-flat':" in txt, f'Unexpected world.js layout in {wj}'
         txt = txt.replace(
             "  'world-v3-voronoi': 'British Library · map-aligned (Voronoi) cut · 138 clusters · refined interiors · keeps 77.5% of true neighbours together',",
-            f"  '{DST_NAME}': 'MONET 19.3M + 7 Domains · Local Surgery R6 Outskirts (far-novel coastal islands + standard interiors)',\n"
+            f"  '{DST_NAME}': 'MONET 19.3M + 7 Sequential Domains · Local Surgery R5 (standard interiors + balanced rooms)',\n"
             "  'world-v3-voronoi': 'British Library · map-aligned (Voronoi) cut · 138 clusters · refined interiors · keeps 77.5% of true neighbours together',",
         )
         txt = txt.replace(
             "export const MONET_WORLDS = ['world-monet-104m-voronoi-flat'];",
-            f"export const MONET_WORLDS = ['{DST_NAME}', 'surgery-r5-joined-e3dbal-flat', 'world-monet-104m-voronoi-flat'];",
-        )
-        txt = txt.replace(
-            "export const BUNDLE_SHORT = { 'surgery-r5-joined-e3dbal-flat':",
-            f"export const BUNDLE_SHORT = {{ '{DST_NAME}': 'MONET + 7 Domains R6 Outskirts', 'surgery-r5-joined-e3dbal-flat':",
+            f"export const MONET_WORLDS = ['{DST_NAME}', 'world-monet-104m-voronoi-flat'];",
         )
         txt = txt.replace(
             "export const BUNDLE_SHORT = { 'world-v3-voronoi': 'BL · Voronoi',",
-            f"export const BUNDLE_SHORT = {{ '{DST_NAME}': 'MONET + 7 Domains R6 Outskirts', 'world-v3-voronoi': 'BL · Voronoi',",
+            f"export const BUNDLE_SHORT = {{ '{DST_NAME}': 'MONET + 7 Domains Surgery R5', 'surgery-r4-seq-e3dbal-flat': 'MONET + 7 Domains Surgery R4', 'world-v3-voronoi': 'BL · Voronoi',",
         )
-        if 'WORLD_SHARDS' not in txt:
-            old_thumb = "export async function fetchThumb(ref, signal) {\n  if (ref.monet && !ref.len) throw new Error('no thumbnail for this image');\n  const url = ref.monet ? `${MONET_THUMBS}${String(ref.shard).padStart(4, '0')}.blob` : `${AUX_ROOT}thumbs/bl/${SUBSETS[ref.subset]}/${String(ref.shard).padStart(5, '0')}.blob`;"
-            new_thumb = (
-                "export async function fetchThumb(ref, signal) {\n"
-                "  if (ref.monet && !ref.len) throw new Error('no thumbnail for this image');\n"
-                f"  const surgeryWorld = (new URLSearchParams(location.hash.slice(1)).get('world') || '{DST_NAME}').split('/sub/')[0];\n"
-                f"  const blobWorld = surgeryWorld.startsWith('surgery-') ? surgeryWorld : '{DST_NAME}';\n"
-                "  const url = ref.monet ? (ref.shard >= 65529 ? `${DATA_ROOT}${blobWorld}/thumbs-${ref.shard}.blob` : `${MONET_THUMBS}${String(ref.shard).padStart(4, '0')}.blob`) : `${AUX_ROOT}thumbs/bl/${SUBSETS[ref.subset]}/${String(ref.shard).padStart(5, '0')}.blob`;"
-            )
-            assert old_thumb in txt, f'Could not find fetchThumb snippet in {wj}'
-            txt = txt.replace(old_thumb, new_thumb)
+        # Route shards >= 65529 to the active surgery world's thumbs-{shard}.blob (supports both R5 and R4 if opened by hash)
+        old_thumb = "export async function fetchThumb(ref, signal) {\n  if (ref.monet && !ref.len) throw new Error('no thumbnail for this image');\n  const url = ref.monet ? `${MONET_THUMBS}${String(ref.shard).padStart(4, '0')}.blob` : `${AUX_ROOT}thumbs/bl/${SUBSETS[ref.subset]}/${String(ref.shard).padStart(5, '0')}.blob`;"
+        new_thumb = (
+            "export async function fetchThumb(ref, signal) {\n"
+            "  if (ref.monet && !ref.len) throw new Error('no thumbnail for this image');\n"
+            f"  const surgeryWorld = (new URLSearchParams(location.hash.slice(1)).get('world') || '{DST_NAME}').split('/sub/')[0];\n"
+            f"  const blobWorld = surgeryWorld.startsWith('surgery-') ? surgeryWorld : '{DST_NAME}';\n"
+            "  const url = ref.monet ? (ref.shard >= 65529 ? `${DATA_ROOT}${blobWorld}/thumbs-${ref.shard}.blob` : `${MONET_THUMBS}${String(ref.shard).padStart(4, '0')}.blob`) : `${AUX_ROOT}thumbs/bl/${SUBSETS[ref.subset]}/${String(ref.shard).padStart(5, '0')}.blob`;"
+        )
+        assert old_thumb in txt, f'Could not find fetchThumb snippet in {wj}'
+        txt = txt.replace(old_thumb, new_thumb)
         wj.write_text(txt)
 
+    # Patch knobs.js (top-level + versioned copy): default world = surgery-r5-seq-e3dbal-flat, and allow any #world= by name
     for kj in (VIEWER_DST / 'knobs.js', new_v_dir / 'knobs.js'):
         if not kj.exists():
             continue
         txt = kj.read_text()
         txt = txt.replace("def: 'world-v3-voronoi'", f"def: '{DST_NAME}'")
+        # Also allow opening any world on disk via #world=<name> (as world.js comment intended)
         txt = txt.replace(
             "if (item.key === 'world' && item.options.includes(raw.split('/sub/')[0])) return raw;",
             "if (item.key === 'world' && /^[a-z0-9-]+(\\/sub\\/\\d+)?$/i.test(raw)) return raw;",
         )
         kj.write_text(txt)
 
+    # Patch HTML files to point at fresh cache-busting v/<VIEWER_VER_TAG>/ and set TILES_TIER='web' + default hash
     for hp in VIEWER_DST.glob('*.html'):
         txt = hp.read_text().replace(old_ver, VIEWER_VER_TAG)
         if hp.name == 'index.html':
@@ -308,24 +339,23 @@ def stage_viewer():
         os.chmod(root, 0o755)
         for f in files:
             os.chmod(Path(root) / f, 0o644)
-    log(f'R6 staged dedicated viewer ({old_ver} -> {VIEWER_VER_TAG}) at {VIEWER_DST}')
+    log(f'R5 staged latest cluster-proto viewer ({old_ver} -> {VIEWER_VER_TAG}) at {VIEWER_DST}')
 
 
 def run_place():
-    """Stage 1 (PY_OCT): Map R6 balanced forward_end_state new rooms into e3dbal-flat scene & layout
-    coordinates using Umeyama alignment (outskirt islands keep exact coastal rim geometry; interior
-    near-novel rooms dock beside their local MONET relatives) with all 1,805 MONET rooms hard-pinned."""
+    """Stage 1 (PY_OCT): Map R5 balanced forward_end_state new rooms into e3dbal-flat scene & layout coordinates
+    with ALL 1,805 MONET rooms hard-pinned (zero displacement) and save r5_state.npz."""
     t0 = time.monotonic()
-    R6_HUNT.mkdir(parents=True, exist_ok=True)
+    R5_HUNT.mkdir(parents=True, exist_ok=True)
     from experiments.local_surgery_20261123.r2_b2_creep_24r import space_rooms_r2
     from experiments.local_surgery_20261123.r4_settings import verify_run_settings
 
-    man = json.loads((R6_END / 'arrival_manifest.json').read_text())
-    verify_run_settings(man, R6_FROZEN, context='r6_hunt_place_manifest')
-    rr_arr = np.load(R6_END / 'row_room_arrivals.i32.npy')
-    rcen_h2 = np.load(R6_END / 'rcen.f64.npy')
+    man = json.loads((R5_END / 'arrival_manifest.json').read_text())
+    verify_run_settings(man, R5_FROZEN, context='r5_hunt_place_manifest')
+    pos_arr = np.load(R5_END / 'pos_arrivals.f32.npy')
+    rr_arr = np.load(R5_END / 'row_room_arrivals.i32.npy')
+    rcen_h2 = np.load(R5_END / 'rcen.f64.npy')
     n0 = int(man['n_monet_rows'])
-    placement_modes = man['placement_modes']
 
     new_rooms_meta = []
     for ds_name in man['order']:
@@ -342,12 +372,11 @@ def run_place():
             new_rooms_meta.append({
                 'h2_rid': int(h2_rid),
                 'dataset': ds_name,
-                'placement_mode': placement_modes.get(ds_name, 'interior_1c'),
                 'count': int(len(loc_rows)),
                 'h2_center': rcen_h2[h2_rid].tolist(),
             })
     k_new = len(new_rooms_meta)
-    log(f'R6 place: {k_new} balanced new rooms across {len(man["order"])} arriving domains')
+    log(f'R5 place: {k_new} balanced new rooms across {len(man["order"])} arriving domains')
 
     src_top = json.loads((SRC / 'top.json').read_text())
     src_clusters = src_top['clusters']
@@ -366,10 +395,12 @@ def run_place():
     e3_pos_scene = np.array([c['pos'] for c in src_clusters], dtype=np.float64)
     e3_pos_layout = np.array(src_top['tilesLayout']['positions'], dtype=np.float64)
 
-    # Fit exact Umeyama similarity transforms H2 -> scene & H2 -> layout (proper 3D rotation!)
-    scale_sc, R_sc, ma_h2, mb_sc = _fit_umeyama(e3_pos_h2, e3_pos_scene)
-    scale_ly, R_ly, _, mb_ly = _fit_umeyama(e3_pos_h2, e3_pos_layout)
     h2_tree = cKDTree(e3_pos_h2)
+    h2_span = np.percentile(e3_pos_h2, 95, axis=0) - np.percentile(e3_pos_h2, 5, axis=0)
+    sc_span = np.percentile(e3_pos_scene, 95, axis=0) - np.percentile(e3_pos_scene, 5, axis=0)
+    ly_span = np.percentile(e3_pos_layout, 95, axis=0) - np.percentile(e3_pos_layout, 5, axis=0)
+    scale_sc = float(np.median(sc_span / np.maximum(h2_span, 1e-6)))
+    scale_ly = float(np.median(ly_span / np.maximum(h2_span, 1e-6)))
 
     new_pos_scene = np.zeros((k_new, 3), dtype=np.float64)
     new_pos_layout = np.zeros((k_new, 3), dtype=np.float64)
@@ -377,17 +408,11 @@ def run_place():
     for bi, rm in enumerate(new_rooms_meta):
         hc = np.asarray(rm['h2_center'], dtype=np.float64)
         d5, idx5 = h2_tree.query(hc, k=5)
+        w5 = 1.0 / np.maximum(d5, 1e-4) ** 2; w5 /= w5.sum()
+        off_h2 = hc - (w5[:, None] * e3_pos_h2[idx5]).sum(axis=0)
+        new_pos_scene[bi] = (w5[:, None] * e3_pos_scene[idx5]).sum(axis=0) + off_h2 * scale_sc
+        new_pos_layout[bi] = (w5[:, None] * e3_pos_layout[idx5]).sum(axis=0) + off_h2 * scale_ly
         new_near_monet[bi] = [int(src_clusters[int(j)]['id']) for j in idx5]
-        if rm['placement_mode'] == 'interior_1c':
-            # Local 5-NN IDW anchor + Umeyama-rotated offset keeps near-novel rooms docked cleanly inside MONET
-            w5 = 1.0 / np.maximum(d5, 1e-4) ** 2; w5 /= w5.sum()
-            off_h2 = hc - (w5[:, None] * e3_pos_h2[idx5]).sum(axis=0)
-            new_pos_scene[bi] = (w5[:, None] * e3_pos_scene[idx5]).sum(axis=0) + (off_h2 @ R_sc.T) * scale_sc
-            new_pos_layout[bi] = (w5[:, None] * e3_pos_layout[idx5]).sum(axis=0) + (off_h2 @ R_ly.T) * scale_ly
-        else:
-            # Outskirt island: exact Umeyama preserves exact coastal ring radius, island shape, and separation!
-            new_pos_scene[bi] = scale_sc * ((hc - ma_h2) @ R_sc.T) + mb_sc
-            new_pos_layout[bi] = scale_ly * ((hc - ma_h2) @ R_ly.T) + mb_ly
 
     per_image = sum(4.19 * (c['radius'] ** 3) for c in src_clusters) / sum(c['count'] for c in src_clusters)
     S_spread = float(src_top['tilesLayout']['spread'])
@@ -401,137 +426,45 @@ def run_place():
     all_ly_spaced = space_rooms_r2(all_ly_init, all_r_ly, scale=1.0, gap=1.35, fixed_mask=fm_pin, hard_pin=True, max_iter=500)
     assert np.array_equal(all_ly_spaced[:n_orig], e3_pos_layout), 'Existing MONET room moved!'
 
-    # Log viewer-layout domain centers & pairwise distances for verification
-    ly_com = e3_pos_layout.mean(axis=0)
-    for ds_name in man['order']:
-        idxs = [n_orig + bi for bi, rm in enumerate(new_rooms_meta) if rm['dataset'] == ds_name]
-        if not idxs:
-            continue
-        ctr = all_ly_spaced[idxs].mean(axis=0)
-        r_com = float(np.linalg.norm(ctr - ly_com))
-        d_monet = float(np.linalg.norm(e3_pos_layout - ctr[None, :], axis=1).min())
-        log(f'  layout {ds_name:10s} ({len(idxs):2d} rooms): ctr={np.round(ctr,1).tolist()} dist_to_com={r_com:.1f} nearest_monet={d_monet:.1f}')
-
-    (R6_HUNT / 'new_rooms_meta.json').write_text(json.dumps(new_rooms_meta, indent=1))
+    (R5_HUNT / 'new_rooms_meta.json').write_text(json.dumps(new_rooms_meta, indent=1))
     np.savez(
-        R6_HUNT / 'r6_state.npz',
+        R5_HUNT / 'r5_state.npz',
         new_pos_scene=new_pos_scene,
         new_r_scene=new_r_scene,
         new_near_monet=new_near_monet,
         all_ly_spaced=all_ly_spaced,
         place_wall_s=np.float64(time.monotonic() - t0),
     )
-    log(f'R6 stage place DONE in {time.monotonic() - t0:.1f}s: 0/1,805 MONET rooms moved; {k_new} balanced new rooms placed.')
+    log(f'R5 stage place DONE in {time.monotonic() - t0:.1f}s: 0/1,805 MONET rooms moved; {k_new} balanced new rooms placed.')
 
 
-def _load_r5_room_memberships_by_ds() -> dict[str, list[tuple[int, set[int], dict]]]:
-    """Load exact row-ID sets and verified names for Round 5's new rooms grouped by dataset."""
-    r5_top = json.loads((R5_WORLD / 'top.json').read_text())
-    r5_names = json.loads(R5_NAMES.read_text())['clusters']
-    by_ds: dict[str, list[tuple[int, set[int], dict]]] = {}
-    for ci in range(1805, len(r5_top['clusters'])):
-        cl = r5_top['clusters'][ci]
-        cid = int(cl['id'])
-        n_c = int(cl['count'])
-        ds_name = cl['labels'][1] if len(cl.get('labels', [])) > 1 else 'unknown'
-        raw = (R5_WORLD / 'clusters' / f'{cid}.bin').read_bytes()
+def _load_r4_room_memberships() -> dict[int, tuple[set[int], dict]]:
+    """Load exact row-ID sets and names for Round 4's 93 new rooms (`1805..1897`)."""
+    r4_top = json.loads((R4_WORLD / 'top.json').read_text())
+    r4_names = json.loads(R4_NAMES.read_text())['clusters']
+    out = {}
+    for ci in range(1805, len(r4_top['clusters'])):
+        cid = int(r4_top['clusters'][ci]['id'])
+        n_c = int(r4_top['clusters'][ci]['count'])
+        raw = (R4_WORLD / 'clusters' / f'{cid}.bin').read_bytes()
         rids = np.frombuffer(raw[:4 * n_c], dtype='<u4')
-        by_ds.setdefault(ds_name, []).append((cid, set(int(x) for x in rids), r5_names[ci]))
-    return by_ds
-
-
-def _assign_zero_cost_names(
-    naming_items: list[dict],
-    room_rows_list: list[np.ndarray],
-    r5_by_ds: dict[str, list[tuple[int, set[int], dict]]],
-) -> tuple[dict[int, dict], dict[str, int]]:
-    """Assign crisp names at $0.00 external API spend:
-    - Non-commercial datasets (`rxrx1`, `rxrx3`, `gz2`): `_local_metadata_name` (exact R5 rule).
-    - Commercial-safe datasets (`bl250k`, `nct_crc`, `prelinger`, `nih_cxr`): match to verified R5
-      Haiku names by highest row-ID overlap (greedy 1-to-1 first, then best-overlap with distinct
-      roman numeral suffix if a dataset split into extra rooms).
-    """
-    out: dict[int, dict] = {}
-    stats = {'reused_exact_r5': 0, 'reused_overlap_r5': 0, 'local_metadata': 0}
-
-    # Group commercial items by dataset for clean greedy 1-to-1 R5 name matching
-    comm_by_ds: dict[str, list[tuple[dict, set[int]]]] = {}
-    for it, row_ids in zip(naming_items, room_rows_list):
-        if not it['commercial_ok']:
-            out[it['cid']] = _local_metadata_name(it['dataset'], it['idx_in_ds'], it['lab_vals'], it['count'])
-            stats['local_metadata'] += 1
-        else:
-            comm_by_ds.setdefault(it['dataset'], []).append((it, set(int(x) for x in row_ids)))
-
-    roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII']
-    for ds_name, items_ds in comm_by_ds.items():
-        r5_list = r5_by_ds.get(ds_name, [])
-        # Score all (r6_cid, r5_idx) pairs by Jaccard & overlap
-        pairs = []
-        for idx6, (it, s6) in enumerate(items_ds):
-            for idx5, (r5_cid, s5, r5_nm) in enumerate(r5_list):
-                ov = len(s6 & s5)
-                jacc = ov / max(1, len(s6 | s5))
-                exact = (s6 == s5)
-                pairs.append((exact, jacc, ov, idx6, idx5))
-        pairs.sort(reverse=True)
-
-        assigned6: dict[int, tuple[int, bool, float]] = {}
-        used5: set[int] = set()
-        # Pass 1: greedy 1-to-1 matching
-        for exact, jacc, ov, idx6, idx5 in pairs:
-            if idx6 in assigned6 or idx5 in used5:
-                continue
-            assigned6[idx6] = (idx5, exact, jacc)
-            used5.add(idx5)
-        # Pass 2: any remaining R6 rooms (when R6 has more rooms than R5) take best-overlap R5 room
-        for exact, jacc, ov, idx6, idx5 in pairs:
-            if idx6 in assigned6:
-                continue
-            assigned6[idx6] = (idx5, False, jacc)
-
-        # Deduplicate names cleanly if Pass 2 reused an R5 name
-        name_counts: dict[str, int] = {}
-        for idx6, (it, _) in enumerate(items_ds):
-            if idx6 in assigned6:
-                idx5, exact, jacc = assigned6[idx6]
-                r5_cid, _, r5_nm = r5_list[idx5]
-                base_name = r5_nm['name']
-                name_counts[base_name] = name_counts.get(base_name, 0) + 1
-                cnt = name_counts[base_name]
-                final_name = base_name if cnt == 1 else f'{base_name} {roman[min(cnt - 1, len(roman) - 1)]}'
-                out[it['cid']] = {
-                    'name': final_name,
-                    'description': r5_nm.get('description', it['hint']),
-                    'source': f'reused_r5_exact_{r5_cid}' if exact else f'reused_r5_overlap_{r5_cid}_j{jacc:.2f}',
-                }
-                if exact:
-                    stats['reused_exact_r5'] += 1
-                else:
-                    stats['reused_overlap_r5'] += 1
-            else:
-                out[it['cid']] = {
-                    'name': f'{DS_CONFIG[ds_name]["pretty"]} {it["idx_in_ds"] + 1}',
-                    'description': it['hint'],
-                    'source': 'local_fallback',
-                }
-                stats['local_metadata'] += 1
-    return out, stats
+        out[cid] = (set(int(x) for x in rids), r4_names[ci])
+    return out
 
 
 def run_build(workers: int = 10):
-    """Stage 2 (PY_HUNT): selective world build with standard `interior.py` interiors, zero-cost
-    R5-matched + local metadata naming, selective KTX2 tiles, and strict SHA-256 verification."""
+    """Stage 2 (PY_HUNT): selective world build with standard `interior.py` interiors, licence-safe naming,
+    selective KTX2 tiles, and strict SHA-256 verification."""
     t0_all = time.monotonic()
-    R6_HUNT.mkdir(parents=True, exist_ok=True)
+    R5_HUNT.mkdir(parents=True, exist_ok=True)
     DST.mkdir(parents=True, exist_ok=True)
     (DST / 'clusters').mkdir(exist_ok=True)
     (DST / 'atlas').mkdir(exist_ok=True)
     (DST / 'mosaic').mkdir(exist_ok=True)
 
-    man = json.loads((R6_END / 'arrival_manifest.json').read_text())
-    new_rooms_meta = json.loads((R6_HUNT / 'new_rooms_meta.json').read_text())
-    st = np.load(R6_HUNT / 'r6_state.npz')
+    man = json.loads((R5_END / 'arrival_manifest.json').read_text())
+    new_rooms_meta = json.loads((R5_HUNT / 'new_rooms_meta.json').read_text())
+    st = np.load(R5_HUNT / 'r5_state.npz')
     new_pos_scene = st['new_pos_scene']
     new_r_scene = st['new_r_scene']
     new_near_monet = st['new_near_monet'].tolist()
@@ -539,9 +472,10 @@ def run_build(workers: int = 10):
     place_wall_s = float(st['place_wall_s'])
     k_new = len(new_rooms_meta)
 
-    pos_arr = np.load(R6_END / 'pos_arrivals.f32.npy')
-    rr_arr = np.load(R6_END / 'row_room_arrivals.i32.npy')
+    pos_arr = np.load(R5_END / 'pos_arrivals.f32.npy')
+    rr_arr = np.load(R5_END / 'row_room_arrivals.i32.npy')
 
+    # Load paths & labels aligned with pos_arr
     all_paths = []
     all_labels = []
     all_shards = []
@@ -566,7 +500,7 @@ def run_build(workers: int = 10):
     n_total_rooms = n_orig + k_new
 
     # Step 2: Symlink ALL 1,805 untouched MONET rooms!
-    log('R6 Step 2: Symlinking all 1,805 untouched MONET rooms...')
+    log('R5 Step 2: Symlinking all 1,805 untouched MONET rooms...')
     refs_dst = AUX / DST_NAME / 'refs'
     refs_dst.mkdir(parents=True, exist_ok=True)
     for c in src_clusters:
@@ -625,11 +559,11 @@ def run_build(workers: int = 10):
                 bf.write(raw)
                 cursor += len(raw)
         blob_bytes_by_ds[ds_name] = int(blob_p.stat().st_size)
-        log(f'R6 packed {ds_name} (shard {sh_id}): {len(u_rows):,} thumbs -> {blob_bytes_by_ds[ds_name]/1e6:.1f} MB')
+        log(f'R5 packed {ds_name} (shard {sh_id}): {len(u_rows):,} thumbs -> {blob_bytes_by_ds[ds_name]/1e6:.1f} MB')
     blob_wall_s = time.monotonic() - t_blob0
 
-    # Step 4: Build standard interiors in parallel via `interior.py`
-    log(f'R6 Step 4: Building {k_new} standard interiors via interior.py (workers={workers})...')
+    # Step 4: Build standard interiors in parallel using `interior.py` functions!
+    log(f'R5 Step 4: Building {k_new} standard interiors via interior.py (UMAP + alpha={INTERIOR_BLEND_ALPHA} + TARGET_LEAF=74, workers={workers})...')
     t_int0 = time.monotonic()
     _WORK_CTX.clear()
     _WORK_CTX.update(
@@ -643,7 +577,11 @@ def run_build(workers: int = 10):
         row_lens=row_lens,
         all_shards_np=all_shards_np,
     )
-    jobs = [(bi, n_orig + bi, rm['dataset'], room_rows_list[bi]) for bi, rm in enumerate(new_rooms_meta)]
+    jobs = [
+        (bi, n_orig + bi, rm['dataset'], room_rows_list[bi])
+        for bi, rm in enumerate(new_rooms_meta)
+    ]
+    # Largest rooms first for optimal load balancing across workers
     jobs_sorted = sorted(jobs, key=lambda j: -len(j[3]))
     results_by_bi = {}
     with get_context('fork').Pool(workers) as pool:
@@ -654,17 +592,27 @@ def run_build(workers: int = 10):
                 log(
                     f'  interior {done_n:2d}/{k_new} cid={res["cid"]} ({res["dataset"]}) '
                     f'n={res["count"]:,} g={res["grid"]} leaves={res["leaf_count"]} '
-                    f'fallback={res["used_fallback"]} total={res["total_s"]}s'
+                    f'max_leaf={res["max_leaf"]} ({100*res["max_leaf_share"]:.1f}%) '
+                    f'fallback={res["used_fallback"]} layout={res["layout_s"]}s total={res["total_s"]}s'
                 )
     interiors_wall_s = time.monotonic() - t_int0
+    interiors_cpu_s = sum(r['total_s'] for r in results_by_bi.values())
+    interiors_layout_cpu_s = sum(r['layout_s'] for r in results_by_bi.values())
     fallback_rooms = [
         {'cid': r['cid'], 'dataset': r['dataset'], 'count': r['count'], 'reason': r['fallback_reason']}
         for r in sorted(results_by_bi.values(), key=lambda x: x['cid'])
         if r['used_fallback']
     ]
-    log(f'R6 interiors DONE in {interiors_wall_s:.1f}s wall; fallbacks={len(fallback_rooms)}')
+    log(
+        f'R5 interiors DONE in {interiors_wall_s:.1f}s wall ({interiors_cpu_s:.1f}s CPU, '
+        f'{interiors_layout_cpu_s:.1f}s layout CPU); fallbacks={len(fallback_rooms)}'
+    )
 
-    # Step 5: Assemble sidecars + $0.00 naming (R5 overlap match + local metadata)
+    # Assemble sidecars & check R4 membership overlap for name reuse and R4 key room lineage!
+    r4_rooms = _load_r4_room_memberships()
+    r4_by_exact = {frozenset(s): (r4_cid, nm) for r4_cid, (s, nm) in r4_rooms.items()}
+    r4_key_lineage = {k: [] for k in (1805, 1846, 1882)}
+
     src_shapes_j = json.loads((AUX / 'shapes' / SRC_NAME / 'shapes.json').read_text())['clusters']
     src_shapes_b = bytearray((AUX / 'shapes' / SRC_NAME / 'shapes.bin').read_bytes())
     src_wrap_b = bytearray((AUX / 'shapes' / SRC_NAME / 'wrap.bin').read_bytes())
@@ -675,9 +623,15 @@ def run_build(workers: int = 10):
 
     new_clusters_json = []
     new_tile_rows = {}
+    sheets_dir = R5_HUNT / 'sheets'
+    sheets_dir.mkdir(exist_ok=True)
     naming_items = []
+    room_bytes_by_cid = {}
+    room_files_by_cid = {}
     ds_room_counters = {}
     total_new_rows_in_rooms = 0
+
+    from s4_surgery_pages import make_contact_sheet
 
     for bi, (rm, row_ids) in enumerate(zip(new_rooms_meta, room_rows_list)):
         cid = n_orig + bi
@@ -686,11 +640,41 @@ def run_build(workers: int = 10):
         idx_in_ds = ds_room_counters.get(ds_name, 0)
         ds_room_counters[ds_name] = idx_in_ds + 1
         res = results_by_bi[bi]
+
         n_c = len(row_ids)
         total_new_rows_in_rooms += n_c
+        rset = frozenset(int(x) for x in row_ids)
+        exact_r4 = r4_by_exact.get(rset)
+
+        for r4_k in (1805, 1846, 1882):
+            r4_s = r4_rooms[r4_k][0]
+            ov = len(rset & r4_s)
+            if ov > 0:
+                r4_key_lineage[r4_k].append({
+                    'r5_cid': cid,
+                    'dataset': ds_name,
+                    'r5_count': n_c,
+                    'overlap_rows': ov,
+                    'share_of_r4_room': round(ov / max(1, len(r4_s)), 4),
+                    'share_of_r5_room': round(ov / max(1, n_c), 4),
+                    'leaves': res['leaf_count'],
+                    'max_leaf': res['max_leaf'],
+                    'max_leaf_share': res['max_leaf_share'],
+                })
 
         rep_ids = res['rep_ids']
         new_tile_rows[cid] = [all_paths[i] for i in rep_ids[:64]]
+
+        # Only build contact sheets for commercial_ok rooms whose membership changed
+        if cfg['commercial_ok'] and exact_r4 is None:
+            sheet_ims = []
+            for gi in rep_ids[:12]:
+                try:
+                    with Image.open(all_paths[gi]) as im:
+                        sheet_ims.append(im.convert('RGB'))
+                except Exception:
+                    sheet_ims.append(Image.new('RGB', (160, 160), (24, 24, 28)))
+            (sheets_dir / f'{cid}.jpg').write_bytes(make_contact_sheet(sheet_ims, cell_px=160))
 
         sh_e = dict(res['sh_e'])
         sh_e['off'] = len(src_shapes_b) // 4
@@ -726,8 +710,11 @@ def run_build(workers: int = 10):
         naming_items.append({
             'bi': bi, 'cid': cid, 'dataset': ds_name, 'idx_in_ds': idx_in_ds,
             'commercial_ok': cfg['commercial_ok'], 'count': int(n_c),
-            'hint': hint, 'lab_vals': lab_vals,
+            'near_monet': new_near_monet[bi], 'hint': hint, 'lab_vals': lab_vals,
+            'exact_r4': exact_r4,
         })
+        room_files_by_cid[cid] = res['r_files_count']
+        room_bytes_by_cid[cid] = res['r_files_bytes']
 
         new_clusters_json.append({
             'id': cid, 'kind': 'cluster', 'count': int(n_c), 'color': cfg['color'],
@@ -745,15 +732,79 @@ def run_build(workers: int = 10):
             'blob': [1.0] * 42, 'container': 999,
         })
 
+    for r4_k in r4_key_lineage:
+        r4_key_lineage[r4_k].sort(key=lambda x: -x['overlap_rows'])
+
+    # Step 5: Licence-safe naming (reuse R4 exact matches; Haiku ONLY for changed commercial_ok rooms <= $1.00)
     t_name0 = time.monotonic()
-    r5_by_ds = _load_r5_room_memberships_by_ds()
-    names_by_cid, name_stats = _assign_zero_cost_names(naming_items, room_rows_list, r5_by_ds)
-    for bi, it in enumerate(naming_items):
-        res_n = names_by_cid[it['cid']]
+    cap_dir = R5_HUNT / 'captions'
+    cap_dir.mkdir(exist_ok=True)
+    naming_spent = 0.0
+    n_reused_r4 = 0
+    n_haiku_named = 0
+    n_local_named = 0
+    from llm import LAST, complete
+    from s4_surgery_pages import CAPTION_PROMPT
+
+    for it in naming_items:
+        cid, bi, ds_name = it['cid'], it['bi'], it['dataset']
+        if it['exact_r4'] is not None:
+            r4_cid, r4_nm = it['exact_r4']
+            res_n = {'name': r4_nm['name'], 'description': r4_nm.get('description', ''), 'source': f'reused_r4_{r4_cid}'}
+            n_reused_r4 += 1
+        elif not it['commercial_ok']:
+            # STRICT LICENCE SAFETY: ZERO network / OpenRouter calls for RxRx1, RxRx3, Galaxy Zoo 2!
+            res_n = _local_metadata_name(ds_name, it['idx_in_ds'], it['lab_vals'], it['count'])
+            n_local_named += 1
+        else:
+            nf = cap_dir / f'{cid}.name.json'
+            if nf.exists():
+                res_n = json.loads(nf.read_text())
+                naming_spent += float(res_n.get('total_cost', 0.0))
+                n_haiku_named += 1
+            elif naming_spent < NAMING_CAP_USD - 0.05:
+                cf = cap_dir / f'{cid}.json'
+                cap_cost = 0.0
+                if cf.exists():
+                    cj = json.loads(cf.read_text())
+                    cap = cj['caption']
+                    cap_cost = float(cj.get('cost', 0.0))
+                else:
+                    txt, _, _ = complete('openrouter', 'anthropic/claude-haiku-5.5', CAPTION_PROMPT, (sheets_dir / f'{cid}.jpg').read_bytes())
+                    cap_cost = float(LAST.cost or 0.0)
+                    m = re.search(r'\{.*\}', txt, re.S)
+                    cap = json.loads(m.group(0)) if m else {'common': txt.strip()}
+                    cf.write_text(json.dumps({'id': cid, 'caption': cap, 'cost': cap_cost}, indent=1))
+                naming_spent += cap_cost
+                near_txt = '\n'.join(
+                    f"- {src_names_j[nid]['name']}: {src_names_j[nid].get('description','')}"
+                    for nid in it['near_monet'] if nid < len(src_names_j)
+                )
+                prompt = (
+                    f"You are naming a new {DS_CONFIG[ds_name]['pretty']} room ({it['count']:,} images) added to a visual map.\n"
+                    f"GROUP: {cap.get('common','')} Subjects: {', '.join(cap.get('subjects',[]))}. {it['hint']}\n"
+                    f"NEAREST EXISTING MONET ROOMS (contrast with these):\n{near_txt}\n"
+                    'Reply with only JSON: {"name": "2-4 plain words", "description": "one useful sentence"}'
+                )
+                txt, _, _ = complete('openrouter', 'anthropic/claude-haiku-5.5', prompt)
+                nm_cost = float(LAST.cost or 0.0)
+                naming_spent += nm_cost
+                m = re.search(r'\{.*\}', txt, re.S)
+                res_n = json.loads(m.group(0)) if m else {'name': f'{DS_CONFIG[ds_name]["pretty"]} {it["idx_in_ds"] + 1}', 'description': ''}
+                res_n['total_cost'] = round(cap_cost + nm_cost, 6)
+                res_n['source'] = 'haiku_contrastive'
+                nf.write_text(json.dumps(res_n, indent=1))
+                n_haiku_named += 1
+            else:
+                res_n = {'name': f'{DS_CONFIG[ds_name]["pretty"]} {it["idx_in_ds"] + 1}', 'description': it['hint'], 'source': 'cap_fallback'}
+                n_local_named += 1
         new_clusters_json[bi]['label'] = res_n['name']
         src_names_j.append({'name': res_n['name'], 'description': res_n.get('description', ''), 'named': 1, 'cores': []})
     naming_wall_s = time.monotonic() - t_name0
-    log(f'R6 zero-cost naming done ($0.00): {name_stats}')
+    log(
+        f'R5 naming done: {n_reused_r4} reused exact R4, {n_haiku_named} Haiku (${naming_spent:.5f}), '
+        f'{n_local_named} local-metadata (0 non-commercial sent)'
+    )
 
     # Step 6: Write shared monolithic sidecars
     all_clusters = src_clusters + new_clusters_json
@@ -781,15 +832,15 @@ def run_build(workers: int = 10):
     new_top['n'] = int(src_top['n']) + int(total_new_rows_in_rooms)
     new_top['k'] = n_total_rooms
     new_top['method'] = (
-        f'Local Surgery R6 Outskirts (far-novel coastal island seeding + standard interior.py UMAP + '
-        f'alpha={INTERIOR_BLEND_ALPHA} equal-mass blend + balanced rooms) adding {k_new} rooms across 7 domains to {SRC_NAME}'
+        f'Local Surgery R5 (standard interior.py UMAP + alpha={INTERIOR_BLEND_ALPHA} equal-mass blend + '
+        f'balanced new-room cut) adding {k_new} rooms across 7 sequential domains to {SRC_NAME}'
     )
     new_top['topAtlas'] = dict(file='top-atlas.webp', cellPx=64, cellsPerSide=tc, tilesPerCell=4, note='cluster i of top.json is at column i % cellsPerSide')
     new_top['clusters'] = all_clusters
     new_tl = dict(src_top['tilesLayout'])
     new_tl['world'] = DST_NAME
     new_tl['positions'] = [[round(float(x), 4) for x in p] for p in all_ly_spaced]
-    new_tl['note'] = f'Exact {SRC_NAME} positions pinned for 0..1804; {k_new} R6 outskirt-seeded balanced rooms spaced cleanly'
+    new_tl['note'] = f'Exact {SRC_NAME} positions pinned for 0..1804; {k_new} balanced sequential-arrival rooms spaced cleanly'
     new_top['tilesLayout'] = new_tl
 
     top_bytes = json.dumps(new_top, separators=(',', ':')).encode()
@@ -805,12 +856,12 @@ def run_build(workers: int = 10):
 
     map_out = AUX / 'map' / DST_NAME; map_out.mkdir(parents=True, exist_ok=True)
     (map_out / 'hulls.json').write_text(
-        json.dumps(dict(stats=dict(keep=0.3, note='selective R6 outskirts update'), hulls=src_hulls_j), separators=(',', ':'))
+        json.dumps(dict(stats=dict(keep=0.3, note='selective R5 update'), hulls=src_hulls_j), separators=(',', ':'))
     )
     nm_out = AUX / 'names' / DST_NAME; nm_out.mkdir(parents=True, exist_ok=True)
     (nm_out / 'names.json').write_text(
         json.dumps(
-            dict(version=2, models={'caption': 'R5 verified name reuse (overlap-matched) + local metadata (NC); $0.00 API', 'name': 'reused_zero_cost'}, cores=[], clusters=src_names_j),
+            dict(version=2, models={'caption': 'anthropic/claude-haiku-5.5 (changed commercial_ok only) + R4 reuse + local metadata (NC)', 'name': 'mixed'}, cores=[], clusters=src_names_j),
             separators=(',', ':'),
         )
     )
@@ -942,7 +993,7 @@ def run_build(workers: int = 10):
         mid=dict(cols=cols_m, blockPx=bpx_m, cells=cells_m, tilePx=tpx_m, width=W_m, height=H_m, levels=int(src_man['mid']['levels']), pages=new_pages, bytes=int(sum(p['bytes'] for p in new_pages))),
         near=dict(pattern='near/{slot}.ktx2', cells=near_cells, tilePx=near_px, blockPx=near_cells * near_px, bytes=int(orig_near_bytes + rebuilt_near_bytes)),
         colour=dict(file='colour.png', cells=cells_m, width=int(new_col.shape[1]), height=int(new_col.shape[0]), bytes=(dst_tiles / 'colour.png').stat().st_size),
-        pictures=f'Selective R6 outskirts update: 1,805 MONET near + 10 mid untouched; {k_new} near + {len(rebuilt_mid_files)} mid + far + colour built',
+        pictures=f'Selective R5 update: 1,805 MONET near + 10 mid untouched; {k_new} near + {len(rebuilt_mid_files)} mid + far + colour built',
         seconds=round(time.monotonic() - t_tiles0, 1),
     )
     (dst_tiles / 'manifest.json').write_text(json.dumps(new_man, separators=(',', ':')))
@@ -950,9 +1001,12 @@ def run_build(workers: int = 10):
     # Step 8: SHA-256 verification of all 1,815 untouched tile files AND all 1,805 existing room files!
     identical_tiles = 0
     mismatched_tiles = []
+    untouched_tile_bytes = 0
     for rel in untouched_tile_files:
-        if sha256_file(src_tiles / rel) == sha256_file(dst_tiles / rel):
+        sp_f, dp_f = src_tiles / rel, dst_tiles / rel
+        if sha256_file(sp_f) == sha256_file(dp_f):
             identical_tiles += 1
+            untouched_tile_bytes += sp_f.stat().st_size
         else:
             mismatched_tiles.append(str(rel))
 
@@ -960,6 +1014,7 @@ def run_build(workers: int = 10):
     existing_room_files_identical = 0
     existing_room_files_mismatched = []
     for c in src_clusters:
+        cid = c['id']
         for rel in (c['interior']['bin'], c['interior']['meta'], c['mosaic']):
             existing_room_files_checked += 1
             if sha256_file(SRC / rel) == sha256_file(DST / rel):
@@ -967,10 +1022,24 @@ def run_build(workers: int = 10):
             else:
                 existing_room_files_mismatched.append(rel)
 
-    assert len(mismatched_tiles) == 0, f'Tile mismatch: {mismatched_tiles[:5]}'
-    assert len(existing_room_files_mismatched) == 0, f'Room mismatch: {existing_room_files_mismatched[:5]}'
-
+    rebuilt_tile_files = [Path('near') / f'{n_orig + bi}.ktx2' for bi in range(k_new)] + rebuilt_mid_files + [
+        Path('far.ktx2'), Path('colour.png'), Path('manifest.json')
+    ]
+    rebuilt_tile_bytes = sum((dst_tiles / rel).stat().st_size for rel in rebuilt_tile_files)
     stage_viewer()
+
+    # Track shared files changed vs base world
+    shared_files_changed = [
+        'top.json', 'top.json.gz', 'top-atlas.webp',
+        'proto-aux/faces/<world>/faces.webp', 'proto-aux/faces/<world>/faces.json',
+        'proto-aux/shapes/<world>/shapes.json', 'proto-aux/shapes/<world>/shapes.bin',
+        'proto-aux/shapes/<world>/wrap.bin', 'proto-aux/shapes/<world>/wrap2.json', 'proto-aux/shapes/<world>/wrap2.bin',
+        'proto-aux/map/<world>/hulls.json',
+        'proto-aux/names/<world>/names.json',
+        'proto-aux/tiles/<world>/web/far.ktx2',
+        'proto-aux/tiles/<world>/web/colour.png',
+        'proto-aux/tiles/<world>/web/manifest.json',
+    ] + [f'proto-aux/tiles/<world>/web/{mf}' for mf in rebuilt_mid_files]
 
     for base_d in (DST, AUX / 'shapes' / DST_NAME, AUX / 'faces' / DST_NAME, AUX / 'map' / DST_NAME, AUX / 'names' / DST_NAME, AUX / 'tiles' / DST_NAME, AUX / DST_NAME):
         for root, dirs, files in os.walk(base_d):
@@ -980,13 +1049,13 @@ def run_build(workers: int = 10):
                 if not fp.is_symlink():
                     os.chmod(fp, 0o644)
 
+    # Sample room per dataset (for Playwright screenshot targeting)
     per_ds_sample = []
     for step_i, ds_name in enumerate(man['order'], start=1):
         ds_cids = [n_orig + bi for bi, rm in enumerate(new_rooms_meta) if rm['dataset'] == ds_name]
         per_ds_sample.append({
             'step': step_i,
             'dataset': ds_name,
-            'placement_mode': man['placement_modes'].get(ds_name),
             'new_rooms': len(ds_cids),
             'cids': ds_cids,
             'sample_cid': ds_cids[0] if ds_cids else None,
@@ -1000,7 +1069,18 @@ def run_build(workers: int = 10):
         'settings_used': man['settings_used'],
         'world': DST_NAME,
         'source_world': SRC_NAME,
-        'lan_url': f'http://gsv.local:8800/hunt-lab/data/cluster/surgery-r6-outskirts-viewer/#world={DST_NAME}',
+        'lan_url': f'http://gsv.local:8800/hunt-lab/data/cluster/surgery-r5-viewer/#world={DST_NAME}',
+        'interior_config': {
+            'builder': 'pipeline/cluster/interior.py::build_room_interior_from_vectors',
+            'mode': 'umap',
+            'equal_mass_blend_alpha': INTERIOR_BLEND_ALPHA,
+            'blend_source': 'pipeline/cluster/run_worlds.sh (world-v1-cleiden-blend --blend 0.5) & Study 4b; world-monet-v1-e3dbal-flat itself used centroid k-means leaves (e3_world_labels.py) without an alpha blend',
+            'target_leaf': 74,
+            'per_leaf': 8,
+            'workers': workers,
+            'fallback_count': len(fallback_rooms),
+            'fallback_rooms': fallback_rooms,
+        },
         'counts': {
             'orig_rooms': n_orig,
             'new_rooms': k_new,
@@ -1011,30 +1091,45 @@ def run_build(workers: int = 10):
         'tile_verification': {
             'untouched_tile_files_checked': len(untouched_tile_files),
             'untouched_tile_files_sha256_identical': identical_tiles,
+            'untouched_tile_files_mismatched': mismatched_tiles,
             'existing_room_files_checked': existing_room_files_checked,
             'existing_room_files_sha256_identical': existing_room_files_identical,
+            'existing_room_files_mismatched': existing_room_files_mismatched,
+            'rebuilt_tile_files_count': len(rebuilt_tile_files),
+            'untouched_tile_bytes': untouched_tile_bytes,
+            'rebuilt_tile_bytes': rebuilt_tile_bytes,
+            'rebuilt_tile_bytes_share': round(rebuilt_tile_bytes / max(1, untouched_tile_bytes + rebuilt_tile_bytes), 5),
+            'shared_files_changed': shared_files_changed,
         },
+        'r4_key_room_lineage': r4_key_lineage,
         'per_dataset_summary': per_ds_sample,
-        'naming': {**name_stats, 'cost_usd': 0.0, 'non_commercial_sent_to_api': 0, 'wall_s': round(naming_wall_s, 1)},
-        'fallback_count': len(fallback_rooms),
-        'fallback_rooms': fallback_rooms,
+        'naming': {
+            'reused_exact_r4_rooms': n_reused_r4,
+            'haiku_rooms': n_haiku_named,
+            'local_metadata_rooms': n_local_named,
+            'cost_usd': round(naming_spent, 5),
+            'non_commercial_sent_to_api': 0,
+            'wall_s': round(naming_wall_s, 1),
+        },
         'wall_s': {
             'place': round(place_wall_s, 1),
             'blob_pack': round(blob_wall_s, 1),
             'interiors_wall': round(interiors_wall_s, 1),
+            'interiors_cpu': round(interiors_cpu_s, 1),
+            'interiors_layout_cpu': round(interiors_layout_cpu_s, 1),
             'naming': round(naming_wall_s, 1),
             'tiles': round(time.monotonic() - t_tiles0, 1),
             'total': round(place_wall_s + (time.monotonic() - t0_all), 1),
         },
     }
-    (R6_HUNT / 'r6_hunt_summary.json').write_text(json.dumps(summary, indent=1))
-    log('R6 HUNT WORLD COMPLETE:', json.dumps({
+    (R5_HUNT / 'r5_hunt_summary.json').write_text(json.dumps(summary, indent=1))
+    log('R5 HUNT WORLD COMPLETE:', json.dumps({
         'rooms': summary['counts'],
-        'tiles_identical': f'{identical_tiles}/{len(untouched_tile_files)}',
-        'existing_files_identical': f'{existing_room_files_identical}/{existing_room_files_checked}',
-        'naming_cost': 0.0,
+        'tiles_identical': f"{identical_tiles}/{len(untouched_tile_files)}",
+        'existing_files_identical': f"{existing_room_files_identical}/{existing_room_files_checked}",
+        'interiors_wall_s': summary['wall_s']['interiors_wall'],
         'fallbacks': len(fallback_rooms),
-        'total_s': summary['wall_s']['total'],
+        'naming_cost': summary['naming']['cost_usd'],
     }))
 
 

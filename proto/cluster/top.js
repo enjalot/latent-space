@@ -75,7 +75,10 @@ export function createTop({ world, atlas, faceAtlas = null, state, onError }) {
   // spacing: push shapes apart until none overlap using the chosen spacing method
   let spacing = null;
   const pre = world.top.tilesLayout;          // tiles: the spaced layout measured once at build time (same knobs), not computed in the page
-  const preOk = pre && TIER && state.layout === pre.layout && state.spacer === pre.spacer && state.gap === pre.gap && (state.expand ?? 1) === pre.expand && S === pre.spread && state.size === pre.size && state.sizing === pre.sizing && state.shape === pre.shape;
+  // pinned: the world's builder placed the rooms (a surgery world keeps the base rooms where they were and puts new ones
+  // around them), so the stored positions are used whatever the spacing knobs say, as long as the scale they were made at holds
+  const preOk = pre && TIER && state.layout === pre.layout && S === pre.spread && state.size === pre.size && state.sizing === pre.sizing && state.shape === pre.shape
+    && (pre.pinned || (state.spacer === pre.spacer && state.gap === pre.gap && (state.expand ?? 1) === pre.expand));
   if (preOk) { solidItems.forEach((it, i) => { it.position = pre.positions[i].slice(); }); spacing = { ...pre.stats, mode: `precomputed (${pre.stats.mode})`, ms: 0 }; }
   else if (state.layout !== 'map') {
     const list = [...solidItems, ...moteItems];
