@@ -18,6 +18,7 @@ import { createPeek } from './peek.js';
 import { createHunt } from './hunt.js';
 import { createShip } from './ship.js';
 import { TIER, initTiles, loadTiles } from './tiles.js';
+import { DATA, MONET_THUMBS, SEARCH } from './config.js';
 
 const $ = id => document.getElementById(id);
 const fmt = n => Number(n).toLocaleString('en-US');
@@ -29,7 +30,7 @@ document.body.classList.toggle('touch', touch);
 // `data` = world bundle + thumbnails (what a game would stream); the rest is this page's code (three.js and modules).
 const net = { wire: 0, body: 0, data: 0, requests: 0, top: 0, topData: 0, marks: {} };
 new PerformanceObserver(list => { for (const e of list.getEntries()) { net.wire += e.transferSize || 0; net.body += e.encodedBodySize || 0; net.requests++;
-  if (e.name.includes('/hunt-lab/data/')) net.data += e.encodedBodySize || 0; } })
+  if (e.name.includes(DATA) || e.name.includes(MONET_THUMBS)) net.data += e.encodedBodySize || 0; } })
   .observe({ type: 'resource', buffered: true });
 const bytesNow = () => (net.wire || net.body);          // cached reloads report 0 on the wire: fall back to body bytes
 
@@ -514,7 +515,6 @@ function openLeaf(l, found = -1) { if (!cell) return; peek?.hide(); stack.hide()
 // ---- search (British Library worlds): describe an image, get the nearest ones, go to where one lives ----------------
 // The service (pipeline/search/server.py, port 8812) embeds the text with SigLIP 2 and looks it up in the release's FAISS
 // index; for this world it also says which cluster and leaf each result is in.
-const SEARCH = `http://${location.hostname}:8812`;
 let wanted = null, findSeq = 0, findOnly = -1;
 const showFound = f => { if (cell && transition?.cluster?.index === f.cluster && f.leaf >= 0) openLeaf(f.leaf, f.at); };
 function goToResult(r) {
@@ -553,7 +553,7 @@ $('find-form').onsubmit = e => { e.preventDefault(); const q = $('find-q').value
 // typing in the box must not fly the camera or switch worlds
 for (const ev of ['keydown', 'keyup', 'keypress']) $('find-q').addEventListener(ev, e => { if (ev === 'keydown' && e.code === 'Escape') setFind(false); e.stopPropagation(); });
 addEventListener('keydown', e => { if (e.key === '/' && !$('find-toggle').hidden) { e.preventDefault(); setFind(true); } });
-syncFind = () => { const ok = world.top.thumbs !== 'monet'; $('find-toggle').hidden = !ok; if (!ok) setFind(false); }; syncFind();
+syncFind = () => { const ok = !!SEARCH && world.top.thumbs !== 'monet'; $('find-toggle').hidden = !ok; if (!ok) setFind(false); }; syncFind();
 
 // ---- hunt ----------------------------------------------------------------------------------------------------------
 const targets = await fetch('./targets.json').then(r => r.json()).then(j => j[world.name] || [], err => { console.warn('targets.json unavailable', err.message); return []; });

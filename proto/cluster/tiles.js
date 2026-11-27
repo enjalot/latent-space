@@ -14,6 +14,7 @@
 import * as THREE from 'three';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { wrapAtlas } from 'shared/thumb-atlas.js';
+import { DATA } from './config.js';
 
 export const TIERS = {
   mobile:  { label: 'mobile',  byteCap: 60e6,  range: 0.3, parallel: 2, sharp: 16, signs: 0,   shadows: false, preload: false, shipModel: false },
@@ -25,7 +26,7 @@ const q = new URLSearchParams(location.search);
 const phone = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 export const TIER = q.get('tier') === 'none' ? null : TIERS[q.get('tier')] ? q.get('tier') : (TIERS[window.TILES_TIER] ? window.TILES_TIER : (phone ? 'mobile' : 'web'));
 export const tierConfig = TIER ? TIERS[TIER] : null;
-const AUX = '/hunt-lab/data/cluster/proto-aux/';
+const AUX = DATA + 'cluster/proto-aux/';
 /** fetch `url`, preferring a gzip copy beside it (`url.gz`, decompressed in the page): the LAN server sends no Content-Encoding */
 export async function fetchGz(url) {
   if (TIER && typeof DecompressionStream !== 'undefined') {
@@ -39,7 +40,7 @@ export const stats = window.tilesStats = { tier: TIER, bytes: 0, requests: 0, pa
 let loader = null;
 export function initTiles(renderer) {
   if (!TIER || loader) return loader;
-  loader = new KTX2Loader().setTranscoderPath('./shared/vendor/three/addons/libs/basis/').detectSupport(renderer);
+  loader = new KTX2Loader().setTranscoderPath(new URL('./shared/vendor/three/addons/libs/basis/', import.meta.url).href).detectSupport(renderer);
   stats.renderer = renderer; return loader;
 }
 
