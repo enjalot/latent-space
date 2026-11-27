@@ -208,7 +208,7 @@ Bytes, round 2 (Resource Timing):
 | | OpenAlex | Wikipedia |
 | --- | ---: | ---: |
 | before flight, default | 6,309,426 | 4,097,197 |
-| before flight with medallions | 6,852,643 | not run to the end of load accounting: +403 KB atlas |
+| before flight with medallions | 6,852,643 | 4,516,229 |
 | enter one cluster and aim, `cells=title` | 268,306 | 75,565 |
 | the same with cell icons (default) | 338,643 (region atlas 69,516) | 121,501 (45,551) |
 | open the list | +57,441 | +300 |
