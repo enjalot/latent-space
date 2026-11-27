@@ -60,11 +60,26 @@ def only_dedupe(a):
         R.save('FINAL', 'top', N); p.write_text(json.dumps(F, ensure_ascii=False, indent=0))
 
 
+def only_fill(a):
+    """Fine nodes the chosen arm left unnamed (a reply that never parsed) take the fine-level arm's name once that arm has been
+    rerun for them; they miss the top-down pass and are marked `late`."""
+    R = arms.Run(a.dataset, a.run); N = R.load('FINAL', 'fine'); src = R.load(a.fill_from, 'fine'); p = data.NAMING / a.dataset / 'final' / 'names.fine.json'; F = json.loads(p.read_text()); add = []
+    for n in R.N['levels']['fine']:
+        if n['id'] not in N and n['id'] in src:
+            r = dict(src[n['id']]); r['late'] = True; N[n['id']] = r
+            add.append(dict(id=n['id'], parent=n['parent'], count=n['size'], name=r['name'], long=r['long'], description=r['long'], keywords=r['keywords'] or n['terms'][:5], icon_hint=r['icon_hint'], terms=n['terms'][:8], neighbours=n['nb']))
+    shorten(N, [g['id'] for g in add if too_long(N[g['id']]['name'])], f'{a.dataset}/{a.run}/{a.arm}/shorten', 'fine')
+    for g in add: g['name'] = N[g['id']]['name']
+    F['groups'] = sorted(F['groups'] + add, key=lambda g: g['id']); R.save('FINAL', 'fine', N); p.write_text(json.dumps(F, ensure_ascii=False, indent=0))
+    print('filled', len(add), 'fine nodes; named now', len(F['groups']), 'of', len(R.N['levels']['fine']), [g['name'] for g in add])
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--dataset', required=True); ap.add_argument('--run', default='full'); ap.add_argument('--arm', required=True); ap.add_argument('--no-fix', action='store_true'); ap.add_argument('--note', default=''); ap.add_argument('--only-dedupe', action='store_true')
+    ap.add_argument('--dataset', required=True); ap.add_argument('--run', default='full'); ap.add_argument('--arm', required=True); ap.add_argument('--no-fix', action='store_true'); ap.add_argument('--note', default=''); ap.add_argument('--only-dedupe', action='store_true'); ap.add_argument('--only-fill', action='store_true'); ap.add_argument('--fill-from', default='B2q7')
     a = ap.parse_args()
     if a.only_dedupe: return only_dedupe(a)
+    if a.only_fill: return only_fill(a)
     R = arms.Run(a.dataset, a.run); out = data.NAMING / a.dataset / 'final'; out.mkdir(parents=True, exist_ok=True); tag = f'{a.dataset}/{a.run}/{a.arm}/shorten'
     stats = {}; models = sorted({b['model'] for t, b in lm.summary()['by_tag'].items() if t.startswith(f'{a.dataset}/{a.run}/')})
     for lv in data.LEVELS:
