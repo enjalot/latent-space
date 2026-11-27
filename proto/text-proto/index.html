@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Latent Hunt — text worlds prototype</title>
+<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./hud.css">
+<link rel="stylesheet" href="./text.css">
+<script type="importmap">{"imports":{
+  "three":"./shared/vendor/three/three.module.min.js",
+  "three/addons/":"./shared/vendor/three/addons/",
+  "shared/":"./shared/"}}</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="tags" aria-hidden="true"></div>
+<div id="reticle" aria-hidden="true"></div>
+
+<div id="hudbar" aria-hidden="true"></div>
+<div id="hudtag" aria-hidden="true"><div class="t"></div><div class="n"></div><div class="d"></div><div class="p"><div class="bar"><i></i></div><span></span></div></div>
+<nav id="place" aria-label="Where you are">
+  <div class="crumbs">
+    <button id="crumb-top" type="button" class="crumb">✦ <span id="crumb-top-name">Basemap</span></button>
+    <button id="crumb-mid" type="button" class="crumb here" hidden></button>
+    <span id="crumb-block" class="crumb here" hidden></span>
+  </div>
+  <div id="place-detail"></div>
+  <div id="aim"></div>
+</nav>
+
+<div id="buttons">
+  <button id="knob-toggle" type="button" class="pill icon" aria-controls="knobs" aria-expanded="false" aria-label="Settings" title="Settings (key K)"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M10.3 2.5h3.4l.5 2.6 1.9.8 2.2-1.5 2.4 2.4-1.5 2.2.8 1.9 2.6.5v3.4l-2.6.5-.8 1.9 1.5 2.2-2.4 2.4-2.2-1.5-1.9.8-.5 2.6h-3.4l-.5-2.6-1.9-.8-2.2 1.5-2.4-2.4 1.5-2.2-.8-1.9-2.6-.5v-3.4l2.6-.5.8-1.9-1.5-2.2 2.4-2.4 2.2 1.5 1.9-.8z"/><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
+</div>
+<div id="bundles" role="radiogroup" aria-label="World"></div>
+
+<aside id="knobs" aria-label="Design knobs"></aside>
+
+<pre id="stats" hidden></pre>
+<div id="help"></div>
+<div id="stick" aria-hidden="true"></div>
+<div id="lift" aria-label="Rise and descend"><button type="button" data-code="KeyE" aria-label="rise">▲</button><button type="button" data-code="KeyQ" aria-label="descend">▼</button></div>
+<button id="exit" type="button" class="pill">grow back out <kbd>Esc</kbd></button>
+<div id="peek" aria-hidden="true"></div>
+<div id="sheet" role="dialog" aria-label="The items of this cell"></div>
+<div id="legend" aria-hidden="true"></div>
+<div id="toast" role="status"></div>
+<div id="loading"></div>
+<div id="progress" role="status"><div class="bar"><i></i></div><span></span></div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
