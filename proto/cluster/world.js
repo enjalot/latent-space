@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { wrapAtlas } from 'shared/thumb-atlas.js';
 import { TIER, fetchGz } from './tiles.js';
-import { DATA, MONET_THUMBS } from './config.js';
+import { DATA, MONET_THUMBS, MONET_REFS } from './config.js';
 export { MONET_THUMBS };
 
 export const DATA_ROOT = DATA + 'cluster/';
@@ -112,7 +112,7 @@ export async function loadInterior(world, c) {
 
 /** Sidecar: where each image's full thumbnail lives (same order as the interior's points). */
 export async function loadRefs(world, c, n) {
-  const res = await fetch(`${AUX_ROOT}${world.name}/refs/${c.id}.bin`);
+  const res = await fetch(`${AUX_ROOT}${world.name}/${world.top.thumbs === 'monet' ? MONET_REFS : 'refs'}/${c.id}.bin`);
   if (!res.ok) throw new Error(`thumbnail refs: HTTP ${res.status}`);
   const buf = await res.arrayBuffer();
   if (buf.byteLength !== n * 8) throw new Error(`thumbnail refs: ${buf.byteLength} bytes for ${n} images`);

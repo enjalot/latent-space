@@ -22,6 +22,7 @@ cat > "$OUT/config.js" <<JS
 /** Public build ($(git rev-parse --short HEAD), release $RELEASE): data on R2, no search service. Written by deploy/build-pages.sh. */
 export const DATA = '$DATA';
 export const MONET_THUMBS = '$MONET_THUMBS';
+export const MONET_REFS = 'refs';
 export const SEARCH = null;
 JS
 STAMP=$(date -u +%Y%m%d%H%M%S); V="$OUT/v/$STAMP"; mkdir -p "$V"
