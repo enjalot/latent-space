@@ -26,7 +26,7 @@ export const BUNDLE_SHORT = { 'surgery-r6-e3dbal-flat': 'MONET + 7 OOD collectio
   'world-monet-v0': 'MONET v0', 'world-monet-v1-leaf16': 'MONET v1 · 2^16', 'world-monet-v1-leaf18': 'MONET v1 · 2^18', 'world-monet-v1-leaf16-flat': 'MONET flat · 2,049', 'world-monet-104m-leaf18': 'MONET 104M · 2^18', 'world-monet-104m-leaf20': 'MONET 104M · 2^20', 'world-monet-v1-leaf16-tiles': 'MONET tiles · 2,049', 'world-monet-v1-leaf16-b98': 'MONET E2 · 98', 'world-monet-v1-e3skel': 'MONET E3 skeleton · 147', 'world-monet-v1-e3dbal': 'MONET E3 Voronoi · 138', 'world-monet-v1-e3skel-flat': 'MONET E3 skeleton · flat', 'world-monet-v1-e3dbal-flat': 'MONET E3 Voronoi · flat' };
 /** MONET-layout shard ids from here up are the world's own blobs (<world>/thumbs-<shard>.blob, written by the local-surgery builders for
  *  rows that are not MONET pool rows); the MONET store's shards stop at 10,879. */
-export const WORLD_SHARDS = 65528;      // 65528: images that joined existing rooms (surgery_joined_world.py); 65529..65535: the arriving collections' own
+export const WORLD_SHARDS = 60000;      // 60000..: 128 px copies of these blobs (deploy/refs128.py); 65528: images that joined existing rooms (surgery_joined_world.py); 65529..65535: the arriving collections' own
 const SUBSETS = ['covers', 'medium', 'embellishments', 'plates'];
 
 async function texture(url, anisotropy = 4) {

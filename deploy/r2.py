@@ -11,7 +11,7 @@ hunt/<release>/, so the site only needs a different base (proto/cluster/config.j
 128 px store latent-craft already keeps in the bucket. Nothing is overwritten or deleted: an object that exists with a
 different size stops the run. Credentials: ~/.config/latent-craft/r2.json (mode 600), the bucket-only publisher key.
 """
-import argparse, json, mimetypes, os, random, sys, urllib.request
+import argparse, json, mimetypes, os, random, re, sys, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -28,6 +28,7 @@ CACHE = 'public, max-age=31536000, immutable'
 TYPES = {'.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.ktx2': 'image/ktx2', '.txt': 'text/plain; charset=utf-8',
          '.gz': 'application/gzip', '.glb': 'model/gltf-binary'}          # .gz is decompressed by the page: never Content-Encoding
 SKIP = {'README.md'}
+OWN256 = re.compile(r'thumbs-655\d\d\.blob')        # a surgery world's own 256 px blobs: the public site reads their 128 px copies (thumbs-60000.. .blob)
 CDN_LIMIT = 512 * 2**20                              # Cloudflare will not cache larger objects; a cold range request can return the whole file
 GB = 1e9
 
@@ -38,7 +39,7 @@ def walk(local, key):
         yield key, local, local.stat().st_size; return
     for d, _, files in os.walk(local, followlinks=True):
         for f in sorted(files):
-            if f in SKIP or f.endswith(('.done', '.meta.json', '.pyc')): continue
+            if f in SKIP or f.endswith(('.done', '.meta.json', '.pyc')) or OWN256.fullmatch(f): continue
             p = Path(d) / f; yield f"{key}/{p.relative_to(local).as_posix()}", p, p.stat().st_size
 
 
@@ -127,7 +128,7 @@ def check(groups, n):
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('cmd', choices=['plan', 'upload', 'check']); ap.add_argument('--release', default='20261127a')
-    ap.add_argument('--worlds', nargs='+', default=['world-v3-voronoi', 'world-monet-104m-voronoi-flat'], choices=list(WORLDS)); ap.add_argument('--publish', action='store_true')
+    ap.add_argument('--worlds', nargs='+', default=list(WORLDS), choices=list(WORLDS)); ap.add_argument('--publish', action='store_true')
     ap.add_argument('--workers', type=int, default=4); ap.add_argument('--samples', type=int, default=40)
     a = ap.parse_args(); G = inventory(a.worlds, a.release)
     if a.cmd == 'plan': plan(G)
