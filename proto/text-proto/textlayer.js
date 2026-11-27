@@ -58,7 +58,7 @@ export function createTextLayer({ font, icons }, { depthTest = true, glyphs = 81
   const frame = item => { const k = 2 * item.size / item.vox.g; return { k, p: c => [item.position[0] - item.size + c[0] * k, item.position[1] - item.size + c[1] * k, item.position[2] - item.size + c[2] * k] }; };
 
   const api = {
-    object, font, hasIcon: key => !!icons.glyphOf(key),
+    object, font, belts: 0, hasIcon: key => !!icons.glyphOf(key),
     /** A camera-facing sign whose bottom middle stands on `at`. size = units per em; px = [min, max] size of an em on screen.
      *  lift: ems (of this sign) to raise it by, e.g. to clear an icon under it.  @returns handle with box { w, h } in ems */
     addSign({ text: s, at, size, color = INK, plate = true, plateOpacity = 0.84, px = [0, 0], maxWidth = 13, maxLines = 2, lift = 0, halo = 0, weight = 0, upper = false, tracking = 0 }) {
@@ -82,8 +82,12 @@ export function createTextLayer({ font, icons }, { depthTest = true, glyphs = 81
       const shape = shapeOf(item.vox), G = shape.G, f = frame(item);
       let lo = G, hi = -1; for (let k = 1; k < item.vox.cells.length; k += 4) { lo = Math.min(lo, item.vox.cells[k]); hi = Math.max(hi, item.vox.cells[k]); }
       const tall = hi - lo + 1, hBand = tall >= 9 ? 2 : 1, y0 = Math.max(lo, Math.round((lo + hi + 1) / 2 - hBand / 2)), y1 = y0 + hBand, label = upper ? s.toUpperCase() : s;
-      let loop = girthLoop(shape, y0, y1, { mode: 'hug', close: 2 }), band = loop.length ? layoutBand(font, label, loop, { size: hBand * 0.56, y: (y0 + y1) / 2, lift: 0.07, maxRepeats: 3 }) : null;
-      if (!band || !band.strings.length || band.size < hBand * 0.3) { loop = girthLoop(shape, y0, y1, { mode: 'belt' }); band = loop.length ? layoutBand(font, label, loop, { size: hBand * 0.56, y: (y0 + y1) / 2, lift: 0.07, maxRepeats: 3 }) : null; }
+      // the belt hugs every step of the shell; where that leaves no run long enough for the widest word at full size, a
+      // straight belt around the bounding rectangle of those layers is used instead (it stands off the shell where it steps back)
+      const lay = mode => { const lp = girthLoop(shape, y0, y1, { mode, close: 2 }); return lp.length ? { loop: lp, band: layoutBand(font, label, lp, { size: hBand * 0.6, y: (y0 + y1) / 2, lift: 0.07, maxRepeats: 3 }) } : null; };
+      let pick = lay('hug'); const ok = p => p && p.band.strings.length;
+      if (!ok(pick) || pick.band.size < hBand * 0.55) { const alt = lay('belt'); if (ok(alt) && (!ok(pick) || alt.band.size > pick.band.size * 1.15)) { pick = alt; api.belts++; } }
+      const band = ok(pick) ? pick.band : null, loop = pick?.loop;
       if (!band || !band.strings.length) return null;
       const h = { t: [], i: [], on: true }, em = band.size, half = hBand / 2 / em;
       for (const r of loop) h.t.push(text.add({ glyphs: null, origin: f.p([r.a[0] + r.normal[0] * 0.05, (y0 + y1) / 2, r.a[1] + r.normal[2] * 0.05]), right: r.right, up: [0, 1, 0], size: em * f.k, mode: 'fixed', fade,
@@ -125,12 +129,12 @@ export function createTextLayer({ font, icons }, { depthTest = true, glyphs = 81
 /** Which camera-facing labels are drawn this moment: nearest first within a priority, none overlapping on screen.
  *  A label: { handle, layer, at (THREE.Vector3, in `root`'s units), range: [near, far] (units; shown between them), priority (lower wins), centred? }
  *  @returns how many are shown */
-const v = new THREE.Vector3(), wp = new THREE.Vector3(), cl = new THREE.Vector3();
+const v = new THREE.Vector3(), wp = new THREE.Vector3(), cl = new THREE.Vector3(), fw = new THREE.Vector3();
 export function declutter(labels, { camera, root, width, height, pxPerUnit, margin = 5, top = 58, occluders = null }) {
   root.updateWorldMatrix(true, false); const scale = root.matrixWorld.getMaxScaleOnAxis(), cands = [];
   // occluders: [{ position: [x, y, z], reach }] in root's units. A label whose anchor is behind another shape (a ball of
   // 0.7 x its reach on the line of sight) is left out, so labels drawn over everything do not name what you cannot see.
-  const cam = root.worldToLocal(cl.copy(camera.position));
+  const cam = root.worldToLocal(cl.copy(camera.position)); camera.getWorldDirection(fw);
   const hidden = L => { const ax = L.at.x - cam.x, ay = L.at.y - cam.y, az = L.at.z - cam.z, len2 = ax * ax + ay * ay + az * az;
     for (let k = 0; k < occluders.length; k++) { if (k === L.item) continue; const o = occluders[k], p = o.position, cx = p[0] - cam.x, cy = p[1] - cam.y, cz = p[2] - cam.z, t = (cx * ax + cy * ay + cz * az) / len2;
       if (t <= 0.02 || t >= 0.97) continue; const dx = cx - ax * t, dy = cy - ay * t, dz = cz - az * t, r = o.reach * 0.7; if (dx * dx + dy * dy + dz * dz < r * r) return true; }
@@ -141,6 +145,7 @@ export function declutter(labels, { camera, root, width, height, pxPerUnit, marg
     if (d < L.range[0] || d > L.range[1]) continue;
     v.copy(wp).project(camera); if (v.z > 1 || v.z < -1 || Math.abs(v.x) > 1.15 || Math.abs(v.y) > 1.15) continue;
     const h = L.handle; let em = h.size * scale * pxPerUnit / Math.max(dist, 1e-6); if (h.px[0]) em = Math.max(em, h.px[0]); if (h.px[1]) em = Math.min(em, h.px[1]);
+    em *= dist / Math.max(1e-3, wp.sub(camera.position).dot(fw));      // the library sizes a string by its distance, so off the middle of the screen it is drawn larger
     if (em < 6) continue;
     const x = (v.x + 1) / 2 * width, y = (1 - v.y) / 2 * height, w = h.w * em, hh = h.h * em, y1 = y - h.lift * em;
     L.rect = [x - w / 2 - margin, y1 - hh - margin, x + w / 2 + margin, y1 + margin]; if (L.rect[3] < top) continue;

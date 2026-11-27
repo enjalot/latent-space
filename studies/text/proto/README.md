@@ -72,7 +72,7 @@ Before flight:
 
 | | OpenAlex | Wikipedia |
 | --- | ---: | ---: |
-| world (top.json, shells, hulls, names; gzip copies) | 4,835,570 | BYTES_WIKI_WORLD |
+| world (top.json, shells, hulls, names; gzip copies) | 4,835,570 | 2,615,218 |
 | typeface atlas (png + json) | 1,203,790 | 1,203,790 |
 | placeholder symbols | 166,308 | 166,308 |
 | **total, default options** | **6,205,668** | **3,985,316** |
@@ -81,19 +81,54 @@ Before flight:
 Per entered cluster (one cluster each: OpenAlex 700 "Polymers and Plastics", 8,548 works in 116 cells; Wikipedia 900,
 2,454 passages in 33 cells):
 
-BYTES_TABLE
+| | OpenAlex | Wikipedia |
+| --- | ---: | ---: |
+| interior (cells json + rows bin) | 100,611 | 28,011 |
+| text tiles manifest, once per world | 15,559 | 32,287 |
+| preview pack of the cluster's **region** (names, icon ids, 3 preview lines for every cell of its 14 / 15 clusters) | 143,555 | 19,383 |
+| aiming at a cell: its titles block (one ranged request) | 2,611 | about 8,500 |
+| opening the list: label table once (56,930 / 300) + the cell's DOI block | 57,441 | 300 (links are made from titles) |
+| Wikipedia, opening one passage: index page + block of 16 passages | – | not measured |
+| **entering and aiming at one cell, as measured** | **259,725** | **84,202** |
+| + topic icon atlas, once, the first time cells show icons (`cells=icon` or `both`, OpenAlex) | 3,992,475 | – |
+
+So with the default options the first OpenAlex cluster costs 4.25 MB, 94% of it the icon atlas; `cells=title` costs 0.26 MB.
+In-world text held on the GPU (glyph and string buffers, besides the 3.2 MB atlas texture): outside, sign 0.7 / 0.8 MB,
+medallion 0.9 / 1.1 MB, face 3.2 / 3.2 MB, band 5.0 / 4.4 MB (OpenAlex / Wikipedia); one cluster's cells 0.04 to 0.3 MB.
 
 ## Frame rate
 
 Software GL only: about 20 to 22 frames a second outside and inside on both worlds at 1280 x 720 (the page's own counter),
-with any option. That says the text adds no visible cost there; it says nothing about a phone or a real GPU.
+with any option (jobs logs). That says the text adds no visible cost there; it says nothing about a phone or a real GPU.
 One view could not be judged: from 9 to 12 radii a frame of the OpenAlex world takes over two minutes in software GL
-(screenshots timed out). The picture prototype's count halos cover the screen many times over in that view; not measured
-on a GPU, and not caused by the text (it was the same with labels off? **not checked**).
+(screenshots timed out). My guess is the count halos, which cover the screen many times over in that view; **not
+checked** (not tried with halos or labels off, not measured on a GPU).
 
 ## What I would decide differently now
 
-FINDINGS
+1. **The camera-facing sign is the legible option; band and face are near-only decoration on these shells.** The
+   shrink-wrap shells are ragged, so a band that hugs them breaks into runs too short for a word (I now fall back to a
+   straight belt around the bounding rectangle when the hugging one cannot hold the widest word at full size), and the
+   largest flat rectangle of a side is often two or three cubes, so a name "large on the biggest face" is small.
+   If names on the shell matter, close the shells' dents first (a smoother wrap), or accept the belt standing off the shell.
+2. **Draw signs over everything and leave out the hidden ones, instead of depth-testing them.** With depth testing,
+   nearer shells cut signs in half all over a dense world; that was the largest loss of legibility seen. Signs are now
+   drawn on top, and a sign whose cluster is behind another shell (a ball test on the line of sight) is not drawn.
+3. **Region labels work from far and get in the way from mid distance.** They were capped at 21 px and switched off
+   inside 3 region radii; a tint or outline per region would say "these belong together" better than a label does.
+4. **The names now limit legibility more than the rendering does.** Placeholder names repeat: five regions called
+   Surgery, twenty cubes in one cluster called "Textile materials and evaluations". A title on a cube face is only worth
+   its pixels if it differs from its neighbours'. The naming track's fine names are per fine node, and a fine node is
+   several cells, so cells will still repeat: a cell needs a distinguishing line (its top title, or keywords) under
+   the shared name, or the cells of one fine node should read as one block.
+5. **Icons are the expensive text asset, not text.** 1.2 MB of typeface serves every string in both worlds; 700 cluster
+   icons cost 2.0 MB and all topic icons 4.0 MB as multi-channel fields at 40 px. Icons are drawn at 20 to 50 px:
+   the icons track's 32 px bitmap atlas (0.18 to 0.34 MB) or a single-channel field would do, and cells should fetch
+   only their region's icons.
+6. **The preview pack is per region, not per cluster**: 144 KB on OpenAlex for the one cluster you enter (its 13
+   siblings ride along). Good when you visit neighbours; the pack's `range` mode would fetch one cluster's lines.
+7. Shells are 72% (OpenAlex) and 55% (Wikipedia) of the bytes before flight; text is 22% and 34%.
+8. Software GL cannot judge frame rate; this needs ten minutes on the owner's machine and phone.
 
 ## Not done, not checked
 
