@@ -1,0 +1,102 @@
+{
+ "world": "world-wikipedia-v1-leaf350",
+ "n": 4000000,
+ "containers": 143,
+ "subContainers": 1852,
+ "leaves": 16377,
+ "leafSize": {
+  "min": 50.0,
+  "p10": 86.0,
+  "median": 248.0,
+  "p90": 407.0,
+  "max": 524.0
+ },
+ "leavesPerSubContainer": {
+  "min": 2.0,
+  "p10": 4.0,
+  "median": 8.0,
+  "p90": 15.0,
+  "max": 41.0
+ },
+ "grid": {
+  "min": 3.0,
+  "p10": 3.0,
+  "median": 4.0,
+  "p90": 5.0,
+  "max": 8.0
+ },
+ "bytesBeforeFlight": {
+  "total": 1679678,
+  "files": {
+   "top.json.gz": 360169,
+   "shapes.json.gz": 22268,
+   "shapes.bin.gz": 38934,
+   "wrap2.json.gz": 23235,
+   "wrap2.bin.gz": 1182625,
+   "hulls.json.gz": 27507,
+   "names.json.gz": 24940
+  },
+  "uncompressedTotal": 4995702,
+  "note": "everything the prototype fetches before the first frame except pictures (there are none); gzip copies as fetchGz reads them"
+ },
+ "bytesPerEnteredContainer": {
+  "json": {
+   "min": 334.0,
+   "p10": 534.0,
+   "median": 946.0,
+   "p90": 1687.0,
+   "max": 4422.0
+  },
+  "jsonGz": {
+   "min": 203.0,
+   "p10": 255.0,
+   "median": 352.0,
+   "p90": 527.0,
+   "max": 1144.0
+  },
+  "bin": {
+   "min": 6000.0,
+   "p10": 9301.0,
+   "median": 19030.0,
+   "p90": 37291.00000000001,
+   "max": 101720.0
+  },
+  "total": {
+   "min": 6338.0,
+   "p10": 9850.1,
+   "median": 19926.0,
+   "p90": 38930.700000000004,
+   "max": 106142.0
+  },
+  "totalWithGzJson": {
+   "min": 6207.0,
+   "p10": 9561.0,
+   "median": 19381.0,
+   "p90": 37859.40000000001,
+   "max": 102864.0
+  }
+ },
+ "interiorBytesAll": 41927212,
+ "shellCubes": {
+  "tight": 19015,
+  "room": 706232,
+  "tightPerShellMedian": 9.0
+ },
+ "layout": {
+  "mode": "cartogram",
+  "scale": 2.90670619508751,
+  "disp": 0.05811510702415518,
+  "maxDisp": 0.5904285830741587,
+  "nn5": 0.5329373650107991,
+  "rho": 0.9961977921747495,
+  "ms": 2377,
+  "overlaps": 2197,
+  "surfOv": 0,
+  "pad": 5.697141155048609
+ },
+ "cubeEdge": {
+  "min": 7.916,
+  "median": 8.834,
+  "max": 10.316
+ }
+}

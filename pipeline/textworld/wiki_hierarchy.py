@@ -10,7 +10,7 @@
            regroup_c18.cut_nodes); sub-containers: 3D k-means of the centroids inside each container,
            max(2, round(2000 x mass / N)) parts, then the minimum-size merge (under 0.3 x mean joins the nearest centre in the
            same container); fine: spherical k-means of the centroid vectors inside each sub-container,
-           round(mass / FINE_ROWS) parts. A row follows its nearest centroid, so everything nests.
+           round(mass / FINE_ROWS) parts, parts under FINE_MIN rows joined to the most similar part. A row follows its nearest centroid, so everything nests.
   score    true-15, true-32 (share of a query's exact nearest sample passages in the query's own container) and home
            (share of passages whose nearest container centre is their own), as s5b.score; plus fill / one piece / wrap
   write    hierarchy files (schema: HIERARCHY-SCHEMA.md)
@@ -25,7 +25,7 @@ HERE = Path(__file__).resolve().parent; sys.path.insert(0, str(HERE))
 import hier  # noqa: E402
 
 EMB = Path('/data/embeddings/wikipedia-en-chunked-120-all-MiniLM-L6-v2/train'); CHK = Path('/data/chunks/wikipedia-en-chunked-120/train')
-D = hier.ROOT / 'wikipedia'; W = D / 'work'; OUT = D / 'hierarchy'; SEED = 20261127; NS = 4_000_000; NQ = 4096; K = 65536; EPOCHS = 2; FINE_ROWS = 250; THREADS = 8
+D = hier.ROOT / 'wikipedia'; W = D / 'work'; OUT = D / 'hierarchy'; SEED = 20261127; NS = 4_000_000; NQ = 4096; K = 65536; EPOCHS = 2; FINE_ROWS = 250; FINE_MIN = 50; THREADS = 8
 
 
 def log(*a):
@@ -148,7 +148,7 @@ def cut():
         remap[s] = cand[np.argmin(((sc[cand] - sc[s]) ** 2).sum(1))]; merged += 1
     l2 = np.unique(remap[l2], return_inverse=True)[1]; ks2 = int(l2.max()) + 1; log('level 2', ks, '->', ks2, 'threshold', round(thr), 'merged', merged, 'kept', kept)
     # fine: spherical k-means of the centroid mean vectors inside each sub-container
-    fine = np.full(kc, -1, np.int64); nxt = 0; rng = np.random.default_rng(SEED)
+    fine = np.full(kc, -1, np.int64); nxt = 0; rng = np.random.default_rng(SEED); nmerged = 0
     for s in range(ks2):
         m = np.flatnonzero(l2 == s); parts = min(len(m), max(1, int(round(mass[m].sum() / FINE_ROWS))))
         if parts == 1:
@@ -162,11 +162,16 @@ def cut():
                 a = (V @ Kc.T).argmax(1); obj = float(((V * Kc[a]).sum(1) * w).sum())
                 if best is None or obj > best[0]:
                     best = (obj, a)
-            a = np.unique(best[1], return_inverse=True)[1]
+            a = np.unique(best[1], return_inverse=True)[1]; pm = np.bincount(a, weights=w); small = pm < FINE_MIN
+            if small.any() and len(pm) > 1:                    # a part under FINE_MIN rows joins the most similar part of the same sub-container
+                Sp = np.zeros((len(pm), S.shape[1])); np.add.at(Sp, a, S[m]); U = Sp / np.maximum(np.linalg.norm(Sp, axis=1, keepdims=True), 1e-12); big = np.flatnonzero(~small)
+                if not len(big):
+                    big = np.array([int(pm.argmax())])
+                to = np.arange(len(pm)); sm_ = np.setdiff1d(np.flatnonzero(small), big); to[sm_] = big[(U[sm_] @ U[big].T).argmax(1)]; nmerged += len(sm_); a = np.unique(to[a], return_inverse=True)[1]
         fine[m] = nxt + a; nxt += int(a.max()) + 1
     kf = nxt; fsub = np.zeros(kf, np.int64); fsub[fine] = l2; stop2 = np.zeros(ks2, np.int64); stop2[l2] = l1
     np.savez(W / 'cut.npz', l1=l1, l2=l2, fine=fine, fine_sub=fsub, sub_top=stop2, pos=pos, mass=mass)
-    rec = dict(level1=dict(k=k1, **{k: (float(v) if isinstance(v, (np.floating, np.integer)) else v) for k, v in info.items()}), level2=dict(k_before=ks, k=ks2, threshold_rows=float(thr), merged=merged, dwarfs_kept=kept), fine=dict(k=kf, target_rows=FINE_ROWS), seconds=round(time.time() - t, 1))
+    rec = dict(level1=dict(k=k1, **{k: (float(v) if isinstance(v, (np.floating, np.integer)) else v) for k, v in info.items()}), level2=dict(k_before=ks, k=ks2, threshold_rows=float(thr), merged=merged, dwarfs_kept=kept), fine=dict(k=kf, target_rows=FINE_ROWS, min_rows=FINE_MIN, merged_under_min=nmerged), seconds=round(time.time() - t, 1))
     (W / 'cut.json').write_text(json.dumps(rec, indent=1)); log(rec)
 
 

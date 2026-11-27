@@ -1,0 +1,12 @@
+{
+ "world": "world-wikipedia-v1",
+ "sub_containers_sampled": 300,
+ "leaves": 8543,
+ "leaves_in_their_own_cell": 0.564,
+ "displacement_cells": {
+  "mean": 0.44,
+  "p90": 1.0,
+  "max": 2
+ },
+ "distinct_wanted_cells_per_leaf_median": 0.694
+}

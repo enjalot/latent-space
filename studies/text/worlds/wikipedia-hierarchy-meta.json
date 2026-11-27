@@ -1,0 +1,125 @@
+{
+ "dataset": "wikipedia",
+ "made": "2026-11-27T05:17:47Z",
+ "sample": {
+  "of": 41969857,
+  "n": 4000000,
+  "seed": 20261127,
+  "rows": "rows.global.i64.npy"
+ },
+ "row_id": "position in the 4,000,000-passage sample (rows.global.i64.npy gives the row in the 41,969,857-passage corpus)",
+ "cone_norm": 0.14863976755063193,
+ "centred": false,
+ "layer": {
+  "cone": 0.14863976755063193,
+  "centred": false,
+  "k": 65536,
+  "epochs": 2,
+  "emeansSeconds": 1670.7,
+  "live": 65526,
+  "umapSeconds": 38.9,
+  "placeSeconds": 39.1
+ },
+ "cut": {
+  "level1": {
+   "k": 143,
+   "dwarfs": 9,
+   "giants": 1,
+   "cut_seconds": 1.0
+  },
+  "level2": {
+   "k_before": 2005,
+   "k": 1852,
+   "threshold_rows": 598.503740648379,
+   "merged": 153,
+   "dwarfs_kept": 0
+  },
+  "fine": {
+   "k": 15055,
+   "target_rows": 250,
+   "min_rows": 50,
+   "merged_under_min": 933
+  },
+  "seconds": 8.1
+ },
+ "scores": {
+  "n": 4000000,
+  "queries": 4096,
+  "cone": 0.14863976755063193,
+  "centred": false,
+  "levels": {
+   "top": {
+    "k": 143,
+    "true15_heldout": 66.93,
+    "true32_heldout": 64.8,
+    "true15_member": 68.29,
+    "true32_member": 65.94,
+    "home": 96.3,
+    "size_min": 9225,
+    "size_median": 26926,
+    "size_max": 62686,
+    "gini": 0.218,
+    "fill_median": 7.78,
+    "one_piece_share": 67.1,
+    "wrap_median": 2.74
+   },
+   "sub": {
+    "k": 1852,
+    "true15_heldout": 49.45,
+    "true32_heldout": 46.02,
+    "true15_member": 50.36,
+    "true32_member": 46.78,
+    "home": 93.94,
+    "size_min": 600,
+    "size_median": 1903,
+    "size_max": 10172,
+    "gini": 0.293,
+    "fill_median": 3.5,
+    "one_piece_share": 33.8,
+    "wrap_median": 3.28
+   },
+   "fine": {
+    "k": 15055,
+    "true15_heldout": 37.71,
+    "true32_heldout": 33.52,
+    "true15_member": 38.42,
+    "true32_member": 33.99,
+    "home": 58.76,
+    "size_min": 50,
+    "size_median": 228,
+    "size_max": 1693,
+    "gini": 0.345
+   }
+  }
+ },
+ "mean_vectors": "unit direction of the sum of the node's row vectors (384-d MiniLM unit rows, not centred)",
+ "n_rows": 4000000,
+ "dim": 384,
+ "levels": {
+  "fine": {
+   "k": 15055,
+   "size_min": 50,
+   "size_p10": 83,
+   "size_median": 228,
+   "size_p90": 497,
+   "size_max": 1693
+  },
+  "sub": {
+   "k": 1852,
+   "size_min": 600,
+   "size_p10": 930,
+   "size_median": 1903,
+   "size_p90": 3729,
+   "size_max": 10172
+  },
+  "top": {
+   "k": 143,
+   "size_min": 9225,
+   "size_p10": 14981,
+   "size_median": 26926,
+   "size_p90": 43323,
+   "size_max": 62686
+  }
+ },
+ "position_frame": "the 3D UMAP of the 65,536 fine centroids (raw UMAP units); rows.pos.f32.npy has every row; node position = mean of its rows"
+}

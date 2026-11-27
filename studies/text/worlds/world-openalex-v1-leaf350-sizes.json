@@ -1,0 +1,102 @@
+{
+ "world": "world-openalex-v1-leaf350",
+ "n": 18273675,
+ "containers": 139,
+ "subContainers": 1662,
+ "leaves": 54570,
+ "leafSize": {
+  "min": 100.0,
+  "p10": 260.0,
+  "median": 335.0,
+  "p90": 420.0,
+  "max": 524.0
+ },
+ "leavesPerSubContainer": {
+  "min": 8.0,
+  "p10": 13.0,
+  "median": 30.0,
+  "p90": 57.0,
+  "max": 132.0
+ },
+ "grid": {
+  "min": 4.0,
+  "p10": 5.0,
+  "median": 6.0,
+  "p90": 8.0,
+  "max": 10.0
+ },
+ "bytesBeforeFlight": {
+  "total": 2684661,
+  "files": {
+   "top.json.gz": 327782,
+   "shapes.json.gz": 22159,
+   "shapes.bin.gz": 140981,
+   "wrap2.json.gz": 24773,
+   "wrap2.bin.gz": 2139850,
+   "hulls.json.gz": 23327,
+   "names.json.gz": 5789
+  },
+  "uncompressedTotal": 6805099,
+  "note": "everything the prototype fetches before the first frame except pictures (there are none); gzip copies as fetchGz reads them"
+ },
+ "bytesPerEnteredContainer": {
+  "json": {
+   "min": 1156.0,
+   "p10": 1821.1,
+   "median": 4020.0,
+   "p90": 7616.1,
+   "max": 17900.0
+  },
+  "jsonGz": {
+   "min": 363.0,
+   "p10": 515.1,
+   "median": 925.5,
+   "p90": 1608.9,
+   "max": 3644.0
+  },
+  "bin": {
+   "min": 27550.0,
+   "p10": 45295.0,
+   "median": 99795.0,
+   "p90": 189355.0,
+   "max": 447970.0
+  },
+  "total": {
+   "min": 28767.0,
+   "p10": 47162.100000000006,
+   "median": 103740.5,
+   "p90": 197286.30000000005,
+   "max": 465870.0
+  },
+  "totalWithGzJson": {
+   "min": 27933.0,
+   "p10": 45823.4,
+   "median": 100723.5,
+   "p90": 190990.6,
+   "max": 451614.0
+  }
+ },
+ "interiorBytesAll": 190105118,
+ "shellCubes": {
+  "tight": 71689,
+  "room": 1067257,
+  "tightPerShellMedian": 38.0
+ },
+ "layout": {
+  "mode": "cartogram",
+  "scale": 5.247503182619063,
+  "disp": 0.11234375723687194,
+  "maxDisp": 2.4720156062597267,
+  "nn5": 0.5583634175691937,
+  "rho": 0.9802951279176095,
+  "ms": 3733,
+  "overlaps": 1817,
+  "surfOv": 0,
+  "pad": 5.964853286742904
+ },
+ "cubeEdge": {
+  "min": 5.502,
+  "median": 5.898,
+  "max": 6.266
+ }
+}
