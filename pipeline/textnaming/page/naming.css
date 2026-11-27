@@ -1,0 +1,39 @@
+/* The naming gallery. Same palette and bar as gallery.css; every box that changes has a fixed size. */
+#bar .knobs { min-height: 36px; }
+#g-top { flex-wrap: nowrap; overflow: hidden; width: 100%; }
+#g-top .pill { width: 108px; overflow: hidden; text-overflow: ellipsis; padding: 5px 8px; font-size: 13px; text-align: center; }
+#g-arm .pill, #g-lv .pill, #g-ds .pill { font-size: 13px; padding: 4px 10px; }
+h2 { font-weight: normal; font-size: 22px; margin: 26px 0 8px; }
+h3 { font-weight: normal; font-size: 16px; margin: 16px 0 6px; color: var(--amber); letter-spacing: .04em; }
+.sub { color: var(--dim); font-size: 14px; margin-left: 8px; letter-spacing: 0; }
+.box { border: 1px solid var(--edge); border-radius: 10px; background: var(--panel); overflow: hidden; }
+.note { color: var(--dim); font-size: 14.5px; max-width: 70em; height: 3em; overflow: hidden; margin: 8px 0 0; }
+#foot { height: auto; margin-bottom: 60px; }
+table { border-collapse: collapse; width: 100%; table-layout: fixed; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+th, td { padding: 5px 8px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--edge); height: 30px; }
+th { color: var(--dim); font-weight: normal; font-size: 12.5px; height: 44px; white-space: normal; line-height: 1.2; vertical-align: bottom; }
+th:first-child, td:first-child { text-align: left; width: 215px; color: var(--ink); }
+td.best { color: var(--amber); }
+td.dimv { color: var(--dim); }
+#scores { height: 440px; overflow: auto; }
+/* name grids: one column per arm, fixed row height */
+.grid { display: grid; grid-auto-rows: 64px; font-size: 13.5px; }
+.grid > div { padding: 5px 8px; overflow: hidden; border-bottom: 1px solid var(--edge); border-right: 1px solid var(--edge); min-width: 0; }
+.grid .hd { color: var(--amber); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; line-height: 1.25; position: sticky; top: 0; background: var(--panel); z-index: 1; }
+.grid .nm { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--ink); font-size: 14.5px; line-height: 1.22; height: 2.44em; }
+.grid .nm.over { text-decoration: underline wavy #c96a4a; text-underline-offset: 3px; }
+.grid .lg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--dim); font-size: 12px; }
+.grid .row0 { color: var(--dim); cursor: pointer; }
+.grid .row0 b { color: var(--ink); font-weight: normal; }
+.grid .on { background: #2b1a2c; }
+#toprow .grid { grid-auto-rows: 72px; }
+#toprow .nm { font-size: 16.5px; }
+.panes { display: grid; grid-template-columns: 1fr; gap: 0; }
+.pane { height: 386px; overflow: auto; }
+#sel { height: 236px; overflow: auto; padding: 10px 14px; font-size: 14px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 18px; }
+#sel ul { margin: 0; padding-left: 18px; color: var(--dim); }
+#sel li { margin-bottom: 3px; }
+#sel .a { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 2px 10px; }
+#sel .a span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#sel .a .k { color: var(--amber); font-size: 12.5px; }
+#sel .a .v i { color: var(--dim); font-style: normal; }
