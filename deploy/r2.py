@@ -7,8 +7,8 @@
   uv run --with boto3 deploy/r2.py check                     # public range + CORS probes on a sample of objects
 
 Worlds default to the ones on the prototype's list. Keys mirror what the LAN server serves under /hunt-lab/data/, below
-hunt/<release>/, so the site only needs a different base (proto/cluster/config.js). MONET thumbnail shards go under
-their own prefix because every release shares them. Nothing is overwritten or deleted: an object that exists with a
+hunt/<release>/, so the site only needs a different base (proto/cluster/config.js). MONET thumbnails are not sent: the worlds read the
+128 px store latent-craft already keeps in the bucket. Nothing is overwritten or deleted: an object that exists with a
 different size stops the run. Credentials: ~/.config/latent-craft/r2.json (mode 600), the bucket-only publisher key.
 """
 import argparse, json, mimetypes, os, random, sys, urllib.request
@@ -20,12 +20,9 @@ AUX = 'cluster/proto-aux'
 SIDECARS = ['faces', 'map', 'names', 'shapes', 'info', 'tiles', 'experiment', 'story', 'members']
 WORLDS = {                                          # world -> thumbnail source
     'world-v3-voronoi': 'bl',
-    'world-monet-104m-voronoi-flat': 'monet-all',   # all 10,880 shards
-    'surgery-r6-e3dbal-flat': 'monet-pool',         # shards 0..2014 (the 19.3M pool) + the world's own thumbs-*.blob
+    'world-monet-104m-voronoi-flat': 'monet',       # thumbnails: the 128 px store already on R2 (monet/thumbs/full-128-20260908a/, latent-craft's);
+    'surgery-r6-e3dbal-flat': 'monet',              #   only the refs into it (refs128/, deploy/refs128.py) are sent. This one also has its own thumbs-*.blob
 }
-MONET_SHARDS = Path('/data2/monet/pool-20m-thumbs256/shards')
-MONET_PREFIX = 'monet/thumbs/full-256-20260905a/'
-POOL_SHARDS = 2015
 PUBLIC = 'https://assets.latent.download/'
 CACHE = 'public, max-age=31536000, immutable'
 TYPES = {'.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.ktx2': 'image/ktx2', '.txt': 'text/plain; charset=utf-8',
@@ -50,15 +47,15 @@ def inventory(worlds, release):
     def add(group, items): groups.setdefault(group, []).extend(items)
     for w in worlds:
         add(f'{w} · bundle', walk(ROOT / 'cluster' / w, f'{base}cluster/{w}'))
-        add(f'{w} · thumbnail refs', walk(ROOT / AUX / w, f'{base}{AUX}/{w}'))
+        refs = 'refs128' if WORLDS[w] == 'monet' else 'refs'
+        if not (ROOT / AUX / w / refs).is_dir(): sys.exit(f'{w}: no {refs}/ (run deploy/refs128.py {w})')
+        add(f'{w} · thumbnail refs', walk(ROOT / AUX / w / refs, f'{base}{AUX}/{w}/{refs}'))
         for s in SIDECARS:
             if (ROOT / AUX / s / w).exists(): add(f'{w} · {s}', walk(ROOT / AUX / s / w, f'{base}{AUX}/{s}/{w}'))
     for f in ('points.i16.bin', 'points.i16.bin.gz', 'grid.bin', 'grid.bin.gz'):
         if (ROOT / AUX / 'map' / f).exists(): add('shared map layer', walk(ROOT / AUX / 'map' / f, f'{base}{AUX}/map/{f}'))
     kinds = {WORLDS[w] for w in worlds}
     if 'bl' in kinds: add('BL thumbnails 256 px', walk(ROOT / AUX / 'thumbs' / 'bl', f'{base}{AUX}/thumbs/bl'))
-    n = 10880 if 'monet-all' in kinds else POOL_SHARDS if 'monet-pool' in kinds else 0
-    add(f'MONET thumbnails 256 px ({n:,} shards)', ((f'{MONET_PREFIX}{i:04d}.blob', MONET_SHARDS / f'{i:04d}.blob', (MONET_SHARDS / f'{i:04d}.blob').stat().st_size) for i in range(n)))
     return groups
 
 
@@ -99,7 +96,7 @@ def existing(s3, bucket, prefix):
 def upload(groups, release, publish, workers):
     from boto3.s3.transfer import TransferConfig
     s3, bucket = client(); items = [i for g in groups.values() for i in g]
-    have = {**existing(s3, bucket, f'hunt/{release}/'), **(existing(s3, bucket, MONET_PREFIX) if any(k.startswith(MONET_PREFIX) for k, _, _ in items) else {})}
+    have = existing(s3, bucket, f'hunt/{release}/')
     clash = [(k, b, have[k]) for k, _, b in items if k in have and have[k] != b]
     if clash: sys.exit(f'{len(clash)} objects exist with a different size (first: {clash[0]}); use a new release name, nothing was sent')
     todo = [i for i in items if i[0] not in have]; b = sum(i[2] for i in todo)
@@ -130,7 +127,7 @@ def check(groups, n):
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('cmd', choices=['plan', 'upload', 'check']); ap.add_argument('--release', default='20261127a')
-    ap.add_argument('--worlds', nargs='+', default=list(WORLDS), choices=list(WORLDS)); ap.add_argument('--publish', action='store_true')
+    ap.add_argument('--worlds', nargs='+', default=['world-v3-voronoi', 'world-monet-104m-voronoi-flat'], choices=list(WORLDS)); ap.add_argument('--publish', action='store_true')
     ap.add_argument('--workers', type=int, default=4); ap.add_argument('--samples', type=int, default=40)
     a = ap.parse_args(); G = inventory(a.worlds, a.release)
     if a.cmd == 'plan': plan(G)

@@ -18,11 +18,12 @@ latent-craft, whose `docs/r2-operations.md` covers the bucket, tokens and cache 
 - **Where the page looks:** `proto/cluster/config.js` (`DATA`, `MONET_THUMBS`, `SEARCH`). The LAN values are in the
   repo; `build-pages.sh` writes the public ones into the build. Search needs the SigLIP 2 service on gsv, so the public
   build hides it.
-- **Keys:** `hunt/<release>/` mirrors `/hunt-lab/data/` (`cluster/<world>/…`, `cluster/proto-aux/…`). MONET 256 px shards
-  go once to `monet/thumbs/full-256-20260905a/`. Objects are immutable (`max-age=31536000, immutable`): a rebuilt world
+- **Keys:** `hunt/<release>/` mirrors `/hunt-lab/data/` (`cluster/<world>/…`, `cluster/proto-aux/…`). MONET thumbnails are the
+  128 px store already in the bucket (`monet/thumbs/full-128-20260908a/shards/`); a MONET world sends `refs128/`
+  (`deploy/refs128.py <world>`) instead of `refs/`. Objects are immutable (`max-age=31536000, immutable`): a rebuilt world
   means a new release name, and the old prefix can be deleted when no published site reads it.
-- **Cloudflare cache rule:** the existing rule caches `/monet/` only. `hunt/` objects with extensions Cloudflare does not
-  cache by default (`.blob`, `.json`, `.ktx2`, `.idx`, `.txt`) go to R2 on every request until a matching rule for
-  `/hunt/` is added. That works, it just costs Class B operations.
+- **Cloudflare cache rule:** `deploy/cloudflare_cache.py` shows the zone's cache rules and (`--apply`) adds
+  `latent_hunt_static_assets`, which caches everything under `/hunt/` and respects the objects' Cache-Control. Added
+  2026-11-27, next to latent-craft's `/monet/` rule.
 - **Objects over 512 MB** (only the local-surgery world's own thumbnail blobs) need an exact-path cache bypass or
   re-sharding before that world is published; `r2.py plan` lists them.

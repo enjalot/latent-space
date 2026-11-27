@@ -28,8 +28,8 @@ for (const world of (process.env.WORLDS || 'world-v3-voronoi,world-monet-104m-vo
     const p = new URL(route.request().url()).pathname.replace('/latent-space/', '') || 'index.html', f = `${DIST}/${p}`;
     return existsSync(f) ? route.fulfill({ path: f, contentType: TYPES[p.split('.').pop()] || 'application/octet-stream' }) : route.fulfill({ status: 404, body: 'not found' });
   });
-  if (!live) await page.route(u => u.href.startsWith(DATA) || u.href.startsWith(MONET), async route => {
-    const u = route.request().url(), to = u.startsWith(MONET) ? LAN + 'monet-thumbs256/' + u.slice(MONET.length) : LAN + u.slice(DATA.length); rerouted++;
+  if (!live) await page.route(u => u.href.startsWith(DATA), async route => {          // MONET thumbnails are already on R2: those are read for real
+    const u = route.request().url(), to = LAN + u.slice(DATA.length); rerouted++;
     const cors = { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'Content-Range,Content-Length,Accept-Ranges,ETag,Content-Encoding' };
     try { const r = await route.fetch({ url: to }); await route.fulfill({ response: r, headers: { ...r.headers(), ...cors } }); } catch (e) { await route.abort().catch(() => {}); }
   });

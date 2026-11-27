@@ -21,7 +21,7 @@ for f in sorted(src.glob('*.bin')):
     off = np.frombuffer(buf, '<u4', n).astype(np.uint64); ln = np.frombuffer(buf, '<u2', n, n * 4); sh = np.frombuffer(buf, '<u2', n, n * 6)
     ok = (ln > 0) & (sh < NS); i = np.searchsorted(k256, off + (sh.astype(np.uint64) << np.uint64(32)), side='right') - 1; i[~ok] = 0
     assert (k256[i[ok]] & np.uint64(0xffffffff) == off[ok]).all(), f.name
-    o = o128[i]; l = (o128[i + 1] - o).astype(np.int64); o = np.where(ok, o, 0); l = np.where(ok, l, 0); assert o.max() < 2**32 and 0 <= l.min() and l.max() < 65536
+    o = o128[i]; l = (o128[i + 1] - o).astype(np.int64); own = sh >= NS; o = np.where(ok, o, np.where(own, off, 0)); l = np.where(ok, l, np.where(own, ln, 0))      # a world's own blobs (shard ids past the store's) keep their refs; assert o.max() < 2**32 and 0 <= l.min() and l.max() < 65536
     (out / f.name).write_bytes(o.astype('<u4').tobytes() + l.astype('<u2').tobytes() + sh.tobytes())
     total += n; gone += int((l == 0).sum()); b256 += int(ln.sum()); b128 += int(l.sum())
 print(f'{world}: {total:,} refs, {gone:,} without a thumbnail, mean {b256 / total:,.0f} bytes at 256 px, {b128 / total:,.0f} at 128 px')

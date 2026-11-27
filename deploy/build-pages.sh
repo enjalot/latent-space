@@ -9,8 +9,8 @@ cd "$(dirname "$0")/.."
 RELEASE=${RELEASE:-20261127a}
 ASSETS=${ASSETS:-https://assets.latent.download}
 DATA=${DATA:-$ASSETS/hunt/$RELEASE/}
-# MONET thumbnails are shared between releases; 256 px shards (refs in the worlds point into these)
-MONET_THUMBS=${MONET_THUMBS:-$ASSETS/monet/thumbs/full-256-20260905a/}
+# MONET thumbnails: the 128 px store latent-craft already keeps on R2 (owner's choice, 2026-11-27); the worlds' refs128/ point into it
+MONET_THUMBS=${MONET_THUMBS:-$ASSETS/monet/thumbs/full-128-20260908a/shards/}
 OUT=${OUT:-/data2/hunt-lab/pages-dist}
 PAGES=${PAGES:-index.html}                     # space-separated; story.html shapes.html breach.html are optional extras
 
@@ -22,7 +22,7 @@ cat > "$OUT/config.js" <<JS
 /** Public build ($(git rev-parse --short HEAD), release $RELEASE): data on R2, no search service. Written by deploy/build-pages.sh. */
 export const DATA = '$DATA';
 export const MONET_THUMBS = '$MONET_THUMBS';
-export const MONET_REFS = 'refs';
+export const MONET_REFS = 'refs128';
 export const SEARCH = null;
 JS
 STAMP=$(date -u +%Y%m%d%H%M%S); V="$OUT/v/$STAMP"; mkdir -p "$V"
