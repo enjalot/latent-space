@@ -87,7 +87,7 @@ function renderCards() {
   $('#grid').innerHTML = shown.map(card).join('') + '<div class="card" style="visibility:hidden"></div>'.repeat(PER_PAGE - shown.length);
   $('#pageno').textContent = `${state.page + 1} / ${pages}`; $('#loading').style.display = 'none';
   const s = D.scores[state.level], r = s.arms[state.arm] || {};
-  $('#caption').textContent = `${D.levels[state.level].label}: ${all.length} of ${s.n} panel clusters shown. Large preview: ${D.armLabels[state.arm] || state.arm}. On this level it covers ${pct(r.coverage)} of clusters with a relevant icon, ${pct(r.differs)} differ from all 5 nearest siblings, ${r.icons ?? '–'} distinct icons, and the judge guesses the cluster from the icon's name ${pct(r.guess_random)} of the time against random clusters and ${pct(r.guess_sibling)} against siblings (chance 20%).`;
+  $('#caption').textContent = `${D.levels[state.level].label}: ${all.length} of ${s.n} shown. Large preview: ${D.armLabels[state.arm] || state.arm}. Relevant icon for ${pct(r.coverage)} of clusters; ${pct(r.differs)} differ from all 5 nearest siblings; ${r.icons ?? '–'} distinct icons; guessed from the icon's name ${pct(r.guess_random)} against random clusters, ${pct(r.guess_sibling)} against siblings (chance 20%).`;
   if (world) world.setClusters(all.slice(state.page * PER_PAGE, state.page * PER_PAGE + 4));
 }
 
