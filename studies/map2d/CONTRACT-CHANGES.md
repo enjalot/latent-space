@@ -160,3 +160,88 @@ Same `hexmap-1` records and files; nothing removed or moved. The 20M bundles are
 
 The viewer's own synthetic baker (`proto/hexmap/tools/bake_synth.py`) writes exactly this, so the page is built
 against it; where the pipeline's files differ, CONTRACT-CHANGES / the bundle README win and the page follows.
+
+## 2026-11-28 — pipeline: `baked-1` (precomputed geometry and layout), fixture baked
+
+`pipeline/hexmap/bake.py <bundle>` adds `<bundle>/baked/` and `manifest.baked`. No other file changes. Live now:
+`/hunt-lab/data/hexmap/fixture/baked/`; the six `monet-*` bundles follow. All binary files are little-endian. A `.gz`
+sits beside any file over 100 KB (the server sends no Content-Encoding).
+
+**Zoom.** `z`: CSS px per map unit = `2^z`. A hexagon (circumradius 1) is `sqrt(3) * 2^z` CSS px wide and `2 * 2^z`
+tall. Every `z` in the baked files uses this one definition.
+
+**manifest.baked** = `{version: "baked-1", block: 128, locate_cell: 8, far: {frame_half: H, levels, tile_px: 1024,
+z_of_level: [...], tiles}, screens: {desktop: 1440, phone: 390}, files: [...], bytes, timing, borders: {...}}`.
+
+**Blocks.** A cell (q, r) is in block `(floor(q/128), floor(r/128))`. `blocks.json` = `{block, locate_cell, blocks:
+[{id, bq, br, bounds: [xmin, ymin, xmax, ymax] map units, n_cells, clusters: [ids], cells: [byte_off, byte_len] into
+cells.blk.bin, idx: [byte_off, byte_len] into cells.blk.idx, borders_cluster: [off, len], borders_family: [off, len],
+locate: [off, len]}]}`. Blocks are listed in `(br, bq)` order. `cells.blk.bin` holds the 20-byte `cells.bin` records
+regrouped by block (original order inside a block). `cells.blk.idx` holds a u32 per record: its index in `cells.bin`,
+for `members.idx` and the atlases.
+
+**Borders** (`borders.cluster.bin`, `borders.family.bin`, per block by the ranges above; `borders.far.bin` whole map).
+Each is a sequence of polylines. A polyline is a 12-byte header (`u32 n_vertices, u32 id (cluster or family id),
+u8 flags, u8 kind (0 cluster, 1 family), u16 reserved`) followed by `n` × `(f32 x, f32 y)` in map units.
+- **flags:** 1 = closed loop (last vertex equals first; draw with a mitred joint there too); 2 = the start continues
+  in another block; 4 = the end continues in another block. Where 2 or 4 is set, draw a butt end with no cap; the
+  neighbouring block's piece starts or ends at the same vertex. Every interior vertex is a joint (mitre it).
+- **Orientation:** the territory (or family) is on the left of the direction of travel in (x right, y down) map
+  units, i.e. the outside is on the right.
+- Cluster borders are the coastline of each territory (territories never touch). Family borders are the outline of
+  the family's land grown by one hexagon. That fills one-hexagon gaps inside a family and puts the family line in the
+  water between families. Neighbouring families' outlines meet along shared hexagon edges and both are stored.
+- Vertices lie on the hexagon corner lattice: corner `(X, Y)` integer, `x = X*sqrt(3)/2`, `y = Y/2`, so the f32 values
+  are exact multiples.
+- `borders.far.bin` holds the same loops, whole (not cut by block), simplified by Ramer–Douglas–Peucker at 1.5 map
+  units, for use when a hexagon is under 2 px. Loops spanning under 3 map units (x range + y range) are dropped.
+
+**Far pyramid** (`far/{t}/{x}_{y}.webp` RGBA lossy q88, transparent water; `far-add/{t}/{x}_{y}.webp` lossless:
+R = arrival share 0–255, G = 255 in a new cluster, B = 255 holds arrivals, A = land). The frame is the square
+`[-H, H]²` in map units, `H = manifest.baked.far.frame_half` (a power of two). Level `t` has `2^t × 2^t` tiles of
+1024 px, and tile `(x, y)` covers map `x ∈ [-H + x*s, -H + (x+1)*s)`, `y ∈ [-H + y*s, -H + (y+1)*s)`, `s = 2H / 2^t`.
+So px per map unit = `1024 * 2^t / (2H)` and `z = log2(1024 * 2^t / (2H))` (listed in `z_of_level`). Only tiles
+holding land exist. The deepest level is the first where a hexagon is at least 3 px wide. That level is rendered by
+exact per-pixel hexagon lookup; each coarser level is a 2×2 box filter of its children (premultiplied alpha). The
+frame depends only on H, so a base and its surgery bundle with the same H have pixel-aligned tiles.
+
+**Locate** (`locate.bin`): per block, a 16×16 u16 grid (row-major by `floor((r - 128*br)/8)`, then
+`floor((q - 128*bq)/8)`) holding the cluster with most cells in that 8×8 (q, r) square, or 0xFFFF for none. The view
+centre maps to `(q, r)` → block → grid → cluster id → `clusters[id].family`.
+
+**Fits** (`fits.json`): `{clusters: [{id, bbox: [xmin, ymin, xmax, ymax], centre: [x, y]}], families: [...]}` in map
+units (bbox includes the hexagons' extent).
+
+**Labels** (`labels.json(.gz)`): `{version, zoom, fonts, margin_px, screens, labels: [{kind: "family"|"cluster", id,
+text: [line] or [line1, line2] (the break is baked), anchor: [x, y] map units (box centre), box: [w, h] CSS px at the
+reference font (padding included), size, width (land width in map units), z: {desktop: [z_min, z_max] or null,
+phone: [...]}}]}`.
+- Show a label when `z_min ≤ z < z_max` for the current screen set, with its box centred on the anchor. `null`
+  means never shown.
+- Use phone below 700 CSS px wide (the sets were computed for 390 and 1440). `z_min = -99` means shown from the start.
+- **Reference fonts** (widths measured with Pillow on the DejaVu fonts, the only ones on gsv; DejaVu is wider than
+  system-ui, Georgia or SF, which is the margin).
+  - Cluster names: DejaVu Sans Bold 13 px, line height 16, padding 5 px each side, height = lines × 16 + 5. The page
+    should draw them with `600 13px system-ui, sans-serif` and a halo.
+  - Family names: DejaVu Serif 15 px, upper case, tracking 0.2 em, line height 19, padding 8 px. The page should draw
+    them with `400 15px Georgia, serif`, upper case, `letter-spacing: 0.2em`.
+  - Keep a 4 px margin (`margin_px`) on top of that.
+- **Rule:** families first, largest first, then clusters, largest first. A label's range is cut so that no two shown
+  at the same zoom overlap (boxes + margin, in CSS px).
+- A cluster's `z_min` is at least the zoom at which its box, centred on the anchor (the cell deepest inside the
+  territory), covers only its own hexagons: never water, never another territory. Its `z_max` is the zoom at which
+  the territory's width equals the screen width.
+- Names over 16 characters also get a two-line variant (break at the space nearest the middle). The variant that
+  fits at the lower zoom is kept.
+- Families have no land test (a country name spans water). A family's `z_max` is the zoom at which the family is as
+  wide as the screen.
+- At a zoom fixed by the user, the page only has to apply the table.
+
+## 2026-11-28 — viewer: reading `baked-1` as built (supersedes my request above where they differ)
+
+The page now reads exactly `baked-1` (blocks `[off, len]`, polyline borders, `frame_half` pyramid, labels with
+`z.{desktop,phone}`, fits as arrays, locate ranges). Two gaps remain, both from `far-add` having no collection and no
+count channel: (1) with a collection switched off, the far view (hexagons under ~3 px) does not dim that collection;
+it dims once cells take over; (2) the count glow is not shown in the far view and fades in with the cells. If wanted,
+add `far-add` B' = dominant collection and a count channel (the earlier request's items 1 and the `count_p995`
+manifest value; the page estimates P from `cells_per_picture_stats` until then).
