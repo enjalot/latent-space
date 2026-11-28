@@ -163,3 +163,41 @@ A map, not a tile viewer. Reference feeling: a board game board, a printed atlas
   you are and what is left, so it is always clear whether you can keep going and what the next step reveals.
 - Surgery controls and the Original / After toggle from round 1 carry over. URL hash state and copy link too.
 - Phone layout as before. No layout shift when values change. Few colours; the map's colour comes from the pictures.
+
+## Standard from 2026-11-28 (owner): geometry and layout are precomputed — `hexmap-1` + `baked`
+
+The owner: "let's make precomputing geometry and layout standard." The page should compute nothing about the map's
+shape at load: no border tracing, no label placement search, no decoding of every cell before the first frame. All of
+it is baked by the pipeline into the bundle, for every bundle at every size, by one tool that takes an existing
+`hexmap-1` bundle and adds to it: `pipeline/hexmap/bake.py <bundle>`. Existing files stay as they are, so an unbaked
+bundle still loads in an old page; `manifest.baked` (version, block size, levels, file list) says the baked files are
+there, and the page then uses only them.
+
+Baked files (all under `<bundle>/baked/`; little-endian; `.gz` beside anything over 100 KB):
+
+- **Blocks.** The grid is cut into square blocks of `B` × `B` hexagons in `(q, r)` (B chosen so a block has at most
+  about 20,000 cells; 128 expected). `blocks.json`: for each block that has land, its id, `(bq, br)`, bounds in map
+  units, cell count, cluster ids present, byte ranges into the files below.
+- **Cells by block.** `cells.blk.bin`: the same 20-byte records as `cells.bin`, reordered block by block, plus
+  `cells.blk.idx` (u32 per record: its index in the original `cells.bin`, so `members.idx` and atlas lookups still
+  work). Range-read per block.
+- **Borders.** `borders.cluster.bin` and `borders.family.bin`: per block, line segments along hexagon edges where the
+  cluster (or family) on the two sides differs or one side is water, as vertex pairs in map units (f32), already
+  merged into polylines with a joint flag so the page can draw mitred lines without analysing anything. A coarse
+  version for the far view, `borders.far.bin`: family outlines and cluster outlines simplified to what is visible
+  when a hexagon is under 2 px.
+- **Far view.** `far/{z}/{x}_{y}.webp` tile pyramid of the flat-colour map rendered by the pipeline (land colour per
+  cell, water transparent), from the whole map in one 1024 px tile down to the level where a hexagon is about 3 px,
+  and a second pyramid `far-add/…` with arrival share in one channel and the new-cluster flag in another, so the
+  "light the additions" modes work on the far view without any cell data. Below that zoom the page switches to
+  cells by block.
+- **Labels.** `labels.json(.gz)`: every family and cluster name with an anchor well inside its land, the text's
+  measured box at a reference size, and `z_min` / `z_max`: the zoom range over which it is shown, computed so that no
+  two labels shown at the same zoom overlap (families first, then clusters by size) at desktop and at phone widths
+  (two sets if one cannot serve both). The page draws what the table says; it does no collision search.
+- **Fits.** For each family and cluster: bounding box and a centre, for "fit this on screen" and for the heads-up
+  display's "what is the view centred on" lookup, plus a small grid index (`locate.bin`: block → cluster ids by
+  coarse cell) so that lookup is a table read.
+
+What stays in the page: drawing, cross-fades, the count glow, picking the hexagon under the pointer (arithmetic on
+`(q, r)` plus a lookup in the loaded block), the book.
