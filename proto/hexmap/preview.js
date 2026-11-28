@@ -1,7 +1,8 @@
 /** preview: the continent preview levels (lod1..3). For level L each cell belongs to the group of its cluster whose
  *  coarse hexagon (cube-round of (q, r) / 2^L) contains it; the group's picture is drawn across all of the group's
  *  cells, so a territory is one shape filled with same-size pictures, clipped to its own cells (no cell edges).
- *  Sheets: atlas/{px}/L{L}/{s}.webp, s = floor(group / 256) (viewer proposal in CONTRACT-CHANGES.md). */
+ *  Sheets: as the pipeline builds them, atlas/{px}/L{L}/{bq}_{br}.webp over blocks of the coarse (Q, R) (manifest.lod[].atlas);
+ *  or atlas/{px}/L{L}/{s}.webp with s = floor(group / 256) (the viewer's synthetic bundle). */
 import { SQ3 } from './bundle.js';
 
 function cround(qf, rf) {
@@ -18,12 +19,21 @@ export function createPreview(B, R, O, opts = {}) {
   let frame = 0, inflight = 0;
   for (const g of B.lods || []) {
     const f = 2 ** g.level, group = new Int32Array(n), centres = new Float32Array(n * 2), slots = new Int16Array(n * 2).fill(-1);
-    const sheetCells = new Map(), clusterSheets = new Map();
+    const sheetCells = new Map(), clusterSheets = new Map(), byBlock = /\{bq\}/.test(g.meta.atlas || '');
     for (let i = 0; i < n; i++) {
-      const [Q, Rr] = cround(C.q[i] / f, C.r[i] / f), k = g.index.get(`${C.cluster[i]}:${Q}:${Rr}`);
+      let [Q, Rr] = cround(C.q[i] / f, C.r[i] / f), k = g.index.get(`${C.cluster[i]}:${Q}:${Rr}`);
+      if (k === undefined) {     // rounding ties may differ from the pipeline's: take the nearest coarse hexagon of this cluster
+        let bd = Infinity; const x = C.x[i], y = C.y[i], q0 = Q, r0 = Rr;
+        for (const [dq, dr] of [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]]) {
+          const kk = g.index.get(`${C.cluster[i]}:${q0 + dq}:${r0 + dr}`); if (kk === undefined) continue;
+          const d = (SQ3 * f * (q0 + dq + (r0 + dr) / 2) - x) ** 2 + (1.5 * f * (r0 + dr) - y) ** 2; if (d < bd) { bd = d; k = kk; Q = q0 + dq; Rr = r0 + dr; }
+        }
+      }
       group[i] = k ?? -1; if (k === undefined) { P.stats.unmatched++; continue; }
-      centres[i * 2] = SQ3 * f * (Q + Rr / 2) - O[0]; centres[i * 2 + 1] = 1.5 * f * Rr - O[1]; slots[i * 2 + 1] = k % 256;
-      const s = Math.floor(k / 256); let a = sheetCells.get(s); if (!a) sheetCells.set(s, a = []); a.push(i);
+      centres[i * 2] = SQ3 * f * (Q + Rr / 2) - O[0]; centres[i * 2 + 1] = 1.5 * f * Rr - O[1];
+      let s;
+      if (byBlock) { const bq = Math.floor(Q / 16), br = Math.floor(Rr / 16); s = `${bq}_${br}`; slots[i * 2 + 1] = (Rr - 16 * br) * 16 + (Q - 16 * bq); }
+      else { s = Math.floor(k / 256); slots[i * 2 + 1] = k % 256; } let a = sheetCells.get(s); if (!a) sheetCells.set(s, a = []); a.push(i);
       let cs = clusterSheets.get(C.cluster[i]); if (!cs) clusterSheets.set(C.cluster[i], cs = new Set()); cs.add(s);
     }
     P.levels.push({ L: g.level, f, group, slots, sheetCells, clusterSheets, buf: R.lodBuffers(centres, slots), sheets: new Map(), dirty: false });

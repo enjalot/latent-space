@@ -67,7 +67,7 @@ const WATER_VS = `#version 300 es
 in vec2 a; out vec2 vS; void main(){ vS = a; gl_Position = vec4(a, 0., 1.); }`;
 const WATER_FS = `#version 300 es
 precision highp float; uniform vec3 uCam; uniform vec2 uView; uniform vec2 uO; uniform vec3 uCol; in vec2 vS; out vec4 o;
-float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float h(vec2 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * (p.x + p.y)); }   // no sin(): it bands at large inputs
 float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
 void main(){

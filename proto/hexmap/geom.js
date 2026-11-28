@@ -36,11 +36,12 @@ export function buildGeom(B, O) {
     }
     clusterRange.set(c.id, [start, cs.length / 4 - start]);
   }
-  // family land: closing of the family's cells (within 2 hexagons, then keep those whose neighbours are all within 2),
+  // family land: closing of the family's cells (within 3 hexagons, then keep those whose neighbours are all within 3),
   // so a family is one country with a one-hexagon coast and no single-hexagon lakes; where two families come within
-  // 2 hexagons of each other the hexagon belongs to neither, so countries keep water between them
+  // 3 hexagons of each other the hexagon belongs to neither, so countries keep water between them
   const N2 = [];
-  for (let dq = -2; dq <= 2; dq++) for (let dr = -2; dr <= 2; dr++) if ((Math.abs(dq) + Math.abs(dr) + Math.abs(dq + dr)) / 2 <= 2 && (dq || dr)) N2.push([dq, dr]);
+  const RAD = 3;
+  for (let dq = -RAD; dq <= RAD; dq++) for (let dr = -RAD; dr <= RAD; dr++) if ((Math.abs(dq) + Math.abs(dr) + Math.abs(dq + dr)) / 2 <= RAD && (dq || dr)) N2.push([dq, dr]);
   const near = new Int16Array(GW * GH).fill(-1);          // -1 none, >= 0 family, -2 two families
   const mark = (q, r, f) => { const k = (r - r0) * GW + (q - q0); const v = near[k]; near[k] = v === -1 || v === f ? f : -2; };
   for (let i = 0; i < n; i++) { mark(C.q[i], C.r[i], fam[i]); for (const [dq, dr] of N2) { const q = C.q[i] + dq, r = C.r[i] + dr; if (q >= q0 && q <= q1 && r >= r0 && r <= r1) mark(q, r, fam[i]); } }

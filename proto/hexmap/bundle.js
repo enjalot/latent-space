@@ -36,6 +36,7 @@ export async function openBundle(name) {
   const base = `${DATA_ROOT}${name}/`;
   const manifest = await getJSON(base + 'manifest.json', 'manifest');
   if (manifest.format !== 'hexmap-1') throw new Error(`${name}: format ${manifest.format}, not hexmap-1`);
+  const bd = manifest.bounds; if (bd && !Array.isArray(bd)) manifest.bounds = [bd.xmin, bd.ymin, bd.xmax, bd.ymax];   // the pipeline writes an object
   const [cellBuf, clusters, families] = await Promise.all([
     getMaybeGz(base + 'cells.bin', 'cells'), getJSON(base + 'clusters.json', 'clusters'), getJSON(base + 'families.json', 'families'),
   ]);
@@ -74,16 +75,18 @@ export async function openBundle(name) {
   B.lodMeta = (manifest.lod || []).slice().sort((a, b) => a.level - b.level);
   B.loadLods = () => Promise.all(B.lodMeta.map(async m => {
     const buf = await getMaybeGz(base + (m.file || `lod${m.level}.bin`), 'lod'); if (!buf) return null;
-    const k = buf.byteLength / 20, d = new DataView(buf), g = { level: m.level, n: k, meta: m, index: new Map(), rgb: new Uint8Array(k * 3), count: new Uint16Array(k) };
+    const k = buf.byteLength / 20, d = new DataView(buf), g = { level: m.level, n: k, meta: m, index: new Map(), rgb: new Uint8Array(k * 3), count: new Uint16Array(k), Q: new Int16Array(k), R: new Int16Array(k) };
     for (let i = 0; i < k; i++) {
       const o = i * 20; g.index.set(`${d.getUint16(o + 4, true)}:${d.getInt16(o, true)}:${d.getInt16(o + 2, true)}`, i);
-      g.count[i] = d.getUint16(o + 6, true); g.rgb[i * 3] = d.getUint8(o + 12); g.rgb[i * 3 + 1] = d.getUint8(o + 13); g.rgb[i * 3 + 2] = d.getUint8(o + 14);
+      g.Q[i] = d.getInt16(o, true); g.R[i] = d.getInt16(o + 2, true); g.count[i] = d.getUint16(o + 6, true); g.rgb[i * 3] = d.getUint8(o + 12); g.rgb[i * 3 + 1] = d.getUint8(o + 13); g.rgb[i * 3 + 2] = d.getUint8(o + 14);
     }
     return g;
   })).then(ls => (B.lods = ls.filter(Boolean)));
-  B.fetchLodSheet = async (L, s, signal) => {
-    const px = B.lodMeta.find(m => m.level === L)?.px || 96;
-    const buf = await getBuf(`${base}atlas/${px}/L${L}/${s}.webp`, 'lodsheets', signal); if (!buf) return null;
+  /** a preview sheet: key is "bq_br" (pipeline: sheets by blocks of the coarse (Q, R)) or a sheet number (viewer synth) */
+  B.fetchLodSheet = async (L, key, signal) => {
+    const m = B.lodMeta.find(m => m.level === L) || {}, px = m.px || 96;
+    const path = m.atlas ? m.atlas.replace('{px}', px).replace('{bq}_{br}', key) : `atlas/${px}/L${L}/${key}.webp`;
+    const buf = await getBuf(base + path, 'lodsheets', signal); if (!buf) return null;
     return createImageBitmap(new Blob([buf], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   };
 

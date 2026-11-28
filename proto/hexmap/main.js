@@ -258,7 +258,7 @@ function drawOverlay(v, w, vis) {
     const a = Math.min(1, (bw - 70) / 60) * (1 - Math.min(1, Math.max(0, (w - 4) / 6))) * (1 - Math.min(1, Math.max(0, (bw - W * 1.4) / W)));
     if (a < 0.05) continue;
     const x = sx(f.label[0]), y = sy(f.label[1]); if (x < -100 || x > W + 100 || y < -30 || y > H + 30) continue;
-    const px = Math.max(11, Math.min(22, bw / 14)), text = f.name.toUpperCase().split('').join(' ');
+    const px = Math.max(11, Math.min(22, bw / 14)), text = f.name.toUpperCase();
     ctx.font = `600 ${px}px Georgia, 'Times New Roman', serif`;
     ctx.letterSpacing = `${(px * 0.18).toFixed(1)}px`;
     const tw = ctx.measureText(text).width, box = [x - tw / 2, y - px * 0.7, x + tw / 2, y + px * 0.7];
