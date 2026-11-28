@@ -69,6 +69,45 @@ about 74 images, far cells drawn as one colour, glow for count, a book of pictur
   (`OLLAMA_MODELS=/data/ollama`, qwen2.5) or by plain word counts. No paid API calls. Cluster names carry over from
   round 1 with their overlap share.
 
+## Amendment, same day: the owner wants BOTH layouts, and a continent preview
+
+The owner read the design above and said the cartogram is not what they meant, though they want to see it. Their
+words: "I want to see what I described, where a hexagon can contain many images when you get down, just like in a 3D
+map. The clusters are cuts of the cube cells, and then they contain more or less images, and we try to balance them,
+the leaves we call them. … When we're displaying them zoomed out, you can think of a cluster as a continent, and it
+may not show its individual hexes until you zoom in far enough, just like in 3D we were showing a preview of what you
+would get. … The original prototype was both messy in the way that it was drawing and not doing a good job of
+previewing with the way it was sizing and choosing things. So let's do both." Their worry about the cartogram: "adding
+new data to a cartogram, I'm not sure how that's going to work" — so the surgery bundle of the cartogram must show
+plainly what an update did and report what it could not keep.
+
+So there are two layouts in the same `hexmap-1` format, and the page switches between them:
+
+- **`place` (what the owner described; the default the page opens).** One hexagon grid over the round 1 map. A
+  picture's hexagon is where it sits on that map. Hexagons hold more or fewer pictures (`count`), like leaves in the
+  3D rooms. Grid size: chosen so a median cluster has roughly 100 to 150 hexagons, as a 3D room has leaves. Clusters
+  are cut over hexagons (each hexagon belongs to exactly one cluster, so borders are clean), then spaced apart by
+  moving each cluster's patch rigidly (as the 3D world spaces rooms) until no two touch, with one hexagon of water.
+  "We try to balance them": inside a cluster, positions may be blended part-way towards an even spread before
+  binning (the 3D interiors' equal-mass blend), enough to tame the clumps while keeping the cluster's shape. Report
+  the spread of pictures per hexagon with no blend and with the blend chosen, and the largest hexagon. Surgery: base
+  patches never move; new clusters sit where they landed, nudged to the nearest free water; joined arrivals go to the
+  hexagon where they landed.
+  Bundles `monet-place-base`, `monet-place-surgery-r6`. **Build these first.**
+- **`even` (the cartogram above).** Bundles `monet-even-base`, `monet-even-surgery-r6` (the names in the contract
+  section below, `monet-hex-*`, are replaced by these). `count` may exceed 65,535 in neither layout as far as round 1
+  shows (largest spot 26,161); say so if that is wrong.
+
+**Continent preview (both layouts).** Between the far view (flat colours) and the cell view (one thumbnail per
+hexagon), a cluster is drawn as one shape filled with a preview of what is inside: fewer, sampled pictures, each
+covering a group of hexagons, clipped to the territory's border, and **all the same size on screen**. For this the
+bundle carries coarser levels: for `L` = 1, 2, 3, cells are grouped by the coarse hexagon containing them (axial
+`(q, r)` divided by `2^L` and rounded on the hexagon lattice) **within one cluster**; `lod{L}.bin(.gz)` has one
+20-byte record per group in the `cells.bin` layout (`q, r` of the coarse hexagon at its own level, `count` summed and
+saturating, representative = the member cell nearest the group's centre with ties to the fuller cell), and
+`atlas/{px}/L{L}/…` sheets for them. The page picks the level whose pictures are a steady size on screen (about 40 to
+90 px), so zooming replaces pictures with more pictures of the same size until individual hexagons are reached.
+
 ## Contract: bundle format `hexmap-1`
 
 A bundle is `gsv:/data2/hunt-lab/hexmap/<bundle>/` → `http://gsv.local:8800/hunt-lab/data/hexmap/<bundle>/`.
