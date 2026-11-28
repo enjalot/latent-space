@@ -129,7 +129,7 @@ def cmd_surgery():
     cen_n = np.stack([np.bincount(ncl - n_r0, weights=xy[:, j], minlength=Kn) for j in range(2)], 1) / nc_n[:, None]
     iq, ir = H.hex_round((F - 1) * (cen_n - L['base_mean']))
     order = np.argsort(np.array([keys.index(c) for c in coll_of_new]) * 10000 + np.arange(Kn), kind='stable')
-    tqa, tra, ringa = PL.nudge(L['pre_q'], L['pre_r'], bcl, fam, cq, cr, ncl, np.r_[L['tq'], iq], np.r_[L['tr'], ir], order + n_r0)
+    tqa, tra, ringa = PL.nudge(bq, br, bcl, fam, cq, cr, ncl, np.r_[L['tq'], iq], np.r_[L['tr'], ir], order + n_r0)
     tqn, trn = tqa[n_r0:], tra[n_r0:]
     R_hex = np.sqrt(nc_n * H.A_HEX / np.pi); moved = np.hypot(*(H.hex_center(tqn, trn) - H.hex_center(iq, ir)).T) / R_hex
     fq, fr = cq + tqn[ncl - n_r0], cr + trn[ncl - n_r0]

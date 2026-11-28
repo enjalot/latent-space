@@ -1,0 +1,31 @@
+{
+ "labels_view_0": {
+  "z": 1.614,
+  "shown_in_window": 5
+ },
+ "labels_view_1": {
+  "z": 3.46,
+  "shown_in_window": 12
+ },
+ "labels_view_2": {
+  "z": 5.557,
+  "shown_in_window": 1
+ },
+ "labels_view_3": {
+  "z": 6.038,
+  "shown_in_window": 0
+ },
+ "overlapping_label_pairs_over_400_zooms": {
+  "desktop": 0,
+  "phone": 0
+ },
+ "cluster_labels_over_water_or_other_land": {
+  "tested": 2013,
+  "bad": 0
+ },
+ "shown": {
+  "desktop": 2063,
+  "phone": 1849
+ },
+ "labels": 2064
+}

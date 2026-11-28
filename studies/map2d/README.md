@@ -307,3 +307,29 @@ At 104M the plane keeps the near field and 2,000 within 0.5 pt; only 10,000 lose
 Bundle `monet104-leaf-base`: cells.bin 21.0 MB (13.7 MB gz), clusters.json 554 KB (185 KB gz), manifest 263 KB (26 KB
 gz; the atlas block list), members.bin 829 MB, 9,868 level-0 atlas blocks, lod1..4 299,364 / 91,131 / 31,150 / 12,307
 records (1,170 / 356 / 122 / 49 sheet pages), atlas 2.7 GB. Build 183 s on 22 processes.
+
+### Baked geometry and layout (`pipeline/hexmap/bake.py`, format `baked-2`)
+
+`bake.py <bundle>` adds `baked/` (blocks, cells by block plus per-block gzip members, cluster and family borders as
+polylines, far and far-meta tile pyramids, labels with zoom ranges for desktop and phone, fits, locate, slim startup)
+and `manifest.baked`. It changes no other file. Formats are in CONTRACT-CHANGES (baked-1, baked-2). Time and peak
+memory (gsv CPU):
+
+| bundle | cells | baked size | seconds | peak RSS |
+| --- | --- | --- | --- | --- |
+| fixture | 28,509 | 2.4 MiB | 1.6 | 0.3 GB |
+| monet-place-base / -surgery-r6 | 193,616 / 204,704 | 19.9 / 21.2 MiB | 12.6 / 13.9 | 0.5 GB |
+| monet-leaf-base / -surgery-r6 | 262,104 / 273,006 | 27.0 / 28.7 MiB | 16.6 / 19.5 | 0.5 GB |
+| monet-even-base / -surgery-r6 | 303,061 / 316,838 | 25.3 / 26.9 MiB | 16.6 / 18.9 | 0.5 GB |
+| synthetic (leaf-surgery tiled 3×2) | 1,638,036 (12,084 clusters) | 173 MiB | 121 | 1.3 GB |
+
+Checks (`verify_baked.py`, renders of the baked files alone in `/data2/hunt-lab/hexmap/work/render/baked-*`):
+- No two labels shown at the same zoom overlap, at 400 zooms, for desktop and phone, in all seven bundles.
+- Every cluster label box at its `z_min` covers only its own hexagons (checked at 0.1 map unit sampling; 0 failures).
+- Base against surgery (frames identical): base cluster borders identical for all 1,933 clusters in all three layouts.
+  Family borders are identical for 32 of 45 families (the others gained near-novel new clusters). On the deepest far
+  level, no land pixel appears or vanishes away from new cells; colours there differ by at most 20/255 (lossy WebP
+  re-encoding of tiles that also hold new cells).
+- A bug found by this check and fixed: the place and leaf surgery builders checked new patches against the base's
+  pre-spacing positions. Both surgery bundles were rebuilt, so the update numbers above changed slightly (place
+  p95 move 7.7 radii, leaf 3.6).

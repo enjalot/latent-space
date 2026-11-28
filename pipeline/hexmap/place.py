@@ -158,7 +158,7 @@ def space(cq, cr, ccl, cfam, K, f=1.3, fixed=None, init=None, max_iter=5000):
 
 
 def nudge(fixed_q, fixed_r, fixed_cl, fam, new_q, new_r, new_cl, init_q, init_r, order, max_rad=400):
-    """Place each new patch (in `order`) at the translation nearest its initial one where it keeps one hexagon of water to
+    """fixed_q, fixed_r: the placed cells at their FINAL positions. Place each new patch (in `order`) at the translation nearest its initial one where it keeps one hexagon of water to
     every placed cell (two to other families). Placed patches never move. Returns translations and ring distance moved."""
     near1 = {}; near2 = {}
 

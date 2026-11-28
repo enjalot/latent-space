@@ -245,3 +245,32 @@ count channel: (1) with a collection switched off, the far view (hexagons under 
 it dims once cells take over; (2) the count glow is not shown in the far view and fades in with the cells. If wanted,
 add `far-add` B' = dominant collection and a count channel (the earlier request's items 1 and the `count_p995`
 manifest value; the page estimates P from `cells_per_picture_stats` until then).
+
+## 2026-11-28 — pipeline: `baked-2` (viewer requests 1–4; everything in baked-1 is still there, unchanged)
+
+1. **far-meta pyramid** `baked/far-meta/{t}/{x}_{y}.webp`, lossless, same frame and tiles as `far/`:
+   - R = dominant collection id (index into `manifest.collections`).
+   - G = `round(255 * log1p(count) / log1p(count_p995))`, clipped.
+   - B = arrival share.
+   - A = 255 on land.
+   - Coarser levels: A = 255 × land share. G and B are means over the land pixels. R is the collection of the land
+     pixel with the highest G (ids are never averaged).
+   - `manifest.baked.far.meta` = `{file, lossless, tiles, R, G, B, A, count_p995, count_max, count_median}`.
+2. **Per-block compressed fetch.** `cells.blk.gzm`, `idx.blk.gzm`, `borders.cluster.gzm`, `borders.family.gzm` are
+   concatenations of one gzip member per block.
+   - `blocks[i].gz = {cells: [off, len], idx: [...], borders_cluster: [...], borders_family: [...]}` (byte range of
+     that block's member). Inflate the member alone (`DecompressionStream('gzip')`).
+   - The inflated bytes are exactly the block's range of the uncompressed files.
+   - A length of 0 means the block has nothing of that kind.
+3. **Slim startup** `baked/startup.json(.gz)`: columnar per cluster, `family`, `n`, `n_cells`, `state` (0 base,
+   1 joined, 2 new), `collection` (dominant, index into `manifest.collections`); plus `families: [{id, name, n,
+   n_clusters}]`.
+   - Together with `labels.json` and `fits.json`, that is enough for the first frames.
+   - Full cluster record on demand: `startup.record_offsets[k] = [off, len]` into `clusters.rec.gzm`, one gzip member
+     holding the `clusters.json` record of cluster k as JSON.
+   - `manifest.baked.startup` names the file.
+4. **Ids.** `bake.py` now fails with a clear message unless `clusters.json` ids are 0..n-1 in order and
+   `families.json` ids are 0..n-1. Cells index clusters by position, so sparse ids cannot be served; renumber in
+   the exporter.
+5. **Labels.** Boxes are rounded up to 0.1 px before the land test. `z_min` is rounded up and `z_max` down at 1e-4, so
+   the stored values are safe as written.

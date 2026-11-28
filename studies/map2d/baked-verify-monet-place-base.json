@@ -1,0 +1,44 @@
+{
+ "labels_view_0": {
+  "z": 1.976,
+  "shown_in_window": 2
+ },
+ "labels_view_1": {
+  "z": 3.129,
+  "shown_in_window": 17
+ },
+ "labels_view_2": {
+  "z": 5.778,
+  "shown_in_window": 0
+ },
+ "labels_view_3": {
+  "z": 6.22,
+  "shown_in_window": 0
+ },
+ "overlapping_label_pairs_over_400_zooms": {
+  "desktop": 0,
+  "phone": 0
+ },
+ "cluster_labels_over_water_or_other_land": {
+  "tested": 1933,
+  "bad": 0
+ },
+ "shown": {
+  "desktop": 1978,
+  "phone": 1957
+ },
+ "labels": 1978,
+ "pair": {
+  "same_frame": true,
+  "deepest_level": 4,
+  "tiles_byte_identical": 9,
+  "tiles_differing": 13,
+  "max_channel_diff_on_land_away_from_new_cells": 20,
+  "p999_channel_diff": 13.0,
+  "land_pixels_appearing_or_vanishing_away_from_new_cells": 0,
+  "base_cluster_borders_identical": 1933,
+  "base_clusters": 1933,
+  "base_family_borders_identical": 32,
+  "base_families": 45
+ }
+}

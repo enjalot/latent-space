@@ -118,7 +118,7 @@ def cmd_surgery():
     iq, ir = H.hex_round((f_ - 1) * (cen_n - L['base_mean']))
     # nudge each new patch, in arrival order, to the nearest translation with water around it (base patches fixed)
     order = np.argsort(np.array([keys.index(c) for c in coll_of_new]) * 10000 + np.arange(Kn), kind='stable')
-    tqa, tra, ringa = PL.nudge(pre_q, pre_r, bcl, fam, rq, rr, rcl + n_r0, np.r_[tq0, iq], np.r_[tr0, ir], order + n_r0)
+    tqa, tra, ringa = PL.nudge(bq, br, bcl, fam, rq, rr, rcl + n_r0, np.r_[tq0, iq], np.r_[tr0, ir], order + n_r0)
     tqn, trn, ring = tqa[n_r0:], tra[n_r0:], ringa[n_r0:]; it = int(ring.max())
     tq = np.r_[tq0, tqn]; tr = np.r_[tr0, trn]
     R_hex = np.sqrt(nc_n * H.A_HEX / np.pi)
