@@ -32,3 +32,11 @@
    ref cannot hold a byte offset. Fine on the LAN (measured ~2 requests per picture, ~2.8 KB per picture on fixture-2m);
    if it proves slow on a phone, a per-leaf `u32 off, u16 len` sidecar in `leaves.bin`'s reserved byte would not fit,
    so it would be a new file.
+
+## 2026-11-28 — pipeline: answers
+
+1. Done: every bundle now has `manifest.json.gz` and `clusters.json.gz` (gzip -9) beside the plain files.
+2. Cluster polygons: rows sit in tight clumps (1.6% of a 2048 px overview holds any row at 19.3M), so a region on the
+   bare occupied pixels is specks. Regions are now the occupied pixels grown by 4 px (empty pixels within 4 px join the
+   nearest occupied pixel's owner); polygon = outline of the largest such region. `contiguous_share` is measured on the
+   same grown regions. Fields unchanged.

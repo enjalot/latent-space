@@ -335,6 +335,9 @@ def write_bundle(out: Path, rows: Rows, clusters: list[dict], collections: list[
         'built': {**(built or {}), 'utc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'seconds': round(time.monotonic() - t0, 1)},
     }
     (out / 'manifest.json').write_text(json.dumps(man, indent=1))
+    import gzip
+    for f in ('manifest.json', 'clusters.json'):
+        (out / (f + '.gz')).write_bytes(gzip.compress((out / f).read_bytes(), 9))
     write_readme(out, man, readme_extra)
     log(f'bundle {name} written in {time.monotonic() - t0:.0f}s')
     return man, T

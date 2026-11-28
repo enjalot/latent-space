@@ -27,3 +27,75 @@ positions, real MONET thumbnails, two fake arriving collections) from `proto/map
   309-picture leaf: 6.5 MB, 2,945 requests (it loads pictures at each intermediate stop).
 - Frame CPU (our JS per drawn frame): p50 1.5 ms, p95 15 ms. Frame interval p50 17 ms, p95 267 ms — the p95 is
   SwiftShader software GL doing texture uploads and mipmaps on the CPU; no GPU or real phone has been measured.
+
+## Pipeline
+
+Code: `pipeline/map2d/` (exporter `bundle.py`, cluster overlay `clusters.py`, drivers `fixture.py`, `build_real.py`,
+measures `measure_depth.py`, `measure3d.py`) and `~/code/latent-basemap/experiments/map2d_20261128/` (`base2d.py`:
+top layout, chain, rows, rooms, score; `surgery2d.py`: round 6 surgery in the plane). Bundles at
+`gsv:/data2/hunt-lab/map2d/{fixture-2m,monet2d-base,monet2d-surgery-r6}/` →
+`http://gsv.local:8800/hunt-lab/data/map2d/<bundle>/`. Logs in `/data2/hunt-lab/map2d/logs/`, working files in `work/`.
+
+**Recipe.** Same vectors (hunt-monet PCA-768), same 2^15 / 2^18 centroids, same row → 2^18 assignments
+(`top15-18`), same chain rule (micro_source10, K 15, radius .45) as `t0_monet19m`; only the 2^15 positions are new
+(2D UMAP, cosine, seed 0). Rooms: mass-weighted k-means on the 2^18 placement positions, 1,933 rooms (as 3D). The map is
+then scaled so the median room radius equals the 3D map's (0.2306), so round 6's distances (ring margin 5.0, clearance
+4.5, island spacing 0.55, radius 1–2.8) mean the same in room radii.
+
+**Scores on the 1,536 old queries** (exact top 0.1% = 19,334 neighbours; same `q_old` / `truth_t0`). The 3D row was
+re-scored with the same CPU cKDTree scorer and matches the recorded GPU numbers to the last digit (second method).
+
+| map | wide15 | wide100 | wide400 | wide2000 | wide10000 | B15 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 3D (H2 N6 top) | 98.70 | 94.99 | 87.80 | 70.85 | 52.85 | 12.87 |
+| **2D UMAP nn15 md0.1 (chosen)** | 98.72 | 94.78 | 87.08 | 61.10 | 44.07 | 12.31 |
+| 2D UMAP nn50 md0.1 | 98.73 | 94.65 | 86.70 | 58.19 | 40.79 | 12.25 |
+| 2D UMAP nn15 md0.8 | 98.73 | 94.82 | 86.25 | 48.02 | 26.36 | 12.41 |
+
+2D keeps the near field (15–400 within 0.7 pt) and loses about 9–10 pt at 2,000 and 10,000: the plane cannot hold the
+mid-range neighbourhoods the third axis holds.
+
+**Surgery (round 6 in 2D, `monet2d-surgery-r6`).** Same frozen settings (sha-verified), same seeds; positions carried
+as 3D with z = 0 through the campaign's own functions (asserted to stay 0); only the outskirts geometry is replaced
+(ring of 256 directions instead of a Fibonacci shell; 2D PCA island layout; docking sweeps the outward half-plane).
+Placement modes are identical to 3D (bl250k, prelinger near; rxrx1, nct_crc, gz2, nih_cxr new islands; rxrx3 docked
+beside rxrx1), and so is the share of arrivals landing in new clusters (vector-determined; checked equal per
+collection). 943,391 arrivals, 81 new clusters (3D: 86; the per-collection balance runs on 2D positions). No base row
+moved: unit positions bitwise identical between the two bundles, and every base row's cell identical at the shallower
+of its two leaf depths, read back from both `leaves.bin` (`verify-base-cells.json`).
+
+| collection (queries) | 2D w400 / w2000 / w10000 / B15 | 3D w400 / w2000 / w10000 / B15 | in new clusters | base clusters joined 2D / 3D |
+| --- | --- | --- | --- | --- |
+| monet (1,536) | 87.38 / 61.56 / 44.62 / 12.22 | 88.11 / 71.34 / 53.52 / 12.82 | – | – |
+| bl250k (1,024) | 79.38 / 61.85 / 34.14 / 11.51 | 85.45 / 73.27 / 42.77 / 11.93 | 78.6% | 1,150 / 1,084 |
+| rxrx1 | 84.10 / 75.26 / 52.47 / 5.46 | 85.96 / 76.24 / 57.61 / 6.38 | 99.98% | 10 / 10 |
+| nct_crc | 90.25 / 76.25 / 59.74 / 11.37 | 91.57 / 76.72 / 59.38 / 12.36 | 99.93% | 34 / 32 |
+| rxrx3 | 72.57 / 62.43 / 44.24 / 4.24 | 73.98 / 63.18 / 46.88 / 4.53 | 99.88% | 22 / 21 |
+| prelinger | 65.44 / 39.16 / 20.36 / 7.88 | 76.31 / 51.90 / 23.41 / 8.95 | 57.4% | 1,092 / 993 |
+| gz2 | 76.02 / 63.51 / 41.02 / 6.17 | 78.74 / 66.15 / 46.00 / 7.04 | 99.94% | 11 / 10 |
+| nih_cxr | 88.66 / 76.19 / 59.40 / 3.46 | 89.67 / 77.47 / 59.74 / 4.30 | 100% | 0 / 0 |
+
+Islands cost little in 2D (0–5 pt); the near-novel collections that dock inside the map pay most (bl250k −6 to −11,
+prelinger −11 to −13 pt at 400–2,000), the same mid-range loss as the base.
+
+**Depth and occupancy** (`measure-depth.json`, 19.3M base rows, leaf_max 64, 21-bit positions; 3D = octree on pos_t0).
+
+| depth | 2D rows in cells > 64 | 3D rows in cells > 64 | 2D share of cells holding rows | 3D share |
+| --- | --- | --- | --- | --- |
+| 8 | 99.96% | 99.78% | 9.6% | 0.055% |
+| 10 | 99.0% | 98.1% | 3.3% | 0.0046% |
+| 13 | 83.9% | 78.0% | 0.35% | 7e-7 |
+| 16 | 39.6% | 32.4% | 0.043% | |
+| 21 | 3.3% | 2.6% | 3e-6 | |
+
+The recipe stacks each row within .45 of its centroid's gap, so rows sit in tight clumps of ~74 around the 262K fine
+centroids: at the bundle's max_depth 13, 92.6% of rows are in depth-13 leaves and 16.2M rows (83.9%) are in the 73,262
+over-full ones (largest 11,266; 26,161 in the surgery bundle, on an island). Leaf size is not a property the quadtree
+can fix by going deeper: half the rows still share a cell of > 64 at depth 15–16. This is the same in 3D (octree), so
+it is the placement, not the dimension. In 2D far more of the plane is used at shallow depths (9.6% of cells at
+depth 8 against 0.055% of 3D cells), which is what makes the zoom levels feel natural.
+
+**Clusters in the plane.** Rows nearest their own cluster centre: 99.92% (3D rooms: 99.90%). Rows in pixels their
+cluster owns at a 2048² grid: 99.67% (3D at 128³, about as many cells: 72.98%; at 512³: 96.94%). Regions (occupied
+pixels grown 4 px): 95.2% of clusters are one region; 99.29% of rows lie in their cluster's main region. Names carried
+from the 3D rooms: median overlap 61%, 33% of clusters below 50% (stored as `name_overlap`).

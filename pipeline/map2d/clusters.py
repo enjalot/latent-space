@@ -51,12 +51,17 @@ def majority_grid(xy, label, G):
     return grid.reshape(G, G), pix
 
 
-def outlines(xy, label, n_clusters, G=2048, max_v=64):
-    """Polygons (unit-square coordinates) and contiguity per cluster."""
+def outlines(xy, label, n_clusters, G=2048, max_v=64, close_px=4):
+    """Polygons (unit-square coordinates) and contiguity per cluster.
+
+    Rows sit in tight clumps (the placement puts each row within .45 of its centroid's gap), so the occupied pixels are
+    specks. Regions are therefore measured on the occupied pixels grown by close_px: an empty pixel within close_px of an
+    occupied one belongs to the nearest occupied pixel's owner (the Voronoi cell clipped to a band around its rows)."""
     import contourpy
-    grid, pix = majority_grid(xy, label, G)
+    raw, pix = majority_grid(xy, label, G)
+    dist, (iy, ix) = ndi.distance_transform_edt(raw < 0, return_indices=True)
+    grid = np.where(dist <= close_px, raw[iy, ix], -1)
     rows_in = np.bincount(label, minlength=n_clusters).astype(np.int64)
-    gl = grid.ravel()[pix]                                  # owner of each row's pixel
     objs = ndi.find_objects(grid + 1, max_label=n_clusters)
     polys = [None] * n_clusters; main_share = np.zeros(n_clusters); n_comp = np.zeros(n_clusters, np.int32)
     comp_of_pixel = np.zeros(G * G, np.int32)               # 1 where the pixel is in its owner's largest component
@@ -80,6 +85,7 @@ def outlines(xy, label, n_clusters, G=2048, max_v=64):
         # contour coords are (col, row) in the padded crop; pixel centre i maps to (i + 0.5) / G
         X = (ring[:, 0] - 1 + sl[1].start + 0.5) / G; Y = (ring[:, 1] - 1 + sl[0].start + 0.5) / G
         polys[k] = [[round(float(a), 6), round(float(b), 6)] for a, b in zip(X, Y)]
+    gl = raw.ravel()[pix]
     in_main = (gl == label) & (comp_of_pixel[pix] == 1)
     main_share = np.bincount(label, weights=in_main.astype(np.float64), minlength=n_clusters) / np.maximum(rows_in, 1)
     owned = np.bincount(label, weights=(gl == label).astype(np.float64), minlength=n_clusters) / np.maximum(rows_in, 1)
@@ -129,7 +135,7 @@ def cluster_table(xy, label, ref, coll, coll_keys, names, name_from, overlap, st
                          nearest_centre_share=round(float(near_k[k]), 4), regions=int(n_comp[k])))
     w = n / n.sum()
     stats = dict(
-        n_clusters=int(n_clusters), grid_px=G,
+        n_clusters=int(n_clusters), grid_px=G, region_close_px=4,
         rows_nearest_own_centre=round(float(near.mean()), 4),
         rows_in_main_region=round(float((main_share * w).sum()), 4),
         rows_in_pixels_cluster_owns=round(float((owned * w).sum()), 4),
