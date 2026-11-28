@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-22",
+  "updated": "2026-11-28",
   "sections": [
     {
       "title": "The prototype (2026-11-22)",
@@ -15,6 +15,18 @@
           "name": "MONET 103.6M, Voronoi cut, flat",
           "desc": "All 103.6M images, 1,790 clusters at the top level, then 292,994 leaves of about 350 images. Cut on the level the map placed images around: 99% of images are nearest their own cluster's centre.",
           "url": "cluster-proto/#world=world-monet-104m-voronoi-flat",
+          "status": "ready"
+        }
+      ]
+    },
+    {
+      "title": "2D map (2026-11-28)",
+      "note": "The same recipe laid out on a plane instead of in 3D: pan and zoom, pictures refine as you go in, click a square to see what it holds.",
+      "items": [
+        {
+          "name": "MONET 19.3M plus seven collections added later",
+          "desc": "20.3M images, 2,014 regions. Switch between the original map and the map after the additions, light up what arrived, jump to each collection. Near neighbours are kept as well as in 3D (87.1 against 87.8 at 400); far ones less well (61.1 against 70.9 at 2,000).",
+          "url": "map2d/",
           "status": "ready"
         }
       ]
