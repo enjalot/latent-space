@@ -46,12 +46,6 @@
           "desc": "The same eight clusters: the shrink wrap with its 128 pictures at any distance and opacity (tight, one cube, balloon), then breach to see the leaves inside with room to spare.",
           "url": "cluster-proto/breach.html",
           "status": "ready"
-        },
-        {
-          "name": "Current game",
-          "desc": "Latent Hunt as it stands: 14,688 voxels on a 160³ grid.",
-          "url": "https://play-dev.gymclass.com/play/g_latent-hunt__6528a050c54e",
-          "status": "ready"
         }
       ]
     },
