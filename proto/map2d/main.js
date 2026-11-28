@@ -38,19 +38,30 @@ addEventListener('resize', resize); resize();
 
 // ---- camera -----------------------------------------------------------------------------------------------------
 const kMin = () => Math.min(W, H) * 0.5;
-const kMax = () => (B ? 2 ** B.D : 4096) * Math.max(W, H) * 2.5;
-const clampCam = () => {
-  cam.k = Math.min(kMax(), Math.max(kMin(), cam.k));
+// Zoom limit: a deepest square fills about 0.6 of the screen; inside a square whose pictures are spread out, until one
+// picture is about 240 px. The hard ceiling (for links into a spot before it has loaded) uses the largest square.
+const kBase = () => (B ? 2 ** B.D : 4096) * Math.max(W, H) * 0.6;
+const kCeil = () => (B ? 2 ** B.D * Math.ceil(Math.sqrt(B.manifest.leaves?.leaf_rows_max || 64)) * 240 : 1e9);
+function kMax(mx = cam.cx, my = cam.cy) {
+  const L = T?.leafAt(mx, my);
+  return Math.min(kCeil(), Math.max(kBase(), L ? 2 ** L.rec.d * L.g * 240 : 0));
+}
+const clampCam = (cap = kCeil()) => {
+  cam.k = Math.min(cap, Math.max(kMin(), cam.k));
   cam.cx = Math.min(1.05, Math.max(-0.05, cam.cx)); cam.cy = Math.min(1.05, Math.max(-0.05, cam.cy));
 };
 const toMap = (sx, sy) => [cam.cx + (sx - W / 2) / cam.k, cam.cy + (sy - H / 2) / cam.k];
-const fitK = () => Math.min(W, H) * 0.96;
+const sideBar = () => (W > 900 ? 356 : 0);       // on wide screens the options box sits over the left of the map
+const fitK = () => Math.min(W - sideBar(), H) * 0.96;
+const homeView = () => { const k = fitK(); return { cx: 0.5 - sideBar() / 2 / k, cy: 0.5, k }; };
 function zoomAt(sx, sy, f) {
-  const [mx, my] = toMap(sx, sy); cam.k *= f; clampCam();
+  const [mx, my] = toMap(sx, sy), cap = kMax(mx, my);
+  if (f > 1 && cam.k >= cap) return;
+  cam.k = Math.min(f > 1 ? cap : Infinity, cam.k * f); clampCam();
   cam.cx = mx - (sx - W / 2) / cam.k; cam.cy = my - (sy - H / 2) / cam.k; clampCam(); changed();
 }
 function flyTo(t, ms = 650) {
-  const a = { ...cam }, b = { cx: t.cx, cy: t.cy, k: Math.min(kMax(), Math.max(kMin(), t.k)) };
+  const a = { ...cam }, b = { cx: t.cx, cy: t.cy, k: Math.min(kMax(t.cx, t.cy), Math.max(kMin(), t.k)) };
   anim = { a, b, t0: performance.now(), ms };
   dirty = true;
 }
@@ -206,7 +217,7 @@ function drawOutlines(v) {
     const P = c.polygon; if (!P || P.length < 3) continue;
     const [x0, y0, x1, y1] = c.box;
     if (x0 > v.x1 || y0 > v.y1 || x1 < v.x0 || y1 < v.y0) continue;
-    if (Math.max(x1 - x0, y1 - y0) * cam.k < 28) continue;
+    if (Math.max(x1 - x0, y1 - y0) * cam.k < 40) continue;
     const path = paths[mode && c.state === 'new' ? 1 : 0];
     for (let i = 0; i < P.length; i++) { const sx = (P[i][0] - cam.cx) * cam.k + W / 2, sy = (P[i][1] - cam.cy) * cam.k + H / 2; i ? path.lineTo(sx, sy) : path.moveTo(sx, sy); }
     path.closePath(); n++;
@@ -223,12 +234,15 @@ function drawOverlay(v) {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H);
   if (state.names) drawOutlines(v);
   if (state.names) {
-    const placed = [], maxN = Math.max(8, Math.floor(W * H / 14000));
+    const placed = [], seen = new Map();
+    // how many names: by the screen area the map covers, so the whole map is not buried in names
+    const mw = Math.min(W, cam.k * (v.x1 - v.x0 > 1 ? 1 : v.x1 - v.x0)), mh = Math.min(H, cam.k * (v.y1 - v.y0 > 1 ? 1 : v.y1 - v.y0));
+    const maxN = Math.max(6, Math.floor(mw * mh / 16000));
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     const mode = B.hasArrivals ? state.mode : 0;
-    for (const c of order) {
+    for (const [rank, c] of order.entries()) {
       if (placed.length >= maxN) break;
-      const size = c.reach * cam.k; if (size < 64) continue;
+      const size = c.reach * cam.k; if (size < 20 && rank >= 12) continue;     // the 12 largest are named even far out
       const sx = (c.cx - cam.cx) * cam.k + W / 2, sy = (c.cy - cam.cy) * cam.k + H / 2;
       if (sx < -50 || sy < -20 || sx > W + 50 || sy > H + 20) continue;
       if (mode === 2 && c.state !== 'new') continue;
@@ -238,12 +252,26 @@ function drawOverlay(v) {
       const w = (c._w ??= {})[ctx.font] ??= ctx.measureText(c.name).width;
       const box = [sx - w / 2 - 4, sy - px * 0.75, sx + w / 2 + 4, sy + px * 0.75];
       if (placed.some(b => !(box[2] < b[0] || box[0] > b[2] || box[3] < b[1] || box[1] > b[3]))) continue;
-      placed.push(box);
+      // the same name nearby once is enough (several 2D regions carry one 3D name)
+      if ((seen.get(c.name) || []).some(([x, y]) => Math.hypot(x - sx, y - sy) < 260)) continue;
+      placed.push(box); (seen.get(c.name) || seen.set(c.name, []).get(c.name)).push([sx, sy]);
       const alpha = weak ? 0.5 + 0.4 * Math.min(1, (c.name_overlap || 0) / 0.5) : 1;
       ctx.lineWidth = 3.5; ctx.strokeStyle = `rgba(0,0,0,${0.75 * alpha})`; ctx.strokeText(c.name, sx, sy);
       ctx.fillStyle = mode && c.state === 'new' ? `rgba(240,194,90,${alpha})` : `rgba(240,238,232,${alpha})`;
       ctx.fillText(c.name, sx, sy);
     }
+  }
+  for (const L of T.pictureLeaves) {          // "everything in this spot, spread out": a frame and a caption
+    if (L.state !== 'ready' || L.rows.n <= 64) continue;
+    const s = 1 / 2 ** L.rec.d, a = (L.rec.x * s - cam.cx) * cam.k + W / 2, b = (L.rec.y * s - cam.cy) * cam.k + H / 2, w = s * cam.k;
+    if (w < 160 || a > W || b > H || a + w < 0 || b + w < 0) continue;
+    ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.strokeRect(a - 3, b - 3, w + 6, w + 6);
+    const label = `${fmt(L.rows.n)} pictures from one spot`;
+    ctx.font = '500 12px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    const tw = ctx.measureText(label).width, lx = Math.max(a, 8), ly = Math.max(b - 14, 8);
+    if (ly > H - 30) continue;
+    ctx.fillStyle = 'rgba(12,12,14,0.85)'; ctx.fillRect(lx - 2, ly - 9, tw + 12, 18);
+    ctx.fillStyle = 'rgba(240,238,232,0.95)'; ctx.fillText(label, lx + 4, ly);
   }
   if (state.sel) {
     const r = state.sel, s = 1 / 2 ** r.d, a = (r.x * s - cam.cx) * cam.k + W / 2, b = (r.y * s - cam.cy) * cam.k + H / 2, w = s * cam.k;
@@ -260,10 +288,18 @@ function readout(v) {
     const fx = Math.max(0, Math.min(x0 + s, v.x1) - Math.max(x0, v.x0)) / s, fy = Math.max(0, Math.min(y0 + s, v.y1) - Math.max(y0, v.y0)) / s;
     n += r.n * fx * fy;
   }
-  const level = Math.max(0, Math.min(B.D, Math.round(Math.log2(cam.k / 512)) + 3));
-  const lv = `Zoom level ${level} of ${B.D}`, ct = n ? `about ${about(n)} pictures on screen` : 'no pictures here';
-  M.onScreen = Math.round(n); M.level = level;
-  if (lv + ct !== lastReadout) { lastReadout = lv + ct; $('r-level').textContent = lv; $('r-count').textContent = ct; }
+  const level = Math.max(0, Math.round(Math.log2(cam.k / 512)) + 3);
+  const L = T.leafAt(cam.cx, cam.cy);
+  let spot = '';
+  if (L && L.rows.n > 64) {
+    spot = L.t > 1 ? `Inside one spot: its ${fmt(L.rows.n)} pictures spread out in a grid, 1 in ${fmt(L.t * L.t)} shown. Zoom in for all.`
+      : `Inside one spot: all ${fmt(L.rows.n)} of its pictures, spread out in a grid.`;
+    n = Math.min(n, L.rows.n * Math.min(1, (W * H) / (cam.k / 2 ** L.rec.d) ** 2) / (L.t * L.t));
+  } else if (L) spot = 'Single pictures, each near its own place.';
+  const lv = level <= B.D ? `Zoom level ${level} of ${B.D}` : `Zoom level ${level} (map ends at ${B.D})`;
+  const ct = n ? `about ${about(n)} pictures on screen` : 'no pictures here';
+  M.onScreen = Math.round(n); M.level = level; M.spot = spot;
+  if (lv + ct + spot !== lastReadout) { lastReadout = lv + ct + spot; $('r-level').textContent = lv; $('r-count').textContent = ct; $('r-spot').textContent = spot; $('r-spot').hidden = !spot; }
 }
 
 // ---- picking a cell or a picture -----------------------------------------------------------------------------------
@@ -320,7 +356,7 @@ async function select(r) {
   try {
     if (leaf || r.d > B.tileMax || r.n <= 3000) {      // its rows: exact counts and an even sample (a few KB to 36 KB)
       const [i, j] = leaf ? await leafSpanOf(r) : await B.leafSpan(r.d, r.x, r.y);
-      rows = await B.leafRows(i, j, undefined, 4096);
+      rows = await B.leafRows(i, j, undefined, 32768);
       for (let k = 0; k < rows.n; k++) counts.set(rows.coll[k], (counts.get(rows.coll[k]) || 0) + 1);
       let idx = Array.from({ length: rows.n }, (_, k) => k);
       if (!leaf && idx.length > 96) { const st = idx.length / 96; idx = Array.from({ length: 96 }, (_, k) => Math.floor(k * st)); }
@@ -335,14 +371,22 @@ async function select(r) {
   } catch (e) { $('p-note').textContent = 'could not load: ' + e.message; }
   if (gen !== panelGen) return;
   $('p-facts').querySelector('.mix').innerHTML = mixHtml(counts, approx);
-  const list = refs;
-  list.forEach((it, i) => {
-    const d = document.createElement('div'); d.className = 't' + (it.coll ? ' added' : ''); d.dataset.ref = it.ref;
-    if (it.coll) d.style.setProperty('--c', collColour(it.coll));
-    d.title = it.n ? `stands for ${fmt(it.n)} pictures` : collName(it.coll);
-    d.append(document.createElement('img')); grid.append(d); io.observe(d);
-    d.addEventListener('click', () => openViewer(null, i, r, list));
-  });
+  const list = refs, PAGE = 120; let shown = 0;
+  const more = document.createElement('button'); more.className = 'more';
+  const page = () => {
+    more.remove();
+    for (const [k, it] of list.slice(shown, shown + PAGE).entries()) {
+      const i = shown + k, d = document.createElement('div'); d.className = 't' + (it.coll ? ' added' : ''); d.dataset.ref = it.ref;
+      if (it.coll) d.style.setProperty('--c', collColour(it.coll));
+      d.title = it.n ? `stands for ${fmt(it.n)} pictures` : collName(it.coll);
+      d.append(document.createElement('img')); grid.append(d); io.observe(d);
+      d.addEventListener('click', () => openViewer(null, i, r, list));
+    }
+    shown = Math.min(list.length, shown + PAGE); M.panelShown = shown;
+    if (shown < list.length) { more.textContent = `Show ${fmt(Math.min(PAGE, list.length - shown))} more (${fmt(list.length - shown)} not shown yet)`; grid.append(more); }
+  };
+  more.addEventListener('click', page); page();
+  if (leaf && list.length > PAGE) $('p-note').textContent = `${fmt(list.length)} pictures, ${PAGE} at a time`;
   M.panelRefs = list.length;
 }
 async function leafSpanOf(r) { const [i] = await B.leafSpan(r.d, r.x, r.y); return [i, i + 1]; }
@@ -411,7 +455,7 @@ addEventListener('popstate', () => {
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2600); }
 $('toggle-controls').addEventListener('click', () => { const b = $('bar'); const x = b.classList.toggle('expanded'); $('toggle-controls').setAttribute('aria-expanded', x); $('toggle-controls').textContent = x ? 'Hide' : 'Options'; });
 $('names').addEventListener('change', e => { state.names = e.target.checked; dirty = true; });
-$('home').addEventListener('click', () => flyTo({ cx: 0.5, cy: 0.5, k: fitK() }));
+$('home').addEventListener('click', () => flyTo(homeView()));
 $('copy').addEventListener('click', async () => {
   clearTimeout(hashTimer); const p = new URLSearchParams(location.hash.slice(1));
   writeHashNow(); const url = location.href;
@@ -446,7 +490,8 @@ function syncControls() {
   for (const b of $('show').querySelectorAll('button')) b.classList.toggle('on', +b.dataset.mode === state.mode);
 }
 function findCollection(c, btn) {
-  const places = B.clusters.filter(k => (k.collection_mix?.[c.key] || 0) > 0).sort((a, b) => b.collection_mix[c.key] - a.collection_mix[c.key]);
+  hideHint();
+  const places = B.clusters.filter(k => (k.collection_mix?.[c.key] || 0) >= Math.max(20, 0.005 * c.n)).sort((a, b) => b.collection_mix[c.key] - a.collection_mix[c.key]);
   if (!places.length) { toast(`No region holds ${c.name}`); return; }
   const i = (jumpAt.get(c.key) ?? -1) + 1, k = places[i % places.length]; jumpAt.set(c.key, i % places.length);
   const [x0, y0, x1, y1] = k.box; flyTo(fitRect(x0, y0, x1, y1, 1.6), 800);
@@ -471,7 +516,8 @@ async function load(name) {
   B = nb; M.bundle = B.name; collById = new Map(B.collections.map(c => [c.id, c]));
   T = createTiles(B, R, phone ? { tileCap: 56, inflight: 4, thumbInflight: 8, pages: 2 } : { tileCap: 120, inflight: 6, thumbInflight: 10, pages: 4 });
   T.onChange = () => { dirty = true; };
-  order = labelOrder();
+  order = [];
+  B.clustersReady.then(() => { if (B !== nb) return; order = labelOrder(); buildControls(); dirty = true; M.clustersAt = performance.now(); }).catch(e => console.warn('clusters', e.message));
   B.fetchOverview().then(bm => { if (bm && B === nb) { overview = R.texture(bm); bm.close?.(); dirty = true; } }).catch(e => console.warn('overview', e.message));
   closePanel(); buildControls(); buildVersion(); dirty = true;
 }
@@ -490,7 +536,7 @@ M.idle = () => !!T && T.pending() === 0 && !anim && !dirty && M.lastWant === 0;
   catch (e) { $('loading').textContent = `This map could not be opened (${name}): ${e.message}`; return; }
   state.mode = +(h.show || 0) || 0; if (h.off) for (const k of h.off.split(',')) state.off.add(k);
   buildControls();
-  if (h.x && h.y && h.z) { cam.cx = +h.x; cam.cy = +h.y; cam.k = 512 * 2 ** +h.z; } else { cam.cx = 0.5; cam.cy = 0.5; cam.k = fitK(); }
+  if (h.x && h.y && h.z) { cam.cx = +h.x; cam.cy = +h.y; cam.k = 512 * 2 ** +h.z; } else Object.assign(cam, homeView());
   clampCam(); dirty = true; requestAnimationFrame(frame);
   const wait = () => (T.cache.get('0/0/0')?.state === 'ready' ? done() : setTimeout(wait, 30));
   const done = () => { $('loading').classList.add('gone'); state.ready = true; M.readyAt = performance.now(); M.bytesAtReady = totalBytes(); };

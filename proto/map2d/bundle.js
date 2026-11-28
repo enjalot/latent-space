@@ -44,27 +44,30 @@ export async function openBundle(name) {
   const base = `${DATA_ROOT}${name}/`;
   const manifest = await getJSON(base + 'manifest.json', 'manifest');
   if (manifest.format !== 'map2d-1') throw new Error(`${name}: format ${manifest.format}, not map2d-1`);
-  const clusters = await getJSON(base + 'clusters.json', 'clusters');
   const D = manifest.max_depth, tileMax = D - Math.log2(manifest.tile_cells || 8);
-  const byId = new Map(clusters.map(c => [c.id, c]));
-  for (const c of clusters) {         // area and box, for label choice and fly-to
-    let a = 0, x0 = 1, y0 = 1, x1 = 0, y1 = 0; const P = c.polygon || [];
-    for (let i = 0; i < P.length; i++) {
-      const [x, y] = P[i], [u, v] = P[(i + 1) % P.length]; a += x * v - u * y;
-      x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
-    }
-    c.area = Math.abs(a) / 2; c.box = P.length ? [x0, y0, x1, y1] : [c.cx, c.cy, c.cx, c.cy];
-  }
   const collections = manifest.collections || [];
   const nLeaves = manifest.leaves?.leaves ?? manifest.levels.reduce((a, l) => a + (l.leaves || 0), 0);
+  // clusters (outlines, names; ~580 KB gzipped at 2,014 clusters) load beside the first tiles, not before them
   const B = {
-    name, base, manifest, clusters, byId, collections, D, tileMax, nLeaves,
+    name, base, manifest, clusters: [], byId: new Map(), collections, D, tileMax, nLeaves,
     tilePx: manifest.tile_px || (manifest.tile_cells || 8) * (manifest.thumb_px || 64),
     cells: manifest.tile_cells || 8,
     hasArrivals: collections.some(c => c.kind && c.kind !== 'base'),
-    newCluster: new Uint8Array(1 + Math.max(0, ...clusters.map(c => c.id))),
+    newCluster: new Uint8Array(65536),
   };
-  for (const c of clusters) if (c.state === 'new') B.newCluster[c.id] = 1;
+  B.clustersReady = getJSON(base + 'clusters.json', 'clusters').then(clusters => {
+    for (const c of clusters) {         // area and box, for label choice and fly-to
+      let a = 0, x0 = 1, y0 = 1, x1 = 0, y1 = 0; const P = c.polygon || [];
+      for (let i = 0; i < P.length; i++) {
+        const [x, y] = P[i], [u, v] = P[(i + 1) % P.length]; a += x * v - u * y;
+        x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+      }
+      c.area = Math.abs(a) / 2; c.box = P.length ? [x0, y0, x1, y1] : [c.cx, c.cy, c.cx, c.cy];
+      if (c.state === 'new') B.newCluster[c.id] = 1;
+    }
+    B.clusters = clusters; B.byId = new Map(clusters.map(c => [c.id, c]));
+    return clusters;
+  });
   B.overviewUrl = base + 'overview.webp';
   B.fetchOverview = async () => { const r = await getBuf(B.overviewUrl, 'overview'); return r && createImageBitmap(new Blob([r.buf], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); };
 

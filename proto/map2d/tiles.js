@@ -110,47 +110,72 @@ export function createTiles(B, R, opts = {}) {
   }
 
   // ---- pictures -------------------------------------------------------------------------------------------------
-  const leaves = new Map();   // "d/x/y" -> { state, rows, slots, g, used }
-  let leavesInflight = 0, thumbsInflight = 0;
+  // A leaf big enough on screen spreads its pictures over a grid that fills its square. Small leaves (<= 64) keep their
+  // shape: each picture takes the free slot nearest its own position. Bigger ones (most rows at depth 13 in the real
+  // bundles, up to 26K) use a rank grid: sorted into columns by x, then by y inside a column, so relative positions are
+  // kept and the square is filled. The grid has its own levels of detail: far out one picture per t×t block (t a power
+  // of two) drawn t times larger, refining to every picture as you zoom in. Only drawn blocks fetch thumbnails.
+  const leaves = new Map();   // "d/x/y" -> { state, rec, rows, g, sx, sy, slot, t, used }
+  let leavesInflight = 0, thumbsInflight = 0, rowsHeld = 0;
   const pages = []; for (let i = 0; i < nPages; i++) pages.push({ tex: null, free: Array.from({ length: PER }, (_, j) => PER - 1 - j) });
   const thumbs = new Map();   // ref -> { state, page, slot, w, h, used, ctrl }
   T.pictureLeaves = [];
-  const MIN_PX = opts.minPicturePx ?? 12;
+  const MIN_PX = opts.minPicturePx ?? 30, START_PX = opts.startPx ?? 96, ROW_CAP = 32768;
   T.minPicturePx = MIN_PX;
-  const gridOf = n => Math.max(1, Math.ceil(Math.sqrt(n * 1.25)));
 
-  function layout(rows) {        // greedy: each picture into the free grid slot nearest its own position
-    const n = rows.n, g = gridOf(n), taken = new Uint8Array(g * g), sx = new Uint16Array(n), sy = new Uint16Array(n);
-    const ord = Array.from({ length: n }, (_, i) => i);
-    for (let k = 0; k < n; k++) {
-      const i = ord[k], fx = rows.x[i] / 65536 * g, fy = rows.y[i] / 65536 * g;
-      let best = -1, bd = Infinity;
-      for (let r = 0; best < 0 || r <= Math.ceil(Math.sqrt(bd)) + 1; r++) {
-        const cx = Math.floor(fx), cy = Math.floor(fy);
-        for (let y = Math.max(0, cy - r); y <= Math.min(g - 1, cy + r); y++) for (let x = Math.max(0, cx - r); x <= Math.min(g - 1, cx + r); x++) {
-          if (taken[y * g + x]) continue; const d = (x + .5 - fx) ** 2 + (y + .5 - fy) ** 2; if (d < bd) { bd = d; best = y * g + x; }
-        }
-        if (r > g) break;
+  function layout(rows) {
+    const n = rows.n, sx = new Uint16Array(n), sy = new Uint16Array(n);
+    if (n > 64) {          // rank grid
+      const g = Math.ceil(Math.sqrt(n)), per = Math.ceil(n / g), slot = new Int32Array(g * g).fill(-1);
+      const byX = Array.from({ length: n }, (_, i) => i).sort((a, b) => rows.x[a] - rows.x[b] || rows.y[a] - rows.y[b]);
+      for (let c = 0; c * per < n; c++) {
+        const col = byX.slice(c * per, (c + 1) * per).sort((a, b) => rows.y[a] - rows.y[b] || rows.x[a] - rows.x[b]);
+        col.forEach((i, j) => { sx[i] = c; sy[i] = j; slot[j * g + c] = i; });
       }
-      taken[best] = 1; sx[i] = best % g; sy[i] = (best / g) | 0;
+      return { g, sx, sy, slot, rank: true };
     }
-    return { g, sx, sy };
+    const g = Math.max(1, Math.ceil(Math.sqrt(n * 1.25))), slot = new Int32Array(g * g).fill(-1);
+    for (let i = 0; i < n; i++) {   // greedy: the free slot nearest its own position
+      const fx = rows.x[i] / 65536 * g, fy = rows.y[i] / 65536 * g; let best = -1, bd = Infinity;
+      for (let y = 0; y < g; y++) for (let x = 0; x < g; x++) {
+        if (slot[y * g + x] >= 0) continue; const d = (x + .5 - fx) ** 2 + (y + .5 - fy) ** 2; if (d < bd) { bd = d; best = y * g + x; }
+      }
+      slot[best] = i; sx[i] = best % g; sy[i] = (best / g) | 0;
+    }
+    return { g, sx, sy, slot, rank: false };
   }
   T.layout = layout;
+  const strideFor = (g, px) => { let t = 1; while ((px / g) * t < MIN_PX && t < g) t *= 2; return t; };
+  /** row standing for block (bx, by) of side t: the first picture in it */
+  function blockRow(L, bx, by, t) {
+    const g = L.g, r0 = L.slot[by * g + bx]; if (r0 >= 0 || t === 1) return r0;
+    if (t * t > 64) return -1;
+    for (let y = by; y < Math.min(g, by + t); y++) for (let x = bx; x < Math.min(g, bx + t); x++) { const r = L.slot[y * g + x]; if (r >= 0) return r; }
+    return -1;
+  }
+  /** visit the blocks of L in view: f(row, x0, y0, size) */
+  function eachBlock(L, v, f) {
+    const s = 1 / 2 ** L.rec.d, ox = L.rec.x * s, oy = L.rec.y * s, g = L.g, cs = s / g, t = L.t;
+    const bx0 = Math.max(0, Math.floor((v.x0 - ox) / cs / t) * t), bx1 = Math.min(g - 1, Math.floor((v.x1 - ox) / cs));
+    const by0 = Math.max(0, Math.floor((v.y0 - oy) / cs / t) * t), by1 = Math.min(g - 1, Math.floor((v.y1 - oy) / cs));
+    for (let by = by0; by <= by1; by += t) for (let bx = bx0; bx <= bx1; bx += t) {
+      const r = blockRow(L, bx, by, t); if (r < 0) continue;
+      f(r, ox + bx * cs, oy + by * cs, Math.min(t, g - bx) * cs, Math.min(t, g - by) * cs);
+    }
+  }
 
   async function loadLeaf(L, r) {
     leavesInflight++;
     try {
-      const sh = 2 * (B.D - r.d), i = await B.lowerBound(morton(r.x, r.y, r.d) * 2 ** sh);
-      const rows = await B.leafRows(i, i + 1, undefined, 4096);
-      L.rows = rows; Object.assign(L, layout(rows)); L.state = 'ready';
+      const i = await B.lowerBound(morton(r.x, r.y, r.d) * 2 ** (2 * (B.D - r.d)));
+      const rows = await B.leafRows(i, i + 1, undefined, ROW_CAP);
+      L.rows = rows; Object.assign(L, layout(rows)); L.t = strideFor(L.g, L.px || START_PX); L.state = 'ready'; rowsHeld += rows.n;
     } catch (e) { L.state = 'error'; console.warn('leaf', e.message); }
     finally { leavesInflight--; T.onChange(); }
   }
   function slotFor() {
     for (const p of pages) if (p.free.length) { if (!p.tex) p.tex = R.atlasPage(PAGE_PX); return [p, p.free.pop()]; }
-    // evict the least recently drawn picture not drawn this frame
-    let victim = null;
+    let victim = null;     // the least recently drawn picture not drawn this frame
     for (const [ref, t] of thumbs) if (t.state === 'ready' && t.used < frame && (!victim || t.used < victim[1].used)) victim = [ref, t];
     if (!victim) return null;
     thumbs.delete(victim[0]); return [pages[victim[1].page], victim[1].slot];
@@ -159,90 +184,95 @@ export function createTiles(B, R, opts = {}) {
     const t = { state: 'loading', used: frame, ctrl: new AbortController() }; thumbs.set(ref, t); thumbsInflight++;
     B.fetchThumb(ref, t.ctrl.signal).then(async blob => {
       if (!blob) { t.state = 'none'; return; }
-      const bm = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-      const s = slotFor(); if (!s) { t.state = 'none'; bm.close?.(); thumbs.delete(ref); return; }
-      const [p, slot] = s; const w = Math.min(SLOT, bm.width), h = Math.min(SLOT, bm.height);
+      let bm = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+      if (bm.width > SLOT || bm.height > SLOT) {        // arrivals are 256 px: fit into the 128 px slot
+        const f = SLOT / Math.max(bm.width, bm.height), w = Math.max(1, Math.round(bm.width * f)), h = Math.max(1, Math.round(bm.height * f));
+        const b2 = await createImageBitmap(bm, { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' }); bm.close?.(); bm = b2;
+      }
+      const s = slotFor(); if (!s) { bm.close?.(); thumbs.delete(ref); return; }
+      const [p, slot] = s; const w = bm.width, h = bm.height;
       R.putInPage(p.tex, bm, (slot % (PAGE_PX / SLOT)) * SLOT, Math.floor(slot / (PAGE_PX / SLOT)) * SLOT); bm.close?.();
       Object.assign(t, { state: 'ready', page: pages.indexOf(p), slot, w, h }); T.stats.thumbs++;
-    }).catch(e => { if (e.name === 'AbortError') thumbs.delete(ref); else { t.state = 'none'; } })
+    }).catch(e => { if (e.name === 'AbortError') thumbs.delete(ref); else t.state = 'none'; })
       .finally(() => { thumbsInflight--; T.onChange(); });
   }
 
   let wantThumbs = 0, wantLeaves = 0;
   function updatePictures(v) {
-    const k = v.k, list = []; wantLeaves = 0;
+    const k = v.k, list = [], queue = []; wantLeaves = 0;
     for (const r of T.cells) {
       if (!(r.flags & 1)) continue;
-      const px = k / 2 ** r.d; if (px / gridOf(Math.min(r.n, 4096)) < MIN_PX) continue;
-      const lk = key(r.d, r.x, r.y); let L = leaves.get(lk);
-      if (!L) { L = { state: 'loading', used: frame, rec: r }; leaves.set(lk, L); if (leavesInflight < 4) loadLeaf(L, r); else { leaves.delete(lk); wantLeaves++; continue; } }
-      L.used = frame; list.push(L);
+      const px = k / 2 ** r.d; if (px < START_PX) continue;
+      const lk = key(r.d, r.x, r.y); const L = leaves.get(lk);
+      if (!L) { const s = 1 / 2 ** r.d; queue.push([lk, r, Math.hypot((r.x + .5) * s - v.cx, (r.y + .5) * s - v.cy)]); continue; }
+      L.used = frame; L.px = px; if (L.state === 'ready') L.t = strideFor(L.g, px);
+      list.push(L);
+    }
+    queue.sort((a, b) => a[2] - b[2]);
+    for (const [lk, r] of queue) {
+      if (leavesInflight >= 4) { wantLeaves++; continue; }
+      const L = { state: 'loading', used: frame, rec: r, px: k / 2 ** r.d }; leaves.set(lk, L); loadLeaf(L, r); list.push(L);
     }
     T.pictureLeaves = list;
-    // thumbnails wanted, nearest the centre first
     const want = [];
     for (const L of list) {
       if (L.state !== 'ready') continue;
-      const s = 1 / 2 ** L.rec.d, ox = L.rec.x * s, oy = L.rec.y * s, cs = s / L.g;
-      for (let i = 0; i < L.rows.n; i++) {
-        const x0 = ox + L.sx[i] * cs, y0 = oy + L.sy[i] * cs;
-        if (x0 > v.x1 || y0 > v.y1 || x0 + cs < v.x0 || y0 + cs < v.y0) continue;
+      eachBlock(L, v, (i, x0, y0, w) => {
         const ref = L.rows.ref[i], t = thumbs.get(ref);
-        if (t) { t.used = frame; continue; }
-        want.push([ref, Math.hypot(x0 + cs / 2 - v.cx, y0 + cs / 2 - v.cy)]);
-      }
+        if (t) { t.used = frame; return; }
+        want.push([ref, Math.hypot(x0 + w / 2 - v.cx, y0 + w / 2 - v.cy)]);
+      });
     }
     const wantSet = new Set(want.map(w => w[0]));
     for (const [ref, t] of thumbs) if (t.state === 'loading' && t.used < frame && !wantSet.has(ref)) t.ctrl.abort();
     want.sort((a, b) => a[1] - b[1]);
     const room = nPages * PER - 64;     // never ask for more than the atlas can hold at once
-    let n = 0; for (const [ref] of want) { if (thumbsInflight >= thumbCap || n > room) break; n++; loadThumb(ref); }
+    let n = 0; for (const [ref] of want) { if (thumbsInflight >= thumbCap || n >= room) break; n++; loadThumb(ref); }
     wantThumbs = Math.min(want.length, room) - n;
-    // leaves not used for a while
-    if (leaves.size > 600) for (const [lk, L] of leaves) if (L.used < frame - 120 && L.state !== 'loading') leaves.delete(lk);
+    T.wantedPictures = want.length;
+    // memory: forget leaves not drawn for a while once many rows are held (a 26K leaf is 314 KB of rows)
+    if (leaves.size > 400 || rowsHeld > 400000) for (const [lk, L] of leaves) if (L.used < frame - 60 && L.state === 'ready') { rowsHeld -= L.rows.n; leaves.delete(lk); }
   }
 
-  /** instance data for the pictures in view: { backs: Float32Array, nb, pages: [{ tex, data, n }] } */
   const buf = { backs: new Float32Array(9 * 256), pages: pages.map(() => new Float32Array(9 * 1024)) };
   T.pictureDraw = (R, lit) => {
     const v = T.view; let nb = 0; const pn = pages.map(() => 0);
     const grow = (a, n) => { if (a.length >= n * 9) return a; const b = new Float32Array(Math.max(n, a.length / 9 * 2) * 9); b.set(a); return b; };
     for (const L of T.pictureLeaves) {
       if (L.state !== 'ready') continue;
-      const s = 1 / 2 ** L.rec.d, ox = L.rec.x * s, oy = L.rec.y * s, cs = s / L.g, pad = cs * 0.04;
-      let have = 0, seen = 0;
-      const items = [];
-      for (let i = 0; i < L.rows.n; i++) {
-        const x0 = ox + L.sx[i] * cs, y0 = oy + L.sy[i] * cs;
-        if (x0 > v.x1 || y0 > v.y1 || x0 + cs < v.x0 || y0 + cs < v.y0) continue;
-        seen++; const t = thumbs.get(L.rows.ref[i]); if (!t || t.state !== 'ready') continue;
-        have++; t.used = frame; items.push([i, x0, y0, t]);
-      }
+      const s = 1 / 2 ** L.rec.d, ox = L.rec.x * s, oy = L.rec.y * s;
+      let have = 0, seen = 0; const items = [];
+      eachBlock(L, v, (i, x0, y0, w, h) => {
+        seen++; const t = thumbs.get(L.rows.ref[i]); if (!t || t.state !== 'ready') return;
+        have++; t.used = frame; items.push([i, x0, y0, w, h, t]);
+      });
       const frac = seen ? have / seen : 0;
-      if (frac > 0) {
-        buf.backs = grow(buf.backs, nb + 1);
-        buf.backs.set([...R.rel(ox, oy, ox + s, oy + s), 0, 0, 0, 0, Math.min(1, frac * 1.6)], nb * 9); nb++;
-      }
-      for (const [i, x0, y0, t] of items) {
+      if (frac > 0) { buf.backs = grow(buf.backs, nb + 1); buf.backs.set([...R.rel(ox, oy, ox + s, oy + s), 0, 0, 0, 0, Math.min(1, frac * 1.6)], nb * 9); nb++; }
+      const pad = Math.min(0.06, 1.2 / (L.px / L.g * L.t));     // about 1 px gap, at most 6%
+      for (const [i, x0, y0, w, h, t] of items) {
         const pi = t.page; buf.pages[pi] = grow(buf.pages[pi], pn[pi] + 1);
-        // centre-crop to a square ("cover")
         const m = Math.min(t.w, t.h), u0 = (t.slot % (PAGE_PX / SLOT)) * SLOT + (t.w - m) / 2, v0 = Math.floor(t.slot / (PAGE_PX / SLOT)) * SLOT + (t.h - m) / 2;
-        buf.pages[pi].set([...R.rel(x0 + pad, y0 + pad, x0 + cs - pad, y0 + cs - pad), u0 / PAGE_PX, v0 / PAGE_PX, (u0 + m) / PAGE_PX, (v0 + m) / PAGE_PX, lit(L.rows, i)], pn[pi] * 9); pn[pi]++;
+        const px = w * pad, py = h * pad;
+        buf.pages[pi].set([...R.rel(x0 + px, y0 + py, x0 + w - px, y0 + h - py), u0 / PAGE_PX, v0 / PAGE_PX, (u0 + m) / PAGE_PX, (v0 + m) / PAGE_PX, lit(L.rows, i)], pn[pi] * 9); pn[pi]++;
       }
     }
     return { backs: buf.backs, nb, pages: pages.map((p, i) => ({ tex: p.tex, data: buf.pages[i], n: pn[i] })) };
   };
-  /** picture under map point (mx,my): { L, i } or null */
-  T.pictureAt = (mx, my) => {
+  /** the spread-out leaf under map point (mx,my), or null */
+  T.leafAt = (mx, my) => {
     for (const L of T.pictureLeaves) {
       if (L.state !== 'ready') continue;
       const s = 1 / 2 ** L.rec.d, ox = L.rec.x * s, oy = L.rec.y * s;
-      if (mx < ox || my < oy || mx >= ox + s || my >= oy + s) continue;
-      const gx = Math.floor((mx - ox) / s * L.g), gy = Math.floor((my - oy) / s * L.g);
-      for (let i = 0; i < L.rows.n; i++) if (L.sx[i] === gx && L.sy[i] === gy) return { L, i };
-      return null;
+      if (mx >= ox && my >= oy && mx < ox + s && my < oy + s) return L;
     }
     return null;
+  };
+  /** picture under map point (mx,my): { L, i } or null */
+  T.pictureAt = (mx, my) => {
+    const L = T.leafAt(mx, my); if (!L) return null;
+    const s = 1 / 2 ** L.rec.d, gx = Math.floor((mx - L.rec.x * s) / s * L.g), gy = Math.floor((my - L.rec.y * s) / s * L.g);
+    const bx = gx - (gx % L.t), by = gy - (gy % L.t), i = blockRow(L, bx, by, L.t);
+    return i >= 0 ? { L, i } : null;
   };
   T.dispose = () => {
     for (const t of cache.values()) { t.ctrl?.abort(); R.drop(t.tex); R.drop(t.mask); }
