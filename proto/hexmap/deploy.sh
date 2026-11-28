@@ -11,7 +11,7 @@ mkdir -p "$OUT/v/$STAMP"
 cp ./*.js "$OUT/v/$STAMP/"
 cp index.html "$OUT/index.html"
 cp style.css "$OUT/style.css"
-sed -i -E "s#src=\"\./main\.js\"#src=\"./v/$STAMP/main.js\"#; s#href=\"\./style\.css\"#href=\"./style.css?v=$STAMP\"#" "$OUT/index.html"
+sed -i -E "s#src=\"./entry.js\"#src=\"./v/$STAMP/entry.js\"#; s#href=\"\./style\.css\"#href=\"./style.css?v=$STAMP\"#" "$OUT/index.html"
 ls -1d "$OUT"/v/*/ | sort | head -n -3 | xargs -r rm -r
 chmod -R a+rX "$OUT"
 echo "deployed $STAMP to $OUT  ->  http://gsv.local:8800/hunt-lab/hexmap/"

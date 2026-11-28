@@ -8,24 +8,32 @@
  *    hexagon; each picture's 128 px thumbnail goes into an atlas page slot (LRU). */
 import { SQ3 } from './bundle.js';
 
-export function createNear(B, R, set, opts = {}) {
-  const C = B.cells, n = C.n, BLK = B.atlas.block || 16;
+export function createNear(B, R, opts = {}) {
+  const C = B.cells, BLK = B.atlas.block || 16;
   const L = { 32: opts.layers32 ?? 64, 96: opts.layers96 ?? 10 };
-  const layers = new Int16Array(2 * n).fill(-1);
-  const blockCells = new Map();
-  for (let i = 0; i < n; i++) {
-    const k = `${Math.floor(C.q[i] / BLK)}_${Math.floor(C.r[i] / BLK)}`; let a = blockCells.get(k); if (!a) blockCells.set(k, a = []); a.push(i);
-  }
+  // sheets are 16x16 cells in (q, r); the map's cells come in loaded blocks: sheet key -> [[block, local index]...]
+  const blockCells = new Map(), dirtyBlocks = new Set();
   const arrays = {}, sheets = { 32: new Map(), 96: new Map() }, free = { 32: [], 96: [] };
   for (const px of [32, 96]) { arrays[px] = R.sheetArray(px, Math.min(L[px], R.maxLayers)); for (let l = L[px] - 1; l >= 0; l--) free[px].push(l); }
-  let frame = 0, dirty = false, inflight = 0;
+  let frame = 0, inflight = 0;
   const N = { arrays, stats: { sheets32: 0, sheets96: 0, pictures: 0 }, onChange: () => {} };
 
   function setLayer(px, key, layer) {
     const off = px === 32 ? 0 : 1;
-    for (const i of blockCells.get(key) || []) layers[i * 2 + off] = layer;
-    dirty = true;
+    for (const [blk, i] of blockCells.get(key) || []) { blk.layers[i * 2 + off] = layer; dirtyBlocks.add(blk); }
   }
+  /** a block of cells arrived: index its cells by sheet and give them the layers of sheets already on hand */
+  N.addBlock = blk => {
+    for (let i = 0; i < blk.n; i++) {
+      const k = `${Math.floor(blk.qr[i * 2] / BLK)}_${Math.floor(blk.qr[i * 2 + 1] / BLK)}`; let a = blockCells.get(k); if (!a) blockCells.set(k, a = []); a.push([blk, i]);
+      for (const px of [32, 96]) { const s = sheets[px].get(k); if (s?.state === 'ready') blk.layers[i * 2 + (px === 32 ? 0 : 1)] = s.layer; }
+    }
+    dirtyBlocks.add(blk);
+  };
+  N.removeBlock = blk => {
+    for (const [k, a] of blockCells) { const b = a.filter(e => e[0] !== blk); if (b.length) blockCells.set(k, b); else blockCells.delete(k); }
+    dirtyBlocks.delete(blk);
+  };
   function loadSheet(px, key) {
     const [bq, br] = key.split('_').map(Number), s = { state: 'loading', used: frame, ctrl: new AbortController() };
     sheets[px].set(key, s); inflight++;
@@ -65,7 +73,7 @@ export function createNear(B, R, set, opts = {}) {
       for (const [k, s] of sheets[px]) { if (keys.has(k)) s.used = frame; else if (s.state === 'loading') s.ctrl.abort(); else if (s.state === 'full') sheets[px].delete(k); }
       for (const [k] of list) { if (sheets[px].has(k)) continue; want++; if (inflight < (opts.inflight ?? 4)) loadSheet(px, k); }
     }
-    if (dirty) { R.updateLayers(set, layers); dirty = false; }
+    for (const blk of dirtyBlocks) if (blk.set) R.updateLayers(blk.set, blk.layers); dirtyBlocks.clear();
     want += updatePictures(v, hexW);
     return want;
   };

@@ -9,11 +9,11 @@ from scipy.spatial import cKDTree
 
 OUT = sys.argv[1]; os.makedirs(OUT, exist_ok=True)
 rng = np.random.default_rng(5)
-Rad = 540
+Rad = int(os.environ.get('RAD', 540))
 q, r = np.meshgrid(np.arange(-Rad, Rad + 1), np.arange(-Rad, Rad + 1), indexing='xy')
 q, r = q.ravel(), r.ravel(); keep = np.abs(q + r) <= Rad; q, r = q[keep], r[keep]
 x, y = math.sqrt(3) * (q + r / 2), 1.5 * r
-NC, NF = 2000, 50
+NC, NF = int(os.environ.get('NC', 2000)), int(os.environ.get('NF', 50))
 cent = rng.uniform(-1, 1, (NC, 2)) * [Rad * 1.5, Rad * 1.2]
 fam_c = rng.uniform(-1, 1, (NF, 2)) * [Rad * 1.5, Rad * 1.2]
 fam = cKDTree(fam_c).query(cent)[1]
@@ -57,7 +57,7 @@ for f in range(NF):
     lx = np.mean([c['label'][0] for c in cs]); ly = np.mean([c['label'][1] for c in cs])
     fams.append(dict(id=f, name=f'family {f}', n=sum(c['n'] for c in cs), n_clusters=len(cs), clusters=[c['id'] for c in cs], label=[float(lx), float(ly)]))
 json.dump(fams, open(f'{OUT}/families.json', 'w'))
-json.dump(dict(format='hexmap-1', name='viewer-big', n_rows=int(rec['count'].astype(np.int64).sum()), n_cells=n, n_clusters=len(clusters), n_families=len(fams),
+json.dump(dict(format='hexmap-1', name=os.path.basename(OUT.rstrip('/')), n_rows=int(rec['count'].astype(np.int64).sum()), n_cells=n, n_clusters=len(clusters), n_families=len(fams),
                cell_target=64, bounds=[float(x.min() - 3), float(y.min() - 3), float(x.max() + 3), float(y.max() + 3)],
                collections=[dict(id=0, key='monet', name='synthetic', n=n, kind='base', colour='#c8ccd4')], thumb_stores=dict(stores=[]),
                atlas=dict(block=16, sizes=[32, 96], blocks=[]), lod=[], built=dict(command=' '.join(sys.argv), utc=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()))),

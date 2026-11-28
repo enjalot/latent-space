@@ -96,6 +96,30 @@ const IMG_FS = `#version 300 es
 precision highp float; uniform sampler2D uTex; uniform vec4 uSolid; in vec2 vUv; in float vLit; out vec4 o;
 void main(){ if (uSolid.a > 0.) { o = vec4(uSolid.rgb, uSolid.a * vLit); return; } o = vec4(texture(uTex, vUv).rgb * vLit, 1.); }`;
 
+
+// far view: a tile of the baked flat-colour pyramid and its additions twin (R share, G flags, B collection, A log count),
+// lit and dimmed with the same rule as the cells so the crossover does not show
+const FAR_VS = `#version 300 es
+in vec2 a; uniform vec4 uRect; uniform vec2 uView; out vec2 vUv;
+void main(){ vec2 p = mix(uRect.xy, uRect.zw, a); gl_Position = vec4(p.x / (uView.x * .5), -p.y / (uView.y * .5), 0., 1.); vUv = a; }`;
+const FAR_FS = `#version 300 es
+precision highp float; precision highp int;
+uniform sampler2D uTex, uAdd; uniform int uMode, uHasAdd, uAddFmt; uniform uint uOn; uniform float uDim, uCountLit, uAlpha; in vec2 vUv; out vec4 o;
+void main(){
+  vec4 c = texture(uTex, vUv); if (c.a < .5) discard;
+  vec4 m = uHasAdd == 1 ? texelFetch(uAdd, ivec2(vUv * vec2(textureSize(uAdd, 0))), 0) : vec4(0., 0., 0., 1.);
+  uint fl = uint(m.g * 255. + .5), coll = uint(m.b * 255. + .5); float lit = 1.;
+  float hasCount = 1.;
+  if (uAddFmt == 1) { fl = (m.g > .5 ? 2u : 0u) | (m.b > .5 ? 1u : 0u); coll = 0u; hasCount = 0.; }   // baked-1: G new cluster, B holds arrivals, A land
+  if (uMode == 1) lit = mix(uDim, 1., smoothstep(.02, .2, m.r));
+  else if (uMode == 2) lit = (fl & 2u) != 0u ? 1. : uDim;
+  if (((uOn >> coll) & 1u) == 0u) lit = min(lit, uDim * .6);
+  vec3 col = c.rgb;
+  if (uMode != 0 || lit < 1.) { float sel = clamp((lit - uDim) / (1. - uDim), 0., 1.), g = dot(col, vec3(.3, .59, .11)); col = mix(vec3(min(g, .8)) * uDim * 1.25, col, sel); }
+  float cl = mix(1., mix(.42, 1., m.a), uCountLit * float(uHasAdd) * hasCount);
+  o = vec4(col * cl, uAlpha);
+}`;
+
 function program(gl, vs, fs) {
   const p = gl.createProgram();
   for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
@@ -112,6 +136,7 @@ function program(gl, vs, fs) {
 export function createRenderer(canvas) {
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
   if (!gl) throw new Error('This page needs WebGL2.');
+  const farP = program(gl, FAR_VS, FAR_FS);
   const hexP = program(gl, HEX_VS, HEX_FS), lineP = program(gl, LINE_VS, LINE_FS), waterP = program(gl, WATER_VS, WATER_FS), imgP = program(gl, IMG_VS, IMG_FS);
   const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
   const lineQuad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, lineQuad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, -1, 1, -1, 0, 1, 1, 1]), gl.STATIC_DRAW);
@@ -242,6 +267,33 @@ export function createRenderer(canvas) {
     gl.uniform4f(imgP.u.uSolid, ...(solid || [0, 0, 0, 0]));
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
   };
+
+  // far tiles
+  const farVao = gl.createVertexArray(); gl.bindVertexArray(farVao); gl.bindBuffer(gl.ARRAY_BUFFER, unit);
+  gl.enableVertexAttribArray(farP.a('a')); gl.vertexAttribPointer(farP.a('a'), 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
+  R.tileTex = (bm, nearest) => {
+    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bm);
+    const f = nearest ? gl.NEAREST : gl.LINEAR;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, nearest ? gl.NEAREST : gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, f);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    if (!nearest) gl.generateMipmap(gl.TEXTURE_2D);
+    return t;
+  };
+  R.dropTex = t => t && gl.deleteTexture(t);
+  /** a far tile over map rect r = [x0, y0, x1, y1] (absolute map units; made camera-relative here in doubles) */
+  R.farTile = (tex, add, r, o) => {
+    gl.useProgram(farP.p); gl.bindVertexArray(farVao); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    const u = farP.u; gl.uniform4f(u.uRect, ...R.rel(...r)); gl.uniform2f(u.uView, W, H);
+    gl.uniform1i(u.uMode, o.mode | 0); gl.uniform1ui(u.uOn, (o.on ?? 0xFFFFFFFF) >>> 0); gl.uniform1f(u.uDim, o.dim ?? .25);
+    gl.uniform1f(u.uCountLit, o.countLit || 0); gl.uniform1f(u.uAlpha, o.alpha ?? 1); gl.uniform1i(u.uHasAdd, add ? 1 : 0); gl.uniform1i(u.uAddFmt, o.addFormat | 0);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(u.uTex, 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, add || tex); gl.uniform1i(u.uAdd, 1);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  };
+  R.dropSet = set => { if (!set) return; for (const b of Object.values(set.bufs || {})) gl.deleteBuffer(b.b); gl.deleteVertexArray(set.vao); };
+  R.dropLines = set => { if (!set) return; gl.deleteBuffer(set.b); gl.deleteVertexArray(set.vao); };
+  R.dropLod = lb => { if (!lb) return; gl.deleteBuffer(lb.c); gl.deleteBuffer(lb.s); };
   R.maxLayers = gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS);
   return R;
 }

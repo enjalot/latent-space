@@ -1,9 +1,12 @@
-/** hexmap page: a board-game map of a hexmap-1 bundle (studies/map2d/BRIEF-HEX.md, with the amendment).
+/** hexmap page for BAKED hexmap-1 bundles (BRIEF-HEX.md "Standard from 2026-11-28"): it computes nothing about the
+ *  map's shape. Far: baked tile pyramids and far borders. Near: cells and borders by block. Names: baked label table.
+ *  Unbaked bundles open in legacy.js (chosen by entry.js).
  *  #bundle=<name>&x=&y=&z=<log2 px per map unit>&show=<0|1|2>&off=<keys>&glow=<0|1|2>
  *  window.hexmap exposes state for scripted checks (shots.mjs). */
 import { openBundle, stats, totalBytes, DATA_ROOT, SQ3 } from './bundle.js';
 import { createRenderer } from './gl.js';
-import { buildGeom } from './geom.js';
+import { createBlocks } from './blocks.js';
+import { createFar } from './far.js';
 import { createNear } from './near.js';
 import { createPreview } from './preview.js';
 import { createBook } from './book.js';
@@ -23,12 +26,12 @@ const about = n => (n >= 1e6 ? `${(n / 1e6).toPrecision(n >= 1e7 ? 3 : 2)} milli
 
 const canvas = $('map'), over = $('overlay'), ctx = over.getContext('2d');
 const R = createRenderer(canvas);
-let B = null, G = null, N = null, PV = null, cellSet = null, landSet = null, clusterLines = null, familyLines = null, O = [0, 0];
+let B = null, G = null, N = null, PV = null, FAR = null, O = [0, 0];      // G: the block manager (cell lookups)
 let W = innerWidth, H = innerHeight; const DPR = Math.min(devicePixelRatio || 1, 2);
 const cam = { cx: 0, cy: 0, k: 1 };
 const state = { mode: 0, off: new Set(), glow: 1, previews: false, ready: false, hover: null };
 let dirty = true, anim = null;
-const M = window.hexmap = { cam, state, stats, cpu: [], frames: [], get B() { return B; }, get N() { return N; }, get G() { return G; }, get PV() { return PV; } };
+const M = window.hexmap = { cam, state, stats, cpu: [], frames: [], get B() { return B; }, get N() { return N; }, get G() { return G; }, get PV() { return PV; }, get FAR() { return FAR; } };
 
 function resize() {
   W = innerWidth; H = innerHeight; R.resize(W, H, DPR);
@@ -151,9 +154,10 @@ const book = createBook({
     return { path, count: `cell ${fmt(k + 1)} of ${fmt(cl?.n_cells || 1)} in this region · ${fmt(C.count[i])} picture${C.count[i] === 1 ? '' : 's'}`,
       hasPrev: cl && k > 0, hasNext: cl && k < cl.n_cells - 1 };
   },
-  onStep: d => {
+  onStep: async d => {
     const C = B.cells, cl = B.byId.get(C.cluster[bookCell]); if (!cl) return;
     const k = bookCell - cl.cell_start + d; if (k < 0 || k >= cl.n_cells) return;
+    if (!C.have[cl.cell_start + k]) await B.cellRecord(cl.cell_start + k);      // its block is not loaded: 20 bytes by range
     bookCell = cl.cell_start + k; cam.cx = C.x[bookCell]; cam.cy = C.y[bookCell]; changed(); book.show(bookCell); M.bookCell = bookCell;
   },
   onClose: () => { bookCell = -1; dirty = true; },
@@ -179,21 +183,21 @@ const LAND = [0.165, 0.172, 0.168];
 let lastFrame = performance.now();
 function frame(now) {
   requestAnimationFrame(frame); stepAnim(now);
-  if (!B || !cellSet) return;
+  if (!B || !G) return;
   const dt = now - lastFrame; lastFrame = now;
   if (!dirty) return; dirty = false;
   const t0 = performance.now();
   const v = { x0: cam.cx - W / 2 / cam.k, x1: cam.cx + W / 2 / cam.k, y0: cam.cy - H / 2 / cam.k, y1: cam.cy + H / 2 / cam.k, cx: cam.cx, cy: cam.cy, k: cam.k };
   const w = hexW();
   const vis = B.clusters.filter(c => !(c.box[0] > v.x1 || c.box[2] < v.x0 || c.box[1] > v.y1 || c.box[3] < v.y0));
-  let runs = null;
-  if (vis.length < 400) { runs = []; for (const c of [...vis].sort((a, b) => a.cell_start - b.cell_start)) { const l = runs[runs.length - 1]; if (l && l[0] + l[1] === c.cell_start) l[1] += c.n_cells; else runs.push([c.cell_start, c.n_cells]); } }
   // which level: flat colour far, preview level L (pictures w * 2^L about 42..85 px), cells near
   const Lf = Math.log2(60 / w), maxL = PV?.levels.length ? Math.max(...PV.levels.map(l => l.L)) : 0;
   let A = Math.floor(Lf), t = Lf - A; t = Math.min(1, Math.max(0, (t - 0.35) / 0.3)); t = t * t * (3 - 2 * t);
   if (A < 0) { A = 0; t = 0; }
   const farFade = Math.min(1, Math.max(0, (Lf - (maxL + 0.4)) / 0.5));     // beyond the coarsest preview: flat colours
-  let want = N.update(v, w);
+  // far range from tiles; cells by block from hexagons of ~2 px (fetch), cross-fading in over 2.5..3.5 px
+  const cellA = Math.min(1, Math.max(0, w - 2.5)), farOn = w < 3.6 || G.missing > 0;
+  let want = FAR.update(v, true) + G.update(v, w >= 2) + N.update(v, w);
   if (PV && A <= maxL + 1) want += PV.update((t > 0.02 ? [A, A + 1] : [A]).filter(L => L >= 1 && L <= maxL), vis.slice().sort((a, b) => ((a.box[0] + a.box[2]) / 2 - v.cx) ** 2 + ((a.box[1] + a.box[3]) / 2 - v.cy) ** 2 - (((b.box[0] + b.box[2]) / 2 - v.cx) ** 2 + ((b.box[1] + b.box[3]) / 2 - v.cy) ** 2)));
   M.lastWant = want;
   R.begin(cam);
@@ -202,85 +206,70 @@ function frame(now) {
   // far: full range; previews: gentler, so a continent stays filled; cells: the ring carries it
   // one strength at every zoom: a level-dependent strength made cells change brightness as levels crossed
   const pvOn = !!PV?.levels.length, ringFrom = pvOn ? 30 : 6;
-  const countLit = state.glow === 1 ? 0.45 : 0;
+  const countLit = state.glow === 1 ? 0.45 * cellA : 0;     // baked-1 far tiles carry no count: the count dimming comes in with the cells
   const base = { mode, on, dim: DIM, countLit, density: w >= ringFrom ? state.glow : 0, landCol: LAND, glow: [0.95, 0.72, 0.38], t32: N.arrays[32], t96: N.arrays[96], tl: PV?.tex };
   const minPx = 1.6;
   // countries (family land with a coast) only while zoomed out; nearer, the borders hug each territory's own cells
   const famA = 1 - Math.min(1, Math.max(0, (w - 4) / 5));
-  if (famA > 0.01) R.hexes(landSet, null, { land: true, landCol: LAND, minPx: w < 3 ? minPx * 0.8 : 0, alpha: famA });
+  if (farOn) FAR.draw(v, { mode, on, dim: DIM, countLit: 0 });
+  const blks = cellA > 0 ? G.visible : [];
   // the ring between cells grows in with the hexagons (from 6 px without previews, 30 px with), at most ~5 px
   const inset = w < ringFrom ? 1 : 1 - Math.min(0.12 * Math.min(1, (w - ringFrom) / 24), 5 / cam.k);
   const open = []; for (const i of N.openedReady()) open.push(B.cells.q[i], B.cells.r[i]);
-  const lodOf = L => { const l = PV?.level(L); return l ? { thumb: 3, lod: l.buf, lodScale: l.f } : { thumb: 0 }; };
+  const each = (o, alpha = 1) => { for (const b of blks) R.hexes(b.set, null, { ...o, alpha: alpha * cellA }); };
   const drawLevel = (L, alpha) => {
-    if (L === 0) R.hexes(cellSet, runs, { ...base, inset, thumb: w >= 46 ? 2 : w >= 14 ? 1 : 0, alpha, open });
-    else R.hexes(cellSet, runs, { ...base, inset: 1, ...lodOf(L), alpha });
+    if (L === 0) { each({ ...base, inset, thumb: w >= 46 ? 2 : w >= 14 ? 1 : 0, open }, alpha); return; }
+    const l = PV?.level(L); if (!l) return;
+    for (const b of blks) { const d = b.lod?.[L]; if (d) R.hexes(b.set, null, { ...base, inset: 1, thumb: 3, lod: d.buf, lodScale: l.f, alpha: alpha * cellA }); }
   };
-  if (!pvOn) { if (w >= 14) drawLevel(0, 1); else R.hexes(cellSet, runs, { ...base, inset, thumb: 0, minPx }); }
-  else if (farFade >= 1) R.hexes(cellSet, runs, { ...base, inset: 1, thumb: 0, minPx });
+  if (!pvOn) { if (w >= 14) drawLevel(0, 1); else each({ ...base, inset, thumb: 0 }); }
+  else if (farFade >= 1) each({ ...base, inset: 1, thumb: 0 });
   else {
     const a0 = Math.min(A, maxL);
     drawLevel(a0, 1);
     if (t > 0.001 && A + 1 <= maxL) drawLevel(A + 1, t);
-    if (farFade > 0) R.hexes(cellSet, runs, { ...base, inset: 1, thumb: 0, alpha: farFade, minPx });
+    if (farFade > 0) each({ ...base, inset: 1, thumb: 0 }, farFade);
   }
   M.level = { Lf: +Lf.toFixed(2), A, t: +t.toFixed(2), w: +w.toFixed(1) };
   // borders: cluster edges fade in once hexagons are a couple of pixels; family edges always
   const ca = Math.min(1, Math.max(0, (w - 1.2) / 2.5));
-  const cRuns = runs ? vis.map(c => G.clusterRange.get(c.id)).filter(Boolean) : null;
   // far: thin dark-ish region lines so the land's colour leads; families a little heavier and lighter
-  R.lines(clusterLines, cRuns, w < 8 ? 0.7 : w < 30 ? 1.1 : 1.5, w < 6 ? [0.05, 0.07, 0.08, 0.55 * ca] : [0.88, 0.85, 0.77, 0.8 * ca]);
+  const cw = w < 8 ? 0.7 : w < 30 ? 1.1 : 1.5, cc = w < 6 ? [0.05, 0.07, 0.08, 0.55 * ca] : [0.88, 0.85, 0.77, 0.8 * ca];
   const famLineA = Math.min(1, Math.max(0, (w - 1.5) / 1.5)) * famA;     // none at the world rung: there the land colour leads
-  R.lines(familyLines, null, 1.2, [0.86, 0.83, 0.74, 0.55 * famLineA]);
+  const fc = [0.86, 0.83, 0.74, 0.55 * famLineA];
+  if (FAR.lines && cellA < 1) { const fa = 1 - cellA; R.lines(FAR.lines.cluster, null, cw, [cc[0], cc[1], cc[2], cc[3] * fa]); R.lines(FAR.lines.family, null, 1.2, [fc[0], fc[1], fc[2], fc[3] * fa]); }
+  for (const b of blks) { R.lines(b.lineC, null, cw, [cc[0], cc[1], cc[2], cc[3] * cellA]); R.lines(b.lineF, null, 1.2, [fc[0], fc[1], fc[2], fc[3] * cellA]); }
   for (const p of N.pictureDraw(R, litOf)) if (p.n) R.images(p.tex, p.data, p.n);
   drawOverlay(v, w, vis);
   hud(v, w);
   const cpu = performance.now() - t0; M.cpu.push(cpu); if (M.cpu.length > 600) M.cpu.shift(); M.frames.push(dt); if (M.frames.length > 600) M.frames.shift();
-  if (N.pending() || PV?.pending() || anim) dirty = true;
+  if (N.pending() || PV?.pending() || FAR.pending() || G.pending() || anim) dirty = true;
 }
 
 // ---- names ---------------------------------------------------------------------------------------------------------------
 const sx = x => (x - cam.cx) * cam.k + W / 2, sy = y => (y - cam.cy) * cam.k + H / 2;
 function drawOverlay(v, w, vis) {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H);
-  const placed = [], hit = b => placed.some(p => !(b[2] < p[0] || b[0] > p[2] || b[3] < p[1] || b[1] > p[3]));
+  // names straight from the baked table (labels.json, baked-1): shown for z_min <= z < z_max, box centred on the anchor;
+  // short fades at the ends of a range; the phone set below 700 CSS px wide
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
-  const busy = w >= 12;                // pictures behind the names: a plate, not just a halo
-  // cluster names: inside the territory, largest first; they fade in as the territory grows and out once it fills the screen
-  const seen = new Map(); let nNames = 0;
-  const minWH = Math.min(W, H);
-  for (const c of vis.slice().sort((a, b) => b.n - a.n)) {
-    const D = Math.sqrt(c.n_cells) * w; if (D < 46) continue;
-    const fadeIn = Math.min(1, (D - 46) / 30), fadeOut = 1 - Math.min(1, Math.max(0, (D - minWH * 0.7) / (minWH * 0.5))), a = fadeIn * fadeOut;
-    if (a < 0.05) continue;
-    const x = sx(c.label?.[0] ?? (c.box[0] + c.box[2]) / 2), y = sy(c.label?.[1] ?? (c.box[1] + c.box[3]) / 2);
-    if (x < -60 || y < -20 || x > W + 60 || y > H + 20) continue;
-    const weak = (c.name_overlap ?? 1) < 0.5, px = D > 220 ? 15 : 13;
-    ctx.font = `${weak ? 'italic ' : ''}600 ${px}px system-ui, sans-serif`;
-    const tw = ctx.measureText(c.name).width, box = [x - tw / 2 - 7, y - px * 0.8, x + tw / 2 + 7, y + px * 0.8];
-    if (hit(box)) continue;
-    if ((seen.get(c.name) || []).some(([u, q]) => Math.hypot(u - x, q - y) < 260)) continue;
-    placed.push(box); (seen.get(c.name) || seen.set(c.name, []).get(c.name)).push([x, y]); nNames++;
-    if (busy) { ctx.fillStyle = `rgba(16,18,20,${0.78 * a})`; roundRect(box[0], box[1], box[2] - box[0], box[3] - box[1], 5); ctx.fill(); }
-    else { ctx.lineWidth = 3.5; ctx.strokeStyle = `rgba(10,14,17,${0.85 * a})`; ctx.strokeText(c.name, x, y); }
-    ctx.fillStyle = (B.hasArrivals && state.mode && c.state === 'new') ? `rgba(240,194,90,${a})` : `rgba(244,240,230,${a * (weak ? 0.88 : 1)})`;
-    ctx.fillText(c.name, x, y);
-  }
-  // family names: spaced capitals, like country names; they step back as regions get named
-  for (const f of B.families.slice().sort((a, b) => b.n - a.n)) {
-    const bw = (f.bbox[2] - f.bbox[0]) * cam.k; if (bw < 70) continue;
-    const a = Math.min(1, (bw - 70) / 60) * (1 - Math.min(1, Math.max(0, (w - 4) / 6))) * (1 - Math.min(1, Math.max(0, (bw - W * 1.4) / W)));
-    if (a < 0.05) continue;
-    const x = sx(f.label[0]), y = sy(f.label[1]); if (x < -100 || x > W + 100 || y < -30 || y > H + 30) continue;
-    const px = Math.max(12, Math.min(20, bw / 14)), text = f.name.toUpperCase();
-    ctx.font = `600 ${px}px Georgia, 'Times New Roman', serif`;
-    ctx.letterSpacing = `${(px * 0.12).toFixed(1)}px`;
-    const tw = ctx.measureText(text).width, box = [x - tw / 2, y - px * 0.7, x + tw / 2, y + px * 0.7];
-    const L0 = sideBar() + 8, R0 = W - (W > 900 ? 190 : 8);   // keep clear of the options box and the ladder
-    if (hit(box) || box[0] < L0 || box[2] > R0 || box[1] < 70 || box[3] > H - 30) { ctx.letterSpacing = '0px'; continue; }
-    placed.push(box);
-    ctx.lineWidth = 5; ctx.strokeStyle = `rgba(8,11,14,${0.9 * a})`; ctx.strokeText(text, x, y);
-    ctx.fillStyle = `rgba(246,236,206,${a})`; ctx.fillText(text, x, y); ctx.letterSpacing = '0px';
+  const busy = w >= 12, z = Math.log2(cam.k), set = W < 700 ? 'phone' : 'desktop', FADE = 0.25; let nNames = 0;
+  for (const l of labelsBy[set] || []) {
+    if (z < l.z_min || z >= l.z_max) continue;
+    const a = Math.min(1, l.z_min < -50 ? 1 : (z - l.z_min) / FADE, (l.z_max - z) / FADE); if (a < 0.03) continue;
+    const x = sx(l.x), y = sy(l.y); if (x < -l.w || x > W + l.w || y < -40 || y > H + 40) continue;
+    nNames++;
+    const fam = l.kind === 'family', lh = fam ? 19 : 16, y0 = y - (l.lines.length - 1) * lh / 2;
+    if (fam) {
+      ctx.font = `400 15px Georgia, 'Times New Roman', serif`; ctx.letterSpacing = '3px';
+      l.lines.forEach((t, i) => { const T = t.toUpperCase(); ctx.lineWidth = 5; ctx.strokeStyle = `rgba(8,11,14,${0.9 * a})`; ctx.strokeText(T, x, y0 + i * lh); ctx.fillStyle = `rgba(246,236,206,${a})`; ctx.fillText(T, x, y0 + i * lh); });
+      ctx.letterSpacing = '0px'; continue;
+    }
+    const c = B.byId.get(l.id), weak = (c?.name_overlap ?? 1) < 0.5;
+    ctx.font = `${weak ? 'italic ' : ''}600 13px system-ui, sans-serif`;
+    if (busy) { ctx.fillStyle = `rgba(16,18,20,${0.78 * a})`; roundRect(x - l.w / 2, y - l.h / 2, l.w, l.h, 5); ctx.fill(); }
+    const fill = (B.hasArrivals && state.mode && c?.state === 'new') ? `rgba(240,194,90,${a})` : `rgba(244,240,230,${a * (weak ? 0.88 : 1)})`;
+    l.lines.forEach((t, i) => { if (!busy) { ctx.lineWidth = 3.5; ctx.strokeStyle = `rgba(10,14,17,${0.85 * a})`; ctx.strokeText(t, x, y0 + i * lh); } ctx.fillStyle = fill; ctx.fillText(t, x, y0 + i * lh); });
   }
   M.namesShown = nNames;
   // the cell under the pointer (desktop) or the book's cell: a hexagon outline
@@ -310,6 +299,7 @@ function hud(v, w) {
   const R2 = rungs();
   const c = G.nearCell(cam.cx, cam.cy, 5);
   let cl = c >= 0 ? B.byId.get(B.cells.cluster[c]) : null;
+  if (!cl) { const id = G.clusterAt(cam.cx, cam.cy); if (id >= 0) cl = B.byId.get(id) || null; }      // baked locate index
   if (!cl) { let bd = Infinity; for (const k of B.clusters) { const x = k.label?.[0] ?? (k.box[0] + k.box[2]) / 2, y = k.label?.[1] ?? (k.box[1] + k.box[3]) / 2, d = (x - cam.cx) ** 2 + (y - cam.cy) ** 2; if (d < bd) { bd = d; cl = k; } } if (bd * cam.k * cam.k > (Math.min(W, H) * 0.6) ** 2) cl = null; }
   const f = cl ? B.famById.get(cl.family) : null;
   const zoomedOut = w < 2.2 && !cl;
@@ -413,7 +403,7 @@ async function buildSwitches() {
 /** previews: the lod tables and sheets are only fetched while previews are on */
 function startPreviews() {
   const nb = B; if (PV || !nb) return;
-  (nb.lods ? Promise.resolve() : nb.loadLods()).then(() => { if (B !== nb || !state.previews || PV) return; PV = createPreview(B, R, O, { layers: phone ? 10 : 24 }); PV.onChange = () => { dirty = true; }; dirty = true; M.lodAt = performance.now(); }).catch(e => console.warn('lod', e.message));
+  (nb.lods ? Promise.resolve() : nb.loadLods()).then(() => { if (B !== nb || !state.previews || PV) return; PV = createPreview(B, R, O, { layers: phone ? 10 : 24 }); PV.onChange = () => { dirty = true; }; for (const blk of G.ready()) PV.addBlock(blk); dirty = true; M.lodAt = performance.now(); }).catch(e => console.warn('lod', e.message));
 }
 function setPreviews(on) {
   state.previews = on; if (on) startPreviews(); else { PV?.dispose(); PV = null; }
@@ -422,21 +412,22 @@ function setPreviews(on) {
 $('previews').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setPreviews(b.dataset.pv === '1'); });
 async function load(name) {
   const nb = await openBundle(name);
-  N?.dispose(); PV?.dispose(); book.close();
-  B = nb; M.bundle = B.name;
-  const b = B.manifest.bounds; O = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; R.setOrigin(O);
-  const C = B.cells, n = C.n, pos = new Float32Array(n * 2), qr = new Int16Array(n * 2);
-  for (let i = 0; i < n; i++) { pos[i * 2] = C.x[i] - O[0]; pos[i * 2 + 1] = C.y[i] - O[1]; qr[i * 2] = C.q[i]; qr[i * 2 + 1] = C.r[i]; }
-  cellSet = R.hexSet({ pos, col: C.rgb, info: C.info, qr }, n);
-  const tg = performance.now(); G = buildGeom(B, O); M.geomMs = G.ms;
-  landSet = R.hexSet({ pos: G.land }, G.land.length / 2);
-  clusterLines = R.lineSet(G.clusterSegs); familyLines = R.lineSet(G.familySegs);
-  N = createNear(B, R, cellSet, phone ? { layers32: 32, layers96: 6, pages: 2, inflight: 3, thumbInflight: 8 } : {});
+  if (!nb.baked) { location.hash = `bundle=${name}`; location.reload(); return; }      // unbaked: the legacy page (entry.js)
+  N?.dispose(); PV?.dispose(); G?.dispose(); FAR?.dispose(); book.close();
+  B = nb; M.bundle = B.name; PV = null;
+  const b = B.fits.land; O = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; R.setOrigin(O);
+  labelsBy = { desktop: B.labels.filter(l => (l.set || 'desktop') === 'desktop'), phone: B.labels.filter(l => (l.set || 'desktop') === 'phone') };
+  if (!labelsBy.phone.length) labelsBy.phone = labelsBy.desktop;
+  FAR = createFar(B, R, O, { tileCap: phone ? 40 : 80 }); FAR.onChange = () => { dirty = true; };
+  G = createBlocks(B, R, O, { cellBudget: phone ? 250000 : 700000 }); G.onChange = () => { dirty = true; };
+  N = createNear(B, R, phone ? { layers32: 32, layers96: 6, pages: 2, inflight: 3, thumbInflight: 8 } : {});
   N.geom = G; N.onChange = () => { dirty = true; };
-  PV = null;
+  G.onLoad = blk => { N.addBlock(blk); PV?.addBlock(blk); dirty = true; };
+  G.onEvict = blk => { N.removeBlock(blk); PV?.removeBlock(blk); };
   if (state.previews) startPreviews();
   buildControls(); buildSwitches(); buildLadder(); hudKey = ''; dirty = true;
 }
+let labelsBy = {};
 /** switch bundles; a layout switch keeps the cluster the view was centred on (coordinates differ), a version switch keeps x, y */
 async function switchTo(name, layout = false) {
   const c = G.nearCell(cam.cx, cam.cy, 8), clId = c >= 0 ? B.cells.cluster[c] : null, keep = { ...cam }, wasW = hexW();
@@ -448,11 +439,11 @@ async function switchTo(name, layout = false) {
 M.switchTo = switchTo; M.flyTo = flyTo; M.fitBox = (b, p) => fitBox(b, p);
 M.setView = (x, y, z) => { anim = null; cam.cx = x; cam.cy = y; cam.k = 2 ** z; clampCam(); changed(); };
 M.setHexW = (w, x = cam.cx, y = cam.cy) => M.setView(x, y, Math.log2(w / SQ3));
-M.idle = () => !!N && !anim && !dirty && N.pending() === 0 && !(PV?.pending()) && M.lastWant === 0;
+M.idle = () => !!N && !anim && !dirty && N.pending() === 0 && !(PV?.pending()) && !FAR.pending() && !G.pending() && M.lastWant === 0;
 M.totalBytes = totalBytes;
 
 (async () => {
-  const h = readHash(); let name = h.bundle;
+  const h = readHash(); let name = h.bundle || window.HEX_BUNDLE;
   if (!name) for (const n of DEFAULTS) if (await exists(n)) { name = n; break; }
   try { await load(name); } catch (e) { $('loading').textContent = `This map could not be opened (${name}): ${e.message}`; console.error(e); return; }
   state.mode = +(h.show || 0) || 0; state.glow = h.glow !== undefined ? +h.glow : 1; if (h.pv === '1') setPreviews(true); if (h.off) for (const k of h.off.split(',')) state.off.add(k);

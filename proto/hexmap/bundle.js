@@ -32,16 +32,7 @@ async function getMaybeGz(url, kind) {
 const getJSON = async (url, kind) => { const b = await getMaybeGz(url, kind); if (!b) throw new Error(`${url.split('/').pop()}: not found`); return JSON.parse(new TextDecoder().decode(b)); };
 const u64 = (dv, i) => dv.getUint32(i * 8 + 4, true) * 4294967296 + dv.getUint32(i * 8, true);
 
-export async function openBundle(name) {
-  const base = `${DATA_ROOT}${name}/`;
-  const manifest = await getJSON(base + 'manifest.json', 'manifest');
-  if (manifest.format !== 'hexmap-1') throw new Error(`${name}: format ${manifest.format}, not hexmap-1`);
-  const bd = manifest.bounds; if (bd && !Array.isArray(bd)) manifest.bounds = [bd.xmin, bd.ymin, bd.xmax, bd.ymax];   // the pipeline writes an object
-  const [cellBuf, clusters, families] = await Promise.all([
-    getMaybeGz(base + 'cells.bin', 'cells'), getJSON(base + 'clusters.json', 'clusters'), getJSON(base + 'families.json', 'families'),
-  ]);
-  if (!cellBuf) throw new Error('cells.bin: not found');
-  // cells: 20-byte records -> columns
+function decodeAll(cellBuf) {
   const n = cellBuf.byteLength / 20, dv = new DataView(cellBuf);
   const C = { n, q: new Int16Array(n), r: new Int16Array(n), cluster: new Uint16Array(n), count: new Uint16Array(n), rep: new Uint32Array(n),
     rgb: new Uint8Array(n * 4), info: new Uint8Array(n * 4), x: new Float64Array(n), y: new Float64Array(n) };
@@ -54,24 +45,85 @@ export async function openBundle(name) {
     C.x[i] = hexX(q, r); C.y[i] = hexY(r);
   }
   let maxCount = 1; for (let i = 0; i < n; i++) maxCount = Math.max(maxCount, C.count[i]);
-  const sorted = Float64Array.from(C.count).sort(); const p95 = sorted[Math.floor(0.95 * (n - 1))] || 1;
+  const sorted = Float64Array.from(C.count).sort(); C.p95 = sorted[Math.floor(0.95 * (n - 1))] || 1; C.maxCount = maxCount;
   // count on a log scale from 1 to the 99.5th percentile: a one-picture cell is 0, a full one 255
   const p995 = sorted[Math.floor(0.995 * (n - 1))] || 1, lt = Math.log(Math.max(2, p995));
   for (let i = 0; i < n; i++) C.info[i * 4 + 3] = Math.min(255, Math.round(255 * Math.log(Math.max(1, C.count[i])) / lt));
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (let i = 0; i < n; i++) { x0 = Math.min(x0, C.x[i]); x1 = Math.max(x1, C.x[i]); y0 = Math.min(y0, C.y[i]); y1 = Math.max(y1, C.y[i]); }
   C.land = [x0 - 2, y0 - 2, x1 + 2, y1 + 2];
+  return C;
+}
+
+/** one byte range of a baked file (absolute range in the file) */
+export const fetchRange = (url, a, b, kind, signal) => (b > a ? getBuf(url, kind, signal, [a, b]) : Promise.resolve(new ArrayBuffer(0)));
+/** a baked tile as an ImageBitmap (null if missing) */
+export async function fetchBitmap(url, kind, signal) {
+  const buf = await getBuf(url, kind, signal); if (!buf) return null;
+  return createImageBitmap(new Blob([buf], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+}
+export const fetchMaybeGz = getMaybeGz;
+
+export async function openBundle(name) {
+  const base = `${DATA_ROOT}${name}/`;
+  const manifest = await getJSON(base + 'manifest.json', 'manifest');
+  if (manifest.format !== 'hexmap-1') throw new Error(`${name}: format ${manifest.format}, not hexmap-1`);
+  const bd = manifest.bounds; if (bd && !Array.isArray(bd)) manifest.bounds = [bd.xmin, bd.ymin, bd.xmax, bd.ymax];   // the pipeline writes an object
+  const bk = manifest.baked;
+  let C, clusters, families, fits = null, labels = null, blocks = null, locate = null;
+  if (bk) {
+    // baked: nothing about every cell is fetched up front; cells arrive by block. These sparse columns (indexed by the
+    // cell's place in cells.bin) are filled as blocks load, so members, the book and region runs keep their indices.
+    [clusters, families, fits, labels, blocks, locate] = await Promise.all([
+      getJSON(base + 'clusters.json', 'clusters'), getJSON(base + 'families.json', 'families'), getJSON(base + 'baked/fits.json', 'fits'),
+      getJSON(base + 'baked/labels.json', 'labels'), getJSON(base + 'baked/blocks.json', 'blocks'), getMaybeGz(base + 'baked/locate.bin', 'locate')]);
+    // normalise the pipeline's baked-1 files (CONTRACT-CHANGES.md "baked-1") into what the page reads
+    const rng = ([o, l]) => [o, o + l];
+    blocks = blocks.blocks.map(b => ({ id: b.id, bq: b.bq, br: b.br, bounds: b.bounds, n: b.n_cells, clusters: b.clusters,
+      cells: rng(b.cells), idx: rng(b.idx), bc: rng(b.borders_cluster), bf: rng(b.borders_family), loc: b.locate[0] / 2 }));
+    const fc = {}, ff = {}; let land = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const c of fits.clusters) { fc[c.id] = c.bbox; land = [Math.min(land[0], c.bbox[0]), Math.min(land[1], c.bbox[1]), Math.max(land[2], c.bbox[2]), Math.max(land[3], c.bbox[3])]; }
+    for (const f of fits.families) ff[f.id] = f.bbox;
+    fits = { clusters: fc, families: ff, land: [land[0] - 2, land[1] - 2, land[2] + 2, land[3] + 2], centres: Object.fromEntries(fits.clusters.map(c => [c.id, c.centre])) };
+    const L = [];
+    for (const l of labels.labels) for (const set of ['desktop', 'phone']) {
+      const z = l.z?.[set]; if (!z) continue;
+      L.push({ kind: l.kind, id: l.id, lines: l.text, x: l.anchor[0], y: l.anchor[1], w: l.box[0], h: l.box[1], z_min: z[0], z_max: z[1], set });
+    }
+    labels = L;
+    const H = bk.far.frame_half;
+    bk.farGeom = { origin: [-H, -H], side: 2 * H, tile_px: bk.far.tile_px, levels: Array.from({ length: bk.far.levels }, (_, i) => i), addFormat: 'baked-1' };
+    // count on the log scale needs a high percentile; baked-1 does not carry one (requested): p95 x 2.2, capped at the max
+    const st = manifest.cells_per_picture_stats || {};
+    bk.count_p995 = bk.count_p995 || Math.min(st.max || 64, (st.p95 || 64) * 2.2);
+    const n = manifest.n_cells;
+    C = { n, sparse: true, q: new Int16Array(n), r: new Int16Array(n), cluster: new Uint16Array(n), count: new Uint16Array(n),
+      x: new Float32Array(n), y: new Float32Array(n), have: new Uint8Array(n), land: fits.land };
+  } else {
+    let cellBuf;
+    [cellBuf, clusters, families] = await Promise.all([
+      getMaybeGz(base + 'cells.bin', 'cells'), getJSON(base + 'clusters.json', 'clusters'), getJSON(base + 'families.json', 'families'),
+    ]);
+    if (!cellBuf) throw new Error('cells.bin: not found');
+    C = decodeAll(cellBuf);
+  }
   const byId = new Map(clusters.map(c => [c.id, c])), famById = new Map(families.map(f => [f.id, f]));
-  for (const c of clusters) {           // box of each territory in map units
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (let i = c.cell_start; i < c.cell_start + c.n_cells; i++) { x0 = Math.min(x0, C.x[i]); x1 = Math.max(x1, C.x[i]); y0 = Math.min(y0, C.y[i]); y1 = Math.max(y1, C.y[i]); }
-    c.box = [x0 - 1, y0 - 1, x1 + 1, y1 + 1];
+  if (bk) {
+    for (const c of clusters) c.box = fits.clusters[c.id] || [0, 0, 1, 1];
+    for (const f of families) f.bbox = fits.families[f.id] || f.bbox;
+  } else {
+    for (const c of clusters) {           // box of each territory in map units
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (let i = c.cell_start; i < c.cell_start + c.n_cells; i++) { x0 = Math.min(x0, C.x[i]); x1 = Math.max(x1, C.x[i]); y0 = Math.min(y0, C.y[i]); y1 = Math.max(y1, C.y[i]); }
+      c.box = [x0 - 1, y0 - 1, x1 + 1, y1 + 1];
+    }
+    for (const f of families) {
+      if (!f.bbox) { const cs = clusters.filter(c => c.family === f.id); f.bbox = [Math.min(...cs.map(c => c.box[0])), Math.min(...cs.map(c => c.box[1])), Math.max(...cs.map(c => c.box[2])), Math.max(...cs.map(c => c.box[3]))]; }
+    }
   }
-  for (const f of families) {
-    if (!f.bbox) { const cs = clusters.filter(c => c.family === f.id); f.bbox = [Math.min(...cs.map(c => c.box[0])), Math.min(...cs.map(c => c.box[1])), Math.max(...cs.map(c => c.box[2])), Math.max(...cs.map(c => c.box[3]))]; }
-  }
+  const p95 = C.p95 || 1, maxCount = C.maxCount || 1;
   const collections = manifest.collections || [];
-  const B = { name, base, manifest, cells: C, clusters, families, byId, famById, collections, p95, maxCount,
+  const B = { name, base, manifest, cells: C, clusters, families, byId, famById, collections, p95, maxCount, baked: bk || null, fits, labels, blocks, locate,
     hasArrivals: collections.some(c => c.kind && c.kind !== 'base'),
     newCluster: new Set(clusters.filter(c => c.state === 'new').map(c => c.id)),
     atlas: manifest.atlas || { block: 16, sizes: [32, 96], blocks: [] } };
@@ -116,6 +168,13 @@ export async function openBundle(name) {
     const m = buf.byteLength / 8, d = new DataView(buf), out = { n: m, ref: new Uint32Array(m), coll: new Uint8Array(m), slot: new Uint8Array(m) };
     for (let k = 0; k < m; k++) { out.ref[k] = d.getUint32(k * 8, true); out.coll[k] = d.getUint8(k * 8 + 4); out.slot[k] = d.getUint8(k * 8 + 5); }
     return out;
+  };
+  /** one cell's record from cells.bin by range (for the book stepping into a block that is not loaded) */
+  B.cellRecord = async i => {
+    const buf = await getBuf(`${base}cells.bin`, 'cells', undefined, [i * 20, i * 20 + 20]); const d = new DataView(buf);
+    const q = d.getInt16(0, true), r = d.getInt16(2, true);
+    if (C.sparse && !C.have[i]) { C.q[i] = q; C.r[i] = r; C.cluster[i] = d.getUint16(4, true); C.count[i] = d.getUint16(6, true); C.x[i] = hexX(q, r); C.y[i] = hexY(r); C.have[i] = 1; }
+    return i;
   };
   // thumbnails (as round 1)
   const stores = new Map((manifest.thumb_stores?.stores || []).map(s => [s.id, s]));
