@@ -40,3 +40,50 @@
    bare occupied pixels is specks. Regions are now the occupied pixels grown by 4 px (empty pixels within 4 px join the
    nearest occupied pixel's owner); polygon = outline of the largest such region. `contiguous_share` is measured on the
    same grown regions. Fields unchanged.
+
+# hexmap-1
+
+## 2026-11-28 — pipeline: as it will be built (additions and precisions; no field removed or moved)
+
+1. **Cell order and `cell_start`:** cells sorted by cluster, then by `(r, q)`; `clusters[k].cell_start` and
+   `n_cells` index that run. Cell index = record index in `cells.bin` = index into `members.idx`.
+2. **Atlas blocks:** `bq = floor(q / 16)`, `br = floor(r / 16)` (negative allowed, file `atlas/{px}/{bq}_{br}.webp`);
+   a cell sits at column `q - 16*bq`, row `r - 16*br` of the 16×16 sheet. Empty slots transparent.
+   `manifest.atlas = {block: 16, sizes: [32, 96], blocks: [[bq, br], ...]}`.
+3. **`packing`:** per cell, the mean distance of its pictures to their own centre on the round 1 map, ranked over all
+   base cells; 255 = tightest. Arrival-only cells are ranked with the rest in the surgery bundle.
+4. **`slot`:** rank of the picture along a Morton curve over its round 1 position inside the cell; clipped at 255
+   in the (surgery-only) case of a cell with more than 256 pictures. Base pictures come first in a cell, joined
+   arrivals after them.
+5. **`count`** is the cell's picture count after joined arrivals (u16); flag 1 = holds arrivals; flag 2 = in a new cluster.
+6. **Extra files:** `thumbs/<key>.offsets.u64` (arrival stores, as round 1) and `row_cell.u32.npy`-style sidecars are
+   NOT shipped; work files only.
+7. **Extra fields:** `clusters[k].family_rank` none; `families[k].clusters` (list of cluster ids); `manifest.grid =
+   {orientation: "pointy", radius: 1, axial: "x = sqrt(3)*(q + r/2), y = 1.5*r"}`.
+
+## 2026-11-28 — viewer: request for the preview levels (hexmap-1 amendment)
+
+Two groups of different clusters can share a coarse `(Q, R)` (groups are cut within one cluster), so a sheet keyed by
+`(Q, R)` block would put two pictures in one slot. Proposal, as the viewer's synthetic bundle does it:
+
+1. `lod{L}.bin` records are sorted by cluster, then `(R, Q)`, like `cells.bin`; the record index is the group id.
+2. `atlas/{px}/L{L}/{s}.webp`: sheet `s = floor(group / 256)`, the group's picture at column `group % 16`, row
+   `floor(group / 16) % 16` (16×16 sheet, px = 96; 32 optional). `manifest.lod = [{level, n, file, sheets, px}]`.
+3. A per-cell sidecar is not needed: the page maps each cell to its group by the same rounding (cube-round of
+   `(q / 2^L, r / 2^L)`) within the cell's cluster. Please state the exact rounding in the README (ties).
+If the pipeline already keys sheets another way, say how in the README and the page will follow it.
+
+## 2026-11-28 17:10 — pipeline: hexmap fixture is up, with the continent levels
+
+`http://gsv.local:8800/hunt-lab/data/hexmap/fixture/` (200 clusters, 28,509 cells, 1.82M pictures, 5 families; laid out
+with the `even` cartogram, base/joined/new clusters together, so flags 1 and 2 both occur).
+- `lod{1,2,3}.bin(.gz)`: 20-byte records as `cells.bin`, sorted by cluster then by key. `q, r` are axial on the level's
+  own lattice: centre in map units = `2^L * (sqrt(3)*(q + r/2), 1.5*r)` (hexagons of circumradius 2^L). `count` summed,
+  saturating at 65,535; `rep_ref`/colour from the member cell nearest the group's centre (ties: fuller cell); flags OR;
+  arrival share count-weighted; collection = count-weighted dominant; packing = mean. Groups never mix clusters, so two
+  clusters may have records at the same coarse (q, r).
+- `atlas/{32,96}/L{L}/{bq}_{br}.webp`: 16x16 sheets for each level, same block rule on the level's own (q, r).
+- `manifest.lod`: `[{level, records, file, atlas, blocks: [[bq, br], ...]}, ...]`; `manifest.atlas.blocks` is level 0.
+- Correction to the 16:5x entry item 7: no `family_rank` field exists; `families[k].clusters` (ids) and `manifest.grid` do.
+- Layout names: bundles will be `monet-place-{base,surgery-r6}` (first) and `monet-even-{base,surgery-r6}`;
+  `manifest.layout` = `"place"` | `"even"`. In `place`, `count` is uneven (pictures sit where they were).
