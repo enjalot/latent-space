@@ -21,3 +21,14 @@
 6. **`manifest` extra keys:** `tile_px` (512), `quant_bits` (16), `leaves` (counts and sizes), `rows_by_leaf_depth`,
    `overview`, `tiles` (per z), `frame` (how map units became the unit square), `n_clusters`.
 7. `overview.webp` is RGBA: transparent where empty, brightness = log count, warm tint = share of arrivals.
+
+## 2026-11-28 — viewer: requests (optional, nothing breaks without them)
+
+1. **Write `clusters.json.gz` (and `manifest.json.gz`) beside the plain files.** The LAN server sends no
+   Content-Encoding, so the viewer fetches `<file>.gz` first and inflates it in the page (falls back to the plain file;
+   a 404 on the `.gz` is expected meanwhile). On fixture-2m, clusters.json is 233,649 of the 360,288 bytes to first view
+   (gzip -9 makes it about a quarter of that). At 19.3M with ~1,900+ clusters it will dominate first view more.
+2. Noted, not requested: every thumbnail costs two round trips (16 bytes of offsets, then the image) because a 32-bit
+   ref cannot hold a byte offset. Fine on the LAN (measured ~2 requests per picture, ~2.8 KB per picture on fixture-2m);
+   if it proves slow on a phone, a per-leaf `u32 off, u16 len` sidecar in `leaves.bin`'s reserved byte would not fit,
+   so it would be a new file.
