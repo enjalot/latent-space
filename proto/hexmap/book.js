@@ -1,0 +1,92 @@
+/** book: a cell opened as a sheet of its pictures you scroll through (lazy: cards are made as you scroll, thumbnails
+ *  fetched as cards come into view), with previous / next cell so you can leaf through a territory, and one picture
+ *  at a time, large. Back closes the large picture, then the book (each adds a history entry), as do Esc, × and a tap
+ *  outside. Feel copied from proto/cluster/sheet.js. */
+
+export function createBook({ root, getB, describe, onStep, onClose }) {
+  let open = null, ours = 0, depth = 0;
+  const STEP = 120;
+  root.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">
+    <header><div class="where"><div class="b-path"></div><div class="b-count"></div></div>
+      <div class="b-nav"><button class="b-prev" aria-label="Previous cell">‹ cell</button><button class="b-next" aria-label="Next cell">cell ›</button>
+      <button class="b-x icon" aria-label="Close">×</button></div></header>
+    <div class="b-grid"></div></div>
+    <div class="viewer" hidden><button class="v-x icon" aria-label="Back to the book">×</button><button class="v-prev icon nav" aria-label="Previous">‹</button>
+      <figure><img alt=""><figcaption></figcaption></figure><button class="v-next icon nav" aria-label="Next">›</button></div>`;
+  const $ = s => root.querySelector(s), grid = $('.b-grid'), viewer = $('.viewer');
+  $('.b-x').onclick = () => close(); $('.b-prev').onclick = () => onStep(-1); $('.b-next').onclick = () => onStep(1);
+  root.addEventListener('click', e => { if (e.target === root) close(); });
+  $('.v-x').onclick = () => closeViewer(); $('.v-prev').onclick = e => { e.stopPropagation(); step(-1); }; $('.v-next').onclick = e => { e.stopPropagation(); step(1); };
+  viewer.addEventListener('click', e => { if (e.target === viewer) closeViewer(); });
+  { let sx = 0, sy = 0; viewer.addEventListener('pointerdown', e => { sx = e.clientX; sy = e.clientY; });
+    viewer.addEventListener('pointerup', e => { const dx = e.clientX - sx, dy = e.clientY - sy; if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) step(dx < 0 ? 1 : -1); else if (Math.abs(dy) > 90) closeViewer(); }); }
+  addEventListener('keydown', e => {
+    if (!open) return;
+    if (!viewer.hidden) { if (e.key === 'ArrowRight') step(1); else if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'Escape') closeViewer(); else return; }
+    else if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight' || e.key === ']') onStep(1); else if (e.key === 'ArrowLeft' || e.key === '[') onStep(-1); else return;
+    e.preventDefault(); e.stopImmediatePropagation();
+  }, true);
+  addEventListener('popstate', () => {
+    if (ours > 0) { ours--; return; }
+    if (!open) return;
+    if (!viewer.hidden) { depth = 1; closeViewer(true); } else { depth = 0; close(true); }
+  });
+
+  // thumbnails: a small queue, newest book only
+  let gen = 0, busy = 0; const queue = [];
+  const pump = () => { while (busy < 6 && queue.length) { const j = queue.shift(); if (j.gen !== gen) continue; busy++;
+    getB().fetchThumb(j.ref).then(b => { if (b && j.gen === gen) { const u = URL.createObjectURL(b); j.img.src = u; j.img.onload = () => { j.img.parentNode?.classList.add('in'); URL.revokeObjectURL(u); }; } })
+      .catch(() => {}).finally(() => { busy--; pump(); }); } };
+  const io = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); queue.push({ ref: +e.target.dataset.ref, img: e.target.querySelector('img'), gen }); pump(); } }, { root: grid, rootMargin: '300px' });
+
+  async function show(cell) {
+    const g = ++gen; queue.length = 0; io.disconnect();
+    const d = describe(cell);
+    $('.b-path').replaceChildren(...d.path); $('.b-count').textContent = d.count;
+    $('.b-prev').disabled = !d.hasPrev; $('.b-next').disabled = !d.hasNext;
+    grid.replaceChildren(); grid.scrollTop = 0;
+    if (!open) { root.classList.add('open'); root.setAttribute('aria-hidden', 'false'); history.pushState({ hex: 'book' }, '', location.hash); depth = 1; }
+    open = { cell, list: null, made: 0 };
+    let m;
+    try { m = await getB().members(cell); } catch (e) { grid.textContent = 'Could not load: ' + e.message; return; }
+    if (g !== gen) return;
+    const ord = Array.from({ length: m.n }, (_, k) => k).sort((a, b) => m.slot[a] - m.slot[b] || a - b);   // similar pictures together
+    open.list = ord.map(k => ({ ref: m.ref[k], coll: m.coll[k] })); open.made = 0;
+    more(); window.hexmap && (window.hexmap.bookShown = () => open?.made);
+  }
+  function more() {
+    if (!open?.list) return;
+    const end = Math.min(open.list.length, open.made + STEP);
+    for (let i = open.made; i < end; i++) {
+      const it = open.list[i], c = document.createElement('div'); c.className = 'card' + (it.coll ? ' added' : ''); c.dataset.ref = it.ref;
+      if (it.coll) c.style.setProperty('--c', getB().collections.find(x => x.id === it.coll)?.colour || '#888');
+      c.append(document.createElement('img')); c.onclick = () => openViewer(i); grid.append(c); io.observe(c);
+    }
+    open.made = end;
+  }
+  grid.addEventListener('scroll', () => { if (open && open.made < (open.list?.length || 0) && grid.scrollTop + grid.clientHeight > grid.scrollHeight - 900) more(); }, { passive: true });
+
+  let vAt = 0, vGen = 0;
+  function openViewer(i) {
+    if (!open?.list) return;
+    if (viewer.hidden) { viewer.hidden = false; history.pushState({ hex: 'viewer' }, '', location.hash); depth = 2; }
+    vAt = i; const g = ++vGen, it = open.list[i], img = viewer.querySelector('img'); img.removeAttribute('src');
+    const c = getB().collections.find(x => x.id === it.coll);
+    viewer.querySelector('figcaption').textContent = `${(i + 1).toLocaleString('en-US')} of ${open.list.length.toLocaleString('en-US')}${c ? ' · ' + c.name : ''}`;
+    getB().fetchThumb(it.ref).then(b => { if (b && g === vGen) { img.src = URL.createObjectURL(b); } });
+    window.hexmap && (window.hexmap.viewerAt = i);
+  }
+  const step = d => { if (!open?.list) return; const i = Math.max(0, Math.min(open.list.length - 1, vAt + d)); if (i >= open.made) more(); openViewer(i); };
+  function closeViewer(fromHistory = false) {
+    if (viewer.hidden) return; viewer.hidden = true;
+    if (!fromHistory) { ours++; history.back(); } depth = 1;
+  }
+  function close(fromHistory = false) {
+    if (!open) return;
+    const back = fromHistory ? 0 : depth; viewer.hidden = true;
+    root.classList.remove('open'); root.setAttribute('aria-hidden', 'true'); gen++; io.disconnect(); const was = open.cell; open = null; depth = 0;
+    if (back) { ours++; history.go(-back); }
+    onClose?.(was);
+  }
+  return { show, close: () => close(), openViewer: i => openViewer(i), get open() { return open; } };
+}
