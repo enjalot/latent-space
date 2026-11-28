@@ -28,7 +28,7 @@ from hexlib import log  # noqa: E402
 OUT = Path('/data2/hunt-lab/hexmap')
 REC = np.dtype([('q', '<i2'), ('r', '<i2'), ('cluster', '<u2'), ('count', '<u2'), ('rep_ref', '<u4'), ('cr', 'u1'), ('cg', 'u1'), ('cb', 'u1'),
                 ('flags', 'u1'), ('arrival', 'u1'), ('coll', 'u1'), ('packing', 'u1'), ('res', 'u1')])
-BLOCK = 128; LOC = 8; TILE = 1024; VERSION = 'baked-2'
+BLOCK = 128; LOC = 8; TILE = 1024; VERSION = 'baked-3'
 S3 = math.sqrt(3.0)
 # neighbour j of hexlib.NB lies at angle ANG[j]; its shared edge runs from vertex ANG-30 to ANG+30 (counter-clockwise)
 NB_ANGLE = np.array([0, 180, 60, 240, 300, 120])
@@ -294,6 +294,34 @@ def far_meta_pyramid(out, c, Hh, tmax, c995):
     return stats
 
 
+META3 = dict(count_steps=16, arrival_steps=8, land_steps=4, half_res=True)
+
+
+def far_meta3(out, tmax):
+    """far-meta3/{t}/{x}_{y}.webp: the far-meta tiles at half resolution (512 px for the same area), count quantised to
+    16 log steps, arrival share to 8 steps, land share to 4 steps, collection id exact (the land pixel with the highest
+    count of each 2x2 wins), lossless WebP. Made from the exact far-meta tiles."""
+    from PIL import Image
+    from measure_meta import half, q_count
+    jobs = []
+    for t in range(tmax + 1):
+        d = out / 'far-meta3' / str(t); d.mkdir(parents=True, exist_ok=True)
+        jobs += [(str(f), str(d / f.name)) for f in sorted((out / 'far-meta' / str(t)).glob('*.webp'))]
+    from multiprocessing import get_context
+    with get_context('fork').Pool(int(os.environ.get('BAKE_WORKERS', '12'))) as pool:
+        sizes = pool.map(_meta3_tile, jobs, chunksize=4)
+    return dict(tiles=len(jobs), bytes=int(sum(sizes)))
+
+
+def _meta3_tile(job):
+    from PIL import Image
+    from measure_meta import half, q_count
+    src, dst = job; a = half(np.asarray(Image.open(src).convert('RGBA')))
+    a[..., 1] = q_count(a[..., 1].astype(np.float64), META3['count_steps']); a[..., 2] = q_count(a[..., 2].astype(np.float64), META3['arrival_steps'])
+    a[..., 3] = q_count(a[..., 3].astype(np.float64), META3['land_steps']); a[a[..., 3] == 0] = 0
+    Image.fromarray(a, 'RGBA').save(dst, 'WEBP', lossless=True, quality=100, method=6); return Path(dst).stat().st_size
+
+
 def gz_members(parts):
     """Concatenate one gzip member per part; returns bytes and [offset, length] per part (empty part -> length 0)."""
     out = []; offs = []; o = 0
@@ -302,6 +330,20 @@ def gz_members(parts):
             offs.append([o, 0]); continue
         z = gzip.compress(p, 6); out.append(z); offs.append([o, len(z)]); o += len(z)
     return b''.join(out), offs
+
+
+def find_places(clusters, keys, top=30):
+    """Per collection key: up to 30 [cluster id, share of the collection's pictures in it, x, y (its label point)]."""
+    tot = {k: 0 for k in keys}
+    for cr in clusters:
+        for k, v in cr.get('collection_mix', {}).items():
+            tot[k] = tot.get(k, 0) + v
+    out = {}
+    for k in keys:
+        rows = [(cr['id'], cr['collection_mix'].get(k, 0) / max(tot[k], 1), cr['label']) for cr in clusters if cr.get('collection_mix', {}).get(k)]
+        rows.sort(key=lambda r: -r[1])
+        out[k] = [[int(i), round(float(sh), 5), round(float(p[0]), 2), round(float(p[1]), 2)] for i, sh, p in rows[:top]]
+    return out
 
 
 # ------------------------------------------------------------------ labels
@@ -454,6 +496,7 @@ def bake(bdir: Path, workers=8):
     fs = far_pyramid(out, c, newc, Hh, tmax); timing['far_s'] = round(time.monotonic() - t, 1)
     cnt_all = c['count'].astype(np.float64); c995 = float(np.percentile(cnt_all, 99.5))
     t = time.monotonic(); fm = far_meta_pyramid(out, c, Hh, tmax, c995); timing['far_meta_s'] = round(time.monotonic() - t, 1)
+    t = time.monotonic(); fm3 = far_meta3(out, tmax); timing['far_meta3_s'] = round(time.monotonic() - t, 1)
     # per-block gzip members (one small compressed fetch per block)
     gz = {}
     gz['cells'] = gz_members([cblk[starts[i]:starts[i + 1]].tobytes() for i in range(len(ub))])
@@ -464,10 +507,12 @@ def bake(bdir: Path, workers=8):
     # slim startup table + full cluster records on demand
     st_code = {'base': 0, 'joined': 1, 'new': 2}; keys = [cc['key'] for cc in man['collections']]
     recs, roffs = gz_members([json.dumps(cr, separators=(',', ':')).encode() for cr in clusters]); (out / 'clusters.rec.gzm').write_bytes(recs)
-    startup = dict(version=VERSION, n_clusters=len(clusters), columns=['family', 'n', 'n_cells', 'state', 'collection'],
+    startup = dict(version=VERSION, n_clusters=len(clusters), columns=['family', 'n', 'n_cells', 'state', 'collection', 'weak_name'],
                    family=[int(cr['family']) for cr in clusters], n=[int(cr['n']) for cr in clusters], n_cells=[int(cr['n_cells']) for cr in clusters],
                    state=[st_code[cr['state']] for cr in clusters],
                    collection=[keys.index(max(cr['collection_mix'], key=cr['collection_mix'].get)) if cr.get('collection_mix') else 0 for cr in clusters],
+                   weak_name=[1 if float(cr.get('name_overlap', 1.0)) < 0.5 else 0 for cr in clusters],
+                   find=find_places(clusters, keys),
                    state_codes=st_code, record='clusters.rec.gzm', record_offsets=roffs,
                    families=[dict(id=f['id'], name=f['name'], n=f['n'], n_clusters=f['n_clusters']) for f in families])
     wgz(out / 'startup.json', json.dumps(startup, separators=(',', ':')).encode())
@@ -507,6 +552,10 @@ def bake(bdir: Path, workers=8):
                                                                                           G='round(255 * log1p(count) / log1p(count_p995)), clipped', B='arrival share 0-255',
                                                                                           A='255 on land; coarser levels 255 * land share', count_p995=c995,
                                                                                           count_max=int(cnt_all.max()), count_median=float(np.median(cnt_all)))),
+                        meta3=dict(file='far-meta3/{t}/{x}_{y}.webp', tile_px=512, lossless=True, **META3, tiles=fm3['tiles'], bytes=fm3['bytes'],
+                                   R='dominant collection id, exact (per 2x2 the land pixel with the highest count)',
+                                   G='count: far-meta G (255 * log1p(count) / log1p(count_p995)) quantised to 16 steps, value = round(round(15 * G / 255) * 255 / 15)',
+                                   B='arrival share: 8 steps, value = round(k * 255 / 7)', A='land share: 4 steps (0, 85, 170, 255)'),
                         startup='baked/startup.json',
                         screens=SCREENS, files=files_list + ['far/{t}/{x}_{y}.webp', 'far-add/{t}/{x}_{y}.webp'], bytes=int(size), timing=dict(**timing, total_s=round(time.monotonic() - t0, 1)),
                         borders=dict(cluster_edges=res['cluster'][2], cluster_loops=res['cluster'][3], family_edges=res['family'][2], family_loops=res['family'][3]))

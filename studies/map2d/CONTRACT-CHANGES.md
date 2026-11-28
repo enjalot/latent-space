@@ -274,3 +274,19 @@ manifest value; the page estimates P from `cells_per_picture_stats` until then).
    the exporter.
 5. **Labels.** Boxes are rounded up to 0.1 px before the land test. `z_min` is rounded up and `z_max` down at 1e-4, so
    the stored values are safe as written.
+
+## 2026-11-28 — pipeline: `baked-3` (additive; every baked-2 file is still there)
+
+1. **far-meta3** `baked/far-meta3/{t}/{x}_{y}.webp`, lossless WebP, **512 px** tiles covering exactly the area of
+   the 1024 px `far/` tile with the same `(t, x, y)` (so sample at half the colour tile's resolution).
+   - Made from the exact far-meta tiles. Per 2×2: R = collection id of the land pixel with the highest count (exact
+     id, never averaged); G = count; B = arrival share (mean over the land pixels); A = land share.
+   - Quantised: G to 16 steps (`k * 17`, k = 0..15, on the far-meta log scale `255 * log1p(count) /
+     log1p(count_p995)`; `manifest.baked.far.meta.count_p995` gives the scale); B to 8 steps (`round(k * 255 / 7)`);
+     A to 4 steps (0, 85, 170, 255). Pixels with A = 0 are all zero.
+   - `manifest.baked.meta3` describes it. Same levels as the colour pyramid.
+   - Options measured: `studies/map2d/hex-meta-options.json`.
+2. **startup.json** gains:
+   - `weak_name` (per cluster, 1 when `name_overlap < 0.5`), also listed in `columns`.
+   - `find`: `{collection key: [[cluster id, share of that collection's pictures in the cluster, x, y], ...]}`, top 30
+     by share, the point being the cluster's label anchor.
