@@ -24,14 +24,20 @@ export function createNear(B, R, opts = {}) {
   }
   /** a block of cells arrived: index its cells by sheet and give them the layers of sheets already on hand */
   N.addBlock = blk => {
+    const groups = new Map();       // the block's cells by sheet, then one pass per sheet
     for (let i = 0; i < blk.n; i++) {
-      const k = `${Math.floor(blk.qr[i * 2] / BLK)}_${Math.floor(blk.qr[i * 2 + 1] / BLK)}`; let a = blockCells.get(k); if (!a) blockCells.set(k, a = []); a.push([blk, i]);
-      for (const px of [32, 96]) { const s = sheets[px].get(k); if (s?.state === 'ready') blk.layers[i * 2 + (px === 32 ? 0 : 1)] = s.layer; }
+      const k = `${Math.floor(blk.qr[i * 2] / BLK)}_${Math.floor(blk.qr[i * 2 + 1] / BLK)}`;
+      let g = groups.get(k); if (!g) groups.set(k, g = []); g.push(i);
+    }
+    blk.sheetKeys = [...groups.keys()];
+    for (const [k, g] of groups) {
+      let a = blockCells.get(k); if (!a) blockCells.set(k, a = []); for (const i of g) a.push([blk, i]);
+      for (const px of [32, 96]) { const s = sheets[px].get(k); if (s?.state === 'ready') { const off = px === 32 ? 0 : 1; for (const i of g) blk.layers[i * 2 + off] = s.layer; } }
     }
     dirtyBlocks.add(blk);
   };
   N.removeBlock = blk => {
-    for (const [k, a] of blockCells) { const b = a.filter(e => e[0] !== blk); if (b.length) blockCells.set(k, b); else blockCells.delete(k); }
+    for (const k of blk.sheetKeys || []) { const a = blockCells.get(k); if (!a) continue; const b = a.filter(e => e[0] !== blk); if (b.length) blockCells.set(k, b); else blockCells.delete(k); }
     dirtyBlocks.delete(blk);
   };
   function loadSheet(px, key) {

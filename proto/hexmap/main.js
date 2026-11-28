@@ -163,7 +163,8 @@ const book = createBook({
   onClose: () => { bookCell = -1; dirty = true; },
 });
 function openBook(i, picture = -1) {
-  bookCell = i; M.bookCell = i; dirty = true; book.show(i).then(() => { if (picture >= 0) book.openViewer(picture); });
+  bookCell = i; M.bookCell = i; dirty = true;
+  B.record(B.cells.cluster[i]).catch(() => {}).then(() => book.show(i)).then(() => { if (picture >= 0) book.openViewer(picture); });
 }
 M.openBook = openBook;
 
@@ -197,7 +198,8 @@ function frame(now) {
   const farFade = Math.min(1, Math.max(0, (Lf - (maxL + 0.4)) / 0.5));     // beyond the coarsest preview: flat colours
   // far range from tiles; cells by block from hexagons of ~2 px (fetch), cross-fading in over 2.5..3.5 px
   const cellA = Math.min(1, Math.max(0, w - 2.5)), farOn = w < 3.6 || G.missing > 0;
-  let want = FAR.update(v, true) + G.update(v, w >= 2) + N.update(v, w);
+  FAR.needFlags = state.mode === 2;
+  let want = FAR.update(v, farOn) + G.update(v, w >= 2) + N.update(v, w);      // far tiles only while they are drawn
   if (PV && A <= maxL + 1) want += PV.update((t > 0.02 ? [A, A + 1] : [A]).filter(L => L >= 1 && L <= maxL), vis.slice().sort((a, b) => ((a.box[0] + a.box[2]) / 2 - v.cx) ** 2 + ((a.box[1] + a.box[3]) / 2 - v.cy) ** 2 - (((b.box[0] + b.box[2]) / 2 - v.cx) ** 2 + ((b.box[1] + b.box[3]) / 2 - v.cy) ** 2)));
   M.lastWant = want;
   R.begin(cam);
@@ -206,12 +208,12 @@ function frame(now) {
   // far: full range; previews: gentler, so a continent stays filled; cells: the ring carries it
   // one strength at every zoom: a level-dependent strength made cells change brightness as levels crossed
   const pvOn = !!PV?.levels.length, ringFrom = pvOn ? 30 : 6;
-  const countLit = state.glow === 1 ? 0.45 * cellA : 0;     // baked-1 far tiles carry no count: the count dimming comes in with the cells
+  const farCount = !!B.baked?.farGeom?.meta, countLit = state.glow === 1 ? 0.45 * (farCount ? 1 : cellA) : 0;     // baked-2 far tiles carry count
   const base = { mode, on, dim: DIM, countLit, density: w >= ringFrom ? state.glow : 0, landCol: LAND, glow: [0.95, 0.72, 0.38], t32: N.arrays[32], t96: N.arrays[96], tl: PV?.tex };
   const minPx = 1.6;
   // countries (family land with a coast) only while zoomed out; nearer, the borders hug each territory's own cells
   const famA = 1 - Math.min(1, Math.max(0, (w - 4) / 5));
-  if (farOn) FAR.draw(v, { mode, on, dim: DIM, countLit: 0 });
+  if (farOn) FAR.draw(v, { mode, on, dim: DIM, countLit: farCount ? countLit : 0 });
   const blks = cellA > 0 ? G.visible : [];
   // the ring between cells grows in with the hexagons (from 6 px without previews, 30 px with), at most ~5 px
   const inset = w < ringFrom ? 1 : 1 - Math.min(0.12 * Math.min(1, (w - ringFrom) / 24), 5 / cam.k);
@@ -265,7 +267,7 @@ function drawOverlay(v, w, vis) {
       l.lines.forEach((t, i) => { const T = t.toUpperCase(); ctx.lineWidth = 5; ctx.strokeStyle = `rgba(8,11,14,${0.9 * a})`; ctx.strokeText(T, x, y0 + i * lh); ctx.fillStyle = `rgba(246,236,206,${a})`; ctx.fillText(T, x, y0 + i * lh); });
       ctx.letterSpacing = '0px'; continue;
     }
-    const c = B.byId.get(l.id), weak = (c?.name_overlap ?? 1) < 0.5;
+    const c = B.byId.get(l.id), weak = !!c?.rec && (c.name_overlap ?? 1) < 0.5;
     ctx.font = `${weak ? 'italic ' : ''}600 13px system-ui, sans-serif`;
     if (busy) { ctx.fillStyle = `rgba(16,18,20,${0.78 * a})`; roundRect(x - l.w / 2, y - l.h / 2, l.w, l.h, 5); ctx.fill(); }
     const fill = (B.hasArrivals && state.mode && c?.state === 'new') ? `rgba(240,194,90,${a})` : `rgba(244,240,230,${a * (weak ? 0.88 : 1)})`;
@@ -301,6 +303,7 @@ function hud(v, w) {
   let cl = c >= 0 ? B.byId.get(B.cells.cluster[c]) : null;
   if (!cl) { const id = G.clusterAt(cam.cx, cam.cy); if (id >= 0) cl = B.byId.get(id) || null; }      // baked locate index
   if (!cl) { let bd = Infinity; for (const k of B.clusters) { const x = k.label?.[0] ?? (k.box[0] + k.box[2]) / 2, y = k.label?.[1] ?? (k.box[1] + k.box[3]) / 2, d = (x - cam.cx) ** 2 + (y - cam.cy) ** 2; if (d < bd) { bd = d; cl = k; } } if (bd * cam.k * cam.k > (Math.min(W, H) * 0.6) ** 2) cl = null; }
+  if (cl && B.record && !cl.rec) B.record(cl.id).then(() => { hudKey = ''; dirty = true; }).catch(() => {});
   const f = cl ? B.famById.get(cl.family) : null;
   const zoomedOut = w < 2.2 && !cl;
   // ladder position: interpolate log hexagon width between rungs
@@ -374,10 +377,11 @@ function buildControls() {
     li.querySelector('label').onclick = () => { cb.checked = !cb.checked; cb.onchange(); };
     li.querySelector('button').onclick = () => {
       hideHint();
-      const places = B.clusters.filter(k => (k.collection_mix?.[c.key] || 0) >= Math.max(20, 0.005 * c.n)).sort((a, b) => b.collection_mix[c.key] - a.collection_mix[c.key]);
+      const share = k => (k.collection_mix ? k.collection_mix[c.key] || 0 : k.collection === c.id ? k.n : 0);       // baked-2 startup: dominant collection only
+      const places = B.clusters.filter(k => share(k) >= Math.max(20, 0.005 * c.n)).sort((a, b) => share(b) - share(a));
       if (!places.length) { toast(`No region holds ${c.name}`); return; }
       const i = ((jumpAt.get(c.key) ?? -1) + 1) % places.length, k = places[i]; jumpAt.set(c.key, i);
-      flyTo(fitBox(k.box, 1.8), 800); toast(`${c.name}: place ${i + 1} of ${places.length} · ${fmt(k.collection_mix[c.key])} of its ${fmt(c.n)} pictures · ${k.name}`);
+      flyTo(fitBox(k.box, 1.8), 800); toast(`${c.name}: place ${i + 1} of ${places.length} · ${k.collection_mix ? fmt(share(k)) + ' of its ' + fmt(c.n) + ' pictures' : 'a region of ' + fmt(k.n) + ' pictures'} · ${k.name}`);
     };
     ul.append(li);
   }

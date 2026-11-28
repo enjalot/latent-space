@@ -104,13 +104,17 @@ in vec2 a; uniform vec4 uRect; uniform vec2 uView; out vec2 vUv;
 void main(){ vec2 p = mix(uRect.xy, uRect.zw, a); gl_Position = vec4(p.x / (uView.x * .5), -p.y / (uView.y * .5), 0., 1.); vUv = a; }`;
 const FAR_FS = `#version 300 es
 precision highp float; precision highp int;
-uniform sampler2D uTex, uAdd; uniform int uMode, uHasAdd, uAddFmt; uniform uint uOn; uniform float uDim, uCountLit, uAlpha; in vec2 vUv; out vec4 o;
+uniform sampler2D uTex, uAdd, uFlag; uniform int uMode, uHasAdd, uAddFmt; uniform uint uOn; uniform float uDim, uCountLit, uAlpha; in vec2 vUv; out vec4 o;
 void main(){
   vec4 c = texture(uTex, vUv); if (c.a < .5) discard;
   vec4 m = uHasAdd == 1 ? texelFetch(uAdd, ivec2(vUv * vec2(textureSize(uAdd, 0))), 0) : vec4(0., 0., 0., 1.);
   uint fl = uint(m.g * 255. + .5), coll = uint(m.b * 255. + .5); float lit = 1.;
   float hasCount = 1.;
   if (uAddFmt == 1) { fl = (m.g > .5 ? 2u : 0u) | (m.b > .5 ? 1u : 0u); coll = 0u; hasCount = 0.; }   // baked-1: G new cluster, B holds arrivals, A land
+  if (uAddFmt == 2) {     // baked-2 far-meta: R collection, G log count, B arrival share; flags from far-add (G new cluster)
+    vec4 f2 = texelFetch(uFlag, ivec2(vUv * vec2(textureSize(uFlag, 0))), 0);
+    coll = uint(m.r * 255. + .5); fl = f2.g > .5 ? 2u : 0u; m = vec4(m.b, 0., 0., m.g);
+  }
   if (uMode == 1) lit = mix(uDim, 1., smoothstep(.02, .2, m.r));
   else if (uMode == 2) lit = (fl & 2u) != 0u ? 1. : uDim;
   if (((uOn >> coll) & 1u) == 0u) lit = min(lit, uDim * .6);
@@ -282,13 +286,14 @@ export function createRenderer(canvas) {
   };
   R.dropTex = t => t && gl.deleteTexture(t);
   /** a far tile over map rect r = [x0, y0, x1, y1] (absolute map units; made camera-relative here in doubles) */
-  R.farTile = (tex, add, r, o) => {
+  R.farTile = (tex, add, r, o, flag) => {
     gl.useProgram(farP.p); gl.bindVertexArray(farVao); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     const u = farP.u; gl.uniform4f(u.uRect, ...R.rel(...r)); gl.uniform2f(u.uView, W, H);
     gl.uniform1i(u.uMode, o.mode | 0); gl.uniform1ui(u.uOn, (o.on ?? 0xFFFFFFFF) >>> 0); gl.uniform1f(u.uDim, o.dim ?? .25);
     gl.uniform1f(u.uCountLit, o.countLit || 0); gl.uniform1f(u.uAlpha, o.alpha ?? 1); gl.uniform1i(u.uHasAdd, add ? 1 : 0); gl.uniform1i(u.uAddFmt, o.addFormat | 0);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(u.uTex, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, add || tex); gl.uniform1i(u.uAdd, 1);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, flag || add || tex); gl.uniform1i(u.uFlag, 2);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   };
   R.dropSet = set => { if (!set) return; for (const b of Object.values(set.bufs || {})) gl.deleteBuffer(b.b); gl.deleteVertexArray(set.vao); };

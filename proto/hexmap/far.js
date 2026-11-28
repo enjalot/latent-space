@@ -17,10 +17,16 @@ export function createFar(B, R, O, opts = {}) {
   const rect = (z, x, y) => { const s = f.side / 2 ** z; return [f.origin[0] + x * s, f.origin[1] + y * s, f.origin[0] + (x + 1) * s, f.origin[1] + (y + 1) * s]; };
   function load(k, z, x, y) {
     const t = { z, x, y, state: 'loading', used: frame, ctrl: new AbortController() }; tiles.set(k, t); inflight++;
-    Promise.all([fetchBitmap(`${base}far/${z}/${x}_${y}.webp`, 'far', t.ctrl.signal), fetchBitmap(`${base}far-add/${z}/${x}_${y}.webp`, 'far', t.ctrl.signal).catch(() => null)])
-      .then(([a, b]) => { if (!a) { t.state = 'none'; return; } t.tex = R.tileTex(a, false); t.add = b ? R.tileTex(b, true) : null; a.close?.(); b?.close?.(); t.state = 'ready'; F.stats.tiles++; })
+    const get = d => fetchBitmap(`${base}${d}/${z}/${x}_${y}.webp`, 'far', t.ctrl.signal);
+    // baked-2: far-meta carries collection, count and share; far-add is only needed for its new-cluster flag ("Only new regions")
+    Promise.all([get('far'), !f.meta || F.needFlags ? get('far-add').catch(() => null) : null, f.meta ? get('far-meta').catch(() => null) : null])
+      .then(([a, b, c]) => { if (!a) { t.state = 'none'; return; } t.tex = R.tileTex(a, false); t.add = b ? R.tileTex(b, true) : null; t.meta = c ? R.tileTex(c, true) : null; a.close?.(); b?.close?.(); c?.close?.(); t.state = 'ready'; F.stats.tiles++; })
       .catch(e => { if (e.name === 'AbortError') tiles.delete(k); else t.state = 'none'; })
       .finally(() => { inflight--; F.onChange(); });
+  }
+  function loadFlags(t, k) {
+    t.addLoading = true; inflight++;
+    fetchBitmap(`${base}far-add/${t.z}/${t.x}_${t.y}.webp`, 'far').then(b => { if (b) { t.add = R.tileTex(b, true); b.close?.(); } }).catch(() => {}).finally(() => { inflight--; F.onChange(); });
   }
   /** fetch for view v (map rect + k); returns how many wanted tiles are missing */
   F.update = (v, wantAny) => {
@@ -32,19 +38,19 @@ export function createFar(B, R, O, opts = {}) {
       for (let y = ay; y <= by; y++) for (let x = ax; x <= bx; x++) {
         if (x < 0 || y < 0 || x >= 2 ** z || y >= 2 ** z) continue;
         const k = `${z}/${x}_${y}`; keep.add(k);
-        const t = tiles.get(k); if (t) { t.used = frame; continue; }
+        const t = tiles.get(k); if (t) { t.used = frame; if (t.state === 'ready' && f.meta && F.needFlags && !t.add && !t.addLoading) loadFlags(t, k); continue; }
         want++; if (inflight < 6) load(k, z, x, y);
       }
     }
     for (const [k, t] of tiles) if (t.state === 'loading' && !keep.has(k)) t.ctrl.abort();
     const ready = [...tiles.entries()].filter(([, t]) => t.state === 'ready' && t.z > 0 && t.used < frame).sort((a, b) => a[1].used - b[1].used);
-    for (let i = 0; i < ready.length && tiles.size > cap; i++) { const [k, t] = ready[i]; R.dropTex(t.tex); R.dropTex(t.add); tiles.delete(k); }
+    for (let i = 0; i < ready.length && tiles.size > cap; i++) { const [k, t] = ready[i]; R.dropTex(t.tex); R.dropTex(t.add); R.dropTex(t.meta); tiles.delete(k); }
     F.zt = zt; return want;
   };
   /** draw ready tiles in view, coarse first so finer ones cover them */
   F.draw = (v, o) => {
     const list = [...tiles.values()].filter(t => t.state === 'ready' && t.z <= F.zt).sort((a, b) => a.z - b.z);
-    for (const t of list) { const r = rect(t.z, t.x, t.y); if (r[0] > v.x1 || r[2] < v.x0 || r[1] > v.y1 || r[3] < v.y0) continue; t.used = frame; R.farTile(t.tex, t.add, r, { ...o, addFormat: 1 }); }
+    for (const t of list) { const r = rect(t.z, t.x, t.y); if (r[0] > v.x1 || r[2] < v.x0 || r[1] > v.y1 || r[3] < v.y0) continue; t.used = frame; if (t.meta) R.farTile(t.tex, t.meta, r, { ...o, addFormat: 2 }, t.add); else R.farTile(t.tex, t.add, r, { ...o, addFormat: 1 }); }
   };
   F.pending = () => inflight;
   F.dispose = () => { for (const t of tiles.values()) { t.ctrl?.abort(); R.dropTex(t.tex); R.dropTex(t.add); } R.dropLines(F.lines?.cluster); R.dropLines(F.lines?.family); };

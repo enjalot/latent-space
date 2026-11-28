@@ -49,13 +49,14 @@ export function createPreview(B, R, O, opts = {}) {
         const b = box.get(group[i]); if (!b) continue;
         centres[i * 3] = (b[0] + b[2]) / 2 - O[0]; centres[i * 3 + 1] = (b[1] + b[3]) / 2 - O[1]; centres[i * 3 + 2] = Math.max(b[2] - b[0], b[3] - b[1]) / 2;
       }
-      blk.lod[lv.L] = { slots, buf: R.lodBuffers(centres, slots), dirty: false };
+      const pages = new Set(); for (let i = 0; i < n; i++) if (group[i] >= 0) pages.add(Math.floor(group[i] / 256));
+      blk.lod[lv.L] = { slots, pages: [...pages], buf: R.lodBuffers(centres, slots), dirty: false };
     }
     blocks.add(blk);
   };
   P.removeBlock = blk => {
     for (const lv of P.levels) {
-      for (const [p, a] of lv.sheetCells) { const b = a.filter(e => e[0] !== blk); if (b.length) lv.sheetCells.set(p, b); else lv.sheetCells.delete(p); }
+      for (const p of blk.lod?.[lv.L]?.pages || []) { const a = lv.sheetCells.get(p); if (!a) continue; const b = a.filter(e => e[0] !== blk); if (b.length) lv.sheetCells.set(p, b); else lv.sheetCells.delete(p); }
       R.dropLod(blk.lod?.[lv.L]?.buf);
     }
     blk.lod = null; blocks.delete(blk);

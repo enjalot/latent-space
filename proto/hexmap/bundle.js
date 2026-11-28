@@ -64,7 +64,9 @@ export async function fetchBitmap(url, kind, signal) {
 }
 export const fetchMaybeGz = getMaybeGz;
 
+const B0 = {};
 export async function openBundle(name) {
+  B0.recordAt = null; B0.recordFile = null;
   const base = `${DATA_ROOT}${name}/`;
   const manifest = await getJSON(base + 'manifest.json', 'manifest');
   if (manifest.format !== 'hexmap-1') throw new Error(`${name}: format ${manifest.format}, not hexmap-1`);
@@ -74,12 +76,25 @@ export async function openBundle(name) {
   if (bk) {
     // baked: nothing about every cell is fetched up front; cells arrive by block. These sparse columns (indexed by the
     // cell's place in cells.bin) are filled as blocks load, so members, the book and region runs keep their indices.
-    [clusters, families, fits, labels, blocks, locate] = await Promise.all([
+    let startup = null;
+    if (bk.startup) [startup, fits, labels, blocks, locate] = await Promise.all([
+      getJSON(base + bk.startup, 'startup'), getJSON(base + 'baked/fits.json', 'fits'),
+      getJSON(base + 'baked/labels.json', 'labels'), getJSON(base + 'baked/blocks.json', 'blocks'), getMaybeGz(base + 'baked/locate.bin', 'locate')]);
+    else [clusters, families, fits, labels, blocks, locate] = await Promise.all([
       getJSON(base + 'clusters.json', 'clusters'), getJSON(base + 'families.json', 'families'), getJSON(base + 'baked/fits.json', 'fits'),
       getJSON(base + 'baked/labels.json', 'labels'), getJSON(base + 'baked/blocks.json', 'blocks'), getMaybeGz(base + 'baked/locate.bin', 'locate')]);
+    if (startup) {      // baked-2: slim columns; names from the label table; full records (cell_start, name_overlap, ...) on demand
+      const names = new Map(labels.labels.filter(l => l.kind === 'cluster').map(l => [l.id, l.text.join(' ')]));
+      const centre = new Map(fits.clusters.map(c => [c.id, c.centre]));
+      const STATE = ['base', 'joined', 'new'];
+      clusters = Array.from({ length: startup.n_clusters }, (_, k) => ({ id: k, family: startup.family[k], n: startup.n[k], n_cells: startup.n_cells[k],
+        state: STATE[startup.state[k]], collection: startup.collection[k], name: names.get(k) || `region ${k}`, label: centre.get(k), rec: null }));
+      families = startup.families;
+      B0.recordAt = startup.record_offsets; B0.recordFile = base + 'baked/' + startup.record;
+    }
     // normalise the pipeline's baked-1 files (CONTRACT-CHANGES.md "baked-1") into what the page reads
     const rng = ([o, l]) => [o, o + l];
-    blocks = blocks.blocks.map(b => ({ id: b.id, bq: b.bq, br: b.br, bounds: b.bounds, n: b.n_cells, clusters: b.clusters,
+    blocks = blocks.blocks.map(b => ({ id: b.id, bq: b.bq, br: b.br, bounds: b.bounds, n: b.n_cells, clusters: b.clusters, gz: b.gz ? { cells: rng(b.gz.cells), idx: rng(b.gz.idx), bc: rng(b.gz.borders_cluster), bf: rng(b.gz.borders_family) } : null,
       cells: rng(b.cells), idx: rng(b.idx), bc: rng(b.borders_cluster), bf: rng(b.borders_family), loc: b.locate[0] / 2 }));
     const fc = {}, ff = {}; let land = [Infinity, Infinity, -Infinity, -Infinity];
     for (const c of fits.clusters) { fc[c.id] = c.bbox; land = [Math.min(land[0], c.bbox[0]), Math.min(land[1], c.bbox[1]), Math.max(land[2], c.bbox[2]), Math.max(land[3], c.bbox[3])]; }
@@ -95,7 +110,8 @@ export async function openBundle(name) {
     bk.farGeom = { origin: [-H, -H], side: 2 * H, tile_px: bk.far.tile_px, levels: Array.from({ length: bk.far.levels }, (_, i) => i), addFormat: 'baked-1' };
     // count on the log scale needs a high percentile; baked-1 does not carry one (requested): p95 x 2.2, capped at the max
     const st = manifest.cells_per_picture_stats || {};
-    bk.count_p995 = bk.count_p995 || Math.min(st.max || 64, (st.p95 || 64) * 2.2);
+    bk.count_p995 = bk.far.meta?.count_p995 || bk.count_p995 || Math.min(st.max || 64, (st.p95 || 64) * 2.2);
+    bk.farGeom.meta = !!bk.far.meta;
     const n = manifest.n_cells;
     C = { n, sparse: true, q: new Int16Array(n), r: new Int16Array(n), cluster: new Uint16Array(n), count: new Uint16Array(n),
       x: new Float32Array(n), y: new Float32Array(n), have: new Uint8Array(n), land: fits.land };
@@ -156,7 +172,7 @@ export async function openBundle(name) {
   const PAGE = 512, pages = new Map();
   const idxPage = p => {
     if (pages.has(p)) return pages.get(p);
-    const from = p * PAGE, to = Math.min(n + 1, from + PAGE);
+    const from = p * PAGE, to = Math.min(C.n + 1, from + PAGE);
     const pr = getBuf(`${base}members.idx`, 'members', undefined, [from * 8, to * 8]).then(b => { const d = new DataView(b); return Array.from({ length: to - from }, (_, i) => u64(d, i)); });
     pr.catch(() => pages.delete(p)); pages.set(p, pr); return pr;
   };
@@ -170,6 +186,17 @@ export async function openBundle(name) {
     return out;
   };
   /** one cell's record from cells.bin by range (for the book stepping into a block that is not loaded) */
+  /** a cluster's full record (baked-2: one gzip member each in clusters.rec.gzm), merged into B.byId's object once */
+  const recs = new Map(), recAt = B0.recordAt, recFile = B0.recordFile;
+  B.record = id => {
+    const c = byId.get(id); if (!c || !recAt) return Promise.resolve(c);
+    if (c.rec) return Promise.resolve(c); if (recs.has(id)) return recs.get(id);
+    const [o, l] = recAt[id], file = recFile;
+    const p = getBuf(file, 'records', undefined, [o, o + l]).then(buf => new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).json())
+      .then(r => { const { box, label, name, ...rest } = r; Object.assign(c, rest, { rec: true }); if (!c.name || c.name.startsWith('region ')) c.name = name || c.name; return c; })
+      .catch(e => { recs.delete(id); throw e; });
+    recs.set(id, p); return p;
+  };
   B.cellRecord = async i => {
     const buf = await getBuf(`${base}cells.bin`, 'cells', undefined, [i * 20, i * 20 + 20]); const d = new DataView(buf);
     const q = d.getInt16(0, true), r = d.getInt16(2, true);
