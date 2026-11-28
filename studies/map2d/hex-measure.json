@@ -1,0 +1,87 @@
+{
+ "place": {
+  "layout": "place",
+  "cells": 193616,
+  "clusters": 1933,
+  "families": 45,
+  "cluster_5nn_kept": 0.8915,
+  "displacement_cluster_radii": {
+   "median": 0.33,
+   "p95": 1.17
+  },
+  "neighbours_same_or_adjacent_hex": {
+   "k15": 59.87,
+   "k100": 48.72
+  },
+  "round1_same_reading": {
+   "k15": 59.88,
+   "k100": 48.77,
+   "occupied_hexes": 192944,
+   "scale": 11059.0
+  },
+  "hexagons_across": 1387,
+  "hexagons_down": 1576,
+  "land_share_of_bbox": 0.0886,
+  "pictures_per_cell": {
+   "median": 41.0,
+   "p05": 1.0,
+   "p95": 394.0,
+   "max": 12214,
+   "min": 1
+  },
+  "territory_cells": {
+   "min": 24,
+   "median": 95.0,
+   "max": 281
+  },
+  "adjacent_cell_pairs_of_different_clusters": 0,
+  "clusters_not_one_patch": 0,
+  "single_neighbour_cells": 314,
+  "single_neighbour_share": 0.0016,
+  "spacing_push_beyond_uniform_expansion_radii": {
+   "median": 0.0,
+   "p95": 0.66,
+   "max": 5.09
+  }
+ },
+ "even": {
+  "layout": "even",
+  "cells": 303061,
+  "clusters": 1933,
+  "families": 45,
+  "cluster_5nn_kept": 0.889,
+  "displacement_cluster_radii": {
+   "median": 0.29,
+   "p95": 1.34
+  },
+  "neighbours_same_or_adjacent_hex": {
+   "k15": 45.04,
+   "k100": 31.14
+  },
+  "round1_same_reading": {
+   "k15": 57.57,
+   "k100": 45.75,
+   "occupied_hexes": 300103,
+   "scale": 17418.0
+  },
+  "hexagons_across": 1868,
+  "hexagons_down": 2114,
+  "land_share_of_bbox": 0.0768,
+  "pictures_per_cell": {
+   "median": 64.0,
+   "p05": 63.0,
+   "p95": 64.0,
+   "max": 64,
+   "min": 53
+  },
+  "territory_cells": {
+   "min": 5,
+   "median": 134.0,
+   "max": 719
+  },
+  "adjacent_cell_pairs_of_different_clusters": 0,
+  "clusters_not_one_patch": 0,
+  "single_neighbour_cells": 0,
+  "single_neighbour_share": 0.0
+ }
+}

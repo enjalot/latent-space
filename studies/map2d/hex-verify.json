@@ -1,0 +1,76 @@
+{
+ "place": {
+  "base_cells": 193616,
+  "same_q_r_cluster": true,
+  "base_members_identical_and_first": true,
+  "cells_arrivals_joined": 8230,
+  "fields_differing_all_base_cells": {
+   "q": 0,
+   "r": 0,
+   "cluster": 0,
+   "count": 8230,
+   "rep_ref": 0,
+   "cr": 0,
+   "cg": 0,
+   "cb": 0,
+   "flags": 8230,
+   "arrival": 7962,
+   "coll": 464,
+   "packing": 0,
+   "res": 0
+  },
+  "fields_differing_in_cells_no_arrival_joined": {
+   "q": 0,
+   "r": 0,
+   "cluster": 0,
+   "count": 0,
+   "rep_ref": 0,
+   "cr": 0,
+   "cg": 0,
+   "cb": 0,
+   "flags": 0,
+   "arrival": 0,
+   "coll": 0,
+   "packing": 0,
+   "res": 0
+  },
+  "bytes_identical_in_cells_no_arrival_joined": true
+ },
+ "even": {
+  "base_cells": 303061,
+  "same_q_r_cluster": true,
+  "base_members_identical_and_first": true,
+  "cells_arrivals_joined": 16561,
+  "fields_differing_all_base_cells": {
+   "q": 0,
+   "r": 0,
+   "cluster": 0,
+   "count": 16561,
+   "rep_ref": 0,
+   "cr": 0,
+   "cg": 0,
+   "cb": 0,
+   "flags": 16561,
+   "arrival": 16561,
+   "coll": 61,
+   "packing": 0,
+   "res": 0
+  },
+  "fields_differing_in_cells_no_arrival_joined": {
+   "q": 0,
+   "r": 0,
+   "cluster": 0,
+   "count": 0,
+   "rep_ref": 0,
+   "cr": 0,
+   "cg": 0,
+   "cb": 0,
+   "flags": 0,
+   "arrival": 0,
+   "coll": 0,
+   "packing": 0,
+   "res": 0
+  },
+  "bytes_identical_in_cells_no_arrival_joined": true
+ }
+}

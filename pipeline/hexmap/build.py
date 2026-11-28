@@ -168,7 +168,7 @@ def _block_job(job):
 
 
 def write_bundle(name, D, cq, cr, ccl, cell_start, members, U, clusters, families, stores, scores, built, readme, extra_flags=None,
-                 workers=20):
+                 workers=20, layout='even'):
     out = OUT / name; out.mkdir(parents=True, exist_ok=True); t0 = time.monotonic()
     nc = len(cq); ref, coll = D['ref'], D['coll']
     counts = np.array([len(m) for m in members], np.int64)
@@ -177,11 +177,14 @@ def write_bundle(name, D, cq, cr, ccl, cell_start, members, U, clusters, familie
     reps = np.empty(nc, np.int64); pack = np.empty(nc, np.float64); arr = np.empty(nc, np.int64); dom = np.empty(nc, np.uint8)
     for i, m in enumerate(members):
         P = np.asarray(U[m], np.float64); base = coll[m] == 0; Pb = P[base] if base.any() else P
-        med = np.median(Pb, 0); reps[i] = m[int(np.argmin(((P - med) ** 2).sum(1)))]
+        med = np.median(Pb, 0); mb = m[base] if base.any() else m
+        reps[i] = mb[int(np.argmin(((Pb - med) ** 2).sum(1)))]       # a base picture when the cell has one (base cells keep their rep)
         pack[i] = np.sqrt(((Pb - Pb.mean(0)) ** 2).sum(1)).mean() if len(Pb) > 1 else 0.0
         c = np.bincount(coll[m], minlength=8); arr[i] = len(m) - c[0]; dom[i] = int(np.argmax(c))
-    rank = np.empty(nc, np.int64); rank[np.argsort(pack, kind='stable')] = np.arange(nc)
-    packing = np.clip(np.round(255 * (1 - rank / max(nc - 1, 1))), 0, 255).astype(np.uint8)
+    # packing rank against the base cells' distribution (cells holding base pictures), so base cells keep their byte
+    hasb = np.array([bool((coll[m] == 0).any()) for m in members]); ref_d = np.sort(pack[hasb]) if hasb.any() else np.sort(pack)
+    rank = np.searchsorted(ref_d, pack, side='left')
+    packing = np.clip(np.round(255 * (1 - rank / max(len(ref_d) - 1, 1))), 0, 255).astype(np.uint8)
     # atlas + colours
     bq = np.floor_divide(cq, BLOCK); br = np.floor_divide(cr, BLOCK); bk = (bq + 32768) * 65536 + (br + 32768)
     o = np.argsort(bk, kind='stable'); st = np.flatnonzero(np.r_[True, bk[o][1:] != bk[o][:-1]]); en = np.r_[st[1:], nc]
@@ -210,7 +213,7 @@ def write_bundle(name, D, cq, cr, ccl, cell_start, members, U, clusters, familie
     xy = H.hex_center(cq, cr)
     bounds = dict(xmin=float(xy[:, 0].min() - 1), xmax=float(xy[:, 0].max() + 1), ymin=float(xy[:, 1].min() - 1), ymax=float(xy[:, 1].max() + 1))
     blocks = sorted({(int(a), int(b)) for a, b in zip(bq, br)})
-    man = dict(format='hexmap-1', name=name, n_rows=int(counts.sum()), n_cells=int(nc), n_clusters=len(clusters), n_families=len(families),
+    man = dict(format='hexmap-1', name=name, layout=layout, n_rows=int(counts.sum()), n_cells=int(nc), n_clusters=len(clusters), n_families=len(families),
                cell_target=H.CELL_TARGET, bounds=bounds, grid=dict(orientation='pointy', radius=1, axial='x = sqrt(3)*(q + r/2), y = 1.5*r'),
                collections=D['collections'], thumb_stores={'ref': 'as map2d-1: store = ref >>> 28; store 0 sharded (shard = (ref >>> 14) & 0x3FFF, '
                                                                    'row = ref & 0x3FFF); store s > 0 single (row = ref & 0x0FFFFFFF); bytes = blob[off[row] .. off[row+1])',
@@ -312,10 +315,13 @@ def members_of(row_cell, nc, rows_first=None, U=None):
     for i in range(nc):
         m = o[st[i]:st[i + 1]]
         if len(m) > 1:
-            P = np.asarray(U[m], np.float64); rk = H.morton_rank(P)
-            if rows_first is not None:
-                rk = rk + np.where(m < rows_first, 0, len(m))
-            m = m[np.argsort(rk, kind='stable')]
+            if rows_first is None:
+                m = m[np.argsort(H.morton_rank(np.asarray(U[m], np.float64)), kind='stable')]
+            else:                        # base pictures in their own order (as in the base bundle), then arrivals in theirs
+                a, b = m[m < rows_first], m[m >= rows_first]
+                a = a[np.argsort(H.morton_rank(np.asarray(U[a], np.float64)), kind='stable')] if len(a) > 1 else a
+                b = b[np.argsort(H.morton_rank(np.asarray(U[b], np.float64)), kind='stable')] if len(b) > 1 else b
+                m = np.r_[a, b]
         mem.append(m)
     return mem
 

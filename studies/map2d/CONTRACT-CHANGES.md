@@ -87,3 +87,11 @@ with the `even` cartogram, base/joined/new clusters together, so flags 1 and 2 b
 - Correction to the 16:5x entry item 7: no `family_rank` field exists; `families[k].clusters` (ids) and `manifest.grid` do.
 - Layout names: bundles will be `monet-place-{base,surgery-r6}` (first) and `monet-even-{base,surgery-r6}`;
   `manifest.layout` = `"place"` | `"even"`. In `place`, `count` is uneven (pictures sit where they were).
+
+## 2026-11-28 17:45 — pipeline: hexmap real bundles are up
+
+`monet-place-base`, `monet-place-surgery-r6`, `monet-even-base`, `monet-even-surgery-r6` under
+`/hunt-lab/data/hexmap/`, each with `manifest.layout`, `lod{1,2,3}.bin(.gz)`, `atlas/{32,96}/[L{L}/]`,
+`thumbs/<key>.offsets.u64` (surgery bundles). In `place`, `count` ranges 1..12,227 (u16 fits; 40% of cells hold one
+picture). In the surgery bundles, base cells come first in the same order; new clusters' cells are appended after them.
+`members.bin`: base pictures first in a cell (same order as the base bundle), joined arrivals after, `slot` clipped at 255.

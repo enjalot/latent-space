@@ -105,3 +105,58 @@ depth 8 against 0.055% of 3D cells), which is what makes the zoom levels feel na
 cluster owns at a 2048² grid: 99.67% (3D at 128³, about as many cells: 72.98%; at 512³: 96.94%). Regions (occupied
 pixels grown 4 px): 95.2% of clusters are one region; 99.29% of rows lie in their cluster's main region. Names carried
 from the 3D rooms: median overlap 61%, 33% of clusters below 50% (stored as `name_overlap`).
+
+## Pipeline, round 2 (hexagons)
+
+Code `pipeline/hexmap/` (`hexlib.py` grid, even cartogram, growth; `place.py` place layout; `build.py` exporter and
+fixture; `build_place.py`, `build_even.py` drivers; `measure.py`; `render.py` far-view pictures; `explore_place.py`).
+Bundles `gsv:/data2/hunt-lab/hexmap/{fixture, monet-place-base, monet-place-surgery-r6, monet-even-base,
+monet-even-surgery-r6}/` → `http://gsv.local:8800/hunt-lab/data/hexmap/<bundle>/` (3.5 GB in all). Inputs are round 1's
+positions and clusters only; nothing was re-placed. Far-view pictures in `/data2/hunt-lab/hexmap/work/render/`.
+
+**place.** Grid S = 2,600 hexagons per round 1 unit (median cluster 95 hexagons). Clusters cut over hexagons (majority,
+grown 2 steps, largest part, holes filled), blend 0.5 towards an even spread inside the cluster, patches spaced
+rigidly: uniform expansion 1.3, then one-hexagon steps until one water hexagon separates clusters, two separate the 45
+families. Pictures per occupied region hexagon: no blend median 184 / p95 1,325 / max 17,262 with 73% of the region's
+hexagons empty; blend 0.5: 110 / 491 / 12,230, 39% empty. Empty region hexagons then get one picture each so territories
+stay solid, so **40% of place cells hold a single picture** (median 41, p95 394, max 12,214).
+
+**even.** ceil(n/64) cells per cluster, discs from round 1 centres separated, territories grown concurrently with the
+same water rule, pictures by co-bisection.
+
+| measure (19.3M base) | place | even |
+| --- | --- | --- |
+| cells | 193,616 | 303,061 |
+| pictures per cell median / p95 / max | 41 / 394 / 12,214 (min 1) | 64 / 64 / 64 (min 53) |
+| cluster's 5 nearest clusters kept | 89.2% | 88.9% |
+| displacement after similarity fit, cluster radii, median / p95 | 0.33 / 1.17 | 0.29 / 1.34 |
+| true neighbours in same-or-adjacent hexagon, 15 / 100 (1,536 queries) | 59.9 / 48.7 | 45.0 / 31.1 |
+| round 1 positions read the same way (grid with as many occupied hexagons) | 59.9 / 48.8 | 57.6 / 45.8 |
+| hexagons across × down | 1,387 × 1,576 | 1,868 × 2,114 |
+| land share of bounding box | 8.9% | 7.7% |
+| territory size, cells min / median / max | 24 / 95 / 281 | 5 / 134 / 719 |
+| territories not one patch / pairs of touching territories | 0 / 0 | 0 / 0 |
+| cells with at most one neighbour of their own cluster | 314 (0.16%) | 0 |
+| spacing push beyond the uniform expansion, cluster radii median / p95 / max | 0.0 / 0.66 / 5.1 | – |
+
+The cartogram costs about 13 points of neighbour keeping at 15 and 15 at 100. The place layout costs nothing measurable
+against its own reading of round 1.
+
+**Surgery** (`hex-verify.json`): in both layouts every base cell keeps q, r, cluster, representative, colour and
+packing, and its base pictures come first in `members.bin`, in the same order. Cells that arrivals joined differ only in
+count, flags, arrival share and (place 464, even 61 cells) dominant collection. All other base cells are byte-identical.
+
+| update | place | even |
+| --- | --- | --- |
+| new clusters / new cells | 81 / 11,088 | 81 / 13,777 |
+| joined arrivals → cells gaining | 63,953 → 8,230 | 63,953 → 16,561 |
+| gain per joined cell median / p95 / max | 2 / 29 / 1,470 | 1 / 13 / 570 |
+| fullest base cell before → after | 12,214 → 12,227 | 64 → 634 (57 cells over 128) |
+| new cluster moved from its dock, cluster radii median / p95 / max | 0.0 / 6.5 / 9.9 | 0.15 / 2.1 / 3.3 |
+| near-novel collections (bl250k, prelinger), median move | 4.3, 4.0 | 1.6, 0.7 |
+
+What the even update could not keep: the equal-count promise (joined cells reach 634 pictures; rebalancing them would
+change base cells), and convergence. The disc separation hit its 2,000-iteration cap with base discs fixed; the grid
+rule still guaranteed water, and no territory got stuck. Near-novel docks still had 65% free hexagons within 3 radii
+(median). Each later arrival uses up water near popular docks, so moves grow and territories end up further from
+their neighbours. Only one update round was run, so that is not measured. Not done: the per-cluster UMAP arm (step 4).
