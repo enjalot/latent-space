@@ -72,5 +72,42 @@
    "res": 0
   },
   "bytes_identical_in_cells_no_arrival_joined": true
+ },
+ "leaf": {
+  "base_cells": 262104,
+  "same_q_r_cluster": true,
+  "base_members_identical_and_first": true,
+  "cells_arrivals_joined": 16754,
+  "fields_differing_all_base_cells": {
+   "q": 0,
+   "r": 0,
+   "cluster": 0,
+   "count": 16754,
+   "rep_ref": 0,
+   "cr": 0,
+   "cg": 0,
+   "cb": 0,
+   "flags": 16754,
+   "arrival": 16754,
+   "coll": 45,
+   "packing": 0,
+   "res": 0
+  },
+  "fields_differing_in_cells_no_arrival_joined": {
+   "q": 0,
+   "r": 0,
+   "cluster": 0,
+   "count": 0,
+   "rep_ref": 0,
+   "cr": 0,
+   "cg": 0,
+   "cb": 0,
+   "flags": 0,
+   "arrival": 0,
+   "coll": 0,
+   "packing": 0,
+   "res": 0
+  },
+  "bytes_identical_in_cells_no_arrival_joined": true
  }
 }

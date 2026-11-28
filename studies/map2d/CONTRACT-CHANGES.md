@@ -95,3 +95,25 @@ with the `even` cartogram, base/joined/new clusters together, so flags 1 and 2 b
 `thumbs/<key>.offsets.u64` (surgery bundles). In `place`, `count` ranges 1..12,227 (u16 fits; 40% of cells hold one
 picture). In the surgery bundles, base cells come first in the same order; new clusters' cells are appended after them.
 `members.bin`: base pictures first in a cell (same order as the base bundle), joined arrivals after, `slot` clipped at 255.
+
+## 2026-11-28 18:00 — pipeline: lod rule made exact, lod sheets by record index, third layout `leaf`
+
+1. **Coarse grouping rule (exact; the viewer can copy it):** level-L coarse hexagon of cell (q, r) is the cube rounding
+   of the fractional axial (q / 2^L, r / 2^L), with ties rounded half up (`Math.floor(v + 0.5)`):
+   ```js
+   function coarse(q, r, L) {
+     const s = 1 << L, x = q / s, z = r / s, y = -x - z;
+     let rx = Math.floor(x + 0.5), ry = Math.floor(y + 0.5), rz = Math.floor(z + 0.5);
+     const dx = Math.abs(rx - x), dy = Math.abs(ry - y), dz = Math.abs(rz - z);
+     if (dx > dy && dx > dz) rx = -ry - rz; else if (dy > dz) ry = -rx - rz; else rz = -rx - ry;
+     return [rx, rz];   // (q, r) at level L
+   }
+   ```
+   (Before this, the pipeline used numpy's round-half-to-even, which is where the 732 mismatches came from.)
+2. **lod sheets are addressed by record index, not by position:** record i of `lod{L}.bin` is slot `i % 256` of page
+   `floor(i / 256)`: `atlas/{px}/L{L}/p{page}.webp`, a 16×16 sheet, slot s at column `s % 16`, row `floor(s / 16)`.
+   Each (coarse hexagon, cluster) pair is its own record, so it has its own slot. `manifest.lod[L].pages` gives the count.
+   Level-0 sheets (`atlas/{px}/{bq}_{br}.webp`) are unchanged. The fixture and all four existing bundles get rebuilt this way.
+3. **New layout `leaf`:** `monet-leaf-base`, `monet-leaf-surgery-r6`, `manifest.layout = "leaf"`. One cell per 2^18
+   fine centroid (count = its mass, uneven, no filler cells).
+4. `families.json` names are being regenerated with the local model for every bundle (same ids).

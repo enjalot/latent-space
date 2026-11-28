@@ -83,5 +83,50 @@
   "clusters_not_one_patch": 0,
   "single_neighbour_cells": 0,
   "single_neighbour_share": 0.0
+ },
+ "leaf": {
+  "layout": "leaf",
+  "cells": 262104,
+  "clusters": 1933,
+  "families": 45,
+  "cluster_5nn_kept": 0.8604,
+  "displacement_cluster_radii": {
+   "median": 0.5,
+   "p95": 1.88
+  },
+  "neighbours_same_or_adjacent_hex": {
+   "k15": 52.11,
+   "k100": 38.45
+  },
+  "round1_same_reading": {
+   "k15": 58.26,
+   "k100": 46.59,
+   "occupied_hexes": 259742,
+   "scale": 15038.8
+  },
+  "hexagons_across": 1873,
+  "hexagons_down": 2149,
+  "land_share_of_bbox": 0.0651,
+  "pictures_per_cell": {
+   "median": 64.0,
+   "p05": 21.0,
+   "p95": 159.0,
+   "max": 618,
+   "min": 1
+  },
+  "territory_cells": {
+   "min": 6,
+   "median": 120.0,
+   "max": 556
+  },
+  "adjacent_cell_pairs_of_different_clusters": 0,
+  "clusters_not_one_patch": 0,
+  "single_neighbour_cells": 174,
+  "single_neighbour_share": 0.0007,
+  "spacing_push_beyond_uniform_expansion_radii": {
+   "median": 0.0,
+   "p95": 1.69,
+   "max": 4.71
+  }
  }
 }

@@ -250,18 +250,43 @@ Format `hexmap-1` (studies/map2d/BRIEF-HEX.md + CONTRACT-CHANGES.md "hexmap-1").
     return man, rec
 
 
+def _page_job(job):
+    """One lod sheet page: up to 256 records, slot = index % 256, laid out 16 x 16."""
+    from PIL import Image
+    page, items, out, stores, sub = job
+    global _RD
+    if _RD is None:
+        _RD = ThumbReader(stores)
+    sheets = {px: Image.new('RGBA', (BLOCK * px, BLOCK * px), (0, 0, 0, 0)) for px in ATLAS_PX}
+    for slot, ref in items:
+        b = _RD.read(int(ref))
+        if not b:
+            continue
+        im = Image.open(io.BytesIO(b)).convert('RGB'); w, h = im.size; s = min(w, h)
+        im = im.crop(((w - s) // 2, (h - s) // 2, (w - s) // 2 + s, (h - s) // 2 + s))
+        for px in ATLAS_PX:
+            sheets[px].paste(im.resize((px, px), Image.Resampling.LANCZOS), ((slot % BLOCK) * px, (slot // BLOCK) * px))
+    for px in ATLAS_PX:
+        p = out / 'atlas' / str(px) / sub; p.mkdir(parents=True, exist_ok=True)
+        sheets[px].save(p / f'p{page}.webp', 'WEBP', quality=74, method=4)
+    return page
+
+
 def write_lods(out, rec, stores, workers, levels=(1, 2, 3)):
-    """Coarser levels for the continent preview: cells grouped by the coarse hexagon (centre / 2^L, rounded on the
-    lattice) within one cluster. Record layout as cells.bin; q, r at the level's own scale (centre = 2^L * hex_center)."""
+    """Coarser levels for the continent preview: cells grouped by (cluster, coarse hexagon) with hexlib.coarse (the
+    exact rule in CONTRACT-CHANGES). Record layout as cells.bin, sorted by cluster then (r, q) at the level. Sheets are
+    addressed by record index: page = i // 256, slot = i % 256."""
+    import shutil
     info = []
     xy = H.hex_center(rec['q'], rec['r']); cnt = rec['count'].astype(np.int64)
     for L in levels:
-        Q, R = H.hex_round(xy / 2 ** L)
+        Q, R = H.coarse(rec['q'], rec['r'], L)
         key = (rec['cluster'].astype(np.int64) << 34) | ((R + 65536) << 17) | (Q + 65536)
         o = np.lexsort((-cnt, key)); ks = key[o]; st = np.flatnonzero(np.r_[True, ks[1:] != ks[:-1]]); en = np.r_[st[1:], len(o)]
-        g = np.zeros(len(st), rec.dtype); col = np.zeros((len(st), 3), np.uint8)
+        g = np.zeros(len(st), rec.dtype)
+        cen = H.hex_center(Q, R) * (1 << L)
         for gi, (a, b) in enumerate(zip(st, en)):
-            m = o[a:b]; c = xy[m].mean(0); d = ((xy[m] - c) ** 2).sum(1)
+            m = o[a:b]; d = ((xy[m] - cen[m[0]]) ** 2).sum(1)
             j = m[np.lexsort((-cnt[m], np.round(d, 6)))[0]]
             w = cnt[m]; g[gi] = rec[j]
             g[gi]['q'] = Q[j]; g[gi]['r'] = R[j]; g[gi]['count'] = min(int(w.sum()), 65535)
@@ -270,16 +295,17 @@ def write_lods(out, rec, stores, workers, levels=(1, 2, 3)):
             g[gi]['coll'] = int(np.argmax(np.bincount(rec['coll'][m], weights=w, minlength=8)))
             g[gi]['packing'] = int(round(float(rec['packing'][m].mean())))
         g.tofile(out / f'lod{L}.bin')
-        bq = np.floor_divide(g['q'].astype(np.int64), BLOCK); br = np.floor_divide(g['r'].astype(np.int64), BLOCK)
-        bk = (bq + 32768) * 65536 + (br + 32768); oo = np.argsort(bk, kind='stable'); s2 = np.flatnonzero(np.r_[True, bk[oo][1:] != bk[oo][:-1]]); e2 = np.r_[s2[1:], len(g)]
-        jobs = [((int(bq[oo[a]]), int(br[oo[a]])), [(int(i), int(g['q'][i]), int(g['r'][i]), int(g['rep_ref'][i])) for i in oo[a:b]], out, stores, f'L{L}')
-                for a, b in zip(s2, e2)]
+        for px in ATLAS_PX:
+            shutil.rmtree(out / 'atlas' / str(px) / f'L{L}', ignore_errors=True)
+        n_pages = (len(g) + 255) // 256
+        jobs = [(p, [(i - p * 256, int(g['rep_ref'][i])) for i in range(p * 256, min(len(g), (p + 1) * 256))], out, stores, f'L{L}') for p in range(n_pages)]
         with get_context('fork').Pool(workers) as pool:
-            for _ in pool.imap_unordered(_block_job, jobs, chunksize=4):
+            for _ in pool.imap_unordered(_page_job, jobs, chunksize=4):
                 pass
-        info.append(dict(level=L, records=int(len(g)), blocks=sorted({(int(a), int(b)) for a, b in zip(bq, br)}), file=f'lod{L}.bin',
-                         atlas=f'atlas/{{px}}/L{L}/{{bq}}_{{br}}.webp'))
-        log(f'lod {L}: {len(g):,} groups, {len(jobs)} blocks')
+        shared = int(len(g) - len(np.unique(np.c_[g['q'], g['r']], axis=0)))
+        info.append(dict(level=L, records=int(len(g)), pages=int(n_pages), file=f'lod{L}.bin', atlas=f'atlas/{{px}}/L{L}/p{{page}}.webp',
+                         addressing='page = i // 256, slot = i % 256, column = slot % 16, row = slot // 16', coarse_hexagons_shared_by_clusters=shared))
+        log(f'lod {L}: {len(g):,} groups, {n_pages} pages, {shared} coarse hexagons shared')
     return info
 
 

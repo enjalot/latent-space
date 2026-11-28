@@ -47,6 +47,16 @@ def hex_round(xy):
     return q.astype(np.int64), r.astype(np.int64)
 
 
+def coarse(q, r, L):
+    """Level-L coarse hexagon of axial (q, r): cube rounding of (q / 2^L, r / 2^L), ties half up (the page's rule)."""
+    sc = float(1 << L); x = np.asarray(q, np.float64) / sc; z = np.asarray(r, np.float64) / sc; y = -x - z
+    rx, ry, rz = np.floor(x + 0.5), np.floor(y + 0.5), np.floor(z + 0.5)
+    dx, dy, dz = np.abs(rx - x), np.abs(ry - y), np.abs(rz - z)
+    a = (dx > dy) & (dx > dz); b = ~a & (dy > dz)
+    rx = np.where(a, -ry - rz, rx); ry = np.where(b, -rx - rz, ry); rz = np.where(~a & ~b, -rx - ry, rz)
+    return rx.astype(np.int64), rz.astype(np.int64)
+
+
 def hex_dist(q1, r1, q2, r2):
     dq = q1 - q2; dr = r1 - r2; return (np.abs(dq) + np.abs(dr) + np.abs(dq + dr)) // 2
 

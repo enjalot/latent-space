@@ -91,7 +91,7 @@ def layout_measures(layout):
              hexagons_across=int(round(w / S3())), hexagons_down=int(round(h / 1.5)), land_share_of_bbox=round(float(len(c) * H.A_HEX / (w * h)), 4),
              pictures_per_cell=dict(median=float(np.median(cnt)), p05=float(np.percentile(cnt, 5)), p95=float(np.percentile(cnt, 95)), max=int(cnt.max()), min=int(cnt.min())),
              territory_cells=dict(min=int(ncl.min()), median=float(np.median(ncl)), max=int(ncl.max())), **chk)
-    if layout == 'place':
+    if layout in ('place', 'leaf'):
         t = np.hypot(*(H.hex_center(W['tq'], W['tr']) - H.hex_center(W['tq0'], W['tr0'])).T) / R
         m['spacing_push_beyond_uniform_expansion_radii'] = dict(median=round(float(np.median(t)), 2), p95=round(float(np.percentile(t, 95)), 2), max=round(float(t.max()), 2))
     log(layout, json.dumps(m)); return m
@@ -102,5 +102,5 @@ def S3():
 
 
 if __name__ == '__main__':
-    v = {L: verify(L) for L in ('place', 'even')}; (STUDY / 'hex-verify.json').write_text(json.dumps(v, indent=1)); log(json.dumps(v))
-    ms = {L: layout_measures(L) for L in ('place', 'even')}; (STUDY / 'hex-measure.json').write_text(json.dumps(ms, indent=1))
+    v = {L: verify(L) for L in ('place', 'even', 'leaf')}; (STUDY / 'hex-verify.json').write_text(json.dumps(v, indent=1)); log(json.dumps(v))
+    ms = {L: layout_measures(L) for L in ('place', 'even', 'leaf')}; (STUDY / 'hex-measure.json').write_text(json.dumps(ms, indent=1))

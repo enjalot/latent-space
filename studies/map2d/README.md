@@ -160,3 +160,51 @@ change base cells), and convergence. The disc separation hit its 2,000-iteration
 rule still guaranteed water, and no territory got stuck. Near-novel docks still had 65% free hexagons within 3 radii
 (median). Each later arrival uses up water near popular docks, so moves grow and territories end up further from
 their neighbours. Only one update round was run, so that is not measured. Not done: the per-cluster UMAP arm (step 4).
+
+### Third layout `leaf`, exact lod rule, family names (2026-11-28, later)
+
+**leaf** (`monet-leaf-base`, `monet-leaf-surgery-r6`): one hexagon per 2^18 fine centroid that has rows (262,104; 40
+centroids have none). count = the centroid's mass: median 64, p95 159, largest 618; 7 centroids hold over 500, left as
+they are. Per cluster, a compact connected patch of exactly as many hexagons, grown nearest-first around the centroids'
+round 1 positions; centroids assigned to its hexagons minimising squared displacement (`linear_sum_assignment`).
+Centroids moved median 4.2, p95 12.3, max 39 hexagons to their sites. Grid scale S = 3,500, picked on 150 random
+clusters: S = 2,500 / 3,500 / 5,000 / 7,000 / 10,000 gives a median site move of 0.38 / 0.34 / 0.35 / 0.56 / 1.00 patch
+radii. Patches are spaced as in `place`. Members in a cell are in Morton order of their round 1 positions around the
+centroid.
+
+| measure (19.3M base; 1,536 queries) | place | even | leaf |
+| --- | --- | --- | --- |
+| cells | 193,616 | 303,061 | 262,104 |
+| pictures per cell median / p95 / max | 41 / 394 / 12,214 | 64 / 64 / 64 | 64 / 159 / 618 |
+| cells holding one picture | 40% | 0 | p05 = 21 pictures |
+| cluster's 5 nearest clusters kept | 89.2% | 88.9% | 86.0% |
+| displacement after similarity fit, cluster radii median / p95 | 0.33 / 1.17 | 0.29 / 1.34 | 0.50 / 1.88 |
+| same-or-adjacent hexagon, 15 / 100 | 59.9 / 48.7 | 45.0 / 31.1 | 52.1 / 38.5 |
+| round 1 read the same way (as many occupied hexagons) | 59.9 / 48.8 | 57.6 / 45.8 | 58.3 / 46.6 |
+| hexagons across × down | 1,387 × 1,576 | 1,868 × 2,114 | 1,873 × 2,149 |
+| land share of bounding box | 8.9% | 7.7% | 6.5% |
+| territory cells min / median / max | 24 / 95 / 281 | 5 / 134 / 719 | 6 / 120 / 556 |
+| not one patch / touching pairs | 0 / 0 | 0 / 0 | 0 / 0 |
+| cells with at most one own neighbour | 0.16% | 0 | 0.07% |
+| spacing push beyond uniform expansion, radii median / p95 / max | 0 / 0.66 / 5.1 | – | 0 / 1.69 / 4.7 |
+
+Leaf costs 6–8 points of neighbour keeping (between `place` and `even`): the patch packs a cluster's centroids tighter
+than they sat.
+
+**leaf surgery:** the round 6 run's 10,902 new centroids are 10,902 new cells. All belong to the 81 new clusters, so
+no new centroid had to take a base cluster's shore. New cell mass: median 69, p95 153, max 1,836; 43 are over 500.
+63,953 joined arrivals add to 16,754 existing cells: gain median 1, p95 13, max 593; the fullest base cell went from
+618 to 717. New clusters moved from their dock median 0, p95 6.6, max 17 radii (bl250k 2.8, prelinger 9.6, islands 0).
+Base cells are byte-identical apart from count, flags, arrival share and (45 cells) dominant collection, and their base
+members come first in the same order (`hex-verify.json`).
+
+**lod rule.** Coarse hexagon = cube rounding of (q / 2^L, r / 2^L) with ties half up; the code is in
+CONTRACT-CHANGES ("lod rule made exact"). numpy's round-half-to-even was the source of the 732 mismatches. Sheets are
+now addressed by record index (page = i // 256, slot = i % 256), so every (coarse hexagon, cluster) pair has its own
+slot. Rebuilt for all seven bundles (fixture, place, even, leaf). Coarse hexagons shared by two clusters still occur by
+design (e.g. place-base L3: 3,149), each with its own record and slot.
+
+**Family names:** qwen2.5 7b (local ollama on 127.0.0.1), from the 20 largest member cluster names. One-word or repeated
+answers get the family's most distinctive member word added (plain word counts). All 45 are distinct. Applied to every
+bundle; far-novel island families keep their collection names. Record in `hex-family-names.json`. Quality is
+uneven (for example "Pet & Pets", "Product Photos").
