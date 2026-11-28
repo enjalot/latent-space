@@ -19,7 +19,7 @@ export function createFar(B, R, O, opts = {}) {
     const t = { z, x, y, state: 'loading', used: frame, ctrl: new AbortController() }; tiles.set(k, t); inflight++;
     const get = d => fetchBitmap(`${base}${d}/${z}/${x}_${y}.webp`, 'far', t.ctrl.signal);
     // baked-2: far-meta carries collection, count and share; far-add is only needed for its new-cluster flag ("Only new regions")
-    Promise.all([get('far'), !f.meta || F.needFlags ? get('far-add').catch(() => null) : null, f.meta ? get('far-meta').catch(() => null) : null])
+    Promise.all([get('far'), !f.meta || F.needFlags ? get('far-add').catch(() => null) : null, f.meta ? get(f.meta3 ? 'far-meta3' : 'far-meta').catch(() => null) : null])
       .then(([a, b, c]) => { if (!a) { t.state = 'none'; return; } t.tex = R.tileTex(a, false); t.add = b ? R.tileTex(b, true) : null; t.meta = c ? R.tileTex(c, true) : null; a.close?.(); b?.close?.(); c?.close?.(); t.state = 'ready'; F.stats.tiles++; })
       .catch(e => { if (e.name === 'AbortError') tiles.delete(k); else t.state = 'none'; })
       .finally(() => { inflight--; F.onChange(); });
@@ -50,7 +50,7 @@ export function createFar(B, R, O, opts = {}) {
   /** draw ready tiles in view, coarse first so finer ones cover them */
   F.draw = (v, o) => {
     const list = [...tiles.values()].filter(t => t.state === 'ready' && t.z <= F.zt).sort((a, b) => a.z - b.z);
-    for (const t of list) { const r = rect(t.z, t.x, t.y); if (r[0] > v.x1 || r[2] < v.x0 || r[1] > v.y1 || r[3] < v.y0) continue; t.used = frame; if (t.meta) R.farTile(t.tex, t.meta, r, { ...o, addFormat: 2 }, t.add); else R.farTile(t.tex, t.add, r, { ...o, addFormat: 1 }); }
+    for (const t of list) { const r = rect(t.z, t.x, t.y); if (r[0] > v.x1 || r[2] < v.x0 || r[1] > v.y1 || r[3] < v.y0) continue; t.used = frame; if (t.meta) R.farTile(t.tex, t.meta, r, { ...o, addFormat: f.meta3 ? 3 : 2 }, t.add); else R.farTile(t.tex, t.add, r, { ...o, addFormat: 1 }); }
   };
   F.pending = () => inflight;
   F.dispose = () => { for (const t of tiles.values()) { t.ctrl?.abort(); R.dropTex(t.tex); R.dropTex(t.add); } R.dropLines(F.lines?.cluster); R.dropLines(F.lines?.family); };

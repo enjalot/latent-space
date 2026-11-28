@@ -44,7 +44,7 @@ const hexW = () => SQ3 * cam.k;                       // a hexagon's width on sc
 const sideBar = () => (W > 900 ? 330 : 0);
 function fitBox([x0, y0, x1, y1], pad = 1.25) {
   // the clear area: below the HUD (~70 px), above the phone's bottom controls (~130 px), right of the desktop options box
-  const top = 70, bottom = phone || W <= 760 ? 130 : 20, w = W - sideBar() - 40, h = H - top - bottom - 20;
+  const top = 70, bottom = phone || W <= 760 ? 64 : 20, w = W - sideBar() - 40, h = H - top - bottom - 20;
   const k = Math.min(w / ((x1 - x0) * pad), h / ((y1 - y0) * pad));
   return { cx: (x0 + x1) / 2 - sideBar() / 2 / k, cy: (y0 + y1) / 2 - (top - bottom) / 2 / k, k };
 }
@@ -267,7 +267,7 @@ function drawOverlay(v, w, vis) {
       l.lines.forEach((t, i) => { const T = t.toUpperCase(); ctx.lineWidth = 5; ctx.strokeStyle = `rgba(8,11,14,${0.9 * a})`; ctx.strokeText(T, x, y0 + i * lh); ctx.fillStyle = `rgba(246,236,206,${a})`; ctx.fillText(T, x, y0 + i * lh); });
       ctx.letterSpacing = '0px'; continue;
     }
-    const c = B.byId.get(l.id), weak = !!c?.rec && (c.name_overlap ?? 1) < 0.5;
+    const c = B.byId.get(l.id), weak = c?.rec ? (c.name_overlap ?? 1) < 0.5 : !!c?.weak;     // baked-3 startup carries the flag
     ctx.font = `${weak ? 'italic ' : ''}600 13px system-ui, sans-serif`;
     if (busy) { ctx.fillStyle = `rgba(16,18,20,${0.78 * a})`; roundRect(x - l.w / 2, y - l.h / 2, l.w, l.h, 5); ctx.fill(); }
     const fill = (B.hasArrivals && state.mode && c?.state === 'new') ? `rgba(240,194,90,${a})` : `rgba(244,240,230,${a * (weak ? 0.88 : 1)})`;
@@ -316,7 +316,7 @@ function hud(v, w) {
   $('h-fam').textContent = f ? f.name : (zoomedOut ? 'The whole map' : 'Open sea'); $('h-fam').dataset.fit = f ? `f${f.id}` : 'home';
   $('h-fam-n').textContent = f ? `${many(f.n_clusters, 'region')} · ${about(f.n)} pictures` : zoomedOut ? `${fmt(B.clusters.length)} regions · ${about(B.manifest.n_rows)} pictures` : 'no region here · click for the whole map';
   $('h-sep').style.visibility = cl ? 'visible' : 'hidden';
-  $('h-clu').textContent = cl ? cl.name : ''; $('h-clu').classList.toggle('weak', !!cl && (cl.name_overlap ?? 1) < 0.5); $('h-clu').dataset.fit = cl ? `c${cl.id}` : '';
+  $('h-clu').textContent = cl ? cl.name : ''; $('h-clu').classList.toggle('weak', !!cl && (cl.rec || cl.weak === undefined ? (cl.name_overlap ?? 1) < 0.5 : cl.weak)); $('h-clu').dataset.fit = cl ? `c${cl.id}` : '';
   $('h-clu-n').textContent = cl ? `${many(cl.n_cells, 'cell')} · ${about(cl.n)} pictures` : '';
   // ladder
   const els = $('ladder').children, last = R2.length - 1;
@@ -377,11 +377,14 @@ function buildControls() {
     li.querySelector('label').onclick = () => { cb.checked = !cb.checked; cb.onchange(); };
     li.querySelector('button').onclick = () => {
       hideHint();
-      const share = k => (k.collection_mix ? k.collection_mix[c.key] || 0 : k.collection === c.id ? k.n : 0);       // baked-2 startup: dominant collection only
-      const places = B.clusters.filter(k => share(k) >= Math.max(20, 0.005 * c.n)).sort((a, b) => share(b) - share(a));
+      // baked-3: the top places by share from startup.json; otherwise from full records
+      const top = B.find?.[c.key], frac = new Map((top || []).map(([id, f]) => [id, f]));
+      const share = k => (frac.size ? Math.round((frac.get(k.id) || 0) * c.n) : k.collection_mix ? k.collection_mix[c.key] || 0 : 0);
+      const places = top ? top.filter(([, f]) => f * c.n >= Math.max(20, 0.005 * c.n)).map(([id]) => B.byId.get(id)).filter(Boolean)
+        : B.clusters.filter(k => share(k) >= Math.max(20, 0.005 * c.n)).sort((a, b) => share(b) - share(a));
       if (!places.length) { toast(`No region holds ${c.name}`); return; }
       const i = ((jumpAt.get(c.key) ?? -1) + 1) % places.length, k = places[i]; jumpAt.set(c.key, i);
-      flyTo(fitBox(k.box, 1.8), 800); toast(`${c.name}: place ${i + 1} of ${places.length} · ${k.collection_mix ? fmt(share(k)) + ' of its ' + fmt(c.n) + ' pictures' : 'a region of ' + fmt(k.n) + ' pictures'} · ${k.name}`);
+      flyTo(fitBox(k.box, 1.8), 800); toast(`${c.name}: place ${i + 1} of ${places.length} · ${fmt(share(k))} of its ${fmt(c.n)} pictures · ${k.name}`);
     };
     ul.append(li);
   }

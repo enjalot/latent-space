@@ -111,6 +111,18 @@ void main(){
   uint fl = uint(m.g * 255. + .5), coll = uint(m.b * 255. + .5); float lit = 1.;
   float hasCount = 1.;
   if (uAddFmt == 1) { fl = (m.g > .5 ? 2u : 0u) | (m.b > .5 ? 1u : 0u); coll = 0u; hasCount = 0.; }   // baked-1: G new cluster, B holds arrivals, A land
+  if (uAddFmt == 3) {     // baked-3 far-meta3 at half resolution: collection id nearest (land texels only), count and share
+    ivec2 ts = textureSize(uAdd, 0); vec2 p = vUv * vec2(ts) - .5; ivec2 i0 = ivec2(floor(p)); vec2 fr = p - vec2(i0);
+    float wsum = 0., g = 0., b = 0., best = -1.; uint cid = 0u;
+    for (int k = 0; k < 4; k++) {        // bilinear over land texels only, so coasts do not fade into the water's zeros
+      ivec2 o = ivec2(k & 1, k >> 1); vec4 t = texelFetch(uAdd, clamp(i0 + o, ivec2(0), ts - 1), 0);
+      float wb = (o.x == 1 ? fr.x : 1. - fr.x) * (o.y == 1 ? fr.y : 1. - fr.y), land = step(.1, t.a);
+      g += t.g * wb * land; b += t.b * wb * land; wsum += wb * land;
+      if (land > 0. && wb > best) { best = wb; cid = uint(t.r * 255. + .5); }
+    }
+    vec4 f2 = texelFetch(uFlag, ivec2(vUv * vec2(textureSize(uFlag, 0))), 0);
+    coll = cid; fl = f2.g > .5 ? 2u : 0u; m = wsum > 0. ? vec4(b / wsum, 0., 0., g / wsum) : vec4(0.);
+  }
   if (uAddFmt == 2) {     // baked-2 far-meta: R collection, G log count, B arrival share; flags from far-add (G new cluster)
     vec4 f2 = texelFetch(uFlag, ivec2(vUv * vec2(textureSize(uFlag, 0))), 0);
     coll = uint(m.r * 255. + .5); fl = f2.g > .5 ? 2u : 0u; m = vec4(m.b, 0., 0., m.g);

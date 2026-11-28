@@ -66,7 +66,7 @@ export const fetchMaybeGz = getMaybeGz;
 
 const B0 = {};
 export async function openBundle(name) {
-  B0.recordAt = null; B0.recordFile = null;
+  B0.recordAt = null; B0.recordFile = null; B0.find = null;
   const base = `${DATA_ROOT}${name}/`;
   const manifest = await getJSON(base + 'manifest.json', 'manifest');
   if (manifest.format !== 'hexmap-1') throw new Error(`${name}: format ${manifest.format}, not hexmap-1`);
@@ -88,8 +88,8 @@ export async function openBundle(name) {
       const centre = new Map(fits.clusters.map(c => [c.id, c.centre]));
       const STATE = ['base', 'joined', 'new'];
       clusters = Array.from({ length: startup.n_clusters }, (_, k) => ({ id: k, family: startup.family[k], n: startup.n[k], n_cells: startup.n_cells[k],
-        state: STATE[startup.state[k]], collection: startup.collection[k], name: names.get(k) || `region ${k}`, label: centre.get(k), rec: null }));
-      families = startup.families;
+        state: STATE[startup.state[k]], collection: startup.collection[k], weak: startup.weak_name ? !!startup.weak_name[k] : undefined, name: names.get(k) || `region ${k}`, label: centre.get(k), rec: null }));
+      families = startup.families; B0.find = startup.find || null;
       B0.recordAt = startup.record_offsets; B0.recordFile = base + 'baked/' + startup.record;
     }
     // normalise the pipeline's baked-1 files (CONTRACT-CHANGES.md "baked-1") into what the page reads
@@ -111,7 +111,7 @@ export async function openBundle(name) {
     // count on the log scale needs a high percentile; baked-1 does not carry one (requested): p95 x 2.2, capped at the max
     const st = manifest.cells_per_picture_stats || {};
     bk.count_p995 = bk.far.meta?.count_p995 || bk.count_p995 || Math.min(st.max || 64, (st.p95 || 64) * 2.2);
-    bk.farGeom.meta = !!bk.far.meta;
+    bk.farGeom.meta = !!bk.far.meta; bk.farGeom.meta3 = !!bk.meta3;
     const n = manifest.n_cells;
     C = { n, sparse: true, q: new Int16Array(n), r: new Int16Array(n), cluster: new Uint16Array(n), count: new Uint16Array(n),
       x: new Float32Array(n), y: new Float32Array(n), have: new Uint8Array(n), land: fits.land };
@@ -187,6 +187,7 @@ export async function openBundle(name) {
   };
   /** one cell's record from cells.bin by range (for the book stepping into a block that is not loaded) */
   /** a cluster's full record (baked-2: one gzip member each in clusters.rec.gzm), merged into B.byId's object once */
+  B.find = B0.find || null;
   const recs = new Map(), recAt = B0.recordAt, recFile = B0.recordFile;
   B.record = id => {
     const c = byId.get(id); if (!c || !recAt) return Promise.resolve(c);
