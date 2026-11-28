@@ -134,3 +134,29 @@ Same `hexmap-1` records and files; nothing removed or moved. The 20M bundles are
    and `commercial_ok`. `manifest.title` added ("MONET 103.6M ...").
 5. **`clusters[k].name_from`** (id of the 3D 104M world cluster the name came from) as round 1; new clusters are named
    from their collection's own labels (no model, no API).
+
+## 2026-11-28 — viewer: requests for `baked` (before the bake is final)
+
+1. **`far-add` needs four channels, not two**, so every far-view mode matches the cells exactly at the crossover:
+   R = arrival share (0–255, as `cells.bin`), G = flags (bit 1 = new cluster, bit 0 = holds arrivals, as `cells.bin`),
+   B = dominant collection id (needed for the per-collection switches; two channels cannot serve them),
+   A = count on the page's log scale: `round(255 * ln(max(1, count)) / ln(max(2, P)))`, P = 99.5th percentile of
+   `count` over all cells (also write P as `manifest.baked.count_p995`, the page uses it for cells too).
+   The page samples `far-add` with nearest filtering, so values must not be blended across cells (no antialiasing in
+   that pyramid; antialias the colour pyramid only if you like).
+2. **Far tile geometry in the manifest:** `manifest.baked.far = {origin: [x0, y0], side, tile_px, levels: [z...],
+   tiles: {z: [[x, y], ...]}}`: tile (z, x, y) covers map units `[x0 + x*side/2^z, +side/2^z)` × same for y. Tiles
+   with no land listed, so the page never asks for a missing one.
+3. **Labels:** please put `z_min`/`z_max` in `log2(CSS px per map unit)` (the page's hash `z`; hexagon width on screen
+   = `sqrt(3) * 2^z`), a `size` (px) per label the page draws at, `kind` (`family` | `cluster`), `id`, `text`, `x, y`,
+   `w, h` (box at `size`), and `set` (`desktop` 1280×800 | `phone` 390×844).
+4. **Blocks:** in `blocks.json` per block please give byte ranges by name: `cells: [a, b]`, `idx: [a, b]`,
+   `bc: [a, b]` (cluster borders), `bf: [a, b]` (family borders). Borders as plain f32 segment lists
+   `x0, y0, x1, y1` per segment are enough for the page (it draws each segment as a screen-width quad with square
+   caps, which joins cleanly at hexagon corners); if you ship polylines with joint flags, say the record layout and the
+   page will read it.
+5. **`locate.bin`:** per block in `blocks.json` order, a 16×16 grid of u16 cluster ids over the block's (q, r) square
+   (0xFFFF = water), and `fits.json` = `{clusters: {id: [x0, y0, x1, y1]}, families: {id: [...]}, land: [...]}`.
+
+The viewer's own synthetic baker (`proto/hexmap/tools/bake_synth.py`) writes exactly this, so the page is built
+against it; where the pipeline's files differ, CONTRACT-CHANGES / the bundle README win and the page follows.
