@@ -225,7 +225,8 @@ function frame(now) {
   const cRuns = runs ? vis.map(c => G.clusterRange.get(c.id)).filter(Boolean) : null;
   // far: thin dark-ish region lines so the land's colour leads; families a little heavier and lighter
   R.lines(clusterLines, cRuns, w < 8 ? 0.7 : w < 30 ? 1.1 : 1.5, w < 6 ? [0.05, 0.07, 0.08, 0.55 * ca] : [0.88, 0.85, 0.77, 0.8 * ca]);
-  R.lines(familyLines, null, w < 3 ? 0.9 : 1.4, [0.86, 0.83, 0.74, (w < 3 ? 0.3 : 0.6) * famA]);
+  const famLineA = Math.min(1, Math.max(0, (w - 1.5) / 1.5)) * famA;     // none at the world rung: there the land colour leads
+  R.lines(familyLines, null, 1.2, [0.86, 0.83, 0.74, 0.55 * famLineA]);
   for (const p of N.pictureDraw(R, litOf)) if (p.n) R.images(p.tex, p.data, p.n);
   drawOverlay(v, w, vis);
   hud(v, w);
@@ -395,7 +396,7 @@ async function buildSwitches() {
     g.hidden = opts.length < 2;
     for (const [val, name] of opts) {
       const b = document.createElement('button'); b.textContent = labels[val]; b.classList.toggle('on', name === B.name);
-      b.onclick = () => { if (name !== B.name) switchTo(name, field === 'layout'); }; seg.append(b);
+      b.onclick = () => { if (name !== B.name) return switchTo(name, field === 'layout').catch(e => { console.error('switch', e); toast('Could not open that map: ' + e.message); }); }; seg.append(b);
     }
   }
 }
