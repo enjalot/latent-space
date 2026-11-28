@@ -8,9 +8,9 @@ import { createNear } from './near.js';
 import { createPreview } from './preview.js';
 import { createBook } from './book.js';
 
-const LAYOUTS = { place: 'Where things are', even: 'Even cells' };
+const LAYOUTS = { place: 'Where things are', even: 'Even cells', leaf: 'Small groups' };
 const VERSIONS = { base: 'Original', 'surgery-r6': 'After the additions' };
-const parseName = n => { const m = /^monet-(place|even)-(base|surgery-r6)$/.exec(n); return m ? { layout: m[1], version: m[2] } : null; };
+const parseName = n => { const m = /^monet-(place|even|leaf)-(base|surgery-r6)$/.exec(n); return m ? { layout: m[1], version: m[2] } : null; };
 const nameOf = (layout, version) => `monet-${layout}-${version}`;
 const DEFAULTS = ['monet-place-surgery-r6', 'monet-place-base', 'monet-even-surgery-r6', 'monet-even-base', 'fixture', 'viewer-synth'];
 const OPEN_MAX = 91;           // a cell opens into its own pictures on the map up to this many; bigger ones open as a book
@@ -40,11 +40,12 @@ addEventListener('resize', resize); resize();
 const hexW = () => SQ3 * cam.k;                       // a hexagon's width on screen, CSS px
 const sideBar = () => (W > 900 ? 330 : 0);
 function fitBox([x0, y0, x1, y1], pad = 1.25) {
-  const w = W - sideBar() - 40, h = H - (phone ? 150 : 120);
+  // the clear area: below the HUD (~70 px), above the phone's bottom controls (~130 px), right of the desktop options box
+  const top = 70, bottom = phone || W <= 760 ? 130 : 20, w = W - sideBar() - 40, h = H - top - bottom - 20;
   const k = Math.min(w / ((x1 - x0) * pad), h / ((y1 - y0) * pad));
-  return { cx: (x0 + x1) / 2 - sideBar() / 2 / k, cy: (y0 + y1) / 2 - (phone ? 10 : 0) / k, k };
+  return { cx: (x0 + x1) / 2 - sideBar() / 2 / k, cy: (y0 + y1) / 2 - (top - bottom) / 2 / k, k };
 }
-const homeView = () => fitBox(B.manifest.bounds, 1.05);
+const homeView = () => fitBox(B.cells.land, 1.04);            // fit the land, not the bounding box
 const kMin = () => homeView().k * 0.6;
 const kMax = () => (W > 0 ? Math.max(360, Math.min(W, H) * 0.9) / SQ3 : 300);
 const clampCam = () => { cam.k = Math.min(kMax(), Math.max(kMin(), cam.k)); const b = B.manifest.bounds; cam.cx = Math.min(b[2], Math.max(b[0], cam.cx)); cam.cy = Math.min(b[3], Math.max(b[1], cam.cy)); };
@@ -192,12 +193,18 @@ function frame(now) {
   if (A < 0) { A = 0; t = 0; }
   const farFade = Math.min(1, Math.max(0, (Lf - (maxL + 0.4)) / 0.5));     // beyond the coarsest preview: flat colours
   let want = N.update(v, w);
-  if (PV && A <= maxL + 1) want += PV.update([A, A + 1].filter(L => L >= 1 && L <= maxL), vis.slice().sort((a, b) => ((a.box[0] + a.box[2]) / 2 - v.cx) ** 2 + ((a.box[1] + a.box[3]) / 2 - v.cy) ** 2 - (((b.box[0] + b.box[2]) / 2 - v.cx) ** 2 + ((b.box[1] + b.box[3]) / 2 - v.cy) ** 2)));
+  if (PV && A <= maxL + 1) want += PV.update((t > 0.02 ? [A, A + 1] : [A]).filter(L => L >= 1 && L <= maxL), vis.slice().sort((a, b) => ((a.box[0] + a.box[2]) / 2 - v.cx) ** 2 + ((a.box[1] + a.box[3]) / 2 - v.cy) ** 2 - (((b.box[0] + b.box[2]) / 2 - v.cx) ** 2 + ((b.box[1] + b.box[3]) / 2 - v.cy) ** 2)));
   M.lastWant = want;
   R.begin(cam);
   const mode = B.hasArrivals ? state.mode : 0, on = onMask();
-  const base = { mode, on, dim: DIM, density: w >= 30 ? state.glow : 0, landCol: LAND, glow: [0.95, 0.72, 0.38], t32: N.arrays[32], t96: N.arrays[96], tl: PV?.tex };
-  R.hexes(landSet, null, { land: true, landCol: LAND });
+  // count as brightness at far and preview levels when the glow shows count (cells carry it in the ring instead)
+  // far: full range; previews: gentler, so a continent stays filled; cells: the ring carries it
+  const countLit = state.glow === 1 ? (w < 6 ? 0.6 : w < 30 ? 0.45 : 0.25) : 0;
+  const base = { mode, on, dim: DIM, countLit, density: w >= 30 ? state.glow : 0, landCol: LAND, glow: [0.95, 0.72, 0.38], t32: N.arrays[32], t96: N.arrays[96], tl: PV?.tex };
+  const minPx = 1.6;
+  // countries (family land with a coast) only while zoomed out; nearer, the borders hug each territory's own cells
+  const famA = 1 - Math.min(1, Math.max(0, (w - 4) / 5));
+  if (famA > 0.01) R.hexes(landSet, null, { land: true, landCol: LAND, minPx: w < 3 ? minPx * 0.8 : 0, alpha: famA });
   const inset = w < 30 ? 1 : 1 - Math.min(0.12 * Math.min(1, (w - 30) / 30), 5 / cam.k);     // the ring between cells: at most ~5 px
   const open = []; for (const i of N.openedReady()) open.push(B.cells.q[i], B.cells.r[i]);
   const lodOf = L => { const l = PV?.level(L); return l ? { thumb: 3, lod: l.buf, lodScale: l.f } : { thumb: 0 }; };
@@ -205,19 +212,20 @@ function frame(now) {
     if (L === 0) R.hexes(cellSet, runs, { ...base, inset, thumb: w >= 46 ? 2 : w >= 14 ? 1 : 0, alpha, open });
     else R.hexes(cellSet, runs, { ...base, inset: 1, ...lodOf(L), alpha });
   };
-  if (farFade >= 1 || !PV?.levels.length) R.hexes(cellSet, runs, { ...base, inset: w < 30 ? 1 : inset, thumb: 0 });
+  if (farFade >= 1 || !PV?.levels.length) R.hexes(cellSet, runs, { ...base, inset: w < 30 ? 1 : inset, thumb: 0, minPx });
   else {
     const a0 = Math.min(A, maxL);
     drawLevel(a0, 1);
     if (t > 0.001 && A + 1 <= maxL) drawLevel(A + 1, t);
-    if (farFade > 0) R.hexes(cellSet, runs, { ...base, inset: 1, thumb: 0, alpha: farFade });
+    if (farFade > 0) R.hexes(cellSet, runs, { ...base, inset: 1, thumb: 0, alpha: farFade, minPx });
   }
   M.level = { Lf: +Lf.toFixed(2), A, t: +t.toFixed(2), w: +w.toFixed(1) };
   // borders: cluster edges fade in once hexagons are a couple of pixels; family edges always
   const ca = Math.min(1, Math.max(0, (w - 1.2) / 2.5));
   const cRuns = runs ? vis.map(c => G.clusterRange.get(c.id)).filter(Boolean) : null;
-  R.lines(clusterLines, cRuns, w < 30 ? 1.1 : 1.4, [0.86, 0.83, 0.76, 0.8 * ca]);
-  R.lines(familyLines, null, w < 3 ? 1.6 : 2.4, [0.93, 0.88, 0.76, 0.95]);
+  // far: thin dark-ish region lines so the land's colour leads; families a little heavier and lighter
+  R.lines(clusterLines, cRuns, w < 8 ? 0.7 : w < 30 ? 1.1 : 1.5, w < 6 ? [0.05, 0.07, 0.08, 0.55 * ca] : [0.88, 0.85, 0.77, 0.8 * ca]);
+  R.lines(familyLines, null, w < 3 ? 0.9 : 1.4, [0.86, 0.83, 0.74, (w < 3 ? 0.3 : 0.6) * famA]);
   for (const p of N.pictureDraw(R, litOf)) if (p.n) R.images(p.tex, p.data, p.n);
   drawOverlay(v, w, vis);
   hud(v, w);
@@ -258,14 +266,15 @@ function drawOverlay(v, w, vis) {
     const a = Math.min(1, (bw - 70) / 60) * (1 - Math.min(1, Math.max(0, (w - 4) / 6))) * (1 - Math.min(1, Math.max(0, (bw - W * 1.4) / W)));
     if (a < 0.05) continue;
     const x = sx(f.label[0]), y = sy(f.label[1]); if (x < -100 || x > W + 100 || y < -30 || y > H + 30) continue;
-    const px = Math.max(11, Math.min(22, bw / 14)), text = f.name.toUpperCase();
+    const px = Math.max(12, Math.min(20, bw / 14)), text = f.name.toUpperCase();
     ctx.font = `600 ${px}px Georgia, 'Times New Roman', serif`;
-    ctx.letterSpacing = `${(px * 0.18).toFixed(1)}px`;
+    ctx.letterSpacing = `${(px * 0.12).toFixed(1)}px`;
     const tw = ctx.measureText(text).width, box = [x - tw / 2, y - px * 0.7, x + tw / 2, y + px * 0.7];
-    if (hit(box)) { ctx.letterSpacing = '0px'; continue; }
+    const L0 = sideBar() + 8, R0 = W - (W > 900 ? 190 : 8);   // keep clear of the options box and the ladder
+    if (hit(box) || box[0] < L0 || box[2] > R0 || box[1] < 70 || box[3] > H - 30) { ctx.letterSpacing = '0px'; continue; }
     placed.push(box);
-    ctx.lineWidth = 4; ctx.strokeStyle = `rgba(10,14,17,${0.8 * a})`; ctx.strokeText(text, x, y);
-    ctx.fillStyle = `rgba(236,226,198,${0.92 * a})`; ctx.fillText(text, x, y); ctx.letterSpacing = '0px';
+    ctx.lineWidth = 5; ctx.strokeStyle = `rgba(8,11,14,${0.9 * a})`; ctx.strokeText(text, x, y);
+    ctx.fillStyle = `rgba(246,236,206,${a})`; ctx.fillText(text, x, y); ctx.letterSpacing = '0px';
   }
   M.namesShown = nNames;
   // the cell under the pointer (desktop) or the book's cell: a hexagon outline
@@ -406,7 +415,7 @@ async function load(name) {
   N = createNear(B, R, cellSet, phone ? { layers32: 32, layers96: 6, pages: 2, inflight: 3, thumbInflight: 8 } : {});
   N.geom = G; N.onChange = () => { dirty = true; };
   PV = null;
-  B.loadLods().then(() => { if (B !== nb) return; PV = createPreview(B, R, O, { layers: phone ? 8 : 16 }); PV.onChange = () => { dirty = true; }; dirty = true; M.lodAt = performance.now(); }).catch(e => console.warn('lod', e.message));
+  B.loadLods().then(() => { if (B !== nb) return; PV = createPreview(B, R, O, { layers: phone ? 10 : 24 }); PV.onChange = () => { dirty = true; }; dirty = true; M.lodAt = performance.now(); }).catch(e => console.warn('lod', e.message));
   buildControls(); buildSwitches(); buildLadder(); hudKey = ''; dirty = true;
 }
 /** switch bundles; a layout switch keeps the cluster the view was centred on (coordinates differ), a version switch keeps x, y */

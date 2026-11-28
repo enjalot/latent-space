@@ -34,7 +34,7 @@ export function createNear(B, R, set, opts = {}) {
       let layer = free[px].pop();
       if (layer === undefined) {      // evict the least recently wanted sheet of this size
         let victim = null; for (const [k, t] of sheets[px]) if (t.state === 'ready' && t.used < frame && (!victim || t.used < victim[1].used)) victim = [k, t];
-        if (!victim) { bm.close?.(); sheets[px].delete(key); return; }
+        if (!victim) { bm.close?.(); s.state = 'full'; return; }
         layer = victim[1].layer; setLayer(px, victim[0], -1); sheets[px].delete(victim[0]);
       }
       R.putSheet(arrays[px], layer, bm); bm.close?.();
@@ -62,7 +62,7 @@ export function createNear(B, R, set, opts = {}) {
       const on = px === 32 ? hexW >= (opts.thumbPx ?? 14) : hexW >= (opts.bigPx ?? 46);
       const list = on ? blocksIn(v).slice(0, L[px]) : [];
       const keys = new Set(list.map(l => l[0]));
-      for (const [k, s] of sheets[px]) { if (keys.has(k)) s.used = frame; else if (s.state === 'loading') s.ctrl.abort(); }
+      for (const [k, s] of sheets[px]) { if (keys.has(k)) s.used = frame; else if (s.state === 'loading') s.ctrl.abort(); else if (s.state === 'full') sheets[px].delete(k); }
       for (const [k] of list) { if (sheets[px].has(k)) continue; want++; if (inflight < (opts.inflight ?? 4)) loadSheet(px, k); }
     }
     if (dirty) { R.updateLayers(set, layers); dirty = false; }

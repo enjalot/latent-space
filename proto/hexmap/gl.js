@@ -7,40 +7,45 @@
  *  · pictures inside opened cells (instanced squares from 2D atlas pages, CSS px relative to the canvas centre). */
 
 const HEX_VS = `#version 300 es
-in vec2 a; in vec2 iPos; in vec4 iCol; in uvec4 iInfo; in ivec2 iQR; in ivec2 iLayer; in vec2 iLodC; in ivec2 iLodS;
-uniform vec3 uCam; uniform vec2 uView;
-out vec2 vL; out vec2 vW; flat out vec4 vCol; flat out uvec4 vInfo; flat out ivec4 vSheet; flat out vec2 vLodC; flat out ivec2 vLodS; flat out ivec2 vQR;
+in vec2 a; in vec2 iPos; in vec4 iCol; in uvec4 iInfo; in ivec2 iQR; in ivec2 iLayer; in vec3 iLodC; in ivec2 iLodS;
+uniform vec3 uCam; uniform vec2 uView; uniform float uMinPx;
+out vec2 vL; out vec2 vW; flat out vec4 vCol; flat out uvec4 vInfo; flat out ivec4 vSheet; flat out vec3 vLodC; flat out ivec2 vLodS; flat out ivec2 vQR;
 void main(){
-  vec2 c = (iPos - uCam.xy) * uCam.z; vec2 h = a * vec2(0.8660254, 1.0); vec2 p = c + h * uCam.z;
+  vec2 c = (iPos - uCam.xy) * uCam.z; vec2 h = a * vec2(0.8660254, 1.0);
+  float grow = max(1., uMinPx / (2. * uCam.z));        // far: never smaller than uMinPx on screen, so continents stay solid
+  vec2 p = c + h * uCam.z * grow;
   gl_Position = vec4(p.x / (uView.x * .5), -p.y / (uView.y * .5), 0., 1.);
   vL = h; vW = iPos + h; vLodC = iLodC; vLodS = iLodS; vQR = iQR; vCol = iCol; vInfo = iInfo;
   vSheet = ivec4(iLayer, iQR.x - 16 * (iQR.x >= 0 ? iQR.x / 16 : (iQR.x - 15) / 16), iQR.y - 16 * (iQR.y >= 0 ? iQR.y / 16 : (iQR.y - 15) / 16));
 }`;
 const HEX_FS = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2DArray;
-uniform sampler2DArray uT32, uT96, uTL; uniform int uMode, uDensity, uThumb, uLand; uniform uint uOn; uniform float uDim, uInset, uK, uLodScale, uAlpha;
+uniform sampler2DArray uT32, uT96, uTL; uniform int uMode, uDensity, uThumb, uLand; uniform uint uOn; uniform float uDim, uInset, uK, uLodScale, uAlpha, uCountLit;
 uniform vec3 uLandCol, uGlow; uniform ivec3 uSel; uniform ivec2 uOpen[48]; uniform int uNOpen;
-in vec2 vL; in vec2 vW; flat in vec4 vCol; flat in uvec4 vInfo; flat in ivec4 vSheet; flat in vec2 vLodC; flat in ivec2 vLodS; flat in ivec2 vQR; out vec4 o;
+in vec2 vL; in vec2 vW; flat in vec4 vCol; flat in uvec4 vInfo; flat in ivec4 vSheet; flat in vec3 vLodC; flat in ivec2 vLodS; flat in ivec2 vQR; out vec4 o;
 float hexd(vec2 p){ p = abs(p); return max(p.x, p.x * .5 + p.y * .8660254) / .8660254; }
 void main(){
   float d = hexd(vL); if (d > 1.) discard;
-  if (uLand == 1) { o = vec4(uLandCol, 1.); return; }
+  if (uLand == 1) { o = vec4(uLandCol, uAlpha); return; }
   uint fl = vInfo.x, coll = vInfo.y; float lit = 1.;
+  float cw = float(vInfo.w) / 255.;                        // count, log scale
+  float cl = mix(1., mix(.42, 1., cw), uCountLit);
   if (uMode == 1) lit = vCol.a > 0. ? mix(.75, 1., clamp(vCol.a * 2., 0., 1.)) : uDim;
   else if (uMode == 2) lit = (fl & 2u) != 0u ? 1. : uDim;
   if (((uOn >> coll) & 1u) == 0u) lit = min(lit, uDim * .6);
   vec3 ring = uLandCol;
-  if (uDensity == 1) ring = mix(uLandCol, uGlow, pow(float(vInfo.w) / 255., 1.4) * .7);
+  if (uDensity == 1) ring = mix(uLandCol, uGlow, pow(float(vInfo.w) / 255., 1.6) * .8);
   else if (uDensity == 2) ring = mix(uLandCol, uGlow, pow(float(vInfo.z) / 255., 2.) * .7);
   if (uSel.z == 1) { /* selection drawn by the overlay */ }
+  if (uDensity == 1) ring = mix(uLandCol * .55, ring, smoothstep(0., .25, cw));     // near-empty cells: a dark rim
   if (d > uInset) { o = vec4(ring * mix(.55, 1., lit), uAlpha); return; }
   vec3 col = vCol.rgb;
   for (int i = 0; i < 48; i++) { if (i >= uNOpen) break; if (uOpen[i] == vQR) { o = vec4(uLandCol * .7, uAlpha); return; } }   // opened: its pictures are drawn on top
   if (uThumb == 3) {          // continent preview: the group's picture, spread over all of the group's cells
     if (vLodS.x >= 0) {
-      vec2 uv = clamp((vW - vLodC) / uLodScale * .5 + .5, vec2(.01), vec2(.99));
+      vec2 uv = clamp((vW - vLodC.xy) / vLodC.z * .5 + .5, vec2(.004), vec2(.996));   // the picture covers the group's own cells
       vec2 sc = (vec2(float(vLodS.y % 16), float((vLodS.y / 16) % 16)) + uv) / 16.;
-      col = texture(uTL, vec3(sc, float(vLodS.x))).rgb;
+      vec4 t = texture(uTL, vec3(sc, float(vLodS.x))); if (t.a > .5) col = t.rgb;
     }
   } else if (uThumb > 0) {
     vec2 uv = clamp(vL / uInset * .5 + .5, vec2(.02), vec2(.98));
@@ -49,7 +54,7 @@ void main(){
     else if (vSheet.x >= 0) col = texture(uT32, vec3(sc, float(vSheet.x))).rgb;
     else if (vSheet.y >= 0) col = texture(uT96, vec3(sc, float(vSheet.y))).rgb;
   }
-  o = vec4(col * lit, uAlpha);
+  o = vec4(col * lit * cl, uAlpha);
 }`;
 const LINE_VS = `#version 300 es
 in vec2 a; in vec4 iSeg; uniform vec3 uCam; uniform vec2 uView; uniform float uW; out float vX;
@@ -130,7 +135,7 @@ export function createRenderer(canvas) {
     attr('iInfo', d.info || new Uint8Array(n * 4), 4, gl.UNSIGNED_BYTE, true);
     attr('iQR', d.qr || new Int16Array(n * 2), 2, gl.SHORT, true);
     attr('iLayer', d.layer || new Int16Array(n * 2).fill(-1), 2, gl.SHORT, true);
-    attr('iLodC', new Float32Array(n * 2), 2, gl.FLOAT, false);
+    attr('iLodC', new Float32Array(n * 3).fill(1), 3, gl.FLOAT, false);
     attr('iLodS', new Int16Array(n * 2).fill(-1), 2, gl.SHORT, true);
     gl.bindVertexArray(null);
     return { vao, n, bufs };
@@ -204,7 +209,7 @@ export function createRenderer(canvas) {
     gl.uniform1f(u.uDim, o.dim ?? .25); gl.uniform1i(u.uDensity, o.density | 0); gl.uniform1f(u.uInset, o.inset ?? 1); gl.uniform1i(u.uThumb, o.thumb | 0);
     gl.uniform3f(u.uLandCol, ...(o.landCol || [0.16, 0.17, 0.165])); gl.uniform3f(u.uGlow, ...(o.glow || [0.98, 0.86, 0.6]));
     const op = o.open || []; gl.uniform1i(u.uNOpen, Math.min(48, op.length / 2)); if (op.length) gl.uniform2iv(u['uOpen[0]'], new Int32Array(op.slice(0, 96).concat(Array(Math.max(0, 96 - op.length)).fill(-32768))));
-    gl.uniform3i(u.uSel, 0, 0, 0); gl.uniform1f(u.uK, cam.k); gl.uniform1f(u.uLodScale, o.lodScale || 1); gl.uniform1f(u.uAlpha, o.alpha ?? 1);
+    gl.uniform3i(u.uSel, 0, 0, 0); gl.uniform1f(u.uK, cam.k); gl.uniform1f(u.uLodScale, o.lodScale || 1); gl.uniform1f(u.uCountLit, o.countLit || 0); gl.uniform1f(u.uMinPx, o.minPx || 0); gl.uniform1f(u.uAlpha, o.alpha ?? 1);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D_ARRAY, o.tl || emptyArr); gl.uniform1i(u.uTL, 2);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, o.t32 || emptyArr); gl.uniform1i(u.uT32, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, o.t96 || emptyArr); gl.uniform1i(u.uT96, 1);

@@ -5,11 +5,13 @@
  *  or atlas/{px}/L{L}/{s}.webp with s = floor(group / 256) (the viewer's synthetic bundle). */
 import { SQ3 } from './bundle.js';
 
+// the pipeline's grouping, copied from CONTRACT-CHANGES.md "hexmap-1" (exact cube rounding, ties up)
 function cround(qf, rf) {
-  const sf = -qf - rf; let q = Math.round(qf), r = Math.round(rf); const s = Math.round(sf);
-  const dq = Math.abs(q - qf), dr = Math.abs(r - rf), ds = Math.abs(s - sf);
-  if (dq > dr && dq > ds) q = -r - s; else if (dr > ds) r = -q - s;
-  return [q, r];
+  const x = qf, z = rf, y = -x - z;
+  let rx = Math.floor(x + 0.5), ry = Math.floor(y + 0.5), rz = Math.floor(z + 0.5);
+  const dx = Math.abs(rx - x), dy = Math.abs(ry - y), dz = Math.abs(rz - z);
+  if (dx > dy && dx > dz) rx = -ry - rz; else if (dy > dz) ry = -rx - rz; else rz = -rx - ry;
+  return [rx, rz];
 }
 
 export function createPreview(B, R, O, opts = {}) {
@@ -18,7 +20,8 @@ export function createPreview(B, R, O, opts = {}) {
   const P = { levels: [], tex, stats: { sheets: 0, unmatched: 0 }, onChange: () => {} };
   let frame = 0, inflight = 0;
   for (const g of B.lods || []) {
-    const f = 2 ** g.level, group = new Int32Array(n), centres = new Float32Array(n * 2), slots = new Int16Array(n * 2).fill(-1);
+    const f = 2 ** g.level, group = new Int32Array(n), centres = new Float32Array(n * 3), slots = new Int16Array(n * 2).fill(-1);
+    const gb = new Float64Array(g.n * 4); for (let k = 0; k < g.n; k++) { gb[k * 4] = gb[k * 4 + 1] = Infinity; gb[k * 4 + 2] = gb[k * 4 + 3] = -Infinity; }
     const sheetCells = new Map(), clusterSheets = new Map(), byBlock = /\{bq\}/.test(g.meta.atlas || '');
     for (let i = 0; i < n; i++) {
       let [Q, Rr] = cround(C.q[i] / f, C.r[i] / f), k = g.index.get(`${C.cluster[i]}:${Q}:${Rr}`);
@@ -30,11 +33,16 @@ export function createPreview(B, R, O, opts = {}) {
         }
       }
       group[i] = k ?? -1; if (k === undefined) { P.stats.unmatched++; continue; }
-      centres[i * 2] = SQ3 * f * (Q + Rr / 2) - O[0]; centres[i * 2 + 1] = 1.5 * f * Rr - O[1];
+      gb[k * 4] = Math.min(gb[k * 4], C.x[i] - .87); gb[k * 4 + 1] = Math.min(gb[k * 4 + 1], C.y[i] - 1); gb[k * 4 + 2] = Math.max(gb[k * 4 + 2], C.x[i] + .87); gb[k * 4 + 3] = Math.max(gb[k * 4 + 3], C.y[i] + 1);
       let s;
       if (byBlock) { const bq = Math.floor(Q / 16), br = Math.floor(Rr / 16); s = `${bq}_${br}`; slots[i * 2 + 1] = (Rr - 16 * br) * 16 + (Q - 16 * bq); }
       else { s = Math.floor(k / 256); slots[i * 2 + 1] = k % 256; } let a = sheetCells.get(s); if (!a) sheetCells.set(s, a = []); a.push(i);
       let cs = clusterSheets.get(C.cluster[i]); if (!cs) clusterSheets.set(C.cluster[i], cs = new Set()); cs.add(s);
+    }
+    for (let i = 0; i < n; i++) {    // square that covers the group's member cells, centred on them
+      const k = group[i]; if (k < 0) continue;
+      centres[i * 3] = (gb[k * 4] + gb[k * 4 + 2]) / 2 - O[0]; centres[i * 3 + 1] = (gb[k * 4 + 1] + gb[k * 4 + 3]) / 2 - O[1];
+      centres[i * 3 + 2] = Math.max(gb[k * 4 + 2] - gb[k * 4], gb[k * 4 + 3] - gb[k * 4 + 1]) / 2;
     }
     P.levels.push({ L: g.level, f, group, slots, sheetCells, clusterSheets, buf: R.lodBuffers(centres, slots), sheets: new Map(), dirty: false });
   }
@@ -48,7 +56,7 @@ export function createPreview(B, R, O, opts = {}) {
       if (layer === undefined) {
         let victim = null;
         for (const l of P.levels) for (const [k, t] of l.sheets) if (t.state === 'ready' && t.used < frame && (!victim || t.used < victim[2].used)) victim = [l, k, t];
-        if (!victim) { bm.close?.(); lv.sheets.delete(s); return; }
+        if (!victim) { bm.close?.(); st.state = 'full'; return; }      // no room this frame: stay as flat colour (no refetch loop)
         layer = victim[2].layer; setLayer(victim[0], victim[1], -1); victim[0].sheets.delete(victim[1]);
       }
       R.putSheet(tex, layer, bm); bm.close?.(); st.state = 'ready'; st.layer = layer; setLayer(lv, s, layer); P.stats.sheets++;
@@ -63,7 +71,7 @@ export function createPreview(B, R, O, opts = {}) {
       const list = [];
       for (const c of visibleClusters) for (const s of lv.clusterSheets.get(c.id) || []) if (!list.includes(s)) list.push(s);
       const keep = new Set(list.slice(0, layersN));
-      for (const [s, st] of lv.sheets) { if (keep.has(s)) st.used = frame; else if (st.state === 'loading') st.ctrl.abort(); }
+      for (const [s, st] of lv.sheets) { if (keep.has(s)) st.used = frame; else if (st.state === 'loading') st.ctrl.abort(); else if (st.state === 'full') lv.sheets.delete(s); }
       for (const s of keep) { if (lv.sheets.has(s)) continue; want++; if (inflight < (opts.inflight ?? 3)) load(lv, s); }
     }
     for (const lv of P.levels) if (lv.dirty) { R.updateLod(lv.buf, lv.slots); lv.dirty = false; }

@@ -55,7 +55,12 @@ export async function openBundle(name) {
   }
   let maxCount = 1; for (let i = 0; i < n; i++) maxCount = Math.max(maxCount, C.count[i]);
   const sorted = Float64Array.from(C.count).sort(); const p95 = sorted[Math.floor(0.95 * (n - 1))] || 1;
-  for (let i = 0; i < n; i++) C.info[i * 4 + 3] = Math.min(255, Math.round(255 * C.count[i] / Math.max(1, p95)));   // count, scaled to the 95th percentile
+  // count on a log scale from 1 to the 99.5th percentile: a one-picture cell is 0, a full one 255
+  const p995 = sorted[Math.floor(0.995 * (n - 1))] || 1, lt = Math.log(Math.max(2, p995));
+  for (let i = 0; i < n; i++) C.info[i * 4 + 3] = Math.min(255, Math.round(255 * Math.log(Math.max(1, C.count[i])) / lt));
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i < n; i++) { x0 = Math.min(x0, C.x[i]); x1 = Math.max(x1, C.x[i]); y0 = Math.min(y0, C.y[i]); y1 = Math.max(y1, C.y[i]); }
+  C.land = [x0 - 2, y0 - 2, x1 + 2, y1 + 2];
   const byId = new Map(clusters.map(c => [c.id, c])), famById = new Map(families.map(f => [f.id, f]));
   for (const c of clusters) {           // box of each territory in map units
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -85,7 +90,7 @@ export async function openBundle(name) {
   /** a preview sheet: key is "bq_br" (pipeline: sheets by blocks of the coarse (Q, R)) or a sheet number (viewer synth) */
   B.fetchLodSheet = async (L, key, signal) => {
     const m = B.lodMeta.find(m => m.level === L) || {}, px = m.px || 96;
-    const path = m.atlas ? m.atlas.replace('{px}', px).replace('{bq}_{br}', key) : `atlas/${px}/L${L}/${key}.webp`;
+    const path = m.atlas ? m.atlas.replace('{px}', px).replace('{bq}_{br}', key).replace('{page}', key) : `atlas/${px}/L${L}/${key}.webp`;
     const buf = await getBuf(base + path, 'lodsheets', signal); if (!buf) return null;
     return createImageBitmap(new Blob([buf], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   };
