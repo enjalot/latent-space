@@ -8,11 +8,11 @@ import { createNear } from './near.js';
 import { createPreview } from './preview.js';
 import { createBook } from './book.js';
 
-const LAYOUTS = { place: 'Where things are', even: 'Even cells', leaf: 'Small groups' };
+const LAYOUTS = { leaf: 'Small groups', place: 'Where things are', even: 'Even cells' };
 const VERSIONS = { base: 'Original', 'surgery-r6': 'After the additions' };
 const parseName = n => { const m = /^monet-(place|even|leaf)-(base|surgery-r6)$/.exec(n); return m ? { layout: m[1], version: m[2] } : null; };
 const nameOf = (layout, version) => `monet-${layout}-${version}`;
-const DEFAULTS = ['monet-place-surgery-r6', 'monet-place-base', 'monet-even-surgery-r6', 'monet-even-base', 'fixture', 'viewer-synth'];
+const DEFAULTS = ['monet-leaf-surgery-r6', 'monet-place-surgery-r6', 'monet-place-base', 'monet-even-surgery-r6', 'monet-even-base', 'fixture', 'viewer-synth'];
 const OPEN_MAX = 91;           // a cell opens into its own pictures on the map up to this many; bigger ones open as a book
 
 const $ = id => document.getElementById(id);
@@ -26,7 +26,7 @@ const R = createRenderer(canvas);
 let B = null, G = null, N = null, PV = null, cellSet = null, landSet = null, clusterLines = null, familyLines = null, O = [0, 0];
 let W = innerWidth, H = innerHeight; const DPR = Math.min(devicePixelRatio || 1, 2);
 const cam = { cx: 0, cy: 0, k: 1 };
-const state = { mode: 0, off: new Set(), glow: 1, ready: false, hover: null };
+const state = { mode: 0, off: new Set(), glow: 1, previews: false, ready: false, hover: null };
 let dirty = true, anim = null;
 const M = window.hexmap = { cam, state, stats, cpu: [], frames: [], get B() { return B; }, get N() { return N; }, get G() { return G; }, get PV() { return PV; } };
 
@@ -68,13 +68,14 @@ const RUNGS = [
   { id: 'cells', label: 'Cells', w: 64, says: 'one picture per cell, every cell the same size' },
   { id: 'pictures', label: 'Pictures', w: 300, says: "a cell's own pictures" },
 ];
+const rungs = () => RUNGS.filter(r => r.id !== 'previews' || state.previews).map(r => (r.id === 'cells' && !state.previews ? { ...r, w: 24 } : r));
 const rungW = r => (r.w === null ? SQ3 * homeView().k : Math.max(r.w, SQ3 * homeView().k));
 
 // ---- hash ---------------------------------------------------------------------------------------------------------
 let hashTimer = 0;
 function hashNow() {
   const p = new URLSearchParams(); p.set('bundle', B.name); p.set('x', cam.cx.toFixed(3)); p.set('y', cam.cy.toFixed(3)); p.set('z', Math.log2(cam.k).toFixed(3));
-  if (state.mode) p.set('show', state.mode); if (state.off.size) p.set('off', [...state.off].join(',')); if (state.glow !== 1) p.set('glow', state.glow);
+  if (state.mode) p.set('show', state.mode); if (state.off.size) p.set('off', [...state.off].join(',')); if (state.glow !== 1) p.set('glow', state.glow); if (state.previews) p.set('pv', 1);
   history.replaceState(history.state, '', '#' + p);
 }
 function changed() { dirty = true; if (B) { clearTimeout(hashTimer); hashTimer = setTimeout(hashNow, 250); } }
@@ -199,20 +200,24 @@ function frame(now) {
   const mode = B.hasArrivals ? state.mode : 0, on = onMask();
   // count as brightness at far and preview levels when the glow shows count (cells carry it in the ring instead)
   // far: full range; previews: gentler, so a continent stays filled; cells: the ring carries it
-  const countLit = state.glow === 1 ? (w < 6 ? 0.6 : w < 30 ? 0.45 : 0.25) : 0;
-  const base = { mode, on, dim: DIM, countLit, density: w >= 30 ? state.glow : 0, landCol: LAND, glow: [0.95, 0.72, 0.38], t32: N.arrays[32], t96: N.arrays[96], tl: PV?.tex };
+  // one strength at every zoom: a level-dependent strength made cells change brightness as levels crossed
+  const pvOn = !!PV?.levels.length, ringFrom = pvOn ? 30 : 6;
+  const countLit = state.glow === 1 ? 0.45 : 0;
+  const base = { mode, on, dim: DIM, countLit, density: w >= ringFrom ? state.glow : 0, landCol: LAND, glow: [0.95, 0.72, 0.38], t32: N.arrays[32], t96: N.arrays[96], tl: PV?.tex };
   const minPx = 1.6;
   // countries (family land with a coast) only while zoomed out; nearer, the borders hug each territory's own cells
   const famA = 1 - Math.min(1, Math.max(0, (w - 4) / 5));
   if (famA > 0.01) R.hexes(landSet, null, { land: true, landCol: LAND, minPx: w < 3 ? minPx * 0.8 : 0, alpha: famA });
-  const inset = w < 30 ? 1 : 1 - Math.min(0.12 * Math.min(1, (w - 30) / 30), 5 / cam.k);     // the ring between cells: at most ~5 px
+  // the ring between cells grows in with the hexagons (from 6 px without previews, 30 px with), at most ~5 px
+  const inset = w < ringFrom ? 1 : 1 - Math.min(0.12 * Math.min(1, (w - ringFrom) / 24), 5 / cam.k);
   const open = []; for (const i of N.openedReady()) open.push(B.cells.q[i], B.cells.r[i]);
   const lodOf = L => { const l = PV?.level(L); return l ? { thumb: 3, lod: l.buf, lodScale: l.f } : { thumb: 0 }; };
   const drawLevel = (L, alpha) => {
     if (L === 0) R.hexes(cellSet, runs, { ...base, inset, thumb: w >= 46 ? 2 : w >= 14 ? 1 : 0, alpha, open });
     else R.hexes(cellSet, runs, { ...base, inset: 1, ...lodOf(L), alpha });
   };
-  if (farFade >= 1 || !PV?.levels.length) R.hexes(cellSet, runs, { ...base, inset: w < 30 ? 1 : inset, thumb: 0, minPx });
+  if (!pvOn) { if (w >= 14) drawLevel(0, 1); else R.hexes(cellSet, runs, { ...base, inset, thumb: 0, minPx }); }
+  else if (farFade >= 1) R.hexes(cellSet, runs, { ...base, inset: 1, thumb: 0, minPx });
   else {
     const a0 = Math.min(A, maxL);
     drawLevel(a0, 1);
@@ -302,13 +307,14 @@ function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.a
 // ---- heads-up display: what the view is centred on, and the zoom ladder -------------------------------------------
 let hudKey = '';
 function hud(v, w) {
+  const R2 = rungs();
   const c = G.nearCell(cam.cx, cam.cy, 5);
   let cl = c >= 0 ? B.byId.get(B.cells.cluster[c]) : null;
   if (!cl) { let bd = Infinity; for (const k of B.clusters) { const x = k.label?.[0] ?? (k.box[0] + k.box[2]) / 2, y = k.label?.[1] ?? (k.box[1] + k.box[3]) / 2, d = (x - cam.cx) ** 2 + (y - cam.cy) ** 2; if (d < bd) { bd = d; cl = k; } } if (bd * cam.k * cam.k > (Math.min(W, H) * 0.6) ** 2) cl = null; }
   const f = cl ? B.famById.get(cl.family) : null;
   const zoomedOut = w < 2.2 && !cl;
   // ladder position: interpolate log hexagon width between rungs
-  const ws = RUNGS.map(rungW), lw = Math.log(w); let pos = 0;
+  const ws = R2.map(rungW), lw = Math.log(w); let pos = 0;
   for (let i = 0; i < ws.length - 1; i++) { const a = Math.log(ws[i]), b = Math.log(ws[i + 1]); if (lw >= a) pos = i + Math.min(1, (lw - a) / Math.max(1e-6, b - a)); }
   const cellN = c >= 0 && w >= 30 ? B.cells.count[c] : 0;      // the cell aimed at, once cells are visible
   const key = `${f?.id}|${cl?.id}|${pos.toFixed(2)}|${cellN}|${zoomedOut}`;
@@ -320,16 +326,16 @@ function hud(v, w) {
   $('h-clu').textContent = cl ? cl.name : ''; $('h-clu').classList.toggle('weak', !!cl && (cl.name_overlap ?? 1) < 0.5); $('h-clu').dataset.fit = cl ? `c${cl.id}` : '';
   $('h-clu-n').textContent = cl ? `${many(cl.n_cells, 'cell')} · ${about(cl.n)} pictures` : '';
   // ladder
-  const rungs = $('ladder').children, last = RUNGS.length - 1;
-  for (let i = 0; i < RUNGS.length; i++) {
-    const el = rungs[i]; el.classList.toggle('here', Math.round(pos) === i); el.classList.toggle('past', i < Math.round(pos));
+  const els = $('ladder').children, last = R2.length - 1;
+  for (let i = 0; i < R2.length; i++) {
+    const el = els[i]; if (!el) continue; el.classList.toggle('here', Math.round(pos) === i); el.classList.toggle('past', i < Math.round(pos));
     if (i === last) el.querySelector('.l').textContent = cellN > OPEN_MAX ? `Open the book` : 'Pictures';
-    if (i === last) el.title = cellN > OPEN_MAX ? `This cell holds ${fmt(cellN)} pictures: too many to lay out on the map, so it opens as a book` : RUNGS[i].says;
+    if (i === last) el.title = cellN > OPEN_MAX ? `This cell holds ${fmt(cellN)} pictures: too many to lay out on the map, so it opens as a book` : R2[i].says;
   }
   $('ladder-mark').style.setProperty('--p', (pos / last).toFixed(4));
   const next = Math.min(last, Math.floor(pos + 0.5) + 1), here = Math.round(pos);
   $('ladder-next').textContent = here >= last ? (cellN > OPEN_MAX ? `This cell holds ${fmt(cellN)} pictures: tap it to open the book.` : 'All the way down: each cell shows its own pictures.')
-    : next === last && cellN > OPEN_MAX ? `Next: open the book of this cell (${fmt(cellN)} pictures)` : `Next: ${RUNGS[next].says}`;
+    : next === last && cellN > OPEN_MAX ? `Next: open the book of this cell (${fmt(cellN)} pictures)` : `Next: ${R2[next].says}`;
 }
 $('hud').addEventListener('click', e => {
   const fit = e.target.closest('[data-fit]')?.dataset.fit; if (!fit) return;
@@ -337,10 +343,11 @@ $('hud').addEventListener('click', e => {
 });
 function buildLadder() {
   const el = $('ladder'); el.replaceChildren();
-  RUNGS.forEach((r, i) => {
+  const R2 = rungs();
+  R2.forEach((r, i) => {
     const b = document.createElement('button'); b.className = 'rung'; b.innerHTML = `<span class="d"></span><span class="l">${r.label}</span>`; b.title = r.says;
     b.onclick = () => {
-      if (i === RUNGS.length - 1) { const c = G.nearCell(cam.cx, cam.cy, 3); if (c >= 0 && B.cells.count[c] > OPEN_MAX) { openBook(c); return; } }
+      if (i === R2.length - 1) { const c = G.nearCell(cam.cx, cam.cy, 3); if (c >= 0 && B.cells.count[c] > OPEN_MAX) { openBook(c); return; } }
       const k = i === 0 ? homeView().k : rungW(r) / SQ3; flyTo(i === 0 ? homeView() : { cx: cam.cx, cy: cam.cy, k });
     };
     el.append(b);
@@ -362,6 +369,7 @@ $('glow').addEventListener('click', e => { const b = e.target.closest('button');
 function sync() {
   for (const b of $('show').querySelectorAll('button')) b.classList.toggle('on', +b.dataset.mode === state.mode);
   for (const b of $('glow').querySelectorAll('button')) b.classList.toggle('on', +b.dataset.glow === state.glow);
+  for (const b of $('previews').querySelectorAll('button')) b.classList.toggle('on', (b.dataset.pv === '1') === state.previews);
 }
 const jumpAt = new Map();
 function buildControls() {
@@ -402,6 +410,16 @@ async function buildSwitches() {
 }
 
 // ---- loading ---------------------------------------------------------------------------------------------------------------
+/** previews: the lod tables and sheets are only fetched while previews are on */
+function startPreviews() {
+  const nb = B; if (PV || !nb) return;
+  (nb.lods ? Promise.resolve() : nb.loadLods()).then(() => { if (B !== nb || !state.previews || PV) return; PV = createPreview(B, R, O, { layers: phone ? 10 : 24 }); PV.onChange = () => { dirty = true; }; dirty = true; M.lodAt = performance.now(); }).catch(e => console.warn('lod', e.message));
+}
+function setPreviews(on) {
+  state.previews = on; if (on) startPreviews(); else { PV?.dispose(); PV = null; }
+  buildLadder(); hudKey = ''; sync(); changed();
+}
+$('previews').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setPreviews(b.dataset.pv === '1'); });
 async function load(name) {
   const nb = await openBundle(name);
   N?.dispose(); PV?.dispose(); book.close();
@@ -416,7 +434,7 @@ async function load(name) {
   N = createNear(B, R, cellSet, phone ? { layers32: 32, layers96: 6, pages: 2, inflight: 3, thumbInflight: 8 } : {});
   N.geom = G; N.onChange = () => { dirty = true; };
   PV = null;
-  B.loadLods().then(() => { if (B !== nb) return; PV = createPreview(B, R, O, { layers: phone ? 10 : 24 }); PV.onChange = () => { dirty = true; }; dirty = true; M.lodAt = performance.now(); }).catch(e => console.warn('lod', e.message));
+  if (state.previews) startPreviews();
   buildControls(); buildSwitches(); buildLadder(); hudKey = ''; dirty = true;
 }
 /** switch bundles; a layout switch keeps the cluster the view was centred on (coordinates differ), a version switch keeps x, y */
@@ -437,7 +455,7 @@ M.totalBytes = totalBytes;
   const h = readHash(); let name = h.bundle;
   if (!name) for (const n of DEFAULTS) if (await exists(n)) { name = n; break; }
   try { await load(name); } catch (e) { $('loading').textContent = `This map could not be opened (${name}): ${e.message}`; console.error(e); return; }
-  state.mode = +(h.show || 0) || 0; state.glow = h.glow !== undefined ? +h.glow : 1; if (h.off) for (const k of h.off.split(',')) state.off.add(k);
+  state.mode = +(h.show || 0) || 0; state.glow = h.glow !== undefined ? +h.glow : 1; if (h.pv === '1') setPreviews(true); if (h.off) for (const k of h.off.split(',')) state.off.add(k);
   buildControls();
   if (h.x && h.y && h.z) { cam.cx = +h.x; cam.cy = +h.y; cam.k = 2 ** +h.z; } else Object.assign(cam, homeView());
   clampCam(); dirty = true; requestAnimationFrame(frame);
