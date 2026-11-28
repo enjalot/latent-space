@@ -117,3 +117,20 @@ picture). In the surgery bundles, base cells come first in the same order; new c
 3. **New layout `leaf`:** `monet-leaf-base`, `monet-leaf-surgery-r6`, `manifest.layout = "leaf"`. One cell per 2^18
    fine centroid (count = its mass, uneven, no filler cells).
 4. `families.json` names are being regenerated with the local model for every bundle (same ids).
+
+## 2026-11-28 20:10 — pipeline: world104 bundles (`monet104-leaf-base`, `monet104-leaf-surgery`); additions only
+
+Same `hexmap-1` records and files; nothing removed or moved. The 20M bundles are not touched. At this size:
+1. **Scale.** About 1.05M cells (one per 2^20 centroid with rows), so `cells.bin` is about 21 MB (four times the 20M
+   leaf bundle) and is still meant to be loaded whole; `members.bin` about 0.86 GB (range-read as before). `count` stays
+   u16: the largest base cell is checked at build time (the writer asserts every count < 65,536, base and after the
+   update). `cluster` stays u16 (1,790 base clusters plus the new ones). `q, r` stay i16 (checked).
+2. **`lod4.bin(.gz)`** added (same rule and sheet addressing as levels 1 to 3, `manifest.lod` lists it): territories hold
+   about 580 cells here against 120 at 20M, so one more coarse level keeps preview pictures at a steady size.
+3. **Arrival thumbnail stores** are `kind: "single"`, `px: 128` (round 1's were 256), one WebP blob per collection with
+   **u64** offsets, both outside the bundle at `/hunt-lab/data/hexmap/world104/thumbs/<key>.blob` and
+   `<key>.offsets.u64` (the Places365 blob is over 4 GiB). Refs: store = 1 + index of the collection in the sequence.
+4. **`collections[]`**: `kind` stays `near` | `far`; added `placement` (`docked` | `island` | `beside an earlier island`)
+   and `commercial_ok`. `manifest.title` added ("MONET 103.6M ...").
+5. **`clusters[k].name_from`** (id of the 3D 104M world cluster the name came from) as round 1; new clusters are named
+   from their collection's own labels (no model, no API).

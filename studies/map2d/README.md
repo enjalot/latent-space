@@ -208,3 +208,102 @@ design (e.g. place-base L3: 3,149), each with its own record and slot.
 answers get the family's most distinctive member word added (plain word counts). All 45 are distinct. Applied to every
 bundle; far-novel island families keep their collection names. Record in `hex-family-names.json`. Quality is
 uneven (for example "Pet & Pets", "Product Photos").
+
+## World 104M (`world104`, 2026-11-28)
+
+The `leaf` recipe on the full MONET world of the ruler 104M build (103,649,675 rows) plus several million arrivals by
+local surgery. Code `pipeline/world104/` (`w104.py` paths, lease, vector reader; `vectors.py`; `base.py`; `leaf.py`;
+`adds.py`; `surgery.py`; `world.py`; `hexout.py` writer; `famnames.py`). Working files
+`gsv:/data2/hunt-lab/hexmap/world104/{work,raw,logs,thumbs}/`. Bundles `monet104-leaf-base`, `monet104-leaf-surgery`.
+
+### Stage 0: what exists
+
+**MONET 104M inputs** (`gsv:/data2/latent-basemap-research/ruler-20261109/n/monet-104m/`, read only):
+- Centroids 2^15 / 2^18 / 2^20 (`levels/*/centroids.npy`, f32), parent lists `graphs.npz` (`par18_15`, `par20_18`, 30 each),
+  every row's exact 15 nearest 2^20 centroids (`top15-20.i32.npy`, 103.6M x 15), 3D positions (`map/layer.f32.npy`),
+  4,096 queries with their exact top 0.1% (103,649 rows each, `true-top.i32.npy`), 2^18 / 2^20 leaf labels.
+- Vectors: segments A (69,655,660 rows) and B (8,285,610) exist; segment C (25,708,405 world rows, in a 25,733,252-row
+  file) was deleted on 2026-11-20. **Regenerated** (`vectors.py regen`, the ruler's N2 operation from the DINOv2-1536
+  complement store and the frozen PCA, 321 s on 8 processes, 39.5 GB at `world104/work/pca768-c.f16.npy`): all
+  25,733,252 rows match the stored BLAKE2b-128 digests byte for byte. Read-back check: 1,000 rows per segment have unit
+  norm; 2,000 random rows reproduce the build's stored cosine to their nearest 2^20 centroid within 4e-4 (f16 storage).
+  So every row has its vector and its 15 nearest 2^20 centroids: **every row is placed and every measure is on all rows.**
+- Thumbnails: the 128 px store covers all 103,816,750 rows (10,880 shards, at most 10,000 rows each, so the hexmap-1 ref
+  packing of 14 + 14 bits holds); 159,386 world rows have a zero-length (failed) thumbnail and are never representatives.
+
+**Additions.** BL: re-embedding 1,000 already-embedded BL images with my copy of `s0_embed.py`'s path (same
+preprocessing, bf16 ViT-g/14 CLS, batch 128, frozen PCA) gives **bit-identical** vectors (1,000 of 1,000 rows, max abs
+difference 0 in both the 1536-d and the PCA-768 vectors; `work/adds/verify-bl.json`), so the 250K saved vectors are reused
+and the other 830,814 embedded. Per collection (licence; NC = non-commercial, LAN only):
+
+| collection | used at 20M | full | on disk before | taken here | download | licence |
+| --- | --- | --- | --- | --- | --- | --- |
+| British Library book images | 250,000 | 1,080,814 | all (thumbs) | 1,080,814 | – | public domain |
+| RxRx1 (WILDS) | 125,510 | 125,510 | all | 125,510 | – | CC BY-NC-SA 4.0 (NC) |
+| NCT-CRC-HE-100K | 100,000 | 100,000 | all | 100,000 | – | CC BY 4.0 |
+| RxRx3-core | 222,601 | 222,601 (core) | all | 222,601 | – | CC BY-NC-SA 4.0 (NC) |
+| Prelinger frames | 23,125 | 23,125 frames extracted (1,864 films) | all | 23,125 | – (more needs the films) | public domain |
+| Galaxy Zoo 2 | 166,850 (train) | 208,563 (train + test) | train | 208,563 | 0.53 GiB (test split) | CC BY-NC-SA 4.0 (NC) |
+| NIH ChestX-ray14 | 55,305 (45 of 73 train shards) | 112,120 | 45 shards (as WebP) | 112,120 (expected) | ~19.8 GiB (38 shards, deleted after extraction) | public domain |
+| Places365-Standard (new) | – | 1,803,460 | – | 1,803,460 | 24.3 GiB (256 px tar, streamed) | MIT CSAIL terms: non-commercial research/education (NC) |
+| Quick, Draw! (new) | – | 50M drawings / 345 classes | – | 517,500 (first 1,500 per class) | 0.38 GiB (HTTP range of the bitmap files) | CC BY 4.0 |
+
+Nothing else large and clean is on this machine: `/data/images` holds only the BL; `/data2/monet/*` are MONET subsets
+(already the base); `/archive` holds text chunks. The two downloads add a big familiar block (Places365: scenes, to test
+in-distribution growth at 1.8M) and a big new domain (line drawings, 28 x 28 bitmaps drawn dark on white and upscaled to
+256 px before the usual preprocessing). Total downloads ~45 GiB. Total additions **4,193,693** (NIH count to be confirmed after extraction); 3.25M embedded here.
+
+### Step 1: 2D positions of the 104M base
+
+Recipe: the build's own 2^15 / 2^18 / 2^20 centroids, parent lists and every row's exact 15 nearest 2^20 centroids;
+only positions are new. 2D UMAP of the 2^15 (cosine, 15 neighbours, min_dist 0.1, seed 0; 53 s), chained to 2^18 (44 s)
+and 2^20 (139 s) by `basemap.recipe.place.chain_step` (K 15, radius 0.45), every row by `place_all` (micro_source10;
+2,263 s on 20 processes). Scale: one factor (9.80) so the median ~10,000-row room radius equals the 3D 19.3M map's
+0.2306, so round 6's distances mean the same in room radii.
+
+Scores on the build's 4,096 queries against their exact top 0.1% (103,649 rows), own row excluded, exact cKDTree on the
+CPU (`base.py score-cpu`). The 3D row reproduces the build's recorded GPU scores (`scores.json` chain-exact) to the last
+digit at every k; B15 10.22 against 10.23 (tie order) — the second method.
+
+| map (103.6M rows) | wide15 | wide100 | wide400 | wide2000 | wide10000 | B15 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 3D (ruler N, chain c20-18-15, N6 top) | 99.58 | 98.23 | 93.51 | 84.98 | 68.58 | 10.22 |
+| **2D (UMAP top, same chain)** | 99.47 | 98.26 | 93.42 | 84.54 | 60.15 | 9.43 |
+
+At 104M the plane keeps the near field and 2,000 within 0.5 pt; only 10,000 loses (−8.4 pt). At 19.3M the loss started at
+2,000 (−9.8): with five times the rows a true neighbourhood of 2,000 is a smaller share of the map.
+
+### Step 2: clusters, families, names, the `leaf` layout, the base bundle
+
+- Surgery rooms: 10,365 (mass-weighted k-means over the 2^20 positions, target 10,000 rows; median 7,212). Display
+  clusters: **1,790** (same rule, the 3D world's count): rows median 48,869, p05 15,513, p95 129,320, min 3,619, max
+  331,616 (the 3D world's balanced cut: 15,163 / 52,933 / 196,756). Kept: territories median 502 cells read fine with the
+  continent levels; plain k-means has a wider spread than the 3D balance, not rebalanced (owner's call).
+- Families: 45 (k-means over cluster centres, mass-weighted; same count as 20M, about 40 clusters each), named by qwen2.5
+  7b on CPU (`famnames.py`, `work/leaf/family-names.json`).
+- Names: carried from `world-monet-104m-voronoi-flat` by row overlap, using that world's `proto-aux/names` (its top.json
+  labels are 174 CLIP placeholders). Median overlap 54.4%, 42% of clusters under 50%; 1,311 distinct names of 1,790 (two 2D
+  clusters often take the same 3D name). Stored as `name_overlap` / `name_from`.
+- Grid scale: the nearest-neighbour rule for the starting scale fails here (2^20 centroids sit in tight clumps round their
+  2^18 parents), so S is area-matched: S = 20.78 hexagons per map unit (ladder on 150 clusters, median site move in patch
+  radii 0.54 / 0.48 / 0.41 / **0.37** / 0.37 / 0.45 / 0.59 at 0.35 ... 2.8 x). Spacing converged in 78 iterations (277 s).
+
+| measure | 19.3M leaf | **104M leaf** |
+| --- | --- | --- |
+| cells | 262,104 | 1,048,455 |
+| pictures per cell median / p95 / max | 64 / 159 / 618 | 87 / 209 / 869 (229 over 500) |
+| cluster's 5 nearest clusters kept | 86.0% | 87.0% |
+| displacement after similarity fit, cluster radii median / p95 | 0.50 / 1.88 | 0.44 / 1.76 |
+| true neighbours in same-or-adjacent hexagon, 15 / 100 (4,096 queries here) | 52.1 / 38.5 | 48.6 / 35.1 |
+| the 2D map read the same way (as many occupied hexagons) | 58.3 / 46.6 | 54.9 / 43.2 |
+| hexagons across x down | 1,873 x 2,149 | 3,666 x 3,683 |
+| land share of bounding box | 6.5% | 7.8% |
+| territory cells min / median / max | 6 / 120 / 556 | 34 / 502 / 3,076 |
+| site move, hexagons median / p95 / max | 4.2 / 12.3 / 39 | 9.0 / 25.5 / 84 |
+| not one patch / touching pairs | 0 / 0 | 0 / 0 |
+| cells with at most one own neighbour | 0.07% | 0.01% |
+| spacing push beyond uniform expansion, radii median / p95 / max | 0 / 1.69 / 4.7 | 0 / 1.56 / 4.76 |
+
+Bundle `monet104-leaf-base`: cells.bin 21.0 MB (13.7 MB gz), clusters.json 554 KB (185 KB gz), manifest 263 KB (26 KB
+gz; the atlas block list), members.bin 829 MB, 9,868 level-0 atlas blocks, lod1..4 299,364 / 91,131 / 31,150 / 12,307
+records (1,170 / 356 / 122 / 49 sheet pages), atlas 2.7 GB. Build 183 s on 22 processes.
