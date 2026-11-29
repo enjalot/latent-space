@@ -27,6 +27,7 @@ export const MONET_THUMBS = '$MONET_THUMBS';
 export const MONET_REFS = 'refs128';
 export const SEARCH = null;
 export const DEFAULT_WORLD = '${DEFAULT_WORLD:-world-monet-104m-voronoi-flat}';
+export const HAS_EXPERIMENT = name => name.startsWith('surgery-');
 JS
 STAMP=$(date -u +%Y%m%d%H%M%S); V="$OUT/v/$STAMP"; mkdir -p "$V"
 mv "$OUT"/*.js "$OUT/shared" "$V/"; cp -r "$OUT/assets" "$V/assets"

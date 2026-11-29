@@ -18,3 +18,5 @@ export const MONET_REFS = useLocal ? (use128 ? 'refs128' : 'refs') : 'refs128';
 export const SEARCH = useLocal ? `http://${location.hostname}:8812` : null;
 /** the world opened when the URL names none */
 export const DEFAULT_WORLD = 'world-monet-104m-voronoi-flat';
+/** worlds that ship experiment controls (experiment.json); other worlds are not asked for the file */
+export const HAS_EXPERIMENT = name => name.startsWith('surgery-');

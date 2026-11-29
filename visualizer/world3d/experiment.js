@@ -8,8 +8,10 @@
  *
  *  What is set is kept in the URL (#exp=original~0.25;new~1~h), so a view of an experiment can be sent as a link. */
 import { AUX_ROOT } from './world.js';
+import { HAS_EXPERIMENT } from './config.js';
 
 export async function loadExperiment(world) {
+  if (!HAS_EXPERIMENT(world.name)) return null;
   try { const r = await fetch(`${AUX_ROOT}experiment/${world.name}/experiment.json`); if (!r.ok) return null; const e = await r.json(); return Array.isArray(e.groups) ? e : null; }
   catch { return null; }
 }

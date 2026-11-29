@@ -16,7 +16,7 @@ The viewer runs directly in the browser on GitHub Pages, with static data hosted
 | **MONET 104M** (`world-monet-104m-voronoi-flat`) | 103,649,675 | 1,790 | Full web-image corpus cut directly on its 2^20 placement centroids into 1,790 rooms and 292,994 interior leaves | `#world=world-monet-104m-voronoi-flat` |
 | **MONET 19.3M + 7 OOD domains** (`surgery-r6-e3dbal-flat`) | 20,277,544 | 1,891 | Local-surgery experiment: 7 arriving collections (engravings, Prelinger films, galaxies, histology, chest X-rays, RxRx1/RxRx3 microscopy) added without rebuilding existing rooms | `#world=surgery-r6-e3dbal-flat` |
 
-Live: `https://enjalot.github.io/latent-space/` (3D viewer) and `https://enjalot.github.io/latent-space/hexmap/` (2D hexagon map, MONET 103.6M plus 8 collections).
+Live: `https://enjalot.github.io/latent-space/` (3D viewer; opens MONET 104M, British Library with `#world=world-v3-voronoi`) and `https://enjalot.github.io/latent-space/hexmap/` (2D hexagon map; opens MONET 103.6M with a switch to the same map plus 8 collections, British Library with `#map=bl1m`).
 
 ---
 
@@ -30,7 +30,7 @@ cd latent-space/visualizer/world3d
 python3 -m http.server 8000
 ```
 
-Open `http://localhost:8000/` (British Library) or `http://localhost:8000/#world=world-monet-104m-voronoi-flat` (MONET 104M). On a host that also serves a copy of the data at `/hunt-lab/data/` (the LAN mirror), append `?local=1` to read it instead of R2.
+Open `http://localhost:8000/` (MONET 104M) or `http://localhost:8000/#world=world-v3-voronoi` (British Library). On a host that also serves a copy of the data at `/hunt-lab/data/` (the LAN mirror), append `?local=1` to read it instead of R2.
 
 ### The 2D hexagon map
 
