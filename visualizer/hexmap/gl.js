@@ -145,7 +145,7 @@ void main(){
   if (uFacet == 1) {
     vec2 su = (mix(uTileMap.xy, uTileMap.zw, vUv) - uShareBox.xy) * uShareBox.zw; vec2 t = texture(uShare, su).rg;
     float sh = (t.g > .02 && su.x >= 0. && su.y >= 0. && su.x <= 1. && su.y <= 1.) ? t.r / t.g : 0.;
-    float sf = sh > .004 ? max(uFacRamp.y, smoothstep(.02, uFacRamp.x, sh)) : 0.; lit = mix(uDim, 1., (lit - uDim) / (1. - uDim) * sf);
+    float sf = sh > .002 ? max(uFacRamp.y, smoothstep(.02, uFacRamp.x, sh)) : 0.; lit = mix(uDim, 1., (lit - uDim) / (1. - uDim) * sf);
   }
   vec3 col = c.rgb;
   if (uMode != 0 || lit < 1.) { float sel = clamp((lit - uDim) / (1. - uDim), 0., 1.), g = dot(col, vec3(.3, .59, .11)); col = mix(vec3(min(g, .8)) * uDim * 1.25, col, sel); }

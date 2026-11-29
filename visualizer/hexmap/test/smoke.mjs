@@ -192,7 +192,8 @@ for (const name of (process.env.HEXMAP_TEXT || '').split(',').filter(Boolean)) t
     if (cat && num) {
       const r = await tp.evaluate(async ([k, l]) => { await hexmap.setFacetValues(k, [l]); await new Promise(r => setTimeout(r, 400)); const A = hexmap.FC.active; return { n: A.parts.length, est: A.estimated, total: A.total, text: A.text, hash: hexmap.FC.hash() }; }, [cat.key, cat.labels[0]]);
       await tidle();
-      check(r.n === 2 && r.est && r.total > 0 && r.total < cat.totals[0], `${name}: both filters multiply (${r.text}: about ${r.total} works); hash fc=${r.hash}`);
+      const jointOn = await tp.evaluate(() => !!hexmap.FC.joint);
+      check(r.n === 2 && r.est === !jointOn && r.total > 0 && r.total < cat.totals[0], `${name}: both filters together (${r.text}: ${jointOn ? 'exactly' : 'about'} ${r.total} works); hash fc=${r.hash}`);
       const tp2 = await browser.newPage({ viewport: { width: 900, height: 700 } });
       await tp2.goto(base + 'index.html#bundle=' + name + '&fc=' + encodeURIComponent(r.hash), { waitUntil: 'load' });
       await tp2.waitForFunction('window.hexmap && hexmap.state.ready && hexmap.FC.active', null, { timeout: 90000 }).catch(() => {});
@@ -206,6 +207,42 @@ for (const name of (process.env.HEXMAP_TEXT || '').split(',').filter(Boolean)) t
       await tp.evaluate(() => hexmap.setFacet(null, null, null, true)); await tidle(); const without = await lum();
       check(level === 0 && without - withF > 0.8,      // most of the frame is water, so the difference is small in the mean
       `${name}: far view is lit from the share picture (mean brightness ${withF.toFixed(2)} with the filters, ${without.toFixed(2)} without; no cells drawn)`);
+    }
+    // Facets counted together (joint-1): the owner's case, a year range up to 2000 with one field. The map-wide total equals
+    // an independent sum over the far table read here; at cell zoom a lit cell always holds a matching work and an unlit
+    // one never does (the cell's own records, the ones its list shows); the per-facet tables and cells.bin are not fetched.
+    if (cat && num && await tp.evaluate(() => !!hexmap.FC.joint)) {
+      const J = await tp.evaluate(() => hexmap.B.manifest.baked.facets_joint);
+      const pick = await tp.evaluate(([nk, ck]) => { const nf = hexmap.FC.list.find(f => f.key === nk), cf = hexmap.FC.list.find(f => f.key === ck); let z = Math.floor(nf.nb / 2); for (let i = 0; i < nf.nb; i++) if (nf.hi(i) === 2000) z = i;
+        const ci = Math.max(0, cf.labels.indexOf('Computer Science')); return { z, ci, label: cf.labels[ci] }; }, [num.key, cat.key]);
+      const sel = await tp.evaluate(async ([nk, ck, p]) => { hexmap.FC.sel.clear(); await hexmap.FC.set(nk, 0, p.z); await hexmap.setFacetValues(ck, [p.label]); document.getElementById('home').click(); const A = hexmap.FC.active;      // the whole-map view: with a filter on, the trail speaks for the whole map
+        return { total: A.total, text: A.text, est: A.estimated }; }, [num.key, cat.key, pick]);
+      await tp.waitForTimeout(1100); await tidle();
+      const trail = await tp.evaluate(() => document.getElementById('h-fam-n').textContent);
+      const { gunzipSync } = await import('node:zlib'), { readFileSync } = await import('node:fs');
+      const fb = gunzipSync(readFileSync(join(DATA, name, J.far.file + '.gz'))), dv = new DataView(fb.buffer, fb.byteOffset, fb.byteLength), g = dv.getUint32(0, true), np = dv.getUint32(4, true);
+      const ki = J.keys.indexOf(num.key), kc = J.keys.indexOf(cat.key), mult = [1]; for (let k = 1; k < J.radix.length; k++) mult[k] = mult[k - 1] * J.radix[k - 1];
+      let want = 0; const co = 16 + 10 * g, no = co + 2 * np;
+      for (let i = 0; i < np; i++) { const c = dv.getUint16(co + 2 * i, true); if (Math.floor(c / mult[ki]) % J.radix[ki] <= pick.z && Math.floor(c / mult[kc]) % J.radix[kc] === pick.ci) want += dv.getUint32(no + 4 * i, true); }
+      check(sel.total === want && !sel.est && trail.includes(want.toLocaleString('en-US')) && !/about/.test(trail), `${name}: ${sel.text}: ${sel.total} works, the far table's own sum is ${want}; trail: ${trail}`);
+      // cell zoom on the region with most matches
+      await tp.evaluate(() => { const A = hexmap.FC.active, id = [...A.byCluster.entries()].sort((a, b) => b[1] - a[1])[0][0], l = hexmap.B.labels.find(l => l.kind === 'cluster' && l.id === id); hexmap.setHexW(90, l.x, l.y); });
+      await tp.waitForTimeout(400); await tidle();
+      const probe = await tp.evaluate(async () => {
+        const A = hexmap.FC.active, k = hexmap.cam.k, lit = [], unlit = []; let nLit = 0, nUn = 0, exact = true;
+        for (const b of hexmap.G.visible) { if (!b.facInr || b.facExact !== true) { exact = false; continue; }
+          for (let i = 0; i < b.n; i++) { const c = b.orig[i], C = hexmap.B.cells, sx = (C.x[c] - hexmap.cam.cx) * k, sy = (C.y[c] - hexmap.cam.cy) * k; if (Math.abs(sx) > innerWidth / 2 || Math.abs(sy) > innerHeight / 2) continue;
+            if (b.facInr[i] > 0) { nLit++; if ((b.facShare[i] > 0) !== true) exact = false; lit.push([c, b.facInr[i], C.count[c]]); } else { nUn++; if (b.facShare[i] !== 0) exact = false; unlit.push([c, 0, C.count[c]]); } } }
+        const some = (a, n) => a.sort((p, q) => p[2] - q[2]).filter((_, i) => i % Math.max(1, Math.floor(a.length / n)) === 0).slice(0, n), out = [];
+        for (const [c, said, count] of [...some(lit, 8), ...some(unlit.filter(u => u[2] >= 5), 8)]) { const recs = await hexmap.B.cellInfo(c); out.push({ c, said, count, found: recs.filter(r => A.inRange(r)).length, n: recs.length }); }
+        return { nLit, nUn, exact, out };
+      });
+      const bad = probe.out.filter(o => o.found !== o.said || o.n !== o.count), litS = probe.out.filter(o => o.said > 0), unS = probe.out.filter(o => o.said === 0);
+      check(probe.exact && probe.nLit > 0 && probe.nUn > 0 && litS.length >= 3 && unS.length >= 3 && bad.length === 0 && litS.every(o => o.found >= 1) && unS.every(o => o.found === 0),
+        `${name}: at cell zoom ${probe.nLit} cells lit, ${probe.nUn} unlit; ${litS.length} lit cells sampled hold ${litS.map(o => `${o.found}/${o.n}`).join(', ')} matching works (as the table says), ${unS.length} unlit cells hold ${unS.map(o => `${o.found}/${o.n}`).join(', ')}${bad.length ? '; WRONG: ' + JSON.stringify(bad.slice(0, 3)) : ''}`);
+      const tables = urls.filter(u => new RegExp(`facets/(${facets.map(f => f.key).join('|')})\\.bin|${name}/cells\\.bin`).test(u));
+      check(tables.length === 0, `${name}: no per-facet table and no cells.bin fetched for filtering${tables.length ? ': ' + tables.slice(0, 3).join(' | ') : ''}`);
+      await tp.evaluate(() => hexmap.setFacet(null, null, null, true)); await tidle();
     }
     // the list marks works outside the filter
     if (num) {

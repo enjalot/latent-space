@@ -4,9 +4,10 @@
  *  `totals` and `no_value`, and `file`: per cell in cells.bin order, its pictures in each bin or value, then those with
  *  none (u16). A selection gives each cell the share of its pictures inside it (the shader's iFac), each region and
  *  family a count (the heads-up display), and each picture in or out (its info record, field `value_field`).
- *  Several facets at once multiply their shares: the true joint count is not in the data, so counts are then
- *  estimates. The tables and every pass over all cells live in facet-worker.js; they are fetched when a filter is
- *  first touched. Nothing here draws; main.js applies it. */
+ *  Several facets at once: a bundle with a joint table (manifest.baked.facets_joint, joint-1) is counted exactly,
+ *  from a far table per coarse hexagon (fetched in the background) and per-cell pairs by block; none of the per-facet
+ *  tables is fetched then. Without one, shares multiply and counts are estimates. The tables and every pass over all
+ *  cells or groups live in facet-worker.js. Nothing here draws; main.js applies it. */
 const NUM = /\d{4}/g;
 /** the bake's parse_number: a number in 1000..2099 as it is; a string's first 4-digit number in that range; else none */
 export function parseNumber(v) {
@@ -53,7 +54,8 @@ export function createFacets(B, opts = {}) {
   let worker = null, seq = 0; const waiting = new Map();
   const ask = (msg, transfer = []) => new Promise((ok, fail) => {
     if (!worker) { worker = new Worker(new URL('./facet-worker.js', import.meta.url), { type: 'module' });
-      worker.onmessage = e => { const w = waiting.get(e.data.id); waiting.delete(e.data.id); if (e.data.bytes) F.bytes = e.data.bytes; if (w) (e.data.error ? w[1](new Error(e.data.error)) : w[0](e.data)); }; }
+      worker.onmessage = e => { if (e.data.progress) { if (F.joint) { F.joint.got = e.data.progress[0]; F.joint.total = e.data.progress[1] || F.joint.total; F.onProgress(); } return; }
+        const w = waiting.get(e.data.id); waiting.delete(e.data.id); if (e.data.bytes) F.bytes = e.data.bytes; if (w) (e.data.error ? w[1](new Error(e.data.error)) : w[0](e.data)); }; }
     const id = ++seq; waiting.set(id, [ok, fail]); worker.postMessage({ ...msg, id }, transfer);
   });
   /** fetch a facet's table ahead of the first selection (a control was touched) */
@@ -69,11 +71,91 @@ export function createFacets(B, opts = {}) {
     for (const i of idx) mask[i] = 1;
     return { f, key: f.key, idx, mask, text: valuesText(f, idx), test: r => { const v = r?.[f.field]; if (v === undefined || v === null || v === '') return false; const t = String(v); return chosen.has(t) || (other && !known.has(t)); } };
   };
+  // ---- facets together (joint-1, manifest.baked.facets_joint): exact counts for any selection in several facets ------
+  // The far table (per coarse hexagon) lives in the worker: the far view's share picture, map-wide and conditional
+  // totals. Per-cell (code, count) pairs come by block for the blocks in view (F.blockCounts). With these, none of the
+  // per-facet tables nor cells.bin is fetched.
+  const JM = B.manifest.baked?.facets_joint || null;
+  const jok = !!JM && Array.isArray(JM.keys) && JM.keys.length === list.length && JM.keys.every((k, i) => list.find(f => f.key === k)?.width === JM.radix[i]) && !!JM.far?.file;
+  const jlist = jok ? JM.keys.map(k => list.find(f => f.key === k)) : null;
+  F.joint = jok ? { state: 'idle', got: 0, total: JM.bytes?.far_gz || 0, held: 0, blockBytes: 0, blocks: 0, error: '' } : null;
+  F.onProgress = () => {}; F.onBlock = () => {};
+  let JG = null, jp = null;      // JG: the far table's groups on this side { n, level, x, y, total, index: Map((Q, R) -> group), cluster }
+  /** start (or join) the background fetch of the far table; resolves when it is ready */
+  F.prepare = () => {
+    if (!F.joint) return Promise.resolve();
+    if (!jp) { F.joint.state = 'loading'; F.joint.error = ''; F.onProgress();
+      jp = ask({ type: 'joint-load', url: abs(JM.far.file), gz: gz.has(JM.far.file) && typeof DecompressionStream !== 'undefined', total: F.joint.total }).then(r => {
+        const index = new Map(); for (let i = 0; i < r.groups; i++) index.set(r.qr[2 * i] * 65536 + r.qr[2 * i + 1], i);
+        JG = { n: r.groups, level: r.level, x: r.x, y: r.y, total: r.total, index, cluster: null };
+        F.joint.state = 'ready'; F.joint.held = r.held; F.onProgress();
+      }).catch(e => { jp = null; F.joint.state = 'error'; F.joint.error = e.message; F.onProgress(); throw e; }); }
+    return jp;
+  };
+  /** the level-L coarse hexagon of cell (q, r) (docs/hexmap-format.md "Grid") */
+  const coarse = (q, r, L) => { const sc = 1 << L, x = q / sc, z = r / sc, y = -x - z; let rx = Math.floor(x + 0.5), ry = Math.floor(y + 0.5), rz = Math.floor(z + 0.5);
+    const dx = Math.abs(rx - x), dy = Math.abs(ry - y), dz = Math.abs(rz - z); if (dx > dy && dx > dz) rx = -ry - rz; else if (dy > dz) ry = -rx - rz; else rz = -rx - ry; return rx * 65536 + rz; };
+  /** the share of cell (q, r)'s coarse hexagon in the active selection: what the far view shows, used for a block
+   *  whose own pairs have not arrived yet */
+  F.groupShare = (q, r) => { const A = F.active; if (!A?.gShare || !JG) return 0; const g = JG.index.get(coarse(q, r, JG.level)); return g === undefined ? 0 : A.gShare[g]; };
+  // per-cell pairs by block
+  let jix = null; const jblocks = new Map(), nOf = new Map((B.blocks || []).map(b => [b.id, b.n]));
+  const jindex = () => (jix ??= (async () => {
+    const u = B.base + JM.index, zip = gz.has(JM.index) && typeof DecompressionStream !== 'undefined', r = await fetch(zip ? u + '.gz' : u); if (!r.ok) throw new Error(`${JM.index}: HTTP ${r.status}`);
+    const j = zip ? await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json() : await r.json();
+    return { file: abs(j.blocks?.file || JM.blocks_file), ranges: j.blocks.ranges };
+  })().catch(e => { jix = null; throw e; }));
+  async function loadBlock(id, e) {
+    try {
+      const ix = await jindex(), [o, len] = ix.ranges[id] || [0, 0], n = nOf.get(id) || 0;
+      if (!len) { e.data = { off: new Uint32Array(n + 1), pairs: new Uint16Array(0) }; e.state = 'ready'; return; }
+      const r = await fetch(ix.file, { headers: { Range: `bytes=${o}-${o + len - 1}` } }); if (r.status !== 206) throw new Error(`joint block ${id}: HTTP ${r.status}`);
+      const buf = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), per = new Uint16Array(buf, 0, n), off = new Uint32Array(n + 1);
+      for (let i = 0; i < n; i++) off[i + 1] = off[i] + per[i];
+      e.data = { off, pairs: new Uint16Array(buf, 2 * n, 2 * off[n]) }; e.state = 'ready'; e.bytes = buf.byteLength; F.joint.blockBytes += len; F.joint.blocks++;
+    } catch (err) { e.state = 'error'; console.warn('facets', err.message); }
+    finally { F.onBlock(id); F.onProgress(); }
+  }
+  /** exact { share f32(n), inr u32(n) } of block blk's cells (cells.blk order) for the active selection; null while
+   *  its pairs are on their way (F.onBlock(id) fires when they land), false if they could not be read */
+  F.blockCounts = blk => {
+    const A = F.active; if (!A?.match) return null;
+    let e = jblocks.get(blk.id); if (!e) { e = { state: 'loading', used: 0 }; jblocks.set(blk.id, e); loadBlock(blk.id, e);
+      if (jblocks.size > (opts.jointBlocks ?? 96)) for (const [k, v] of jblocks) { if (jblocks.size <= (opts.jointBlocks ?? 96)) break; if (v.state !== 'loading' && k !== blk.id) jblocks.delete(k); } }
+    if (e.state === 'error') return false; if (e.state !== 'ready') return null;
+    const { off, pairs } = e.data, n = off.length - 1, share = new Float32Array(n), inr = new Uint32Array(n), match = A.match;
+    for (let i = 0; i < n; i++) { let h = 0, t = 0; for (let p = off[i], z = off[i + 1]; p < z; p++) { const c = pairs[2 * p + 1]; t += c; if (match[pairs[2 * p]]) h += c; } inr[i] = h; share[i] = t ? h / t : 0; }
+    return { share, inr };
+  };
+  async function applyJoint(g, parts) {
+    F.busy++; F.onBusy(); let res;
+    try {
+      await F.prepare(); if (g !== gen) return;
+      const masks = jlist.map(f => parts.find(p => p.key === f.key)?.mask || new Uint8Array(f.width).fill(1));
+      res = await ask({ type: 'joint-compute', masks, radix: JM.radix, far: opts.far || null });
+      if (g !== gen) return;
+      const nk = JM.radix.length, mult = [1]; for (let k = 1; k < nk; k++) mult[k] = mult[k - 1] * JM.radix[k - 1];
+      const match = new Uint8Array(mult[nk - 1] * JM.radix[nk - 1]);
+      for (let c = 0; c < match.length; c++) { let ok = 1; for (let k = 0; k < nk; k++) ok &= masks[k][Math.floor(c / mult[k]) % JM.radix[k]]; match[c] = ok; }
+      const gShare = new Float32Array(JG.n), byCluster = new Map(), byFamily = new Map();
+      // regions and families from the far table: each coarse hexagon counted under the region at its centre (an
+      // estimate at borders; the page shows a region's exact count once its own cells are in)
+      if (!JG.cluster && opts.clusterAt) { JG.cluster = new Int32Array(JG.n); for (let i = 0; i < JG.n; i++) JG.cluster[i] = opts.clusterAt(JG.x[i], JG.y[i]); }
+      for (let i = 0; i < JG.n; i++) { const h = res.hit[i]; gShare[i] = JG.total[i] ? h / JG.total[i] : 0; const c = JG.cluster ? JG.cluster[i] : -1; if (h && c >= 0) byCluster.set(c, (byCluster.get(c) || 0) + h); }
+      for (const [c, h] of byCluster) { const fam = B.byId.get(c)?.family; if (fam !== undefined) byFamily.set(fam, (byFamily.get(fam) || 0) + h); }
+      const p0 = parts[0], cond = {}; jlist.forEach((f, k) => { cond[f.key] = res.cond[k]; });
+      F.active = { parts, f: p0.f, key: p0.key, lo: p0.lo, hi: p0.hi, joint: true, estimated: false, regionsApprox: true, share: null, inr: null, match, gShare, byCluster, byFamily,
+        total: res.total, cond, far: res.far, text: parts.map(p => p.text).join(', '), inRange: r => parts.every(p => p.test(r)) };
+      F.version++; values.clear(); F.onChange();
+    } finally { F.busy--; F.onBusy(); }
+  }
+
   let gen = 0;
   /** recompute from F.sel; resolves when the shares are in (a newer selection wins) */
   async function apply() {
     const g = ++gen, parts = list.filter(f => F.sel.has(f.key)).map(f => partOf(f, F.sel.get(f.key)));
     if (!parts.length) { F.active = null; F.version++; values.clear(); F.onChange(); return; }
+    if (F.joint) return applyJoint(g, parts);
     F.busy++; F.onBusy();
     let res;
     try { res = await ask({ type: 'compute', n: N, parts: parts.map(p => ({ spec: spec(p.f), mask: p.mask })),
@@ -88,7 +170,7 @@ export function createFacets(B, opts = {}) {
       byCluster.set(cl.id, s); byFamily.set(cl.family, (byFamily.get(cl.family) || 0) + s); total += s;
     }
     const p0 = parts[0];
-    F.active = { parts, f: p0.f, key: p0.key, lo: p0.lo, hi: p0.hi, share, inr, byCluster, byFamily, total, far: res.far, estimated: parts.length > 1,
+    F.active = { parts, f: p0.f, key: p0.key, lo: p0.lo, hi: p0.hi, joint: false, share, inr, byCluster, byFamily, total, far: res.far, estimated: parts.length > 1,
       text: parts.map(p => p.text).join(', '), inRange: r => parts.every(p => p.test(r)) };
     F.version++; values.clear(); F.onChange();
   }

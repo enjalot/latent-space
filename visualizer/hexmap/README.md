@@ -64,18 +64,34 @@ field of study on `openalex18m`) gets one control per facet in the options. Maps
 - A selection lights each cell by the share of its pictures (or works) inside it, through the same path as "Light
   the additions" (the same ramp and dimming, applied after the cell is drawn); cells with nothing inside are dimmed.
   With additions lit too, a cell's light is the product of the two.
-- **Several facets at once multiply their shares per cell** (a cell with half its works in the 1990s and half in
-  Medicine is lit as a quarter). The tables hold one facet each, so the true joint count is not in the data: counts
-  in the trail are then marked "about". Per row (the book, the list, the hover card) the test is exact, from the
-  info records (`value_field`).
+- **Several facets at once are counted exactly** when the bundle has a joint table (`manifest.baked.facets_joint`,
+  joint-1; `openalex18m`): a cell's light is its works matching every filter over its works, so a lit cell always
+  holds at least one such work and a cell with none is unlit. Two tables, and none of the per-facet tables nor
+  `cells.bin`:
+  - the far table (`joint.far.bin.gz`, 4.3 MB; exact counts per coarse hexagon of about 16 cells) is fetched by the
+    worker in the background shortly after the map is up and idle, or at once when the options are opened or a filter
+    is touched. The filter section shows the bytes arriving, then "ready"; a choice made earlier applies when it
+    lands. It gives the far view's share picture (each coarse hexagon filled with its exact share), the map's exact
+    total, and each facet's totals under the other's selection (the histogram and the value bars show those).
+    The worker holds about 21 MB (it was about 110 MB with the per-facet tables and `cells.bin`), plus the share
+    picture while it is made (8 MB at 2,048 px, 2 MB at 1,024 px on a phone).
+  - per-cell pairs (`joint.blk.gzm`, one gzip member per block, about 40 KB) come by Range for the blocks being
+    drawn. Until a block's pairs land its cells show their coarse hexagon's share (what the far view showed).
+  - Trail: the map's count and a cell's are exact; a region's is exact once every block holding its cells is drawn
+    (until then, and for a family, it is summed from coarse hexagons and marked "about").
+  - How this scales: both tables are per cell and per coarse hexagon, not per work. 125M works on the same roughly
+    1M cells grow them only by how many distinct year-field pairs a cell or hexagon holds (today 7.4 pairs per cell,
+    38 per coarse hexagon), bounded by the 378 codes.
+- Without a joint table, several facets multiply their shares per cell (a cell with half its works in the 1990s
+  and half in Medicine is lit as a quarter); the true joint count is not in the data then, counts are marked
+  "about", and a lit cell may hold no work matching both. One facet alone (`bl1m`) is always exact.
 - Far tiles cannot carry an arbitrary selection. A map whose cells all fit the cell budget (700,000 desktop, 250,000
-  phone) draws real cells at every zoom while a filter is on. A larger map (`openalex18m`: 1,048,569 cells) gets a
-  share picture instead: `facet-worker.js` splats every cell (from `cells.bin`, read once) into a 2,048 px picture of
-  the land (1,024 px on a phone; about one texel per hexagon at most), weighted by count, and the far tiles are lit
-  from it with the same ramp; cells are lit exactly once they are drawn.
-- The tables are fetched when a filter is first touched, by the worker, which also does every pass over all cells
-  (the page stays live; "working…" shows beside the control). On `openalex18m`: year 4.6 MB, field 5.4 MB and, for
-  the share picture, `cells.bin.gz` 11 MB (about 110 MB of memory in the worker). The options say how much was fetched.
+  phone) draws real cells at every zoom while a filter is on. A larger map lights its far tiles from a share picture
+  of the land (2,048 px, 1,024 px on a phone) with the same ramp: from the joint far table, or else splatted by
+  `facet-worker.js` from `cells.bin` and the per-facet tables (on `openalex18m` that path would fetch year 4.6 MB,
+  field 5.4 MB and `cells.bin.gz` 11 MB); cells are lit exactly once they are drawn.
+- On a text map a cell is fully lit at twice the selection's map-wide share (at most the usual 20%) and any match at
+  all lights it to 42%, so a thin selection still shows where it is and a match never looks like none.
 - The trail's counts, the tag over a cell, the pictures opened on the map, the book (dimmed outside the selection,
   a count line, Only / First in range) and, on a text map, the list (rows outside dimmed, "n of m in ...", Only
   these) and the hover card (works inside first, the others dimmed) follow the filter.

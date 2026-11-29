@@ -239,8 +239,28 @@ let shareTex = null;      // { tex, box }: the active filter's share over the la
 function facetToBlock(blk) {
   if (!blk.set) return; const A = facetOn() ? FC.active : null;
   if (!A && !blk.facetSet) return;      // a fresh block is already all lit
-  const fac = new Float32Array(blk.n); if (A) for (let i = 0; i < blk.n; i++) fac[i] = A.share[blk.orig[i]]; else fac.fill(1);
-  R.updateFacet(blk.set, fac); blk.facetSet = !!A;
+  let fac, inr = null, exact = true;
+  if (!A) fac = new Float32Array(blk.n).fill(1);
+  else if (A.joint) {      // exact pairs by block; until they land, the coarse hexagon's share (what the far view showed)
+    const d = FC.blockCounts(blk);
+    if (d) { fac = d.share; inr = d.inr; } else { fac = new Float32Array(blk.n); for (let i = 0; i < blk.n; i++) fac[i] = FC.groupShare(blk.qr[i * 2], blk.qr[i * 2 + 1]); exact = d === false ? 'failed' : false; }
+  } else { fac = new Float32Array(blk.n); inr = new Uint32Array(blk.n); for (let i = 0; i < blk.n; i++) { fac[i] = A.share[blk.orig[i]]; inr[i] = A.inr[blk.orig[i]]; } }
+  R.updateFacet(blk.set, fac); blk.facetSet = !!A; blk.facShare = A ? fac : null; blk.facInr = inr; blk.facExact = exact; blk.facV = FC.version;
+}
+/** the loaded block of cell c (index in cells.bin) and its index there, if the block carries the current filter */
+const facSlot = c => { const C = B.cells; if (c < 0 || !C.have[c]) return null; const BS = B.baked.block, b = G.byKey.get(`${Math.floor(C.q[c] / BS)}_${Math.floor(C.r[c] / BS)}`);
+  if (!b || b.state !== 'ready' || b.facV !== FC.version) return null; const l = b.local[(C.r[c] - b.br * BS) * BS + (C.q[c] - b.bq * BS)]; return l ? [b, l - 1] : null; };
+/** works (pictures) of cell c inside the active filter, exactly; null while that is not known yet */
+const facIn = c => { const s = facSlot(c); return s && s[0].facInr ? s[0].facInr[s[1]] : null; };
+const facInText = c => { const v = facIn(c); return v === null ? '…' : fmt(v); };
+/** a region's exact count inside the filter once every block holding its cells is drawn with exact counts; else null */
+let blocksOfCluster = null;
+function clusterIn(cl) {
+  const A = FC.active; if (!A?.joint) return A?.byCluster.get(cl.id) || 0;
+  if (!blocksOfCluster || blocksOfCluster.B !== B) { blocksOfCluster = new Map(); blocksOfCluster.B = B; for (const b of B.blocks) for (const id of b.clusters || []) { let a = blocksOfCluster.get(id); if (!a) blocksOfCluster.set(id, a = []); a.push(`${b.bq}_${b.br}`); } }
+  let sum = 0;
+  for (const k of blocksOfCluster.get(cl.id) || []) { const b = G.byKey.get(k); if (!b || b.state !== 'ready' || b.facV !== FC.version || !b.facInr) return null; for (let i = 0; i < b.n; i++) if (b.cluster[i] === cl.id) sum += b.facInr[i]; }
+  return sum;
 }
 /** one control per facet. A number: a two-handle range over the bins, the map-wide totals as a histogram behind it.
  *  A category: its values with their totals, each a switch (one or several). Facets combine by multiplying shares. */
@@ -249,15 +269,27 @@ const syncFacets = () => { for (const fn of facetSync) fn(); const n = $('fx-not
 const facetNote = () => {
   const parts = [];
   if (FC?.bytes) parts.push(`Filter data: ${(FC.bytes / 1048576).toFixed(1)} MB fetched.`);
-  if (FC?.active?.estimated) parts.push(`Two filters multiply their shares per cell (the data holds no joint counts), so counts are estimates.`);
-  if (FC?.list.length && !facetFits()) parts.push(`Far out, the light is a ${phone ? '1,024' : '2,048'} px picture of the whole map; cells are exact once they are drawn.`);
+  const J = FC?.joint, mb = n => (n / 1048576).toFixed(1);
+  if (J) {
+    parts.length = 0;
+    parts.push(J.state === 'ready' ? `Filter data ready: ${mb(J.got)} MB for the whole map${J.blocks ? `, ${mb(J.blockBytes)} MB of exact cell counts for ${J.blocks} blocks seen so far` : ''}; about ${Math.round((J.held + (FC.active?.far ? 0 : 0)) / 1048576)} MB held in memory.`
+      : J.state === 'loading' ? `Loading filter data: ${mb(J.got)} of ${mb(J.total)} MB… (you can choose now; it applies when this lands)`
+      : J.state === 'error' ? `Filter data could not be loaded (${J.error}); touch a filter to try again.` : `Filter data (${mb(J.total)} MB) loads in the background.`);
+    parts.push('Filters together are counted exactly: a lit cell holds at least one work matching every filter. Far out, light is per group of about 16 cells.');
+  } else {
+    if (FC?.active?.estimated) parts.push(`Two filters multiply their shares per cell (the data holds no joint counts), so counts are estimates.`);
+    if (FC?.list.length && !facetFits()) parts.push(`Far out, the light is a ${phone ? '1,024' : '2,048'} px picture of the whole map; cells are exact once they are drawn.`);
+  }
   return parts.join(' ');
 };
 function buildFacets() {
   const g = $('g-facets'); g.replaceChildren(); facetSync = []; g.hidden = !FC?.list.length; if (g.hidden) return;
   const fail = e => toast('Could not load the filter: ' + e.message), noun2 = () => nouns();
   for (const f of FC.list) {
-    const nb = f.nb, tot = f.totals, all = tot.reduce((a, b) => a + b, 0) + f.none;
+    const nb = f.nb, all = f.totals.reduce((a, b) => a + b, 0) + f.none;
+    // totals under the other facets' selection when the bundle counts facets together (exact), else the map-wide totals
+    const T = () => FC.active?.cond?.[f.key] || f.totals, other = () => !!FC.active?.joint && FC.active.parts.some(p => p.key !== f.key);
+    let tot = T();
     const box = document.createElement('div'); box.className = 'facet ' + f.kind; box.dataset.key = f.key; g.append(box);
     if (f.kind === 'category') {
       box.innerHTML = `<div class="fx-head"><div class="label">${f.label}</div><button class="fx-clear small">Clear</button></div><div class="fx-read"></div><div class="fx-vals" role="group" aria-label="${f.label}"></div>`;
@@ -269,9 +301,11 @@ function buildFacets() {
       });
       const chosen = () => FC.sel.get(f.key)?.set || new Set();
       const draw = () => {
+        tot = T(); const mx2 = Math.max(1, ...tot.slice(0, nb));
+        btns.forEach((bt, i) => { bt.querySelector('.bar').style.width = `${(100 * Math.sqrt((tot[i] || 0) / mx2)).toFixed(1)}%`; bt.querySelector('.n').textContent = about(tot[i] || 0); bt.title = `${f.labels[i]}: ${fmt(tot[i] || 0)} ${noun2()}${other() ? ' in the other filter' : ''}`; });
         const set = chosen(), n = [...set].reduce((a, i) => a + (tot[i] || 0), 0);
         btns.forEach((bt, i) => { bt.classList.toggle('on', set.has(i)); bt.setAttribute('aria-pressed', set.has(i)); });
-        read.textContent = set.size ? `${[...set].sort((a, b) => a - b).map(i => f.labels[i]).join(', ')} · ${fmt(n)} ${noun2()}` : `All · ${fmt(all)} ${noun2()}`; read.title = read.textContent;
+        read.textContent = set.size ? `${[...set].sort((a, b) => a - b).map(i => f.labels[i]).join(', ')} · ${fmt(n)} ${noun2()}` : other() ? `All · ${fmt(FC.active.total)} ${noun2()} in the other filter` : `All · ${fmt(all)} ${noun2()}`; read.title = read.textContent;
         clr.disabled = !set.size;
       };
       vals.addEventListener('click', e => { const bt = e.target.closest('.fx-val'); if (!bt) return; const set = new Set(chosen()), i = +bt.dataset.i; if (set.has(i)) set.delete(i); else set.add(i);
@@ -286,12 +320,12 @@ function buildFacets() {
     const fromSel = () => { const A = FC.sel.get(f.key); lo.value = A ? A.a : 0; hi.value = A ? A.z : nb - 1; };
     fromSel();
     const draw = () => {
-      const a = +lo.value, z = +hi.value, whole = a === 0 && z === nb - 1, n = tot.slice(a, z + 1).reduce((x, y) => x + y, 0);
-      read.textContent = whole ? `All · ${fmt(all)} ${noun2()}${f.none ? ` (${fmt(f.none)} without a ${f.label.toLowerCase()})` : ''}` : `${rangeText(f, a, z)} · ${fmt(n)} ${noun2()}`;
+      tot = T(); const a = +lo.value, z = +hi.value, whole = a === 0 && z === nb - 1, n = tot.slice(a, z + 1).reduce((x, y) => x + y, 0);
+      read.textContent = whole && other() ? `All · ${fmt(FC.active.total)} ${noun2()} in the other filter` : whole ? `All · ${fmt(all)} ${noun2()}${f.none ? ` (${fmt(f.none)} without a ${f.label.toLowerCase()})` : ''}` : `${rangeText(f, a, z)} · ${fmt(n)} ${noun2()}`;
       clr.disabled = whole;
       const W2 = cv.clientWidth || 260, H2 = cv.clientHeight || 40; cv.width = W2 * DPR; cv.height = H2 * DPR;
       const c = cv.getContext('2d'); c.setTransform(DPR, 0, 0, DPR, 0, 0); c.clearRect(0, 0, W2, H2);
-      const mx = Math.sqrt(Math.max(1, ...tot)), bw = W2 / nb;      // square-root heights: one huge decade does not flatten the rest
+      const mx = Math.sqrt(Math.max(1, ...tot.slice(0, nb))), bw = W2 / nb;      // square-root heights: one huge decade does not flatten the rest
       for (let i = 0; i < nb; i++) { const h = Math.max(tot[i] ? 1.5 : 0, Math.sqrt(tot[i] || 0) / mx * (H2 - 2)); c.fillStyle = !whole && i >= a && i <= z ? 'rgba(240,194,90,0.9)' : 'rgba(200,196,186,0.35)'; c.fillRect(i * bw + (bw > 3 ? 0.5 : 0), H2 - h, Math.max(1, bw - (bw > 3 ? 1 : 0)), h); }
     };
     let t = 0;
@@ -301,12 +335,13 @@ function buildFacets() {
     }, facetFits() ? 60 : 140); };
     const input = which => () => { if (+lo.value > +hi.value) { if (which === lo) hi.value = lo.value; else lo.value = hi.value; } draw(); apply(); };
     lo.addEventListener('input', input(lo)); hi.addEventListener('input', input(hi));
-    box.querySelector('.fx-box').addEventListener('pointerdown', () => FC.load(f).then(syncFacets).catch(() => {}), { once: true });      // fetch the counts on first touch
+    box.querySelector('.fx-box').addEventListener('pointerdown', () => (FC.joint ? FC.prepare() : FC.load(f)).then(syncFacets).catch(() => {}), { once: true });      // fetch the counts on first touch
     clr.onclick = () => { lo.value = 0; hi.value = nb - 1; draw(); apply(); };
-    facetSync.push(() => { if (!t) fromSel(); });
+    facetSync.push(() => { if (!t) fromSel(); draw(); });
     requestAnimationFrame(draw);
   }
   const note = document.createElement('p'); note.className = 'note'; note.id = 'fx-note'; note.textContent = facetNote(); g.append(note);
+  if (FC.joint) g.addEventListener('pointerdown', () => FC.prepare().catch(() => {}), { once: true });
 }
 /** checks: set facet `key` to the bins from..to (their bounds; null = open end), or clear every filter with clear = true */
 M.setFacet = (key, from, to, clear = false) => { const bins = clear ? null : FC.binsFor(key, from, to); if (!clear && !bins) return Promise.resolve(false);
@@ -342,11 +377,12 @@ function frame(now, once) {
   const cellA = Math.min(1, Math.max(0, (w - wHand) / (wFull - wHand))), farOn = fAll ? G.missing > 0 : w < wFull + 0.1 || G.missing > 0;
   const drawA = fAll ? 1 : cellA;
   // a text map asks "where is this": a cell is fully lit at twice the selection's map-wide share (at most the usual 20%),
-  // and a cell with only a trace of it stays dimmer, so a thin selection (one decade) still shows where it concentrates
-  const facRamp = fOn && B.text ? [Math.min(0.2, Math.max(0.05, 2 * FC.active.total / Math.max(1, B.manifest.n_rows))), 0.2] : null;
+  // and a cell with only a trace of it stays dimmer (but clearly lit), so a thin selection (one decade) still shows where it concentrates
+  const facRamp = fOn && B.text ? [Math.min(0.2, Math.max(0.05, 2 * FC.active.total / Math.max(1, B.manifest.n_rows))), 0.42] : null;      // floor: any match at all reads clearly apart from none
   FAR.needFlags = state.mode === 1;     // far-add: the holds-arrivals flag
   v.dpr = DPR;
   let want = FAR.update(v, farOn) + G.update(v, fAll || w >= wHand * 0.8) + N.update(v, w);      // far tiles only while they are drawn
+  if (fOn && FC.active.joint) for (const b of G.visible || []) { if (b.facV !== FC.version) facetToBlock(b); if (b.facExact === false) want++; }      // exact cell counts by block
   const text = !!B.text; if (TXT) want += TXT.update(v, Math.log2(cam.k) >= B.text.zDistrict - 0.3);      // cell text and district ids by block, from a little before district names show
   if (PV && A <= maxL + 1) want += PV.update((t > 0.02 ? [A, A + 1] : [A]).filter(L => L >= 1 && L <= maxL), vis.slice().sort((a, b) => ((a.box[0] + a.box[2]) / 2 - v.cx) ** 2 + ((a.box[1] + a.box[3]) / 2 - v.cy) ** 2 - (((b.box[0] + b.box[2]) / 2 - v.cx) ** 2 + ((b.box[1] + b.box[3]) / 2 - v.cy) ** 2)));
   M.lastWant = want;
@@ -448,7 +484,7 @@ function drawOverlay(v, w, vis) {
     const zc = B.text.zCell;
     M.districtsShown = z < zc ? TXT.drawDistricts(ctx, cam, W, H, z, roundRect) : 0;
     const fa = facetOn() ? FC.active : null, hi = fa ? Math.min(0.2, Math.max(0.05, 2 * fa.total / Math.max(1, B.manifest.n_rows))) : 0;      // the shader's ramp (frame: facRamp)
-    const litOf = fa ? c => { const sh = fa.share[c]; if (!(sh > 0)) return 0; const t = Math.min(1, Math.max(0, (sh - 0.02) / (hi - 0.02))); return Math.max(0.2, t * t * (3 - 2 * t)); } : null;
+    const litOf = fa ? (b, i) => { const sh = b.facShare && b.facV === FC.version ? b.facShare[i] : 0; if (!(sh > 0)) return 0; const t = Math.min(1, Math.max(0, (sh - 0.02) / (hi - 0.02))); return Math.max(0.42, t * t * (3 - 2 * t)); } : null;
     M.cellTextShown = z >= zc ? TXT.drawCells(ctx, cam, W, H, Math.min(1, 0.35 + (z - zc) / 0.1), FA, litOf) : 0;
   }
   // family outlines (switch): baked locate index closed and smoothed per family, from the families rung through regions
@@ -485,7 +521,7 @@ function drawOverlay(v, w, vis) {
   if (tag.textContent !== tagText) tag.textContent = tagText; tag.hidden = !tagText;
 }
 function cellLine(c) {
-  const n = B.cells.count[c], what = facetOn() ? `${fmt(FC.active.inr[c])} of ${many(n, 'picture')} in ${FC.active.text}` : many(n, 'picture');
+  const n = B.cells.count[c], what = facetOn() ? `${facInText(c)} of ${many(n, 'picture')} in ${FC.active.text}` : many(n, 'picture');
   return `${what} · ${n <= OPEN_MAX ? 'click to open, or zoom in' : 'click to open the book'}`;
 }
 // ---- the tooltip of a text map: the cell's text, its count, district › region, and its first titles ----------------
@@ -496,9 +532,9 @@ const tip = (() => {
   function render(c) {
     const C = B.cells, n = C.count[c], t = TXT.of(c), cl = B.byId.get(C.cluster[c]);
     const fa = facetOn() ? FC.active : null;
-    const s = `${B.name}|${c}|${t ? t.text : '?'}|${recs ? recs.length : failed ? 'x' : '-'}|${fa ? FC.version : 0}`; if (s === sig) return; sig = s;
-    const hits = fa && recs ? recs.filter(r => fa.inRange(r)).length : fa ? fa.inr[c] : 0;
-    const out = [div('tp-t', t ? t.text || 'This cell' : '…'), div('tp-m', [fa ? `${!recs && fa.estimated ? 'about ' : ''}${fmt(hits)} of ${things(n)} in ${fa.text}` : things(n), [t?.district?.name, cl?.name].filter(Boolean).join(' › ')].filter(Boolean).join(' · '))];
+    const s = `${B.name}|${c}|${t ? t.text : '?'}|${recs ? recs.length : failed ? 'x' : '-'}|${fa ? FC.version + ':' + facIn(c) : 0}`; if (s === sig) return; sig = s;
+    const hits = fa && recs ? recs.filter(r => fa.inRange(r)).length : fa ? facIn(c) : 0;
+    const out = [div('tp-t', t ? t.text || 'This cell' : '…'), div('tp-m', [fa ? `${hits === null ? '…' : fmt(hits)} of ${things(n)} in ${fa.text}` : things(n), [t?.district?.name, cl?.name].filter(Boolean).join(' › ')].filter(Boolean).join(' · '))];
     if (recs) {
       const k = titleKey(), show = recs.length <= SHOW + 1 ? recs.length : SHOW, ol = document.createElement('ol'); ol.className = 'tp-l';
       // with a filter on, the works inside it come first and the others are dimmed
@@ -537,8 +573,8 @@ function hud(v, w) {
   if (!cl) { const id = G.clusterAt(cam.cx, cam.cy); if (id >= 0) cl = B.byId.get(id) || null; }      // baked locate index
   if (!cl) { let bd = Infinity; for (const k of B.clusters) { const x = k.label?.[0] ?? (k.box[0] + k.box[2]) / 2, y = k.label?.[1] ?? (k.box[1] + k.box[3]) / 2, d = (x - cam.cx) ** 2 + (y - cam.cy) ** 2; if (d < bd) { bd = d; cl = k; } } if (bd * cam.k * cam.k > (Math.min(W, H) * 0.6) ** 2) cl = null; }
   if (cl && B.record && !cl.rec) B.record(cl.id).then(() => { hudKey = ''; dirty = true; }).catch(() => {});
-  const f = cl ? B.famById.get(cl.family) : null;
-  const zoomedOut = w < 2.2 && !cl;
+  let f = cl ? B.famById.get(cl.family) : null;
+  let zoomedOut = w < 2.2 && !cl;
   // ladder position: interpolate log hexagon width between rungs
   const ws = R2.map(rungW), lw = Math.log(w); let pos = 0;
   for (let i = 0; i < ws.length - 1; i++) { const a = Math.log(ws[i]), b = Math.log(ws[i + 1]); if (lw >= a) pos = i + Math.min(1, (lw - a) / Math.max(1e-6, b - a)); }
@@ -547,23 +583,27 @@ function hud(v, w) {
   const TX = B.text, zNow = Math.log2(cam.k), ct = TX && c >= 0 && zNow >= TX.zDistrict ? TXT.of(c) : null;
   const dis = ct?.district || null, cellOn = !!TX && c >= 0 && zNow >= TX.zCell;
   const here = TX ? (zNow >= TX.zCell ? 4 : zNow >= TX.zDistrict ? 3 : w <= ws[0] * 1.03 ? 0 : Math.min(2, Math.round(pos))) : Math.round(pos);
-  const fa = facetOn() ? FC.active : null, inr = (n, x) => (fa ? `${fa.estimated ? 'about ' : ''}${fmt(x)} of ${fmt(n)} ${nouns()} in range` : `${about(n)} ${nouns()}`);
-  const key = `${f?.id}|${cl?.id}|${pos.toFixed(2)}|${cellN}|${zoomedOut}|${fa ? FC.version : 0}` + (TX ? `|${dis?.id}|${cellOn ? c : ''}|${ct ? ct.text : ''}|${here}` : '');
+  const fa = facetOn() ? FC.active : null, inr = (n, x, rough = fa?.estimated) => (fa ? `${rough ? 'about ' : ''}${fmt(x)} of ${fmt(n)} ${nouns()} in range` : `${about(n)} ${nouns()}`);
+  // facets counted together: the map's total is exact; a family's is summed from coarse hexagons (about); a region's is exact once its cells are in
+  // a text map's whole-map view with a filter on: the trail speaks for the whole map (its exact total), not for the region under the centre
+  if (TX && fa && here === 0) { cl = null; f = null; zoomedOut = true; }
+  const cluIn = cl && fa ? clusterIn(cl) : null, famRough = fa ? fa.estimated || !!fa.regionsApprox : false, cellIn = fa && c >= 0 ? facIn(c) : null;
+  const key = `${f?.id}|${cl?.id}|${pos.toFixed(2)}|${cellN}|${zoomedOut}|${fa ? `${FC.version}:${cluIn}:${cellIn}` : 0}` + (TX ? `|${dis?.id}|${cellOn ? c : ''}|${ct ? ct.text : ''}|${here}` : '');
   M.hud = { family: f?.name, cluster: cl?.name, pos: +pos.toFixed(2), here, district: dis?.name ?? null, cell: cellOn ? ct?.text ?? null : null };
   document.body.classList.toggle('deep-3', !!dis && !cellOn); document.body.classList.toggle('deep-4', cellOn && !!ct);      // phones show the deepest name only
   document.body.classList.toggle('trail-wins', !!cl && w >= rungW(RUNGS[2]) * 0.9);      // phones: title at world/families, trail inside a region
   if (key === hudKey) return; hudKey = key;
   $('h-fam').textContent = f ? f.name : (zoomedOut ? 'The whole map' : 'Open sea'); $('h-fam').dataset.fit = f ? `f${f.id}` : 'home';
-  $('h-fam-n').textContent = TX && (dis || cellOn) ? '' : f ? `${many(f.n_clusters, 'region')} · ${inr(f.n, fa?.byFamily.get(f.id) || 0)}` : zoomedOut ? `${fmt(B.clusters.length)} regions · ${inr(B.manifest.n_rows, fa?.total || 0)}` : 'no region here · click for the whole map';
+  $('h-fam-n').textContent = TX && (dis || cellOn) ? '' : f ? `${many(f.n_clusters, 'region')} · ${inr(f.n, fa?.byFamily.get(f.id) || 0, famRough)}` : zoomedOut ? `${fmt(B.clusters.length)} regions · ${inr(B.manifest.n_rows, fa?.total || 0)}` : 'no region here · click for the whole map';
   $('h-sep').style.visibility = cl ? 'visible' : 'hidden';
   $('h-clu').textContent = cl ? cl.name : ''; $('h-clu').classList.toggle('weak', !!cl && (cl.rec || cl.weak === undefined ? (cl.name_overlap ?? 1) < 0.5 : cl.weak)); $('h-clu').dataset.fit = cl ? `c${cl.id}` : '';
-  $('h-clu-n').textContent = !cl ? '' : TX ? (dis || cellOn ? '' : `${many(cl.n_cells, 'cell')} · ${inr(cl.n, fa?.byCluster.get(cl.id) || 0)}`)
-    : cellN ? `this cell: ${fa ? `${fmt(fa.inr[c])} of ${many(cellN, 'picture')} in range` : many(cellN, 'picture')} · ${cellN > OPEN_MAX ? 'tap it to open the book' : 'tap to open, or zoom in'}` : `${many(cl.n_cells, 'cell')} · ${inr(cl.n, fa?.byCluster.get(cl.id) || 0)}`;
+  $('h-clu-n').textContent = !cl ? '' : TX ? (dis || cellOn ? '' : `${many(cl.n_cells, 'cell')} · ${inr(cl.n, cluIn ?? (fa?.byCluster.get(cl.id) || 0), fa ? fa.estimated || cluIn === null : false)}`)
+    : cellN ? `this cell: ${fa ? `${facInText(c)} of ${many(cellN, 'picture')} in range` : many(cellN, 'picture')} · ${cellN > OPEN_MAX ? 'tap it to open the book' : 'tap to open, or zoom in'}` : `${many(cl.n_cells, 'cell')} · ${inr(cl.n, cluIn ?? (fa?.byCluster.get(cl.id) || 0), fa ? fa.estimated || cluIn === null : false)}`;
   // text maps: › district, then › the cell's text
   const showDis = !!dis, showCel = cellOn && !!ct; hudCell = showCel ? c : -1;
   $('h-sep2').hidden = $('h-dis-part').hidden = !showDis; $('h-sep3').hidden = $('h-cel-part').hidden = !showCel;
   if (showDis) { $('h-dis').textContent = dis.name; $('h-dis').dataset.fit = `d${dis.id}`; $('h-dis-n').textContent = showCel ? '' : `${many(dis.n_cells, 'cell')} · ${things(dis.n)}`; }
-  if (showCel) { $('h-cel').textContent = ct.text || 'this cell'; $('h-cel-n').textContent = fa ? `${fa.estimated ? 'about ' : ''}${fmt(fa.inr[c])} of ${things(B.cells.count[c])} in range` : things(B.cells.count[c]); }
+  if (showCel) { $('h-cel').textContent = ct.text || 'this cell'; $('h-cel-n').textContent = fa ? `${facInText(c)} of ${things(B.cells.count[c])} in range` : things(B.cells.count[c]); }
   // ladder
   const els = $('ladder').children, last = R2.length - 1;
   for (let i = 0; i < R2.length; i++) {
@@ -609,6 +649,7 @@ function applyPanel() {
 { const saved = (() => { try { return localStorage.getItem(PANEL_KEY); } catch { return null; } })();
   state.panel = saved === null ? !narrow() : saved === '1'; applyPanel(); }
 $('panel-btn').addEventListener('click', () => {
+  if (!state.panel) FC?.prepare?.().catch(() => {});      // opening the options: the filter data starts loading if it has not
   state.panel = !state.panel; applyPanel(); try { localStorage.setItem(PANEL_KEY, state.panel ? '1' : '0'); } catch {}
 });
 function applyGuide() { $('ladder-box').hidden = !state.guide; dirty = true; }
@@ -783,16 +824,22 @@ async function load(name) {
   FC?.dispose(); R.dropTex(shareTex?.tex); shareTex = null;
   // over the cell budget: the worker also makes a share picture of the land (about one texel per hexagon, capped) for the far view
   const land = B.fits.land, side = Math.max(land[2] - land[0], land[3] - land[1]);
-  FC = createFacets(B, { far: facetFits() ? null : { box: [land[0], land[1], land[0] + side, land[1] + side], size: Math.min(phone ? 1024 : 2048, Math.max(256, Math.ceil(side / 1.6))) } });
+  FC = createFacets(B, { clusterAt: (x, y) => G.clusterAt(x, y), jointBlocks: phone ? 40 : 96, far: facetFits() ? null : { box: [land[0], land[1], land[0] + side, land[1] + side], size: Math.min(phone ? 1024 : 2048, Math.max(256, Math.ceil(side / 1.6))) } });
   FC.onValues = () => { dirty = true; };
   FC.onBusy = () => { $('g-facets').classList.toggle('busy', FC.busy > 0); };
+  FC.onProgress = () => { const n = $('fx-note'); if (n) n.textContent = facetNote(); M.facetLoad = FC.joint ? { ...FC.joint } : null; };
+  { const nb = B; FC.onBlock = id => { if (B !== nb) return; const blk = G.ready().find(b => b.id === id); if (blk && facetOn()) facetToBlock(blk); hudKey = ''; dirty = true; }; }
   FC.onChange = () => {
     R.dropTex(shareTex?.tex); const fr = FC.active?.far; shareTex = fr ? { tex: R.shareTex(fr.data, fr.size), box: fr.box } : null; if (fr) fr.data = null;
-    for (const blk of G.ready()) facetToBlock(blk); hudKey = ''; dirty = true; book.refreshLit(); list.refresh(true); tip.hide(); syncFacets();
+    if (!FC.active?.joint) for (const blk of G.ready()) facetToBlock(blk);      // counted together: blocks take their exact counts as they are drawn (frame)
+    hudKey = ''; dirty = true; book.refreshLit(); list.refresh(true); tip.hide(); syncFacets();
   };
   G.onEvict = blk => { N.removeBlock(blk); PV?.removeBlock(blk); };
   if (state.previews && !B.text) startPreviews();
   buildFamHulls();
+  // the far table of facets counted together: fetched in the background once the map is up and idle (never on first paint)
+  if (FC.joint) { const nb = B, t0 = performance.now(), tick = () => { if (B !== nb || FC.joint.state !== 'idle') return;
+    if ((state.ready && M.idle()) || performance.now() - t0 > 15000) setTimeout(() => { if (B === nb) FC.prepare().catch(() => {}); }, 1200); else setTimeout(tick, 300); }; setTimeout(tick, 300); }
   buildControls(); M.switchesReady = false; buildSwitches().catch(e => console.error('switches', e)); buildLadder(); hudKey = ''; dirty = true;
 }
 let labelsBy = {}, famHulls = null;

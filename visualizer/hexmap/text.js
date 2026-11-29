@@ -167,8 +167,8 @@ export function createText(B, G, opts = {}) {
   const lumOf = (r, g, b) => 0.2126 * (r / 255) ** 2.2 + 0.7152 * (g / 255) ** 2.2 + 0.0722 * (b / 255) ** 2.2;
   const INK = { 0: [250, 246, 236], 1: [12, 15, 18] };
 
-  /** write every visible cell's text and count on its hexagon. alpha: the fade-in at z_cell; litOf: null, or cell
-   *  (index in cells.bin) -> 0..1, how lit a filter leaves it (a dimmed cell is drawn dark, so its type turns light and quiet) */
+  /** write every visible cell's text and count on its hexagon. alpha: the fade-in at z_cell; litOf: null, or (block,
+   *  index in it) -> 0..1, how lit a filter leaves it (a dimmed cell is drawn dark, so its type turns light and quiet) */
   T.drawCells = (ctx, cam, W, H, alpha, area, litOf = null) => {
     const k = cam.k, w = SQ3 * k, bucket = Math.max(0, Math.floor(Math.log(w / W0) / LOG_STEP + 1e-9)), wb = W0 * STEP ** bucket,
       s = 1 + Math.floor((w / wb - 1) / 0.02 + 1e-9) * 0.02;      // type size in 2% steps: a zoom reuses rasterised glyphs instead of making a new size every frame
@@ -189,7 +189,7 @@ export function createText(B, G, opts = {}) {
         } else if (L.s !== s) { L.ft = `600 ${(L.fs * s).toFixed(2)}px ${FONT}`; L.fc = `500 ${(L.cs * s).toFixed(2)}px ${FONT}`; L.s = s; }
         const cx = (SQ3 * (q + r / 2) - cam.cx) * k + W / 2, cy = (1.5 * r - cam.cy) * k + H / 2;
         if (cx < area.x0 - w || cx > area.x1 + w || cy < area.y0 - k || cy > area.y1 + k) continue;      // under the header or a panel
-        const lit = litOf ? litOf(b.orig[i]) : 1, dark = L.lum * lit > 0.24 ? 1 : 0, quiet = lit < 0.3 ? 2 : 0;
+        const lit = litOf ? litOf(b, i) : 1, dark = L.lum * lit > 0.24 ? 1 : 0, quiet = lit < 0.3 ? 2 : 0;
         for (const ln of L.lines) put(L.ft, dark, 1 + quiet, ln[0], cx, cy + ln[1] * s);
         put(L.fc, dark, quiet, L.cnt, cx, cy + L.cy * s);
         drawn++; if (L.cut) cut++;
