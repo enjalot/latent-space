@@ -47,6 +47,8 @@ PATH_KEYS = {'out', 'work', 'basemap', 'python', 'path', 'file', 'files', 'blob'
 def _paths(v, base: Path, key=''):
     """Resolve relative paths (values under PATH_KEYS) against the config file's folder. `npz:<file>:<array>` too."""
     if isinstance(v, dict):
+        if key in ('api', 'ollama'):                         # model names, URLs: not paths (only their ledger is)
+            return {k: (_paths(x, base, k) if k == 'ledger' else x) for k, x in v.items()}
         return {k: _paths(x, base, k) for k, x in v.items()}
     if isinstance(v, list):
         return [_paths(x, base, key) for x in v]

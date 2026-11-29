@@ -1,4 +1,4 @@
-# hexmap bundle format (`hexmap-2`, baked `baked-4`, per-picture `info-1`)
+# hexmap bundle format (`hexmap-2`, baked `baked-5`, per-picture `info-1`)
 
 The single specification of what `python -m hexmap` writes and the visualizer reads. The history of each rule is in
 `studies/map2d/CONTRACT-CHANGES.md`; this file states the format as it is. Writer: `pipeline/hexmap/writer.py`,
@@ -142,6 +142,24 @@ screens, files, bytes, timing, meta, meta3, startup, ...}`.
 - **Startup** `startup.json`: columnar per cluster (`family, n, n_cells, state` 0 base 1 joined 2 new, `collection`,
   `weak_name`), `families`, `find: {collection key: [[cluster, share, x, y], ...]}` (top 30), `record_offsets` into
   `clusters.rec.gzm` (one gzip member per cluster record).
+
+## What exists: `manifest.baked.present` (baked-5)
+
+**Rule: the page never requests a file the bundle has not told it exists.** Every file is either always present
+(the top-level files, every baked file named in `manifest.baked`, member shards, store shards named by refs) or listed:
+
+- `present.far`, `present["far-add"]`, `present["far-meta"]`, `present["far-meta3"]`: per pyramid, `{level: [id, ...]}`
+  with `id = y * 2^level + x`, sorted, for the tiles that were written (only tiles holding land are). A tile not
+  listed is open water: draw nothing, request nothing. (About 3 KB for the 104M bundles.)
+- `present.gz`: the files, relative to the bundle, that have a `.gz` copy beside them. Every file the page fetches
+  whole has one in a baked-5 bundle (`manifest.json`, `clusters.json`, `families.json`, `cells.bin`, `lod{L}.bin`,
+  `baked/{startup,fits,labels,blocks,family-outlines}.json`, `baked/{locate,borders.far}.bin`), so the page asks for
+  `<file>.gz` exactly when listed and the plain file otherwise.
+- Atlas sheets exist for every block of `manifest.atlas.blocks` (level 0) and every page of `manifest.lod[L].pages`;
+  a per-picture record with `length` 0 is not fetched; `baked.family_outlines` names its file when it exists.
+
+Bundles without `present` (baked-4 and older) are read as before: a far tile or `.gz` that answers 404 is treated as
+absent and not asked again.
 
 ## Per-picture information (`baked/info/`, `manifest.baked.info`, `info-1`)
 

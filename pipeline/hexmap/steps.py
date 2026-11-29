@@ -285,6 +285,12 @@ def step_bake(cfg, target):
     bake(cfg.bundle_dir(target), workers=min(cfg.threads, 12))
 
 
+def step_index(cfg, target):
+    """baked-5 index of existing optional files (far tiles, .gz copies) for an already baked bundle; nothing else changes."""
+    from .bake import index_bundle
+    index_bundle(cfg.bundle_dir(target))
+
+
 def step_info(cfg, target):
     from .info import write_info
     bd = cfg.bundle_dir(target); man = json.loads((bd / 'manifest.json').read_text()); cs = colls(cfg, target)
@@ -389,4 +395,4 @@ def step_check(cfg, target):
 
 STEPS = dict(prep=lambda cfg, t: RC.prep(cfg), map=step_map, layout=step_layout, stores=step_stores, names=step_names, bundle=step_bundle,
              bake=step_bake, info=step_info, verify=step_verify, score=step_score,
-             **{'export-names': step_export_names, 'check': step_check, 'credits': lambda cfg, t: step_credits(cfg, t)})
+             **{'index': step_index, 'export-names': step_export_names, 'check': step_check, 'credits': lambda cfg, t: step_credits(cfg, t)})

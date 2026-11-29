@@ -112,7 +112,7 @@ def build_map(cfg):
     if (m / 'rooms.npz').exists() and rec_p.exists():
         log('map exists'); return json.loads(rec_p.read_text())
     if not native_2d(cfg):
-        raise RuntimeError(f"{r['basemap']}: this recipe checkout has no --dim 2; use one that has (latent-basemap-2d)")
+        raise RuntimeError(f"{r['basemap']}: this recipe checkout has no --dim 2; use one that has (latent-basemap main, 2026-11-29 or later)")
     base = cfg.base(); vec = vector_args(cfg, base); dev = cfg.map['device']; t0 = time.monotonic(); dim = str(int(r['dim']))
     if not (m / 'layer.f32.npy').exists() and r['mode'] == 'existing':
         # a finished recipe map (top, chain, rows done): link what is not rewritten, copy what the scale rewrites

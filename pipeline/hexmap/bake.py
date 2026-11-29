@@ -27,7 +27,7 @@ FONT_DIR = Path(os.environ.get('HEXMAP_FONTS') or Path(__file__).resolve().paren
 
 REC = np.dtype([('q', '<i2'), ('r', '<i2'), ('cluster', '<u2'), ('count', '<u2'), ('rep_ref', '<u4'), ('cr', 'u1'), ('cg', 'u1'), ('cb', 'u1'),
                 ('flags', 'u1'), ('arrival', 'u1'), ('coll', 'u1'), ('packing', 'u1'), ('res', 'u1')])
-BLOCK = 128; LOC = 8; TILE = 1024; VERSION = 'baked-4'
+BLOCK = 128; LOC = 8; TILE = 1024; VERSION = 'baked-5'
 S3 = math.sqrt(3.0)
 # neighbour j of hexlib.NB lies at angle ANG[j]; its shared edge runs from vertex ANG-30 to ANG+30 (counter-clockwise)
 NB_ANGLE = np.array([0, 180, 60, 240, 300, 120])
@@ -777,10 +777,52 @@ def bake(bdir: Path, workers=8):
     if (bdir / 'manifest.json.gz').exists():
         (bdir / 'manifest.json.gz').write_bytes(gzip.compress((bdir / 'manifest.json').read_bytes(), 9))
     log(f"baked {bdir.name}: {size / 2**20:.1f} MiB, {man['baked']['timing']}")
-    return man['baked']
+    index_bundle(bdir)
+    return json.loads((bdir / 'manifest.json').read_text())['baked']
+
+
+# files the page fetches whole (preferring a .gz copy beside them): every one gets its .gz, whatever its size
+WHOLE = ('manifest.json', 'clusters.json', 'families.json', 'cells.bin', 'lod1.bin', 'lod2.bin', 'lod3.bin', 'lod4.bin',
+         'baked/startup.json', 'baked/fits.json', 'baked/labels.json', 'baked/blocks.json', 'baked/locate.bin', 'baked/borders.far.bin',
+         'baked/family-outlines.json')
+PYRAMIDS = ('far', 'far-add', 'far-meta', 'far-meta3')
+
+
+def index_bundle(bdir: Path):
+    """baked-5: `manifest.baked.present` says which optional files exist, so the page never asks for one that does not:
+    `far`, `far-add`, `far-meta`, `far-meta3`: {level: [y * 2^level + x, ...] sorted} of the tiles written (only tiles
+    with land exist); `gz`: the files (relative to the bundle) that have a `.gz` copy beside them. Writes missing or
+    stale `.gz` copies of whole-fetched files first. Changes no other file."""
+    bdir = Path(bdir); man = json.loads((bdir / 'manifest.json').read_text()); bk = man['baked']; out = bdir / 'baked'
+    for rel in WHOLE:
+        f = bdir / rel
+        g = bdir / (rel + '.gz')
+        if f.exists() and rel != 'manifest.json' and (not g.exists() or gzip.decompress(g.read_bytes()) != f.read_bytes()):   # missing or stale
+            (bdir / (rel + '.gz')).write_bytes(gzip.compress(f.read_bytes(), 6))
+    present = {}
+    for py in PYRAMIDS:
+        d = out / py
+        if not d.is_dir():
+            continue
+        lv = {}
+        for t in sorted(int(x.name) for x in d.iterdir() if x.is_dir()):
+            ids = []
+            for f in (d / str(t)).glob('*.webp'):
+                x, y = map(int, f.stem.split('_')); ids.append(y * (1 << t) + x)
+            lv[str(t)] = sorted(ids)
+        present[py] = lv
+    present['gz'] = sorted(rel for rel in WHOLE if (bdir / (rel + '.gz')).exists()) + (['manifest.json'] if (bdir / 'manifest.json.gz').exists() else [])
+    present['gz'] = sorted(set(present['gz']))
+    bk['present'] = present; bk['version'] = VERSION
+    (bdir / 'manifest.json').write_text(json.dumps(man, indent=1)); (bdir / 'manifest.json.gz').write_bytes(gzip.compress((bdir / 'manifest.json').read_bytes(), 9))
+    n = sum(len(v) for py in PYRAMIDS for v in present.get(py, {}).values())
+    log(f'{bdir.name}: index of {n} far tiles in {len([p for p in PYRAMIDS if p in present])} pyramids, {len(present["gz"])} gz copies '
+        f'({len(json.dumps(present)) / 1024:.1f} KiB in the manifest)')
+    return present
 
 
 if __name__ == '__main__':
-    ap = argparse.ArgumentParser(); ap.add_argument('bundle'); ap.add_argument('--workers', type=int, default=8); a = ap.parse_args()
-    p = Path(a.bundle); assert p.is_dir(), f'{p}: not a bundle folder'
-    bake(p, a.workers)
+    ap = argparse.ArgumentParser(); ap.add_argument('bundle'); ap.add_argument('--workers', type=int, default=8)
+    ap.add_argument('--index-only', action='store_true', help='only write manifest.baked.present (and missing .gz copies) for an already baked bundle')
+    a = ap.parse_args(); p = Path(a.bundle); assert p.is_dir(), f'{p}: not a bundle folder'
+    index_bundle(p) if a.index_only else bake(p, a.workers)

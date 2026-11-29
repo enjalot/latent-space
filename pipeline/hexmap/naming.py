@@ -22,6 +22,7 @@ import os
 import re
 import threading
 import time
+import urllib.error
 import urllib.request
 from collections import Counter
 from pathlib import Path
@@ -105,7 +106,12 @@ def api_call(a: dict, kind, gid, text, jpeg=None, max_tokens=600):
     body = json.dumps(dict(model=a['model'], max_tokens=max_tokens, messages=[{'role': 'user', 'content': content}], usage={'include': True})).encode()
     req = urllib.request.Request(a.get('url', 'https://openrouter.ai/api/v1/chat/completions'), body,
                                  {'Content-Type': 'application/json', 'Authorization': f"Bearer {_key(a.get('key_env', 'OPENROUTER_KEY'))}"})
-    t = time.monotonic(); r = json.loads(urllib.request.urlopen(req, timeout=180).read()); u = r.get('usage') or {}
+    t = time.monotonic()
+    try:
+        r = json.loads(urllib.request.urlopen(req, timeout=180).read())
+    except urllib.error.HTTPError as e:                         # the body says why (never contains the key)
+        raise RuntimeError(f'naming api: HTTP {e.code}: {e.read()[:300]!r}') from None
+    u = r.get('usage') or {}
     cost = u.get('cost'); cost = cost if cost is not None else u.get('prompt_tokens', 0) * 1e-6 + u.get('completion_tokens', 0) * 5e-6
     with _lock:
         ledger.parent.mkdir(parents=True, exist_ok=True)
@@ -161,7 +167,14 @@ Plain words, no "photos of", no brands. Reply with JSON only: {{"name": "..."}}"
 FAMILY_PROMPT = """These 16 pictures are a sample from one region of a large picture map. The region holds {k} groups; their names, largest first:
 {members}
 Name the whole region for a map seen from far away: two or three plain words, true of most of the region, no proper nouns.
-Reply with JSON only: {{"name": "..."}}"""
+Reply with JSON only: {{"name": "...", "covers": "one short line: what most of the region is"}}"""
+SIBLING_PROMPT = """Below are the {n} regions of one picture map, each with a draft name, what it covers, and its largest groups. Make the final
+list of region names, read together like the countries on an atlas:
+- every name distinct, and no two that a reader would confuse;
+- all at the same level of generality (broad, plain, true of most of the region), two or three words, no proper nouns;
+- keep a draft that already does this; change only what needs changing.
+{rows}
+Reply with JSON only: [{{"id": 0, "name": "..."}}, ...] covering every id."""
 
 
 def dedupe_labels(ctx, out, how, rows_of):
@@ -200,6 +213,41 @@ def dedupe_labels(ctx, out, how, rows_of):
                 seen[names[k]] = seen.get(names[k], 0) + 1; names[k] = f'{names[k]} {seen[names[k]]}'
         for k in ks:
             out[k] = names[k]
+
+
+def api_families(nm, ctx, names, reader, work, skip=()):
+    """Family names from a vision model: a draft per family (16 pictures drawn by count from its clusters, allowed
+    collections only, plus its member names), then one text-only sibling pass over all drafts together."""
+    from concurrent.futures import ThreadPoolExecutor
+    a = dict(nm['api']); a.setdefault('ledger', str(work / 'naming-ledger.jsonl')); a.setdefault('cap_usd', 0.0)
+    ok_coll = np.array([bool(c.get('send_to_api', False)) for c in ctx['collections']]); fam = ctx['fam']; n = ctx['n_per_cluster']
+    ids = [f for f in range(int(fam.max()) + 1) if f not in skip]; drafts = {}
+
+    def one(f):
+        mem = sorted(np.flatnonzero(fam == f).tolist(), key=lambda k: -n[k])
+        refs = [r for k in mem for r in ctx['rep_refs'][k][:4] if ok_coll[int(r) >> 28]]
+        rng = np.random.default_rng(f); refs = list(rng.choice(refs, min(16, len(refs)), replace=False)) if refs else []
+        members = '\n'.join(f'- {names[k]} ({int(n[k]):,})' for k in mem[:40])
+        for _ in range(3):
+            r = parse(api_call(a, 'family', f, FAMILY_PROMPT.format(k=len(mem), members=members), sheet(reader, refs) if refs else None))
+            if r and r.get('name'):
+                with _lock:
+                    drafts[f] = dict(name=r['name'].strip()[:1].upper() + r['name'].strip()[1:], covers=r.get('covers', ''), groups='; '.join(names[k] for k in mem[:6]))
+                return
+    with ThreadPoolExecutor(int(a.get('parallel', 6))) as ex:
+        list(ex.map(one, ids))
+    rows = '\n'.join(f"- id {f}: draft \"{d['name']}\"; covers: {d['covers']}; largest groups: {d['groups']}" for f, d in sorted(drafts.items()))
+    final = None
+    for _ in range(3):
+        final = parse(api_call(a, 'family-siblings', -1, SIBLING_PROMPT.format(n=len(drafts), rows=rows), max_tokens=4000))
+        if isinstance(final, list) and {int(x['id']) for x in final} >= set(drafts):
+            break
+    out = {f: d['name'] for f, d in drafts.items()}
+    if isinstance(final, list):
+        out.update({int(x['id']): x['name'].strip()[:1].upper() + x['name'].strip()[1:] for x in final if int(x['id']) in drafts and x.get('name')})
+    (work / 'family-drafts.json').write_text(json.dumps(dict(drafts={str(k): v for k, v in drafts.items()}, final={str(k): v for k, v in out.items()}), indent=1))
+    log(f"family names by api: {len(out)}; spent {spent(Path(a['ledger'])):.4f} USD")
+    return out
 
 
 # ------------------------------------------------------------------ the step
@@ -269,7 +317,7 @@ def name_all(cfg, ctx, reader, work: Path):
                     r = parse(api_call(a, 'cluster', k, CLUSTER_PROMPT.format(hint=hint, nbrs=nbrs), sheet(reader, sel[:12])))
                     if r and r.get('name'):
                         with _lock:
-                            out[k] = r['name'].strip(); how[k] = 'api'; extra[k].update(name_overlap=1.0, name_from=a['model'])
+                            out[k] = r['name'].strip()[:1].upper() + r['name'].strip()[1:]; how[k] = 'api'; extra[k].update(name_overlap=1.0, name_from=a['model'])
                         return
             with ThreadPoolExecutor(int(a.get('parallel', 6))) as ex:
                 list(ex.map(one, todo))
@@ -295,6 +343,10 @@ def name_all(cfg, ctx, reader, work: Path):
             out[k] = f'Region {k + 1}'; how[k] = 'placeholder'; extra[k]['name_weak'] = 1
     # families
     nf = int(ctx['fam'].max()) + 1; words = family_word_names(ctx['fam'], out, ctx['n_per_cluster'], nf); fnames = []
+    a_ = nm.get('api', {})
+    if a_.get('enabled') and a_.get('families') and os.environ.get(a_.get('key_env', 'OPENROUTER_KEY')):
+        fam_out.update(api_families(nm, ctx, out, reader, work, skip=set(fam_out) | set(ctx.get('island_family', {}))))
+        fam_how.update({f: 'api' for f in fam_out if f not in fam_how})
     for f in range(nf):
         if f in ctx.get('island_family', {}):
             fnames.append(ctx['collections'][ctx['island_family'][f]]['name']); fam_how[f] = 'collection'
