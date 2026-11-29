@@ -1,8 +1,8 @@
-/** hexmap page for BAKED hexmap-1 bundles (BRIEF-HEX.md "Standard from 2026-11-28"): it computes nothing about the
- *  map's shape. Far: baked tile pyramids and far borders. Near: cells and borders by block. Names: baked label table.
- *  Unbaked bundles open in legacy.js (chosen by entry.js).
- *  #bundle=<name>&x=&y=&z=<log2 px per map unit>&show=<0|1|2>&off=<keys>&glow=<0|1|2>
- *  window.hexmap exposes state for scripted checks (shots.mjs). */
+/** hexmap visualizer: pan and zoom a baked hexmap bundle (docs/hexmap-format.md). It computes nothing about the
+ *  map's shape: far view from baked tile pyramids and borders, near view from cells and borders by block, names from
+ *  the baked label table. Where data lives and which maps to offer: config.js.
+ *  Hash: #bundle=<name>&x=&y=&z=<log2 px per map unit>&show=<0|1|2>&off=<keys>&glow=<0|1|2>&pv=1&fo=1
+ *  window.hexmap exposes state for scripted checks (tools/shots.mjs, test/smoke.mjs). */
 import { openBundle, stats, totalBytes, SQ3 } from './bundle.js';
 import config from './config.js';
 import { createRenderer } from './gl.js';

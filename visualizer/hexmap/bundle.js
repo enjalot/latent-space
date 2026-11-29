@@ -1,7 +1,7 @@
-/** bundle: every byte the hexmap page fetches. Format hexmap-1 (studies/map2d/BRIEF-HEX.md, CONTRACT-CHANGES.md
- *  "hexmap-1", and the bundle's README.md, which is the final word). Sizes and names come from manifest.json.
- *  Loads at start: manifest, cells.bin (the whole far view), clusters, families. On demand: atlas sheets, a cell's
- *  members (members.idx / members.bin by range request), single thumbnails (offsets + blob by range request). */
+/** bundle: every byte the hexmap page fetches. Format: docs/hexmap-format.md (with
+ *  the bundle README.md as the final word). Sizes and names come from manifest.json.
+ *  Loads at start: manifest and the baked startup tables (labels, fits, blocks, locate). On demand: cells by block,
+ *  atlas sheets, a cell's members, per-picture information and single thumbnails, all by range request. */
 
 import config from './config.js';
 export const DATA_ROOT = config.dataRoot;
@@ -70,28 +70,6 @@ async function getMaybeGz(url, kind) {
 const getJSON = async (url, kind) => { const b = await getMaybeGz(url, kind); if (!b) throw new Error(`${url.split('/').pop()}: not found`); return JSON.parse(new TextDecoder().decode(b)); };
 const u64 = (dv, i) => dv.getUint32(i * 8 + 4, true) * 4294967296 + dv.getUint32(i * 8, true);
 
-function decodeAll(cellBuf) {
-  const n = cellBuf.byteLength / 20, dv = new DataView(cellBuf);
-  const C = { n, q: new Int16Array(n), r: new Int16Array(n), cluster: new Uint16Array(n), count: new Uint16Array(n), rep: new Uint32Array(n),
-    rgb: new Uint8Array(n * 4), info: new Uint8Array(n * 4), x: new Float64Array(n), y: new Float64Array(n) };
-  for (let i = 0; i < n; i++) {
-    const o = i * 20;
-    const q = dv.getInt16(o, true), r = dv.getInt16(o + 2, true);
-    C.q[i] = q; C.r[i] = r; C.cluster[i] = dv.getUint16(o + 4, true); C.count[i] = dv.getUint16(o + 6, true); C.rep[i] = dv.getUint32(o + 8, true);
-    C.rgb[i * 4] = dv.getUint8(o + 12); C.rgb[i * 4 + 1] = dv.getUint8(o + 13); C.rgb[i * 4 + 2] = dv.getUint8(o + 14); C.rgb[i * 4 + 3] = dv.getUint8(o + 16); // a = arrival share
-    C.info[i * 4] = dv.getUint8(o + 15); C.info[i * 4 + 1] = dv.getUint8(o + 17); C.info[i * 4 + 2] = dv.getUint8(o + 18);   // flags, collection, packing
-    C.x[i] = hexX(q, r); C.y[i] = hexY(r);
-  }
-  let maxCount = 1; for (let i = 0; i < n; i++) maxCount = Math.max(maxCount, C.count[i]);
-  const sorted = Float64Array.from(C.count).sort(); C.p95 = sorted[Math.floor(0.95 * (n - 1))] || 1; C.maxCount = maxCount;
-  // count on a log scale from 1 to the 99.5th percentile: a one-picture cell is 0, a full one 255
-  const p995 = sorted[Math.floor(0.995 * (n - 1))] || 1, lt = Math.log(Math.max(2, p995));
-  for (let i = 0; i < n; i++) C.info[i * 4 + 3] = Math.min(255, Math.round(255 * Math.log(Math.max(1, C.count[i])) / lt));
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (let i = 0; i < n; i++) { x0 = Math.min(x0, C.x[i]); x1 = Math.max(x1, C.x[i]); y0 = Math.min(y0, C.y[i]); y1 = Math.max(y1, C.y[i]); }
-  C.land = [x0 - 2, y0 - 2, x1 + 2, y1 + 2];
-  return C;
-}
 
 /** one byte range of a baked file (absolute range in the file) */
 export const fetchRange = (url, a, b, kind, signal) => (b > a ? getBuf(url, kind, signal, [a, b]) : Promise.resolve(new ArrayBuffer(0)));
@@ -154,28 +132,10 @@ export async function openBundle(name) {
     const n = manifest.n_cells;
     C = { n, sparse: true, q: new Int16Array(n), r: new Int16Array(n), cluster: new Uint16Array(n), count: new Uint16Array(n),
       x: new Float32Array(n), y: new Float32Array(n), have: new Uint8Array(n), land: fits.land };
-  } else {
-    let cellBuf;
-    [cellBuf, clusters, families] = await Promise.all([
-      getMaybeGz(base + 'cells.bin', 'cells'), getJSON(base + 'clusters.json', 'clusters'), getJSON(base + 'families.json', 'families'),
-    ]);
-    if (!cellBuf) throw new Error('cells.bin: not found');
-    C = decodeAll(cellBuf);
-  }
+  } else throw new Error('this map needs baking (pipeline: bake.py); the page reads baked bundles only');
   const byId = new Map(clusters.map(c => [c.id, c])), famById = new Map(families.map(f => [f.id, f]));
-  if (bk) {
-    for (const c of clusters) c.box = fits.clusters[c.id] || [0, 0, 1, 1];
-    for (const f of families) f.bbox = fits.families[f.id] || f.bbox;
-  } else {
-    for (const c of clusters) {           // box of each territory in map units
-      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-      for (let i = c.cell_start; i < c.cell_start + c.n_cells; i++) { x0 = Math.min(x0, C.x[i]); x1 = Math.max(x1, C.x[i]); y0 = Math.min(y0, C.y[i]); y1 = Math.max(y1, C.y[i]); }
-      c.box = [x0 - 1, y0 - 1, x1 + 1, y1 + 1];
-    }
-    for (const f of families) {
-      if (!f.bbox) { const cs = clusters.filter(c => c.family === f.id); f.bbox = [Math.min(...cs.map(c => c.box[0])), Math.min(...cs.map(c => c.box[1])), Math.max(...cs.map(c => c.box[2])), Math.max(...cs.map(c => c.box[3]))]; }
-    }
-  }
+  for (const c of clusters) c.box = fits.clusters[c.id] || [0, 0, 1, 1];
+  for (const f of families) f.bbox = fits.families[f.id] || f.bbox;
   const p95 = C.p95 || 1, maxCount = C.maxCount || 1;
   const collections = manifest.collections || [];
   const B = { name, base, manifest, cells: C, clusters, families, byId, famById, collections, p95, maxCount, baked: bk || null, fits, labels, blocks, locate,
