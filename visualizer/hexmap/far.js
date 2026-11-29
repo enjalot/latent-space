@@ -7,7 +7,7 @@ import { polylineSegments } from './polyline.js';
 
 export function createFar(B, R, O, opts = {}) {
   const f = B.baked.farGeom, base = B.base + 'baked/', cap = opts.tileCap ?? 64;
-  // only tiles with land exist; a 404 is remembered so it is never asked again
+  // only tiles with land exist: baked-5 lists them (manifest.baked.present); for older bundles a 404 is remembered so it is never asked again
   const tiles = new Map(); let frame = 0, inflight = 0;
   const F = { stats: { tiles: 0 }, onChange: () => {}, lines: null };
   fetchMaybeGz(base + 'borders.far.bin', 'far').then(buf => {
@@ -15,9 +15,12 @@ export function createFar(B, R, O, opts = {}) {
     F.lines = { cluster: R.lineSet(p.cluster), family: R.lineSet(p.family) }; F.onChange();
   }).catch(e => console.warn('far borders', e.message));
   const rect = (z, x, y) => { const s = f.side / 2 ** z; return [f.origin[0] + x * s, f.origin[1] + y * s, f.origin[0] + (x + 1) * s, f.origin[1] + (y + 1) * s]; };
+  // baked-5: a tile the bundle does not list is open water: drawn as nothing, never requested
+  const has = (d, z, x, y) => !f.present || !!f.present[d]?.[z]?.has(y * 2 ** z + x);
   function load(k, z, x, y) {
+    if (!has('far', z, x, y)) { tiles.set(k, { z, x, y, state: 'none', used: frame }); return; }
     const t = { z, x, y, state: 'loading', used: frame, ctrl: new AbortController() }; tiles.set(k, t); inflight++;
-    const get = d => fetchBitmap(`${base}${d}/${z}/${x}_${y}.webp`, 'far', t.ctrl.signal);
+    const get = d => (has(d, z, x, y) ? fetchBitmap(`${base}${d}/${z}/${x}_${y}.webp`, 'far', t.ctrl.signal) : Promise.resolve(null));
     // baked-2: far-meta carries collection, count and share; far-add is only needed for its new-cluster flag ("Only new regions")
     Promise.all([get('far'), !f.meta || F.needFlags ? get('far-add').catch(() => null) : null, f.meta ? get(f.meta3 ? 'far-meta3' : 'far-meta').catch(() => null) : null])
       .then(([a, b, c]) => { if (!a) { t.state = 'none'; return; } t.tex = R.tileTex(a, false); t.add = b ? R.tileTex(b, true) : null; t.meta = c ? R.tileTex(c, true) : null; a.close?.(); b?.close?.(); c?.close?.(); t.state = 'ready'; F.stats.tiles++; })
@@ -25,7 +28,7 @@ export function createFar(B, R, O, opts = {}) {
       .finally(() => { inflight--; F.onChange(); });
   }
   function loadFlags(t, k) {
-    t.addLoading = true; inflight++;
+    t.addLoading = true; if (!has('far-add', t.z, t.x, t.y)) return; inflight++;
     fetchBitmap(`${base}far-add/${t.z}/${t.x}_${t.y}.webp`, 'far').then(b => { if (b) { t.add = R.tileTex(b, true); b.close?.(); } }).catch(() => {}).finally(() => { inflight--; F.onChange(); });
   }
   /** fetch for view v (map rect + k); returns how many wanted tiles are missing */
@@ -39,6 +42,7 @@ export function createFar(B, R, O, opts = {}) {
         if (x < 0 || y < 0 || x >= 2 ** z || y >= 2 ** z) continue;
         const k = `${z}/${x}_${y}`; keep.add(k);
         const t = tiles.get(k); if (t) { t.used = frame; if (t.state === 'ready' && f.meta && F.needFlags && !t.add && !t.addLoading) loadFlags(t, k); continue; }
+        if (!has('far', z, x, y)) { tiles.set(k, { z, x, y, state: 'none', used: frame }); continue; }    // listed absent: water, nothing to wait for
         want++; if (inflight < 6) load(k, z, x, y);
       }
     }

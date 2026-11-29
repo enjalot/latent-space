@@ -128,3 +128,4 @@ button.small { padding: 3px 8px; font-size: 13px; } button.icon { width: 34px; h
 .nc-tag { color: var(--accent); }
 #book .viewer .info dt { max-width: 11em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 760px) { #book .viewer .info { height: 190px; } #book .viewer .info dt { max-width: 8.5em; } }
+#to3d { color: #e0c38a; font-size: 13px; text-decoration: none; } #to3d:hover { text-decoration: underline; }

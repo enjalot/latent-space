@@ -5,11 +5,13 @@ const RELEASE = 'hexmap-YYYYMMDDa';          // a new folder name per upload: ob
 
 export default {
   dataRoot: `${ASSETS}/${RELEASE}/hexmap/`,
-  defaultBundle: 'my-map-after',
-  toggle: [
-    { bundle: 'my-map-base' },                     // labels from the manifests' titles
-    { bundle: 'my-map-after', label: 'After the additions' },   // or given here
+  maps: [
+    { id: 'mine', bundle: 'my-map-after', world3d: null,
+      toggle: [{ bundle: 'my-map-base' }, { bundle: 'my-map-after', label: 'After the additions' }] },   // labels default to manifest titles
+    { id: 'other', bundle: 'other-map' },                                                                // no toggle: no additions controls
   ],
+  defaultMap: 'mine',
+  world3dUrl: null,                                  // e.g. '../' when a 3D site sits next to this page
   // manifests built on the workstation name stores by its LAN paths; map them onto the object store
   rewrite: [
     ['/lan/data/thumbs128/', `${ASSETS}/thumbs/full-128/shards/`],

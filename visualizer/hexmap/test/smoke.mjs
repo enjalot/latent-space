@@ -36,6 +36,7 @@ const browser = await chromium.launch({ executablePath: `${cache}/${shell}/chrom
   args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 const errors = []; page.on('pageerror', e => errors.push(String(e)));
+const bad = []; page.on('response', r => { if (r.status() >= 400) bad.push(`${r.status()} ${r.url().replace(base, '')}`); });   // the page asks only for files the bundle lists
 let failed = 0; const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failed++; };
 const idle = () => page.waitForFunction('window.hexmap && hexmap.idle()', null, { timeout: 60000 });
 try {
@@ -50,7 +51,11 @@ try {
     const here = await page.evaluate(() => [...document.querySelectorAll('#ladder .rung')].findIndex(b => b.classList.contains('here')));
     check(here === i || (i === rungs.length - 1 && here >= i - 1), `rung ${i} (${rungs[i]}) reached (ladder shows ${here})`);
   }
-  await page.evaluate(() => hexmap.setHexW(40)); await idle();
+  for (const w of [0.5, 3, 12, 40]) for (const [fx, fy] of [[-0.2, -0.2], [1.2, -0.1], [-0.1, 1.2], [1.1, 1.1]]) {     // open water at several zooms
+    await page.evaluate(([w, fx, fy]) => { const L = hexmap.B.fits.land; hexmap.setHexW(w, L[0] + fx * (L[2] - L[0]), L[1] + fy * (L[3] - L[1])); }, [w, fx, fy]);
+    await page.waitForTimeout(200); await idle();
+  }
+  await page.evaluate(() => { const L = hexmap.B.fits.land; hexmap.setHexW(40, (L[0] + L[2]) / 2, (L[1] + L[3]) / 2); }); await idle();
   const cell = await page.evaluate(() => { for (const b of hexmap.G.ready()) return b.orig[0]; return -1; });
   check(cell >= 0, 'cells loaded at cell zoom');
   await page.evaluate(c => hexmap.openBook(c), cell);
@@ -67,6 +72,7 @@ try {
   const after = await page.evaluate(() => ({ b: hexmap.bundle, ...hexmap.cam }));
   check(after.b === OTHER && Math.abs(after.cx - before.cx) < 1e-6 && Math.abs(after.k - before.k) < 1e-9, `toggle opens ${OTHER} at the same view`);
   check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
+  check(bad.length === 0, `no 4xx/5xx responses (water panned at 4 zooms)${bad.length ? ': ' + bad.slice(0, 4).join(' | ') : ''}`);
 } catch (e) { check(false, 'unexpected: ' + e.message); }
 await browser.close(); server.close();
 console.log(failed ? `${failed} check(s) failed` : 'all checks passed');

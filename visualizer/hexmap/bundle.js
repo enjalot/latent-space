@@ -55,9 +55,13 @@ async function getBuf1(url, kind, signal, range) {
   const buf = body; count(kind, buf.byteLength);
   return buf;
 }
-/** a file, preferring the gzip copy beside it (the LAN server sends no Content-Encoding); 404 on both -> null */
+/** baked-5: per bundle base URL, the files that have a .gz copy (manifest.baked.present.gz); null = not known (older bundles) */
+const GZ = new Map();
+const gzKnown = url => { for (const [base, set] of GZ) if (set && url.startsWith(base)) return set.has(url.slice(base.length)); return null; };
+/** a file, preferring the gzip copy beside it (the LAN server sends no Content-Encoding); 404 on both -> null.
+ *  With a baked-5 index the .gz is asked for only when the bundle says it exists, so nothing is requested in vain. */
 async function getMaybeGz(url, kind) {
-  if (typeof DecompressionStream !== 'undefined') {
+  if (typeof DecompressionStream !== 'undefined' && gzKnown(url) !== false) {
     const r = await fetch(url + '.gz').catch(() => null);
     if (r && !r.ok) r.body?.cancel().catch(() => {});
     if (r && r.ok) {
@@ -88,6 +92,7 @@ export async function openBundle(name) {
   if (!['hexmap-2', 'hexmap-1'].includes(manifest.format)) throw new Error(`${name}: format ${manifest.format}, not hexmap-2`);
   const bd = manifest.bounds; if (bd && !Array.isArray(bd)) manifest.bounds = [bd.xmin, bd.ymin, bd.xmax, bd.ymax];   // the pipeline writes an object
   const bk = manifest.baked;
+  GZ.set(base, bk?.present?.gz ? new Set(bk.present.gz) : null);
   let C, clusters, families, fits = null, labels = null, blocks = null, locate = null;
   if (bk) {
     // baked: nothing about every cell is fetched up front; cells arrive by block. These sparse columns (indexed by the
@@ -129,6 +134,9 @@ export async function openBundle(name) {
     bk.count_p995 = bk.far.meta?.count_p995 || bk.count_p995 || Math.min(st.max || 64, (st.p95 || 64) * 2.2);
     bk.labels4 = String(bk.version || '') >= 'baked-4' || labelsVersion >= 'baked-4';
     bk.farGeom.meta = !!bk.far.meta; bk.farGeom.meta3 = !!bk.meta3;
+    // baked-5: which far tiles exist, per pyramid and level (only tiles with land are baked); null = ask and accept a 404
+    bk.farGeom.present = bk.present ? Object.fromEntries(Object.entries(bk.present).filter(([k]) => k.startsWith('far'))
+      .map(([k, lv]) => [k, Object.fromEntries(Object.entries(lv).map(([z, ids]) => [z, new Set(ids)]))])) : null;
     const n = manifest.n_cells;
     C = { n, sparse: true, q: new Int16Array(n), r: new Int16Array(n), cluster: new Uint16Array(n), count: new Uint16Array(n),
       x: new Float32Array(n), y: new Float32Array(n), have: new Uint8Array(n), land: fits.land };

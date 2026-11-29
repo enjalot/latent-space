@@ -4,14 +4,17 @@
 export default {
   /** folder holding one sub-folder per bundle (URL, ending in '/') */
   dataRoot: '/hunt-lab/data/hexmap/',
-  /** bundle opened when the URL hash names none */
-  defaultBundle: 'monet104-plus8',
-  /** the two-way map toggle: bundles sharing one frame (same view kept when switching); [] hides the toggle.
-   *  A label may be omitted: it is then taken from the bundles' manifest titles. */
-  toggle: [
-    { bundle: 'monet104-base', label: 'MONET 103.6M' },
-    { bundle: 'monet104-plus8', label: 'plus 8 collections' },
+  /** the maps offered (a chooser shows when there are several). Each: id (in the URL hash), bundle (opened first),
+   *  optional toggle (bundles sharing one frame, switched at the same view; a missing label is the manifest title),
+   *  optional world3d (the 3D world of the same data, linked when world3dUrl is set). Labels default to manifest titles. */
+  maps: [
+    { id: 'monet104', label: 'MONET 103.6M', bundle: 'monet104-plus8', world3d: 'world-monet-104m-voronoi-flat',
+      toggle: [{ bundle: 'monet104-base', label: 'MONET 103.6M' }, { bundle: 'monet104-plus8', label: 'plus 8 collections' }] },
+    { id: 'bl1m', label: 'British Library 1.08M', bundle: 'bl1m', world3d: 'world-v3-voronoi' },
   ],
+  defaultMap: 'monet104',
+  /** the 3D site (its index.html), for the link to the same data in 3D; null hides the link */
+  world3dUrl: null,
   /** [from, to] prefixes applied to every URL a manifest names (thumbnail stores, info files); first match wins */
   rewrite: [],
 };

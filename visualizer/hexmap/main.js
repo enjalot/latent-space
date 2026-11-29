@@ -73,7 +73,7 @@ const rungW = r => (r.w === null ? SQ3 * homeView().k : Math.max(r.w, SQ3 * home
 // ---- hash ---------------------------------------------------------------------------------------------------------
 let hashTimer = 0;
 function hashNow() {
-  const p = new URLSearchParams(); p.set('bundle', B.name); p.set('x', cam.cx.toFixed(3)); p.set('y', cam.cy.toFixed(3)); p.set('z', Math.log2(cam.k).toFixed(3));
+  const p = new URLSearchParams(); if (MAPS.length > 1) p.set('map', mapOf(B.name).id); p.set('bundle', B.name); p.set('x', cam.cx.toFixed(3)); p.set('y', cam.cy.toFixed(3)); p.set('z', Math.log2(cam.k).toFixed(3));
   if (state.mode) p.set('show', state.mode); if (state.off.size) p.set('off', [...state.off].join(',')); if (state.glow !== 1) p.set('glow', state.glow); if (state.previews) p.set('pv', 1); if (state.famOutline) p.set('fo', 1);
   history.replaceState(history.state, '', '#' + p);
 }
@@ -467,7 +467,12 @@ function buildControls() {
   }
   sync();
 }
-/** the map toggle: the two bundles named in config.toggle, when the current bundle is one of them */
+/** maps: config.maps = [{ id, label?, bundle, toggle?: [{ bundle, label? }, ...], world3d? }]; older configs give one map
+ *  from defaultBundle + toggle. A map's bundles are its default bundle and its toggle's; titles come from manifests. */
+const MAPS = config.maps?.length ? config.maps : [{ id: 'map', bundle: config.defaultBundle, toggle: config.toggle || [] }];
+const mapOf = name => MAPS.find(m => m.bundle === name || (m.toggle || []).some(t => t.bundle === name)) || MAPS[0];
+M.maps = MAPS; M.mapOf = mapOf;
+/** the map toggle: the two bundles named in the current map's toggle, when the current bundle is one of them */
 const titles = new Map();
 const titleOf = name => {
   if (!titles.has(name)) titles.set(name, fetch(`${DATA_ROOT}${name}/manifest.json`).then(r => (r.ok ? r.json() : {})).then(j => j.title || name).catch(() => name));
@@ -476,7 +481,8 @@ const titleOf = name => {
 /** the map toggle: the two bundles named in config.toggle, when the current bundle is one of them. A missing label is
  *  the bundle's manifest title, shortened to what it adds when it extends the other side's title. */
 async function buildSwitches() {
-  const g = $('g-version'), seg = $('version'), pair = config.toggle || [], nb = B;
+  buildMapChooser();
+  const g = $('g-version'), seg = $('version'), pair = mapOf(B.name).toggle || [], nb = B;
   seg.replaceChildren(); g.hidden = !pair.some(t => t.bundle === B.name) || pair.length < 2;
   if (g.hidden) { M.switchesReady = true; return; }
   const T = await Promise.all(pair.map(t => (t.label ? t.label : titleOf(t.bundle))));
@@ -493,6 +499,29 @@ async function buildSwitches() {
   });
   M.switchesReady = true;
 }
+
+/** the map chooser (more than one map in config.maps) and the link to the 3D world of the same data (config.world3d) */
+async function buildMapChooser() {
+  const g = $('g-map'), seg = $('maps'), cur = mapOf(B.name), nb = B;
+  if (g) {
+    g.hidden = MAPS.length < 2;
+    if (!g.hidden) {
+      const T = await Promise.all(MAPS.map(m => (m.label ? m.label : titleOf(m.bundle)))); if (B !== nb) return;
+      seg.replaceChildren(...MAPS.map((m, i) => {
+        const b = document.createElement('button'); b.textContent = T[i]; b.classList.toggle('on', m === cur);
+        b.onclick = () => { if (m !== mapOf(B.name)) switchMap(m).catch(e => { console.error('map', e); toast('Could not open that map: ' + e.message); }); };
+        return b;
+      }));
+    }
+  }
+  const a = $('to3d');
+  if (a) { const w = cur.world3d; a.hidden = !(w && config.world3dUrl); if (!a.hidden) { a.href = `${config.world3dUrl}#world=${w}`; a.textContent = cur.world3dLabel || '3D map of this collection'; } }
+}
+/** another map: its default bundle, the view reset to its whole-map fit */
+async function switchMap(m) {
+  await load(m.bundle); anim = null; Object.assign(cam, homeView()); clampCam(); changed();
+}
+M.switchMap = id => switchMap(MAPS.find(m => m.id === id));
 
 // ---- loading ---------------------------------------------------------------------------------------------------------------
 /** previews: the lod tables and sheets are only fetched while previews are on */
@@ -529,6 +558,7 @@ let labelsBy = {}, famHulls = null;
  *  then erode) so a family's scattered territories read as one area, boundary edges are chained into loops and
  *  smoothed (Chaikin), in map units. Built once per bundle from data already loaded. */
 async function loadFamOutlines(nb) {
+  if (!nb.baked?.family_outlines) return false;                // the bundle says whether the file exists (baked-4 and later)
   const r = await fetch(`${nb.base}baked/family-outlines.json`).catch(() => null); if (!r?.ok) { r?.body?.cancel().catch(() => {}); return false; }
   const j = await r.json(); if (B !== nb) return true;
   famHulls = j.families.flatMap(f => f.rings); M.famLoops = famHulls.length; M.famSource = 'baked'; dirty = true; return true;
@@ -608,7 +638,7 @@ M.idle = () => !!N && !anim && !dirty && N.pending() === 0 && !(PV?.pending()) &
 M.totalBytes = totalBytes;
 
 (async () => {
-  const h = readHash(), name = h.bundle || config.defaultBundle;
+  const h = readHash(), name = h.bundle || (MAPS.find(m => m.id === h.map) || MAPS.find(m => m.id === config.defaultMap) || MAPS[0]).bundle;
   try { await load(name); } catch (e) { $('loading').textContent = `This map could not be opened (${name}): ${e.message}`; console.error(e); return; }
   state.mode = +(h.show || 0) || 0; state.glow = h.glow !== undefined ? +h.glow : 1; if (h.pv === '1') setPreviews(true); state.famOutline = h.fo === '1'; if (h.off) for (const k of h.off.split(',')) state.off.add(k);
   buildControls();
