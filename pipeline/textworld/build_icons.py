@@ -68,7 +68,7 @@ res = {'openalex-clusters': pack('openalex-clusters', outside, 'OpenAlex icons f
 json.dump({'made_from': 'icons track atlas/all + final/openalex-s5b/topic/picks.json', 'topics_without_icon': missing, **res}, open(OUT + 'build.json', 'w'), indent=1)
 open(OUT + 'README.md', 'w').write(f"""# Icon sidecar of the text-world prototype (`gsv:/data2/hunt-lab/text/proto/icons/`)
 
-Made by `gsv:~/code/latent-hunt-lab-text/proto/text-proto/build_icons.py` (cluster venv python) from the icons track's
+Made by `pipeline/textworld/build_icons.py` (cluster venv python) from the icons track's
 `atlas/all` and `final/openalex-s5b/topic/picks.json`. Nothing new was picked or drawn here: this is a repack, keyed by
 OpenAlex topic id (the world's clusters, regions and cells each carry a majority topic).
 
