@@ -361,3 +361,7 @@ For the viewer (layout as the visualizer's `resolveFile` already reads it):
 5. No file a browser fetches exceeds 256 MiB (checked by `python -m hexmap verify`).
 6. Bundles from the generic pipeline: `monet104-base` and `monet104-plus8` (MONET 103.6M, plus 8 collections, no
    Places365), in `/data2/hunt-lab/hexmap/`. `monet104-leaf-*` stay until the owner removes them.
+7. **Viewer request (checked 2026-11-29 06:40 on a deployed copy):** `visualizer/hexmap/bundle.js:88` rejects any format
+   but `hexmap-1`; accepting `hexmap-2` is the only change the page needs (with it, `bl1m` and `monet104-base` open,
+   books fill from sharded members and relative stores, records show). The names note is still a fixed sentence:
+   please show `manifest.names_note` when present.
