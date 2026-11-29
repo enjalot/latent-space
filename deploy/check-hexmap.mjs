@@ -15,9 +15,9 @@ const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', json:
 mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch({ executablePath: `${cache}/${dir}/chrome-headless-shell-linux64/chrome-headless-shell`, args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
-const errors = [], failed = [], hosts = {}; let monetThumbs = 0, release = 0;
+const errors = [], failed = [], hosts = {}, waterTiles = []; let monetThumbs = 0, release = 0;
 page.on('pageerror', e => errors.push(String(e.message).slice(0, 200)));
-page.on('response', r => { const u = new URL(r.url()); hosts[u.host] = (hosts[u.host] || 0) + 1; if (u.pathname.startsWith('/monet/thumbs/full-128-20260908a/')) monetThumbs++; if (u.pathname.startsWith('/hunt/')) release++; if (r.status() >= 400 && !/\.gz$/.test(u.pathname) && r.request().method() !== 'HEAD') failed.push(`${r.status()} ${r.url()}`); });
+page.on('response', r => { const u = new URL(r.url()); hosts[u.host] = (hosts[u.host] || 0) + 1; if (u.pathname.startsWith('/monet/thumbs/full-128-20260908a/')) monetThumbs++; if (u.pathname.startsWith('/hunt/')) release++; if (r.status() === 404 && /\/baked\/far[a-z0-9-]*\/\d+\/\d+_\d+\.webp$/.test(u.pathname)) waterTiles.push(u.pathname); else if (r.status() >= 400 && !/\.gz$/.test(u.pathname) && r.request().method() !== 'HEAD') failed.push(`${r.status()} ${r.url()}`); });
 page.on('requestfailed', r => { const t = r.failure()?.errorText || ''; if (!/ABORTED/.test(t) && r.method() !== 'HEAD') failed.push(`${t} ${r.url()}`); });
 if (!site) await page.route(SITE + '**', route => {
   const p = new URL(route.request().url()).pathname.replace('/latent-space/', '').replace(/\/$/, '/index.html') || 'index.html', f = `${DIST}/${p}`;
@@ -60,5 +60,5 @@ try {
 } catch (e) { check(false, 'unexpected: ' + e.message.split('\n')[0]); }
 check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
 check(failed.length === 0, `no failed requests${failed.length ? ': ' + failed.slice(0, 4).join(' | ') : ''}`);
-console.log(JSON.stringify({ hosts }));
+console.log(JSON.stringify({ hosts, far_tiles_not_baked_404: waterTiles.length }));   // water-only far tiles are not baked and the manifest lists only their count: the page asks and gets 404
 await browser.close(); process.exit(bad ? 1 : 0);
