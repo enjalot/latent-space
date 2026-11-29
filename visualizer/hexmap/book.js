@@ -15,8 +15,17 @@ export function createBook({ root, getB, describe, onStep, onClose, getLit = () 
       <figure><img alt=""><figcaption></figcaption><div class="info"></div></figure><button class="v-next icon nav" aria-label="Next">›</button></div>`;
   const $ = s => root.querySelector(s), grid = $('.b-grid'), viewer = $('.viewer'), sheet = $('.sheet');
   let onlyAdds = false;
+  // what the book highlights: additions (Light the additions, or a collection switched off), pictures in a facet range
+  // (values from the info records), or with both on, additions in range. Others are dimmed; Only / First use the same test.
+  const litOn = L => !!L && (L.mode === 1 || L.off.size > 0 || !!L.facet);
+  const hitOf = (L, it) => (L?.facet ? (L.mode !== 1 || !!it.coll) && L.facet.inRange(it.v) : !!it.coll);
+  async function loadVals() {
+    const L = getLit(); if (!open?.all || !L?.facet || open.fv === L.facet) return;
+    const o = open, f = L.facet, vals = await L.values(o.cell).catch(() => null); if (open !== o || getLit()?.facet !== f) return;
+    for (const it of o.all) it.v = vals?.[it.k]; o.fv = f;
+  }
   $('.b-only').onclick = () => { onlyAdds = !onlyAdds; $('.b-only').classList.toggle('on', onlyAdds); if (open) rebuild(); };
-  $('.b-first').onclick = () => { if (!open?.list) return; const i = open.list.findIndex(it => it.coll); if (i < 0) return; while (open.made <= i) more(); grid.children[i]?.scrollIntoView({ block: 'start' }); };
+  $('.b-first').onclick = () => { if (!open?.list) return; const L = getLit(), i = open.list.findIndex(it => hitOf(L, it)); if (i < 0) return; while (open.made <= i) more(); grid.children[i]?.scrollIntoView({ block: 'start' }); };
   $('.b-x').onclick = () => close(); $('.b-prev').onclick = () => onStep(-1); $('.b-next').onclick = () => onStep(1);
   root.addEventListener('click', e => { if (e.target === root) close(); });
   $('.v-x').onclick = () => closeViewer(); $('.v-prev').onclick = e => { e.stopPropagation(); step(-1); }; $('.v-next').onclick = e => { e.stopPropagation(); step(1); };
@@ -68,20 +77,30 @@ export function createBook({ root, getB, describe, onStep, onClose, getLit = () 
     const nAdd = [...by.values()].reduce((a, b) => a + b, 0);
     open.adds = { n: nAdd, by, contiguous: nAdd === 0 || last - first + 1 === nAdd };
     window.hexmap && (window.hexmap.bookAdds = { n: nAdd, total: m.n, contiguous: open.adds.contiguous, first });
+    await loadVals(); if (g !== gen) return;
     rebuild(); window.hexmap && (window.hexmap.bookShown = () => open?.made);
   }
-  /** additions line and dimming follow the map's mode (Light the additions or a collection switched off) */
+  /** the highlight line and dimming follow the map: Light the additions, a collection switched off, a facet range */
   function applyLit() {
-    const L = getLit(), on = !!L && (L.mode === 1 || L.off.size > 0) && open?.adds?.n > 0, B = getB();
+    const L = getLit(), B = getB(), fOn = !!L?.facet, addOn = !!L && (L.mode === 1 || L.off.size > 0) && open?.adds?.n > 0, on = fOn || addOn;
     sheet.classList.toggle('lit', on); $('.b-adds').hidden = !on;
     if (!on) return;
-    const names = [...open.adds.by.entries()].sort((a, b) => b[1] - a[1]).map(([id, n]) => (open.adds.by.size > 1 ? `${B.collections.find(c => c.id === id)?.name} ${n.toLocaleString('en-US')}` : B.collections.find(c => c.id === id)?.name));
-    $('.b-adds-t').textContent = `${open.adds.n.toLocaleString('en-US')} of ${open.all.length.toLocaleString('en-US')} are additions: ${names.join(', ')}`;
-    for (const c of grid.children) c.classList.toggle('offc', !!L.off.size && L.off.has(B.collections.find(x => x.id === +c.dataset.coll)?.key));
+    if (fOn) {
+      const ready = open.fv === L.facet, n = ready ? open.all.filter(it => hitOf(L, it)).length : 0;
+      $('.b-adds-t').textContent = ready ? `${n.toLocaleString('en-US')} of ${open.all.length.toLocaleString('en-US')}${L.mode === 1 ? ' additions' : ''} in ${L.facet.text}` : `counting the pictures in ${L.facet.text}…`;
+      $('.b-only').textContent = 'Only in range'; $('.b-first').textContent = 'First in range';
+      window.hexmap && (window.hexmap.bookFacet = ready ? { n, total: open.all.length } : null);
+    } else {
+      const names = [...open.adds.by.entries()].sort((a, b) => b[1] - a[1]).map(([id, n]) => (open.adds.by.size > 1 ? `${B.collections.find(c => c.id === id)?.name} ${n.toLocaleString('en-US')}` : B.collections.find(c => c.id === id)?.name));
+      $('.b-adds-t').textContent = `${open.adds.n.toLocaleString('en-US')} of ${open.all.length.toLocaleString('en-US')} are additions: ${names.join(', ')}`;
+      $('.b-only').textContent = 'Only additions'; $('.b-first').textContent = 'First addition';
+    }
+    const kids = grid.children;
+    for (let i = 0; i < kids.length; i++) { const c = kids[i], it = open.list[i]; c.classList.toggle('hit', !!it && hitOf(L, it)); c.classList.toggle('offc', !!L.off.size && L.off.has(B.collections.find(x => x.id === +c.dataset.coll)?.key)); }
   }
   function rebuild() {
-    const L = getLit(), lit = !!L && (L.mode === 1 || L.off.size > 0);
-    open.list = lit && onlyAdds ? open.all.filter(it => it.coll) : open.all; open.made = 0;
+    const L = getLit(), lit = litOn(L);
+    open.list = lit && onlyAdds ? open.all.filter(it => hitOf(L, it)) : open.all; open.made = 0;
     queue.length = 0; io.disconnect(); far.disconnect(); grid.replaceChildren(); grid.scrollTop = 0; gen++;
     more(); applyLit();
   }
@@ -91,6 +110,7 @@ export function createBook({ root, getB, describe, onStep, onClose, getLit = () 
     for (let i = open.made; i < end; i++) {
       const it = open.list[i], c = document.createElement('div'); c.className = 'card' + (it.coll ? ' added' : ''); c.dataset.ref = it.ref; c.dataset.coll = it.coll;
       if (it.coll) c.style.setProperty('--c', getB().collections.find(x => x.id === it.coll)?.colour || '#888');
+      if (sheet.classList.contains('lit') && hitOf(getLit(), it)) c.classList.add('hit');
       c.append(document.createElement('img')); c.onclick = () => openViewer(i); grid.append(c); io.observe(c); far.observe(c);
     }
     open.made = end;
@@ -157,5 +177,5 @@ export function createBook({ root, getB, describe, onStep, onClose, getLit = () 
     if (back) { ours++; history.go(-back); }
     onClose?.(was);
   }
-  return { openMember: k => { const i = open?.list?.findIndex(it => it.k === k) ?? -1; if (i >= 0) { while (open.made <= i) more(); openViewer(i); } return i; }, refreshLit: () => { if (open?.all) { if (onlyAdds && !(getLit()?.mode === 1 || getLit()?.off.size)) rebuild(); else applyLit(); } }, show, close: () => close(), openViewer: i => openViewer(i), get open() { return open; } };
+  return { openMember: k => { const i = open?.list?.findIndex(it => it.k === k) ?? -1; if (i >= 0) { while (open.made <= i) more(); openViewer(i); } return i; }, refreshLit: async () => { if (!open?.all) return; const o = open; await loadVals(); if (open !== o) return; if (onlyAdds) rebuild(); else applyLit(); }, show, close: () => close(), openViewer: i => openViewer(i), get open() { return open; } };
 }

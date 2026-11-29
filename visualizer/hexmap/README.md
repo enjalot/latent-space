@@ -40,7 +40,8 @@ never mixes cached modules, and the given config as `config.js`.
 
 `#map=<id>&bundle=<name>&x=<map x>&y=<map y>&z=<log2 px per map unit>&show=<0 everything | 1 light the additions>
 &off=<collection keys, comma separated>&glow=<0 none | 1 pictures per cell | 2 packing>&pv=1 (previews)&fo=1 (family
-outlines)&zg=1 (zoom guide)`. "Copy link" in the header writes it. An old `show=2` opens as `show=0`.
+outlines)&zg=1 (zoom guide)&fc=<facet>:<from>-<to> (a facet range by its bins' bounds, an open end left empty, e.g.
+`fc=year:1840-1870`, `fc=year:-1700`)`. "Copy link" in the header writes it. An old `show=2` opens as `show=0`.
 
 ## Page layout
 
@@ -50,6 +51,19 @@ and Whole map / Copy link. The options panel is open by default on wide screens 
 kept in local storage, and fitting and name placement use the screen area it leaves free. The zoom guide is off by
 default ("Zoom guide" in the options); without it, the trail says at cell zoom what a tap on the cell does.
 "→ 3D version" at the bottom of the options links the same data on the 3D site when `world3dUrl` is set.
+
+## Filters (facets)
+
+A map whose manifest lists facets (`manifest.baked.facets`, baked-8; so far the British Library year on `bl1m`) gets
+one control per facet in the options: a two-handle range over its bins with the map-wide totals as a histogram behind
+it, the chosen range written out, and Clear. Maps without facets show nothing. A range lights each cell by the share
+of its pictures inside it, through the same path as "Light the additions" (the same ramp and dimming, applied after the
+picture is drawn, at every zoom); cells with nothing in range are dimmed. When both are on, a cell's light is the
+product of the two (an addition in range is lit; either alone dims it). Far tiles cannot carry an arbitrary range, so
+while a filter is on the page draws real cells at every zoom; that needs every cell of the map to fit the cell budget
+(700,000 desktop, 250,000 phone). On a larger map the control is shown disabled with that reason. The trail's counts,
+the tag over a cell, the pictures opened on the map and the book (dimmed outside the range, a count line, Only / First
+in range) follow the filter; per-picture values come from the info records (`value_field`).
 
 ## Browsers
 
@@ -80,5 +94,5 @@ to exact cells once the deepest far level would be magnified (earlier on high-de
 
 `main.js` camera, input, frame, names, heads-up display and controls · `bundle.js` every fetch (sharded files, range
 reads) · `blocks.js` + `block-worker.js` cells and borders by block · `far.js` far tile pyramids · `near.js` sheets and
-opened cells · `preview.js` optional continent previews · `book.js` the book and the large picture · `gl.js` drawing ·
+opened cells · `preview.js` optional continent previews · `book.js` the book and the large picture · `facets.js` filters (a year range) · `gl.js` drawing ·
 `polyline.js` baked border decoding · `tools/` synthetic data and screenshots · `test/` the smoke test.

@@ -185,7 +185,7 @@ export function createNear(B, R, opts = {}) {
         const x = C.x[o.i] + o.pos[k * 2], y = C.y[o.i] + o.pos[k * 2 + 1];
         const mm = Math.min(t.w, t.h), u0 = (t.slot % 16) * SLOT + (t.w - mm) / 2, v0 = Math.floor(t.slot / 16) * SLOT + (t.h - mm) / 2;
         const pi = t.page; buf.pages[pi] = grow(buf.pages[pi], pn[pi] + 1);
-        buf.pages[pi].set([...R.rel(x - h, y - h, x + h, y + h), u0 / PAGE_PX, v0 / PAGE_PX, (u0 + mm) / PAGE_PX, (v0 + mm) / PAGE_PX, lit(o.m.coll[k], C.cluster[o.i])], pn[pi] * 9); pn[pi]++;
+        buf.pages[pi].set([...R.rel(x - h, y - h, x + h, y + h), u0 / PAGE_PX, v0 / PAGE_PX, (u0 + mm) / PAGE_PX, (v0 + mm) / PAGE_PX, lit(o.m.coll[k], C.cluster[o.i], o.i, k)], pn[pi] * 9); pn[pi]++;
       }
     }
     return pages.map((p, i) => ({ tex: p.tex, data: buf.pages[i], n: pn[i] }));

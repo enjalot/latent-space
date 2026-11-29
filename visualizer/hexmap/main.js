@@ -1,7 +1,7 @@
 /** hexmap visualizer: pan and zoom a baked hexmap bundle (docs/hexmap-format.md). It computes nothing about the
  *  map's shape: far view from baked tile pyramids and borders, near view from cells and borders by block, names from
  *  the baked label table. Where data lives and which maps to offer: config.js.
- *  Hash: #bundle=<name>&x=&y=&z=<log2 px per map unit>&show=<0|1|2>&off=<keys>&glow=<0|1|2>&pv=1&fo=1
+ *  Hash: #bundle=<name>&x=&y=&z=<log2 px per map unit>&show=<0|1|2>&off=<keys>&glow=<0|1|2>&pv=1&fo=1&fc=<facet>:<from>-<to>
  *  window.hexmap exposes state for scripted checks (tools/shots.mjs, test/smoke.mjs). */
 import { openBundle, stats, totalBytes, SQ3, DATA_ROOT } from './bundle.js';
 import config from './config.js';
@@ -11,6 +11,7 @@ import { createFar } from './far.js';
 import { createNear } from './near.js';
 import { createPreview } from './preview.js';
 import { createBook } from './book.js';
+import { createFacets, rangeText } from './facets.js';
 
 const OPEN_MAX = 91;           // a cell opens into its own pictures on the map up to this many; bigger ones open as a book
 
@@ -22,12 +23,12 @@ const about = n => (n >= 1e6 ? `${(n / 1e6).toPrecision(n >= 1e7 ? 3 : 2)} milli
 
 const canvas = $('map'), over = $('overlay'), ctx = over.getContext('2d');
 const R = createRenderer(canvas);
-let B = null, G = null, N = null, PV = null, FAR = null, O = [0, 0];      // G: the block manager (cell lookups)
+let B = null, G = null, N = null, PV = null, FAR = null, FC = null, O = [0, 0];      // FC: facet filters (facets.js)      // G: the block manager (cell lookups)
 let W = innerWidth, H = innerHeight; const DPR = Math.min(devicePixelRatio || 1, 3);      // full device resolution up to 3x (it was capped at 2: blurry on 3x phones)
 const cam = { cx: 0, cy: 0, k: 1 };
 const state = { mode: 0, off: new Set(), glow: 1, previews: false, famOutline: false, guide: false, panel: true, ready: false, hover: null };
 let dirty = true, anim = null;
-const M = window.hexmap = { cam, state, stats, cpu: [], frames: [], get B() { return B; }, get N() { return N; }, get G() { return G; }, get PV() { return PV; }, get FAR() { return FAR; } };
+const M = window.hexmap = { cam, state, stats, cpu: [], frames: [], get B() { return B; }, get N() { return N; }, get G() { return G; }, get PV() { return PV; }, get FAR() { return FAR; }, get FC() { return FC; } };
 
 function resize() {
   W = innerWidth; H = innerHeight; R.resize(W, H, DPR);
@@ -80,6 +81,7 @@ let hashTimer = 0;
 function hashNow() {
   const p = new URLSearchParams(); if (MAPS.length > 1) p.set('map', mapOf(B.name).id); p.set('bundle', B.name); p.set('x', cam.cx.toFixed(3)); p.set('y', cam.cy.toFixed(3)); p.set('z', Math.log2(cam.k).toFixed(3));
   if (state.mode) p.set('show', state.mode); if (state.off.size) p.set('off', [...state.off].join(',')); if (state.glow !== 1) p.set('glow', state.glow); if (state.previews) p.set('pv', 1); if (state.famOutline) p.set('fo', 1); if (state.guide) p.set('zg', 1);
+  if (FC?.active) p.set('fc', FC.hash());
   history.replaceState(history.state, '', '#' + p);
 }
 function changed() { dirty = true; if (B) { clearTimeout(hashTimer); hashTimer = setTimeout(hashNow, 250); } }
@@ -145,7 +147,7 @@ M.pick = pick;
 // ---- the book -------------------------------------------------------------------------------------------------------
 let bookCell = -1;
 const book = createBook({
-  root: $('book'), getB: () => B, getLit: () => (B?.hasArrivals ? { mode: state.mode, off: state.off } : null),
+  root: $('book'), getB: () => B, getLit: () => (B?.hasArrivals || FC?.active ? { mode: B.hasArrivals ? state.mode : 0, off: B.hasArrivals ? state.off : new Set(), facet: facetOn() ? FC.active : null, values: c => FC.values(c) } : null),
   describe: i => {
     const C = B.cells, cl = B.byId.get(C.cluster[i]), f = cl && B.famById.get(cl.family), k = cl ? i - cl.cell_start : 0;
     const part = (text, cls, fn) => { const b = document.createElement('button'); b.className = cls; b.textContent = text; b.onclick = fn; return b; };
@@ -174,12 +176,63 @@ M.openMember = async (i, k) => { if (!B.cells.have[i]) await B.cellRecord(i); bo
 // ---- what the shader needs ---------------------------------------------------------------------------------------------
 const DIM = 0.24;
 const onMask = () => { let m = 0xFFFFFFFF; for (const c of B.collections) if (state.off.has(c.key)) m &= ~(1 << c.id); return (m | 1) >>> 0; };
-function litOf(coll, cluster) {
+/** a picture opened on the map: lit, or dimmed by the additions mode, a switched-off collection or the facet range */
+function litOf(coll, cluster, cell, k) {
   let lit = 1;
-  if (state.mode === 1) lit = coll !== 0 ? 1 : DIM;
+  if (state.mode === 1 && B.hasArrivals) lit = coll !== 0 ? 1 : DIM;
+  if (facetOn()) { const vals = FC.valuesNow(cell); if (!vals) lit = Math.min(lit, 0.55); else if (!FC.active.inRange(vals[k])) lit = DIM; }
   if (coll !== 0 && state.off.has(B.collections.find(c => c.id === coll)?.key)) lit = Math.min(lit, DIM * .6);
   return lit;
 }
+// ---- facet filters (facets.js): a year range lights cells by their share in range, through the same path as additions --
+const CELL_BUDGET = phone ? 250000 : 700000;
+/** far tiles cannot carry an arbitrary range, so a filter draws real cells at every zoom: only when they all fit */
+const facetFits = () => !!B && B.manifest.n_cells <= CELL_BUDGET;
+const facetOn = () => !!FC?.active && facetFits();
+function facetToBlock(blk) {
+  if (!blk.set) return; const A = facetOn() ? FC.active : null;
+  if (!A && !blk.facetSet) return;      // a fresh block is already all lit
+  const fac = new Float32Array(blk.n); if (A) for (let i = 0; i < blk.n; i++) fac[i] = A.share[blk.orig[i]]; else fac.fill(1);
+  R.updateFacet(blk.set, fac); blk.facetSet = !!A;
+}
+/** one control per facet: a two-handle range over the bins, the map-wide totals as a histogram behind it */
+function buildFacets() {
+  const g = $('g-facets'); g.replaceChildren(); g.hidden = !FC?.list.length; if (g.hidden) return;
+  for (const f of FC.list) {
+    const nb = f.nb, tot = f.totals, all = tot.reduce((a, b) => a + b, 0) + f.none, fits = facetFits();
+    const box = document.createElement('div'); box.className = 'facet'; box.dataset.key = f.key;
+    box.innerHTML = `<div class="label">${f.label}</div><div class="fx-read"></div>
+      <div class="fx-box"><canvas class="fx-hist"></canvas><input type="range" class="fx-lo" min="0" max="${nb - 1}" step="1" aria-label="${f.label}: from"><input type="range" class="fx-hi" min="0" max="${nb - 1}" step="1" aria-label="${f.label}: to"></div>
+      <div class="fx-foot"><span>${f.labels[0]}</span><button class="fx-clear small">Clear</button><span>${f.labels[nb - 1]}</span></div>
+      <p class="note fx-why" ${fits ? 'hidden' : ''}>Too many cells (${fmt(B.manifest.n_cells)}) to light exactly at every zoom here, so this filter is off on this map.</p>`;
+    g.append(box);
+    const lo = box.querySelector('.fx-lo'), hi = box.querySelector('.fx-hi'), cv = box.querySelector('.fx-hist'), read = box.querySelector('.fx-read'), clr = box.querySelector('.fx-clear');
+    const A = FC.active?.key === f.key ? FC.active : null;
+    lo.value = A ? A.lo : 0; hi.value = A ? A.hi : nb - 1; lo.disabled = hi.disabled = clr.disabled = !fits;
+    const draw = () => {
+      const a = +lo.value, z = +hi.value, whole = a === 0 && z === nb - 1, n = tot.slice(a, z + 1).reduce((x, y) => x + y, 0);
+      read.textContent = whole ? `All · ${fmt(all)} pictures${f.none ? ` (${fmt(f.none)} without a ${f.label.toLowerCase()})` : ''}` : `${rangeText(f, a, z)} · ${fmt(n)} pictures`;
+      clr.disabled = !fits || whole;
+      const W2 = cv.clientWidth || 260, H2 = cv.clientHeight || 40; cv.width = W2 * DPR; cv.height = H2 * DPR;
+      const c = cv.getContext('2d'); c.setTransform(DPR, 0, 0, DPR, 0, 0); c.clearRect(0, 0, W2, H2);
+      const mx = Math.sqrt(Math.max(1, ...tot)), bw = W2 / nb;      // square-root heights: one huge decade does not flatten the rest
+      for (let i = 0; i < nb; i++) { const h = Math.max(tot[i] ? 1.5 : 0, Math.sqrt(tot[i] || 0) / mx * (H2 - 2)); c.fillStyle = !whole && i >= a && i <= z ? 'rgba(240,194,90,0.9)' : 'rgba(200,196,186,0.35)'; c.fillRect(i * bw + 0.5, H2 - h, Math.max(1, bw - 1), h); }
+    };
+    let t = 0;
+    const apply = () => { clearTimeout(t); t = setTimeout(() => {
+      const a = +lo.value, z = +hi.value, whole = a === 0 && z === nb - 1;
+      (whole ? FC.set(null) : FC.set(f.key, a, z)).then(() => changed()).catch(e => toast('Could not load the filter: ' + e.message));
+    }, 60); };
+    const input = which => () => { if (+lo.value > +hi.value) { if (which === lo) hi.value = lo.value; else lo.value = hi.value; } draw(); apply(); };
+    lo.addEventListener('input', input(lo)); hi.addEventListener('input', input(hi));
+    box.querySelector('.fx-box').addEventListener('pointerdown', () => FC.load(f).catch(() => {}), { once: true });      // fetch the counts on first touch
+    clr.onclick = () => { lo.value = 0; hi.value = nb - 1; draw(); apply(); };
+    requestAnimationFrame(draw);
+  }
+}
+/** checks: set facet `key` to the bins from..to (their bounds; null = open end), or clear with clear = true */
+M.setFacet = (key, from, to, clear = false) => { const bins = clear ? null : FC.binsFor(key, from, to); if (!clear && !bins) return Promise.resolve(false);
+  return (clear ? FC.set(null) : FC.set(key, ...bins)).then(() => { buildFacets(); changed(); return true; }); };
 const LAND = [0.165, 0.172, 0.168];
 // glow: amber, so it is not mistaken for a border
 
@@ -204,10 +257,12 @@ function frame(now, once) {
   // hand over from far tiles to real cells where the deepest far level would be magnified (below ~0.9 texels per device
   // pixel): on 2x-3x screens that is earlier than the 2.5 px hexagons of a 1x screen. Cells are exact hexagons.
   const wHand = Math.min(2.5, SQ3 * FAR.deepTexelsPerUnit / (0.9 * DPR)), wFull = wHand * 1.4;
-  const cellA = Math.min(1, Math.max(0, (w - wHand) / (wFull - wHand))), farOn = w < wFull + 0.1 || G.missing > 0;
+  const fOn = facetOn();      // a facet range cannot be carried by far tiles: real cells at every zoom (the map fits the cell budget)
+  const cellA = Math.min(1, Math.max(0, (w - wHand) / (wFull - wHand))), farOn = fOn ? G.missing > 0 : w < wFull + 0.1 || G.missing > 0;
+  const drawA = fOn ? 1 : cellA;
   FAR.needFlags = state.mode === 1;     // far-add: the holds-arrivals flag
   v.dpr = DPR;
-  let want = FAR.update(v, farOn) + G.update(v, w >= wHand * 0.8) + N.update(v, w);      // far tiles only while they are drawn
+  let want = FAR.update(v, farOn) + G.update(v, fOn || w >= wHand * 0.8) + N.update(v, w);      // far tiles only while they are drawn
   if (PV && A <= maxL + 1) want += PV.update((t > 0.02 ? [A, A + 1] : [A]).filter(L => L >= 1 && L <= maxL), vis.slice().sort((a, b) => ((a.box[0] + a.box[2]) / 2 - v.cx) ** 2 + ((a.box[1] + a.box[3]) / 2 - v.cy) ** 2 - (((b.box[0] + b.box[2]) / 2 - v.cx) ** 2 + ((b.box[1] + b.box[3]) / 2 - v.cy) ** 2)));
   M.lastWant = want;
   R.begin(cam);
@@ -217,20 +272,20 @@ function frame(now, once) {
   // one strength at every zoom: a level-dependent strength made cells change brightness as levels crossed
   const pvOn = !!PV?.levels.length, ringFrom = pvOn ? 30 : 6;
   const farCount = !!B.baked?.farGeom?.meta, countLit = state.glow === 1 ? 0.45 * (farCount ? 1 : cellA) : 0;     // baked-2 far tiles carry count
-  const base = { mode, on, dim: DIM, countLit, density: w >= ringFrom ? state.glow : 0, landCol: LAND, glow: [0.95, 0.72, 0.38], t32: N.arrays[32], t96: N.arrays[96], tl: PV?.tex };
+  const base = { mode, on, facet: fOn, minPx: fOn && w < wHand ? 1.6 : 0, dim: DIM, countLit, density: w >= ringFrom ? state.glow : 0, landCol: LAND, glow: [0.95, 0.72, 0.38], t32: N.arrays[32], t96: N.arrays[96], tl: PV?.tex };
   const minPx = 1.6;
   // countries (family land with a coast) only while zoomed out; nearer, the borders hug each territory's own cells
   const famA = 1 - Math.min(1, Math.max(0, (w - 4) / 5));
   if (farOn) FAR.draw(v, { mode, on, dim: DIM, countLit: farCount ? countLit : 0 });
-  const blks = cellA > 0 ? G.visible : [];
+  const blks = drawA > 0 ? G.visible : [];
   // the ring between cells grows in with the hexagons (from 6 px without previews, 30 px with), at most ~5 px
   const inset = w < ringFrom ? 1 : 1 - Math.min(0.12 * Math.min(1, (w - ringFrom) / 24), 5 / cam.k);
   const open = []; for (const i of N.openedReady()) open.push(B.cells.q[i], B.cells.r[i]);
-  const each = (o, alpha = 1) => { for (const b of blks) R.hexes(b.set, null, { ...o, alpha: alpha * cellA }); };
+  const each = (o, alpha = 1) => { for (const b of blks) R.hexes(b.set, null, { ...o, alpha: alpha * drawA }); };
   const drawLevel = (L, alpha) => {
     if (L === 0) { each({ ...base, inset, thumb: w >= 46 ? 2 : w >= 14 ? 1 : 0, open }, alpha); return; }
     const l = PV?.level(L); if (!l) return;
-    for (const b of blks) { const d = b.lod?.[L]; if (d) R.hexes(b.set, null, { ...base, inset: 1, thumb: 3, lod: d.buf, lodScale: l.f, alpha: alpha * cellA }); }
+    for (const b of blks) { const d = b.lod?.[L]; if (d) R.hexes(b.set, null, { ...base, inset: 1, thumb: 3, lod: d.buf, lodScale: l.f, alpha: alpha * drawA }); }
   };
   if (!pvOn) { if (w >= 14) drawLevel(0, 1); else each({ ...base, inset, thumb: 0 }); }
   else if (farFade >= 1) each({ ...base, inset: 1, thumb: 0 });
@@ -326,8 +381,8 @@ function drawOverlay(v, w, vis) {
   if (tag.textContent !== tagText) tag.textContent = tagText; tag.hidden = !tagText;
 }
 function cellLine(c) {
-  const n = B.cells.count[c];
-  return `${fmt(n)} picture${n === 1 ? '' : 's'} · ${n <= OPEN_MAX ? 'click to open, or zoom in' : 'click to open the book'}`;
+  const n = B.cells.count[c], what = facetOn() ? `${fmt(FC.active.inr[c])} of ${many(n, 'picture')} in ${FC.active.text}` : many(n, 'picture');
+  return `${what} · ${n <= OPEN_MAX ? 'click to open, or zoom in' : 'click to open the book'}`;
 }
 function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
 
@@ -347,15 +402,16 @@ function hud(v, w) {
   const ws = R2.map(rungW), lw = Math.log(w); let pos = 0;
   for (let i = 0; i < ws.length - 1; i++) { const a = Math.log(ws[i]), b = Math.log(ws[i + 1]); if (lw >= a) pos = i + Math.min(1, (lw - a) / Math.max(1e-6, b - a)); }
   const cellN = c >= 0 && w >= 30 ? B.cells.count[c] : 0;      // the cell aimed at, once cells are visible
-  const key = `${f?.id}|${cl?.id}|${pos.toFixed(2)}|${cellN}|${zoomedOut}`;
+  const fa = facetOn() ? FC.active : null, inr = (n, x) => (fa ? `${fmt(x)} of ${fmt(n)} pictures in range` : `${about(n)} pictures`);
+  const key = `${f?.id}|${cl?.id}|${pos.toFixed(2)}|${cellN}|${zoomedOut}|${fa ? FC.version : 0}`;
   M.hud = { family: f?.name, cluster: cl?.name, pos: +pos.toFixed(2) };
   document.body.classList.toggle('trail-wins', !!cl && w >= rungW(RUNGS[2]) * 0.9);      // phones: title at world/families, trail inside a region
   if (key === hudKey) return; hudKey = key;
   $('h-fam').textContent = f ? f.name : (zoomedOut ? 'The whole map' : 'Open sea'); $('h-fam').dataset.fit = f ? `f${f.id}` : 'home';
-  $('h-fam-n').textContent = f ? `${many(f.n_clusters, 'region')} · ${about(f.n)} pictures` : zoomedOut ? `${fmt(B.clusters.length)} regions · ${about(B.manifest.n_rows)} pictures` : 'no region here · click for the whole map';
+  $('h-fam-n').textContent = f ? `${many(f.n_clusters, 'region')} · ${inr(f.n, fa?.byFamily.get(f.id) || 0)}` : zoomedOut ? `${fmt(B.clusters.length)} regions · ${inr(B.manifest.n_rows, fa?.total || 0)}` : 'no region here · click for the whole map';
   $('h-sep').style.visibility = cl ? 'visible' : 'hidden';
   $('h-clu').textContent = cl ? cl.name : ''; $('h-clu').classList.toggle('weak', !!cl && (cl.rec || cl.weak === undefined ? (cl.name_overlap ?? 1) < 0.5 : cl.weak)); $('h-clu').dataset.fit = cl ? `c${cl.id}` : '';
-  $('h-clu-n').textContent = !cl ? '' : cellN ? `this cell: ${many(cellN, 'picture')} · ${cellN > OPEN_MAX ? 'tap it to open the book' : 'tap to open, or zoom in'}` : `${many(cl.n_cells, 'cell')} · ${about(cl.n)} pictures`;
+  $('h-clu-n').textContent = !cl ? '' : cellN ? `this cell: ${fa ? `${fmt(fa.inr[c])} of ${many(cellN, 'picture')} in range` : many(cellN, 'picture')} · ${cellN > OPEN_MAX ? 'tap it to open the book' : 'tap to open, or zoom in'}` : `${many(cl.n_cells, 'cell')} · ${inr(cl.n, fa?.byCluster.get(cl.id) || 0)}`;
   // ladder
   const els = $('ladder').children, last = R2.length - 1;
   for (let i = 0; i < R2.length; i++) {
@@ -440,7 +496,7 @@ function buildCredits() {
 $('credits-btn').addEventListener('click', () => { const c = $('credits'); c.hidden = !c.hidden; $('credits-btn').textContent = c.hidden ? 'Sources and credits' : 'Hide sources'; });
 function buildControls() {
   const t = B.manifest.title || B.manifest.name || B.name; const lbl = mapOf(B.name)?.label || t; document.title = `${lbl} — Latent Space 2D Atlas`; $('title').textContent = lbl; $('title').title = t;
-  $('g-show').hidden = !B.hasArrivals; buildCredits();
+  $('g-show').hidden = !B.hasArrivals; buildCredits(); buildFacets();
   const ul = $('colls'); ul.replaceChildren();
   for (const c of B.collections.filter(c => c.kind !== 'base')) {
     const li = document.createElement('li');
@@ -547,7 +603,8 @@ async function load(name) {
   G = createBlocks(B, R, O, { cellBudget: phone ? 250000 : 700000 }); G.onChange = () => { dirty = true; };
   N = createNear(B, R, phone ? { layers32: 32, layers96: 6, pages: 2, inflight: 3, thumbInflight: 8 } : {});
   N.geom = G; N.onChange = () => { dirty = true; };
-  G.onLoad = blk => { N.addBlock(blk); PV?.addBlock(blk); dirty = true; };
+  G.onLoad = blk => { N.addBlock(blk); PV?.addBlock(blk); facetToBlock(blk); dirty = true; };
+  FC = createFacets(B); FC.onValues = () => { dirty = true; }; FC.onChange = () => { for (const blk of G.ready()) facetToBlock(blk); hudKey = ''; dirty = true; book.refreshLit(); };
   G.onEvict = blk => { N.removeBlock(blk); PV?.removeBlock(blk); };
   if (state.previews) startPreviews();
   buildFamHulls();
@@ -644,6 +701,7 @@ M.farTexelsPerDevicePx = () => { const f = B?.baked?.farGeom; if (!f || FAR?.zt 
   try { await load(name); } catch (e) { $('loading').textContent = `This map could not be opened (${name}): ${e.message}`; console.error(e); return; }
   state.mode = h.show === '1' ? 1 : 0;      // 'Only new regions' (show=2) is gone: old links show everything
   state.guide = h.zg === '1'; applyGuide(); state.glow = h.glow !== undefined ? +h.glow : 1; if (h.pv === '1') setPreviews(true); state.famOutline = h.fo === '1'; if (h.off) for (const k of h.off.split(',')) state.off.add(k);
+  if (h.fc && FC.list.length && facetFits()) { const [key, a, z] = FC.parseHash(h.fc), bins = FC.binsFor(key, a, z); if (bins) await FC.set(key, ...bins).catch(e => console.warn('facet', e.message)); }
   buildControls();
   if (h.x && h.y && h.z) { cam.cx = +h.x; cam.cy = +h.y; cam.k = 2 ** +h.z; } else Object.assign(cam, homeView());
   clampCam(); dirty = true; requestAnimationFrame(frame);

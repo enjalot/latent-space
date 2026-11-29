@@ -7,22 +7,22 @@
  *  · pictures inside opened cells (instanced squares from 2D atlas pages, CSS px relative to the canvas centre). */
 
 const HEX_VS = `#version 300 es
-in vec2 a; in vec2 iPos; in vec4 iCol; in uvec4 iInfo; in ivec2 iQR; in ivec2 iLayer; in vec3 iLodC; in ivec2 iLodS;
+in vec2 a; in vec2 iPos; in vec4 iCol; in uvec4 iInfo; in ivec2 iQR; in ivec2 iLayer; in vec3 iLodC; in ivec2 iLodS; in float iFac;
 uniform vec3 uCam; uniform vec2 uView; uniform float uMinPx;
-out vec2 vL; out vec2 vW; flat out vec4 vCol; flat out uvec4 vInfo; flat out ivec4 vSheet; flat out vec3 vLodC; flat out ivec2 vLodS; flat out ivec2 vQR;
+out vec2 vL; out vec2 vW; flat out vec4 vCol; flat out uvec4 vInfo; flat out ivec4 vSheet; flat out vec3 vLodC; flat out ivec2 vLodS; flat out ivec2 vQR; flat out float vFac;
 void main(){
   vec2 c = (iPos - uCam.xy) * uCam.z; vec2 h = a * vec2(0.8660254, 1.0) * (1. + 1.5 / max(uCam.z, 1e-3));   // quad a little larger than the hexagon: room for the seam overlap below
   float grow = max(1., uMinPx / (2. * uCam.z));        // far: never smaller than uMinPx on screen, so continents stay solid
   vec2 p = c + h * uCam.z * grow;
   gl_Position = vec4(p.x / (uView.x * .5), -p.y / (uView.y * .5), 0., 1.);
-  vL = h; vW = iPos + h; vLodC = iLodC; vLodS = iLodS; vQR = iQR; vCol = iCol; vInfo = iInfo;
+  vFac = iFac; vL = h; vW = iPos + h; vLodC = iLodC; vLodS = iLodS; vQR = iQR; vCol = iCol; vInfo = iInfo;
   vSheet = ivec4(iLayer, iQR.x - 16 * (iQR.x >= 0 ? iQR.x / 16 : (iQR.x - 15) / 16), iQR.y - 16 * (iQR.y >= 0 ? iQR.y / 16 : (iQR.y - 15) / 16));
 }`;
 const HEX_FS = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2DArray;
-uniform sampler2DArray uT32, uT96, uTL; uniform int uMode, uDensity, uThumb, uLand; uniform uint uOn; uniform float uDim, uInset, uK, uLodScale, uAlpha, uCountLit;
+uniform sampler2DArray uT32, uT96, uTL; uniform int uMode, uDensity, uThumb, uLand, uFacet; uniform uint uOn; uniform float uDim, uInset, uK, uLodScale, uAlpha, uCountLit;
 uniform vec3 uLandCol, uGlow; uniform ivec3 uSel; uniform ivec2 uOpen[48]; uniform int uNOpen;
-in vec2 vL; in vec2 vW; flat in vec4 vCol; flat in uvec4 vInfo; flat in ivec4 vSheet; flat in vec3 vLodC; flat in ivec2 vLodS; flat in ivec2 vQR; out vec4 o;
+in vec2 vL; in vec2 vW; flat in vec4 vCol; flat in uvec4 vInfo; flat in ivec4 vSheet; flat in vec3 vLodC; flat in ivec2 vLodS; flat in ivec2 vQR; flat in float vFac; out vec4 o;
 float hexd(vec2 p){ p = abs(p); return max(p.x, p.x * .5 + p.y * .8660254) / .8660254; }
 void main(){
   // each hexagon reaches ~0.75 px past its edge: neighbours overlap instead of leaving pixels where none covers the
@@ -36,6 +36,9 @@ void main(){
   // few joined arrivals is partly lit (ramp over 2%..20% of its pictures), so a scattering of arrivals does not read as a new region
   // holding any arrivals lights a cell part way; the share brightens it to full (same rule in the far view)
   if (uMode == 1) lit = max(mix(uDim, 1., smoothstep(.02, .2, vCol.a)), (fl & 1u) != 0u ? mix(uDim, 1., .55) : 0.);
+  // a facet filter (a year range): the share of the cell's pictures in range, on the same ramp; any picture in range
+  // lights it part way, none leaves it dimmed. With the additions lit too, the two selections multiply.
+  if (uFacet == 1) { float sf = vFac > 0. ? max(.35, smoothstep(.02, .2, vFac)) : 0.; lit = mix(uDim, 1., (lit - uDim) / (1. - uDim) * sf); }
   if (((uOn >> coll) & 1u) == 0u) lit = min(lit, uDim * .6);
   vec3 ring = uLandCol;
   if (uDensity == 1) ring = mix(uLandCol, uGlow, pow(float(vInfo.w) / 255., 1.6) * .8);
@@ -60,7 +63,7 @@ void main(){
   }
   // dimming after the picture is sampled, the same at every level: a dimmed cell becomes a dark grey of its own picture,
   // capped, so a bright picture cannot read as lit
-  if (uMode != 0 || lit < 1.) {
+  if (uMode != 0 || uFacet != 0 || lit < 1.) {
     float sel = clamp((lit - uDim) / (1. - uDim), 0., 1.), g = dot(col, vec3(.3, .59, .11));
     col = mix(vec3(min(g, .8)) * uDim * 1.25, col, sel);
   }
@@ -180,7 +183,7 @@ export function createRenderer(canvas) {
     const bufs = {};
     const attr = (name, data, size, type, int, norm = false) => {
       const loc = hexP.a(name); if (loc < 0) return;
-      const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, name === 'iLayer' || name === 'iLodS' ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
+      const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, name === 'iLayer' || name === 'iLodS' || name === 'iFac' ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
       gl.enableVertexAttribArray(loc);
       if (int) gl.vertexAttribIPointer(loc, size, type, 0, 0); else gl.vertexAttribPointer(loc, size, type, norm, 0, 0);
       gl.vertexAttribDivisor(loc, 1); bufs[name] = { b, loc, size, type, int, norm, bytes: data.BYTES_PER_ELEMENT * size };
@@ -192,6 +195,7 @@ export function createRenderer(canvas) {
     attr('iLayer', d.layer || new Int16Array(n * 2).fill(-1), 2, gl.SHORT, true);
     attr('iLodC', new Float32Array(n * 3).fill(1), 3, gl.FLOAT, false);
     attr('iLodS', new Int16Array(n * 2).fill(-1), 2, gl.SHORT, true);
+    attr('iFac', d.fac || new Float32Array(n).fill(1), 1, gl.FLOAT, false);      // share of the cell's pictures in the facet range
     gl.bindVertexArray(null);
     return { vao, n, bufs };
   };
@@ -202,6 +206,7 @@ export function createRenderer(canvas) {
     return { c, s };
   };
   R.updateLod = (lb, slots) => { gl.bindBuffer(gl.ARRAY_BUFFER, lb.s); gl.bufferSubData(gl.ARRAY_BUFFER, 0, slots); };
+  R.updateFacet = (set, fac) => { const b = set.bufs.iFac; if (!b) return; gl.bindBuffer(gl.ARRAY_BUFFER, b.b); gl.bufferSubData(gl.ARRAY_BUFFER, 0, fac); };
   R.updateLayers = (set, layer) => { gl.bindBuffer(gl.ARRAY_BUFFER, set.bufs.iLayer.b); gl.bufferSubData(gl.ARRAY_BUFFER, 0, layer); };
   /** rebind instance attributes to start at instance `first` (WebGL2 has no base instance) */
   const rebase = (set, first, lod) => {
@@ -260,7 +265,7 @@ export function createRenderer(canvas) {
     if ((o.alpha ?? 1) < 1) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); } else gl.disable(gl.BLEND);
     const u = hexP.u;
     gl.uniform3f(u.uCam, cam.cx - O[0], cam.cy - O[1], cam.k); gl.uniform2f(u.uView, W, H);
-    gl.uniform1i(u.uLand, o.land ? 1 : 0); gl.uniform1i(u.uMode, o.mode | 0); gl.uniform1ui(u.uOn, (o.on ?? 0xFFFFFFFF) >>> 0);
+    gl.uniform1i(u.uLand, o.land ? 1 : 0); gl.uniform1i(u.uMode, o.mode | 0); gl.uniform1i(u.uFacet, o.facet ? 1 : 0); gl.uniform1ui(u.uOn, (o.on ?? 0xFFFFFFFF) >>> 0);
     gl.uniform1f(u.uDim, o.dim ?? .25); gl.uniform1i(u.uDensity, o.density | 0); gl.uniform1f(u.uInset, o.inset ?? 1); gl.uniform1i(u.uThumb, o.thumb | 0);
     gl.uniform3f(u.uLandCol, ...(o.landCol || [0.16, 0.17, 0.165])); gl.uniform3f(u.uGlow, ...(o.glow || [0.98, 0.86, 0.6]));
     const op = o.open || []; gl.uniform1i(u.uNOpen, Math.min(48, op.length / 2)); if (op.length) gl.uniform2iv(u['uOpen[0]'], new Int32Array(op.slice(0, 96).concat(Array(Math.max(0, 96 - op.length)).fill(-32768))));
