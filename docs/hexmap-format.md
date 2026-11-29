@@ -1,0 +1,162 @@
+# hexmap bundle format (`hexmap-2`, baked `baked-4`, per-picture `info-1`)
+
+The single specification of what `python -m hexmap` writes and the visualizer reads. The history of each rule is in
+`studies/map2d/CONTRACT-CHANGES.md`; this file states the format as it is. Writer: `pipeline/hexmap/writer.py`,
+`bake.py`, `info.py`, `thumbs.py`. Reader: `visualizer/hexmap/bundle.js`.
+
+A **bundle** is a folder of static files read by HTTP (whole files and `Range` requests). All binary files are
+little-endian. A `.gz` copy (gzip, no `Content-Encoding`) sits beside the files listed below; the page fetches
+`<file>.gz` first and inflates it. **No file a browser fetches is larger than 256 MiB**: larger logical files are
+sharded (below).
+
+## Grid, zoom, units
+
+- Pointy-top hexagons of circumradius 1, axial `(q, r)` (signed 16-bit). Centre in map units:
+  `x = sqrt(3) * (q + r/2)`, `y = 1.5 * r` (x right, y down). `manifest.bounds` is the extent.
+- Zoom `z`: CSS px per map unit = `2^z`; a hexagon is `sqrt(3) * 2^z` px wide.
+- Coarse level `L` of a cell: cube rounding of `(q / 2^L, r / 2^L)` with ties half up:
+  ```js
+  function coarse(q, r, L) {
+    const s = 1 << L, x = q / s, z = r / s, y = -x - z;
+    let rx = Math.floor(x + 0.5), ry = Math.floor(y + 0.5), rz = Math.floor(z + 0.5);
+    const dx = Math.abs(rx - x), dy = Math.abs(ry - y), dz = Math.abs(rz - z);
+    if (dx > dy && dx > dz) rx = -ry - rz; else if (dy > dz) ry = -rx - rz; else rz = -rx - ry;
+    return [rx, rz];
+  }
+  ```
+
+## URLs inside a manifest
+
+Every URL a manifest names (thumbnail stores, member shards, per-picture files) is either **relative**, resolved against
+the bundle's own folder (`members/0000.bin`, `../stores/bl/{shard:04d}.blob`, `../monet104-base/baked/info/f0.gzm`),
+or **absolute** (a path such as `/hunt-lab/data/monet-thumbs128/{shard:04d}.blob`, or a full `https://` URL).
+A host maps absolute prefixes to its own locations (the visualizer's `config.js` `rewrite`). `{shard:04d}` is
+replaced by the shard number, zero-padded to at least 4 digits.
+
+## Sharded files
+
+A file entry may be an object `{shards: [{url, bytes}, ...]}`: the logical file is the concatenation of the shards in
+order. A byte range is read by splitting it at shard boundaries. Used for `manifest.files.members`; any other file
+may use it too.
+
+## Top-level files
+
+| file | `.gz` | content |
+| --- | --- | --- |
+| `manifest.json` | yes | below |
+| `cells.bin` | yes | 20 bytes per cell (below), sorted by cluster then `(r, q)` |
+| `clusters.json` | yes | array, one record per cluster, ids `0..n-1` in order |
+| `families.json` | yes | array, one record per family, ids `0..n-1` in order |
+| `members.idx` | no | u64 byte offsets into the logical members file, one per cell plus one |
+| `members/{k:04d}.bin` | no | shards of the logical members file (`manifest.files.members`) |
+| `lod{1..4}.bin` | yes | continent levels (below) |
+| `atlas/{px}/{bq}_{br}.webp` | no | level-0 sheets |
+| `atlas/{px}/L{L}/p{page}.webp` | no | continent-level sheets |
+| `baked/...` | | baked files (below) |
+| `README.md` | no | what was built, counts |
+
+**`cells.bin` record (20 bytes):** `i16 q, i16 r, u16 cluster, u16 count, u32 rep_ref, u8 r, u8 g, u8 b` (mean
+colour of the representative's thumbnail), `u8 flags` (1 holds arrivals, 2 in a new cluster), `u8 arrival_share`
+(0..255), `u8 collection` (dominant, index into `manifest.collections`), `u8 packing` (0..255, 255 = its pictures sat
+tightest on the 2D map, by rank over base cells), `u8 reserved`. Cell index = record index.
+
+**Members (8 bytes per picture):** `u32 ref, u8 collection, u8 slot, u16 reserved`. The pictures of cell `i` are
+bytes `members.idx[i] .. members.idx[i+1]` of the logical file, in slot order: Morton order of their 2D map positions
+over the cell's bounding box, base pictures first, then pictures that arrived in an update (their own Morton order).
+`slot` = rank in the cell, clipped at 255.
+
+**`clusters.json` record:** `id, name, name_overlap, family, n, n_cells, cell_start` (index of its first cell),
+`state` (`base` | `new`), `collection_mix` (`{key: pictures}`), `label` ([x, y], the cell deepest inside the
+territory), `rep` (up to 9 refs); optional `name_from`, `name_how` (`carry`, `labels`, `api`, `ollama`,
+`placeholder`, `base`), `name_weak` (1 = the name is a weak guess).
+
+**`families.json` record:** `id, name, n, n_clusters, label, bbox` ([x0, y0, x1, y1]), `clusters` (ids).
+
+**Continent levels `lod{L}.bin`:** same 20-byte records, one per (coarse hexagon, cluster) group at level `L`
+(groups never mix clusters), sorted by cluster then key; `q, r` on the level's own lattice (centre =
+`2^L * (sqrt(3) * (q + r/2), 1.5 * r)`); `count` summed (saturating at 65,535); representative and colour from the
+member cell nearest the group's centre (ties: the fuller cell); flags OR; arrival share count-weighted; collection
+count-weighted dominant; packing mean. Sheet: record `i` is slot `i % 256` of page `i // 256`; slot `s` at column
+`s % 16`, row `s // 16` of `atlas/{px}/L{L}/p{page}.webp`.
+
+**Level-0 atlas:** cell `(q, r)` is in block `bq = floor(q / 16)`, `br = floor(r / 16)`, at column `q - 16 bq`, row
+`r - 16 br` of the 16 x 16 sheet `atlas/{px}/{bq}_{br}.webp`; `px` 32 and 96; empty slots transparent.
+
+## `manifest.json`
+
+`format: "hexmap-2"`, `name`, `title`, `layout: "leaf"`, `n_rows`, `n_cells`, `n_clusters`, `n_families`, `bounds`,
+`grid`, `collections`, `files: {members: {shards}}`, `members: {index, record, records, layout}`, `thumb_stores`,
+`atlas: {block, sizes, blocks}`, `lod: [{level, records, pages, file, atlas, addressing}]`,
+`cells_per_picture_stats`, `scores`, `built`, `names_note`, and after baking `baked` (below).
+
+**`collections[i]`:** `id` (= i), `key`, `name`, `n`, `kind` (`base` | `near` | `far`), `placement` (additions:
+`docked` | `island` | `beside an earlier island`), `colour`, `licence` (the source's terms in words), `licence_status`
+(`clear` | `unclear` | ...), `commercial_ok`, optional `credit`, `home`, `description`.
+
+## Thumbnail stores
+
+`ref` (32 bits) = `store << 28 | shard << 14 | row`: `store` = `thumb_stores.stores[].id` (0..15), `shard`, `row` <
+16,384. Every store is `kind: "sharded"`: `blob` and `offsets` are URL templates with `{shard:04d}`; the offsets file
+holds u64 byte offsets (rows + 1). A picture = two range requests: 16 bytes of the offsets file at `row * 8`, then the
+blob range `[off[row], off[row+1])` (empty = no thumbnail). WebP, longest side `px` (128). Stores live outside the
+bundles (`<data root>/stores/<key>/`, or an existing store elsewhere) and are shared by every bundle of the map.
+
+## Baked files (`baked/`, `manifest.baked`, version `baked-4`)
+
+Added by `bake.py`; nothing above changes. `manifest.baked = {version, block: 128, locate_cell: 8, far: {...},
+screens, files, bytes, timing, meta, meta3, startup, ...}`.
+
+- **Blocks** `baked/blocks.json`: cell `(q, r)` is in block `(floor(q / 128), floor(r / 128))`. Per block (listed in
+  `(br, bq)` order): `id, bq, br, bounds` (map units), `n_cells, clusters`, byte ranges `[off, len]` into
+  `cells.blk.bin` (`cells`), `cells.blk.idx` (`idx`), `borders.cluster.bin` (`borders_cluster`), `borders.family.bin`
+  (`borders_family`), `locate.bin` (`locate`), and `gz: {cells, idx, borders_cluster, borders_family}` ranges into the
+  `.gzm` files (one gzip member per block; inflated bytes = that block's range of the plain file; length 0 = nothing).
+- **Cells by block** `cells.blk.bin` (the 20-byte records regrouped by block, original order inside a block) and
+  `cells.blk.idx` (u32 per record: its index in `cells.bin`).
+- **Borders** (`borders.cluster.bin`, `borders.family.bin` per block; `borders.far.bin` whole map): polylines, each a
+  12-byte header `u32 n_vertices, u32 id, u8 flags, u8 kind (0 cluster, 1 family), u16 reserved` then `n` x
+  `(f32 x, f32 y)`. Flags: 1 closed loop, 2 the start continues in another block, 4 the end does (butt ends there).
+  The territory is on the left of the direction of travel. Vertices are on the corner lattice (`x = X sqrt(3)/2`,
+  `y = Y/2`, X, Y integers). Family borders outline the family's land grown by one hexagon. `borders.far.bin`:
+  loops simplified by Ramer-Douglas-Peucker at 1.5 map units, loops under 3 map units dropped.
+- **Far pyramids** `far/{t}/{x}_{y}.webp` (RGBA lossy, water transparent), `far-add/` (lossless: R arrival share, G
+  255 in a new cluster, B 255 holds arrivals, A land), `far-meta/` (lossless: R dominant collection, G
+  `255 log1p(count) / log1p(count_p995)`, B arrival share, A land share), `far-meta3/` (512 px tiles of the same area,
+  quantised: G 16 steps, B 8, A 4, R exact). The frame is `[-H, H]^2`, `H = manifest.baked.far.frame_half` (a power
+  of two); level `t` has `2^t x 2^t` tiles of 1024 px; tile `(x, y)` covers `[-H + x s, -H + (x+1) s)` in both axes,
+  `s = 2H / 2^t`; `z = log2(1024 2^t / 2H)` (`z_of_level`); only tiles with land exist (`far.tiles`). The deepest
+  level is the first where a hexagon is 3 px wide; coarser levels are 2 x 2 box filters.
+- **Locate** `locate.bin`: per block, a 16 x 16 u16 grid (row-major by `floor((r - 128 br) / 8)`, then
+  `floor((q - 128 bq) / 8)`) of the cluster with most cells in that square, `0xFFFF` = none.
+- **Fits** `fits.json`: `{clusters: [{id, bbox, centre}], families: [...]}` in map units.
+- **Labels** `labels.json`: `{version, zoom, fonts, margin_px, screens, z_thumb, labels: [{kind: family | cluster,
+  id, text: [lines], anchor, anchors (clusters: up to 4 [x, y, z_fit]), box: [w, h] CSS px, size, width, z:
+  {desktop: [z_min, z_max] | null, phone: ...}}]}`. Show a label when `z_min <= z < z_max`; `null` = never; phone set
+  below 700 CSS px. Cluster names: `[z_fit, z_thumb)` where `z_fit` is the zoom at which the box covers only the
+  territory's own hexagons and `z_thumb = log2(14 / sqrt(3))`; no cluster name in the whole-map view. Family names
+  start when a third of on-screen families fit, end when a third of their clusters show names, or the family is as
+  wide as the screen, or a cluster name would overlap. Reference fonts: DejaVu Sans Bold 13 px (clusters), DejaVu
+  Serif 15 px upper case, tracking 0.2 em (families), bundled in `pipeline/hexmap/fonts/`.
+- **Family outlines** `family-outlines.json`: `{version, margin_map_units, families: [{id, rings, vertices,
+  closing_radius}]}`, smooth hulls around each family's land.
+- **Startup** `startup.json`: columnar per cluster (`family, n, n_cells, state` 0 base 1 joined 2 new, `collection`,
+  `weak_name`), `families`, `find: {collection key: [[cluster, share, x, y], ...]}` (top 30), `record_offsets` into
+  `clusters.rec.gzm` (one gzip member per cluster record).
+
+## Per-picture information (`baked/info/`, `manifest.baked.info`, `info-1`)
+
+- `baked/info/cells.bin`: 16 bytes per cell in `cells.bin` order: `u16 file, u16 reserved, u32 length, u64 offset`.
+- `file` indexes `manifest.baked.info.files` (URLs, relative or absolute as above). The bytes
+  `[offset, offset + length)` of that file are one gzip member: UTF-8 text, one JSON object per line, line `i` =
+  member `i` of the cell (members order). Files are at most 64 MiB.
+- An update bundle points base cells whose members did not change at the base bundle's files (`files_from_base` =
+  how many leading entries are the base's), so base records are stored once.
+- `manifest.baked.info.collections[key] = {name, description, home, licence, licence_status, credit, fields:
+  [{key, label, link}], missing}`: show each field of a record with its label, as a link when `link` is true.
+
+## Versions
+
+- `hexmap-2` (2026-11-29): members sharded (`files.members`, `members/`), all thumbnail stores sharded (no single
+  blobs over 256 MiB), manifest URLs relative to the bundle unless absolute, `collections[].licence_status`,
+  `names_note`, cluster `name_how`. Everything else as `hexmap-1`.
+- `hexmap-1` (2026-11-28): the first hexagon format (single `members.bin`, single-blob stores allowed).

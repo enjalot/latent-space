@@ -341,3 +341,23 @@ changed and new cells have their own files, so base records are shared, not copi
 **Records.** Keys are short; empty or unknown values are left out. `manifest.baked.info.collections[key]` holds
 `{name, description, home, licence, credit, fields: [{key, label, link}], missing}`. The page needs no per-collection
 code: show each field with its label, as a link when `link` is true. `missing` states what the sources do not have.
+
+# hexmap-2
+
+## 2026-11-29 — pipeline: `hexmap-2` (the specification is now `docs/hexmap-format.md`; this file stays the change log)
+
+For the viewer (layout as the visualizer's `resolveFile` already reads it):
+1. **Members are sharded.** `manifest.files.members = {shards: [{url: "members/0000.bin", bytes}, ...]}` (128 MiB
+   pieces; their concatenation is the old `members.bin`). `members.idx` is unchanged (u64 byte offsets into the
+   logical file). There is no `members.bin` in a `hexmap-2` bundle.
+2. **Every thumbnail store is `kind: "sharded"`** (no `single` blobs): refs are `store << 28 | shard << 14 | row`,
+   shards of at most 16,384 rows and 64 MiB. Stores written by the pipeline sit in `<data root>/stores/<key>/` and are
+   named relative to the bundle (`../stores/bl/{shard:04d}.blob`); existing stores keep their absolute URL
+   (`/hunt-lab/data/monet-thumbs128/...`), for `config.rewrite`.
+3. **URLs in a manifest are relative to the bundle folder unless absolute**: stores, member shards, and
+   `baked.info.files` (an update bundle names its base's info files as `../<base bundle>/baked/info/f<k>.gzm`).
+4. `collections[].licence_status` (`clear` | `unclear`), `manifest.names_note` (how the names were made; show it
+   instead of a fixed sentence), `clusters[].name_how`.
+5. No file a browser fetches exceeds 256 MiB (checked by `python -m hexmap verify`).
+6. Bundles from the generic pipeline: `monet104-base` and `monet104-plus8` (MONET 103.6M, plus 8 collections, no
+   Places365), in `/data2/hunt-lab/hexmap/`. `monet104-leaf-*` stay until the owner removes them.

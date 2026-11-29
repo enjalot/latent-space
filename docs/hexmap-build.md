@@ -1,0 +1,121 @@
+# Build a hexagon map from your own embeddings
+
+`pipeline/hexmap` (`python -m hexmap`) turns a collection of embedding vectors plus a way to get a thumbnail for each
+row into a baked hexagon-map bundle that `visualizer/hexmap/` opens. The map itself (centroid levels, positions,
+local surgery for additions) comes from the basemap recipe; `hexmap` cuts clusters and families, lays out one hexagon
+per finest centroid, writes thumbnails, names, per-picture records, bakes geometry and labels, and verifies the result.
+Format: `docs/hexmap-format.md`.
+
+## Install
+
+```bash
+git clone <latent-basemap>          # the recipe, a checkout with `--dim 2` (branch recipe-2d-20261129 until merged)
+git clone <latent-space>            # this repository
+python -m venv env && env/bin/pip install -e latent-space/pipeline
+# CPU-only torch is enough below ~2M rows:  env/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
+```
+
+Dependencies are declared in `pipeline/pyproject.toml`: numpy, scipy, scikit-learn, threadpoolctl, pillow,
+contourpy, pandas, pyarrow, torch, umap-learn (<0.7: pin it for repeatable maps), faiss-cpu >= 1.16 (it ships
+`faiss.contrib.e_means`, which the recipe's `levels` step needs). The label fonts (DejaVu) are bundled.
+
+## One config file
+
+Everything about a map is in one TOML file; nothing in the code knows a path, a dataset or a machine. Relative paths are
+read from the config file's folder; `${VAR}` is taken from the environment. Examples: `configs/bl1m.toml` (one
+collection, built from scratch), `configs/monet104.toml` (103.6M rows from an existing build, eight additions).
+
+```toml
+[map]
+name = "my-map"                  # bundle folder name
+title = "My images"
+out = "/srv/hexmap"              # bundles (and shared thumbnail stores) go here; serve this folder
+work = "/scratch/my-map"         # working files
+threads = 12
+device = "cpu"                   # or "cuda"
+
+[recipe]
+basemap = "../latent-basemap"    # the recipe checkout
+mode = "build"                   # or "from_levels" (existing centroid levels + row assignments)
+center = true                    # mean-centre first: for cone-shaped encoders (SigLIP, CLIP)
+top = "umap"                     # or a (k, 2) .npy of positions for the coarsest level
+
+[layout]
+cells_per_cluster = 110          # or clusters = N; families = N (default sqrt(clusters))
+
+[naming]
+order = ["carry", "labels", "api", "placeholder"]   # first source that answers wins; see below
+
+[[collections]]
+key = "main"
+name = "My images"
+role = "base"                    # one base; more collections with role = "addition" are added by `--target update`
+licence = "CC BY 4.0"
+licence_status = "clear"
+credit = "Who made it"
+send_to_api = false              # may its pictures be sent to a naming API?
+fields = [{key = "t", label = "title", link = false}]
+vectors = {kind = "npy", files = ["emb.npy"]}
+thumbs = {kind = "files", files = "paths.txt", encode = "webp"}
+meta = {kind = "table", path = "meta.parquet", columns = {t = "title"}, label = "t"}
+```
+
+Adapters (`pipeline/hexmap/adapters.py` lists every option):
+- vectors `npy` (files, optional row subset), `gather` (segments of other arrays by index; a segment may be built once
+  by a frozen PCA), `py` (your class);
+- thumbnails `files` (one path per line), `blob` (one blob + u64 offsets), `subset-shards`, `store` (an existing
+  sharded store, used as it is), `py`; `encode = "copy" | "webp"`;
+- records `table` (parquet/csv columns), `records` (JSON record buffer with offsets, optionally keyed by thumbnail).
+
+## Steps
+
+```bash
+python -m hexmap all --config my-map.toml                    # prep? no: map, layout, stores, names, bundle, bake, info, verify
+python -m hexmap score --config my-map.toml                  # optional: wider score per collection (exact truth)
+python -m hexmap all --config my-map.toml --target update    # add the role = "addition" collections, in config order
+```
+
+| step | does |
+| --- | --- |
+| prep | builds `gather` segments that have a `build` block; copies `py` vectors for the recipe |
+| map | base: the recipe (center, levels, top, chain, rows; or init from existing levels), one scale factor, rooms. update: `basemap.recipe update` once per addition (docked, island, or joined to existing centroids, as the recipe decides) |
+| layout | base: clusters (mass-weighted k-means over finest centroids), families, the leaf layout, water between territories. update: new clusters (the recipe's balanced rooms), families (islands: one per collection; docked: the nearest base family), patches moved to the nearest free water |
+| stores | thumbnail stores, sharded (<= 16,384 rows, <= 64 MiB a shard) |
+| names | `carry` (an earlier bundle's names by membership), `labels` (new clusters: the collection's two most common labels), `api` (a vision model on a contact sheet; only `send_to_api` collections; stops at `cap_usd`; ledger), `ollama` (a local text model from labels), `placeholder` |
+| bundle | `hexmap-2` files, members in 128 MiB shards |
+| bake | baked geometry, far pyramids, labels |
+| info | per-picture records (`info-1`); an update shares its base's files |
+| verify | baked-file checks (labels never overlap; cluster names only over their land), territories, file sizes, record read-back; update: base cells unchanged, no new cell touching a base cell |
+
+Each step skips what is done; delete a step's output (or pass `--force` for the bundle) to redo it. Long runs:
+`systemd-run --user --unit=<name> -p MemoryMax=48G ...`. A GPU lease hook (`[gpu] lease = "module:Class"`) is called
+around GPU steps; it is off by default.
+
+## Walk-through: the British Library (1,080,814 SigLIP 2 vectors)
+
+`configs/bl1m.toml`. The vectors are a cone (mean-of-unit-vectors norm 0.777), so `center = true`. Thumbnails come
+from the release's subset shards and are re-encoded to 128 px WebP. Measured on gsv (CPU only, 12 processes) with
+the earlier driver: about 8 minutes, 6.2 GB peak; 2,048 + 16,384 centroids, 16,382 cells, 149 clusters, 12 families;
+thumbnails 2.2 GB in 109 shards. Open it at `<page>#bundle=bl1m`.
+
+```bash
+python -m hexmap all --config configs/bl1m.toml
+```
+
+## Sizes
+
+| rows | levels + rows search | where |
+| --- | --- | --- |
+| 1M | about 3 min on CPU | measured (BL) |
+| 100M | 2^15/2^18/2^20 levels: 652 + 819 + 3,080 s; search 2.3 GPU-hours | the MONET 104M build on an RTX 5090 |
+
+At 100M use `--device cuda` (`[map] device`) for levels, rows and the score; `from_levels` reuses an existing build.
+
+## Test
+
+```bash
+BASEMAP_ROOT=<latent-basemap checkout> python -m pytest -q pipeline/tests/test_hexmap_synthetic.py
+```
+
+Builds a 24,000-row synthetic map, adds a docked batch (part of it joining existing cells) and an island batch, bakes,
+writes records, verifies; about two minutes on four CPU threads.
