@@ -18,7 +18,7 @@ ls -1d "$OUT"/v/*/ | sort | head -n -3 | xargs -r rm -rf
 # redirect stubs at the old addresses (keep the hash: the pages read their options from it)
 mkdir -p "$OLD"
 for f in *.html; do
-  printf '<!doctype html><meta charset="utf-8"><title>moved</title><meta http-equiv="refresh" content="0; url=../explainers/%s">\n<script>location.replace("../explainers/%s" + location.hash)</script>\n<p>Moved to <a href="../explainers/%s">../explainers/%s</a>.</p>\n' "$f" "$f" "$f" "$f" > "$OLD/$f"
+  printf '<!doctype html><meta charset="utf-8"><title>moved</title><meta http-equiv="refresh" content="0; url=../explainers/%s">\n<script>location.replace("../explainers/%s" + location.search + location.hash)</script>\n<p>Moved to <a href="../explainers/%s">../explainers/%s</a>.</p>\n' "$f" "$f" "$f" "$f" > "$OLD/$f"
 done
 chmod -R a+rX "$OUT" "$OLD"
 echo "deployed to $OUT  ->  http://gsv.local:8800/hunt-lab/explainers/ (stubs in $OLD)"
