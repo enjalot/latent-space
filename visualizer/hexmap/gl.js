@@ -11,7 +11,7 @@ in vec2 a; in vec2 iPos; in vec4 iCol; in uvec4 iInfo; in ivec2 iQR; in ivec2 iL
 uniform vec3 uCam; uniform vec2 uView; uniform float uMinPx;
 out vec2 vL; out vec2 vW; flat out vec4 vCol; flat out uvec4 vInfo; flat out ivec4 vSheet; flat out vec3 vLodC; flat out ivec2 vLodS; flat out ivec2 vQR;
 void main(){
-  vec2 c = (iPos - uCam.xy) * uCam.z; vec2 h = a * vec2(0.8660254, 1.0);
+  vec2 c = (iPos - uCam.xy) * uCam.z; vec2 h = a * vec2(0.8660254, 1.0) * (1. + 1.5 / max(uCam.z, 1e-3));   // quad a little larger than the hexagon: room for the seam overlap below
   float grow = max(1., uMinPx / (2. * uCam.z));        // far: never smaller than uMinPx on screen, so continents stay solid
   vec2 p = c + h * uCam.z * grow;
   gl_Position = vec4(p.x / (uView.x * .5), -p.y / (uView.y * .5), 0., 1.);
@@ -25,7 +25,9 @@ uniform vec3 uLandCol, uGlow; uniform ivec3 uSel; uniform ivec2 uOpen[48]; unifo
 in vec2 vL; in vec2 vW; flat in vec4 vCol; flat in uvec4 vInfo; flat in ivec4 vSheet; flat in vec3 vLodC; flat in ivec2 vLodS; flat in ivec2 vQR; out vec4 o;
 float hexd(vec2 p){ p = abs(p); return max(p.x, p.x * .5 + p.y * .8660254) / .8660254; }
 void main(){
-  float d = hexd(vL); if (d > 1.) discard;
+  // each hexagon reaches ~0.75 px past its edge: neighbours overlap instead of leaving pixels where none covers the
+  // pixel centre (the dotted lines along rows of hexagon tips at some zooms)
+  float d = hexd(vL); if (d > 1. + .75 / max(uK, 1e-3)) discard;
   if (uLand == 1) { o = vec4(uLandCol, uAlpha); return; }
   uint fl = vInfo.x, coll = vInfo.y; float lit = 1.;
   float cw = float(vInfo.w) / 255.;                        // count, log scale
@@ -41,7 +43,7 @@ void main(){
   else if (uDensity == 2) ring = mix(uLandCol, uGlow, pow(float(vInfo.z) / 255., 2.) * .7);
   if (uSel.z == 1) { /* selection drawn by the overlay */ }
   if (uDensity == 1) ring = mix(uLandCol * .55, ring, smoothstep(0., .25, cw));     // near-empty cells: a dark rim
-  if (d > uInset) { o = vec4(ring * mix(.55, 1., lit), uAlpha); return; }
+  if (uInset < .999 && d > uInset) { o = vec4(ring * mix(.55, 1., lit), uAlpha); return; }      // no ring: the overlap past the edge is the cell itself
   vec3 col = vCol.rgb;
   for (int i = 0; i < 48; i++) { if (i >= uNOpen) break; if (uOpen[i] == vQR) { o = vec4(uLandCol * .7, uAlpha); return; } }   // opened: its pictures are drawn on top
   if (uThumb == 3) {          // continent preview: the group's picture, spread over all of the group's cells
