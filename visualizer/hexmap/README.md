@@ -49,12 +49,14 @@ WebGL2, ES modules, `DecompressionStream('gzip')`, `createImageBitmap`. Current 
 ## Test
 
 ```sh
-tools/make_test_bundle.sh <data folder>          # synthetic baked bundle -> <data folder>/test-synth (numpy, pillow)
+python tools/make_test_map.py <data folder> <latent-basemap checkout>   # the pipeline builds test-base and test-plus2
 HEXMAP_DATA=<data folder> PLAYWRIGHT_DIR=<folder with node_modules/playwright-core> npm test
 ```
 
-The test serves the page and the bundle on 127.0.0.1, opens it headless (Chromium, software WebGL), and checks that
-every zoom rung is reached, a book opens, and a picture's information shows. `tools/shots.mjs` runs scripted
+`make_test_map.py` runs the pipeline's own CLI (`python -m hexmap ... --config`) on synthetic vectors, so the test
+reads what the real writer writes. The test serves the page and the bundles on 127.0.0.1, opens them headless
+(Chromium, software WebGL), and checks that every zoom rung is reached, a book opens, a picture's information shows,
+and the toggle opens the other bundle at the same view. `tools/shots.mjs` runs scripted
 screenshot jobs the same way.
 
 ## Files

@@ -1,7 +1,7 @@
 // Smoke test: load a synthetic baked bundle headless and check the page reaches each zoom rung, opens a book and
 // shows a picture's information.
 //   HEXMAP_DATA=<folder holding test-synth/> PLAYWRIGHT_DIR=<folder with node_modules/playwright-core> npm test
-// Make the bundle with tools/make_test_bundle.sh <folder>. A static server with range requests is started on
+// Make the bundles with tools/make_test_map.py <folder> <latent-basemap checkout> (the pipeline's own CLI). A static server with range requests is started on
 // 127.0.0.1 (random port) for the page and the data; config.js is replaced by one pointing at it.
 import { createServer } from 'node:http';
 import { createReadStream, existsSync, readdirSync, statSync } from 'node:fs';
@@ -9,13 +9,13 @@ import { createRequire } from 'node:module';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const PAGE = fileURLToPath(new URL('..', import.meta.url)), DATA = process.env.HEXMAP_DATA, BUNDLE = process.env.HEXMAP_BUNDLE || 'test-synth';
-if (!DATA || !existsSync(join(DATA, BUNDLE, 'manifest.json'))) { console.error(`no bundle at ${DATA}/${BUNDLE}: run tools/make_test_bundle.sh first`); process.exit(2); }
+const PAGE = fileURLToPath(new URL('..', import.meta.url)), DATA = process.env.HEXMAP_DATA, BUNDLE = process.env.HEXMAP_BUNDLE || 'test-plus2', OTHER = process.env.HEXMAP_OTHER || 'test-base';
+if (!DATA || !existsSync(join(DATA, BUNDLE, 'manifest.json'))) { console.error(`no bundle at ${DATA}/${BUNDLE}: run tools/make_test_map.py first`); process.exit(2); }
 const require = createRequire((process.env.PLAYWRIGHT_DIR || process.cwd()).replace(/\/?$/, '/'));
 const { chromium } = require('playwright-core');
 
 const TYPES = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp' };
-const CONFIG = `export default { dataRoot: '/data/', defaultBundle: '${BUNDLE}', toggle: [], rewrite: [] };`;
+const CONFIG = `export default { dataRoot: '/data/', defaultBundle: '${BUNDLE}', toggle: [{ bundle: '${OTHER}' }, { bundle: '${BUNDLE}' }], rewrite: [] };`;
 const server = createServer((req, res) => {
   const url = decodeURIComponent(req.url.split('?')[0]);
   if (url === '/page/config.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(CONFIG); }
@@ -62,6 +62,12 @@ try {
   await page.waitForFunction(() => hexmap.infoShown?.shown?.length > 0, null, { timeout: 30000 }).catch(() => {});
   const info = await page.evaluate(() => hexmap.infoShown);
   check(!!info?.shown?.length, `picture information shown (${info?.shown?.join(', ') || 'none'})`);
+  await page.evaluate(() => { document.querySelector('#book .viewer .v-x')?.click(); document.querySelector('#book .b-x')?.click(); });
+  const before = await page.evaluate(() => ({ ...hexmap.cam }));
+  await page.evaluate(() => document.querySelectorAll('#version button')[0].click());
+  await page.waitForFunction(o => hexmap.bundle === o, OTHER, { timeout: 30000 }).catch(() => {}); await page.waitForTimeout(500);
+  const after = await page.evaluate(() => ({ b: hexmap.bundle, ...hexmap.cam }));
+  check(after.b === OTHER && Math.abs(after.cx - before.cx) < 1e-6 && Math.abs(after.k - before.k) < 1e-9, `toggle opens ${OTHER} at the same view`);
   check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
 } catch (e) { check(false, 'unexpected: ' + e.message); }
 await browser.close(); server.close();
