@@ -9,7 +9,7 @@ the repository is private.
 > (never part of the site; `PAGES=story.html` no longer works), the viewer's harnesses went to `visualizer/world3d/tools/`
 > (`build-pages.sh` excludes `tools`), `visualizer/text` is `experiments/text3d`, and every headless check finds
 > Playwright through `tools/playwright.cjs` (`PLAYWRIGHT=<folder with node_modules/playwright-core>`; on gsv
-> `python3 pipeline/settings3d.py get playwright`). `check-site.mjs` now judges what is drawn by reading the WebGL frame
+> `python3 pipeline/settings.py world3d get playwright`). `check-site.mjs` now judges what is drawn by reading the WebGL frame
 > back; screenshots are best effort (`notes`), because software GL needs minutes per screenshot on the 104M world.
 
 The 3D page is a static page (no build step) that reads a lot of data by HTTP range. Publicly, the page goes on
