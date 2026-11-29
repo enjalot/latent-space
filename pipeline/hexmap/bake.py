@@ -655,6 +655,7 @@ def bake(bdir: Path, workers=8):
                                                                                       borders_family='borders.family.gzm'), blocks=blocks), separators=(',', ':')).encode())
     files_list = sorted(str(p.relative_to(bdir)) for p in out.iterdir() if p.is_file())
     size = sum(p.stat().st_size for p in out.rglob('*') if p.is_file())
+    keep = {k: v for k, v in (man.get('baked') or {}).items() if k in ('info',)}       # written by later steps: carried over
     man['baked'] = dict(version=VERSION, block=BLOCK, locate_cell=LOC, far=dict(frame_half=Hh, levels=tmax + 1, tile_px=TILE,
                                                                                 z_of_level=[round(math.log2(TILE * 2 ** t / (2 * Hh)), 4) for t in range(tmax + 1)],
                                                                                 tiles=fs['tiles'],
@@ -671,6 +672,7 @@ def bake(bdir: Path, workers=8):
                         startup='baked/startup.json',
                         screens=SCREENS, files=files_list + ['far/{t}/{x}_{y}.webp', 'far-add/{t}/{x}_{y}.webp'], bytes=int(size), timing=dict(**timing, total_s=round(time.monotonic() - t0, 1)),
                         borders=dict(cluster_edges=res['cluster'][2], cluster_loops=res['cluster'][3], family_edges=res['family'][2], family_loops=res['family'][3]))
+    man['baked'].update(keep)
     (bdir / 'manifest.json').write_text(json.dumps(man, indent=1))
     if (bdir / 'manifest.json.gz').exists():
         (bdir / 'manifest.json.gz').write_bytes(gzip.compress((bdir / 'manifest.json').read_bytes(), 9))
