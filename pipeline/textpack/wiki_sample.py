@@ -9,10 +9,10 @@ import glob, json, sys, time
 from pathlib import Path
 import numpy as np, faiss
 sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
-S = textsettings.load()
+TS = textsettings.load()                       # (S is the seed count below)
 faiss.omp_set_num_threads(4)
-OUT = S.pack / 'exp/wiki-sample'; OUT.mkdir(parents=True, exist_ok=True)
-fs = sorted(glob.glob(f'{S.wiki_embeddings}/*.npy')); mm = [np.load(f, mmap_mode='r') for f in fs]
+OUT = TS.pack / 'exp/wiki-sample'; OUT.mkdir(parents=True, exist_ok=True)
+fs = sorted(glob.glob(f'{TS.wiki_embeddings}/*.npy')); mm = [np.load(f, mmap_mode='r') for f in fs]
 sizes = np.array([m.shape[0] for m in mm]); base = np.r_[0, np.cumsum(sizes)]; N = int(base[-1]); print(N, mm[0].shape, mm[0].dtype, flush=True)
 rng = np.random.default_rng(20261127); S, K, KC = 48, 8192, 64
 def take(rows):

@@ -7,7 +7,7 @@ import html, json, re, struct, sys, zlib
 from pathlib import Path
 import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
-S = textsettings.load()
+S = SETTINGS = textsettings.load()              # SETTINGS for scripts that use the name S for something else
 
 PACK = S.pack                                  # every machine path: configs/text.toml (pipeline/textsettings.py)
 OA_TREE = f'{S.openalex_search}/'
