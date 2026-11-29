@@ -66,7 +66,7 @@ def stores(bdir: Path):
         tmpl = local_of(s['blob'], bdir)
         if tmpl is None:
             out.append(dict(key=s['key'], kind='sharded', url=s['blob'], on_r2=False, unknown=True)); continue
-        folder = Path(str(tmpl).split('{')[0]).parent
+        head = str(tmpl).split('{')[0]; folder = Path(head) if head.endswith('/') else Path(head).parent
         files = [(str(p), p, p.stat().st_size) for p in sorted(folder.iterdir()) if p.is_file() and (p.suffix in ('.blob', '.u64'))]
         out.append(dict(key=s['key'], kind='store', folder=str(folder), files=files, inside=str(folder).startswith(str(bdir))))
     return out

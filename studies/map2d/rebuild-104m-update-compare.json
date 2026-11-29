@@ -1,0 +1,282 @@
+{
+ "bl": {
+  "rows": 1080814,
+  "placement": [
+   "interior_1c",
+   "interior_1c"
+  ],
+  "share_in_new_clusters": [
+   0.8658,
+   0.8658
+  ],
+  "new_clusters": [
+   95,
+   95
+  ],
+  "new_centroids": [
+   11952,
+   11952
+  ],
+  "joined_rows": [
+   145092,
+   145092
+  ],
+  "base_cells_gaining": [
+   29216,
+   29216
+  ],
+  "move_from_dock_median_radii": [
+   2.26,
+   2.26
+  ],
+  "fullest_base_cell_after": [
+   1210,
+   1210
+  ]
+ },
+ "rxrx1": {
+  "rows": 125510,
+  "placement": [
+   "outskirt_new_island",
+   "outskirt_new_island"
+  ],
+  "share_in_new_clusters": [
+   0.9996,
+   0.9996
+  ],
+  "new_clusters": [
+   12,
+   13
+  ],
+  "new_centroids": [
+   1595,
+   1596
+  ],
+  "joined_rows": [
+   53,
+   53
+  ],
+  "base_cells_gaining": [
+   17,
+   17
+  ],
+  "move_from_dock_median_radii": [
+   0.0,
+   0.0
+  ],
+  "fullest_base_cell_after": [
+   1210,
+   1210
+  ]
+ },
+ "nct_crc": {
+  "rows": 100000,
+  "placement": [
+   "outskirt_new_island",
+   "outskirt_new_island"
+  ],
+  "share_in_new_clusters": [
+   0.9382,
+   0.9382
+  ],
+  "new_clusters": [
+   12,
+   10
+  ],
+  "new_centroids": [
+   1103,
+   1103
+  ],
+  "joined_rows": [
+   6184,
+   6185
+  ],
+  "base_cells_gaining": [
+   67,
+   67
+  ],
+  "move_from_dock_median_radii": [
+   0.11,
+   0.28
+  ],
+  "fullest_base_cell_after": [
+   5317,
+   5316
+  ]
+ },
+ "rxrx3": {
+  "rows": 222601,
+  "placement": [
+   "outskirt_paired",
+   "outskirt_paired"
+  ],
+  "share_in_new_clusters": [
+   0.9998,
+   0.9998
+  ],
+  "new_clusters": [
+   21,
+   23
+  ],
+  "new_centroids": [
+   2769,
+   2769
+  ],
+  "joined_rows": [
+   47,
+   47
+  ],
+  "base_cells_gaining": [
+   34,
+   34
+  ],
+  "move_from_dock_median_radii": [
+   1.39,
+   0.88
+  ],
+  "fullest_base_cell_after": [
+   5317,
+   5316
+  ]
+ },
+ "prelinger": {
+  "rows": 23125,
+  "placement": [
+   "interior_1c",
+   "interior_1c"
+  ],
+  "share_in_new_clusters": [
+   0.7265,
+   0.7265
+  ],
+  "new_clusters": [
+   4,
+   4
+  ],
+  "new_centroids": [
+   240,
+   240
+  ],
+  "joined_rows": [
+   6325,
+   6325
+  ],
+  "base_cells_gaining": [
+   4454,
+   4454
+  ],
+  "move_from_dock_median_radii": [
+   0.0,
+   0.0
+  ],
+  "fullest_base_cell_after": [
+   5317,
+   5316
+  ]
+ },
+ "gz2": {
+  "rows": 208563,
+  "placement": [
+   "outskirt_new_island",
+   "outskirt_new_island"
+  ],
+  "share_in_new_clusters": [
+   0.9962,
+   0.9963
+  ],
+  "new_clusters": [
+   18,
+   20
+  ],
+  "new_centroids": [
+   3502,
+   3502
+  ],
+  "joined_rows": [
+   798,
+   773
+  ],
+  "base_cells_gaining": [
+   36,
+   36
+  ],
+  "move_from_dock_median_radii": [
+   1.11,
+   0.25
+  ],
+  "fullest_base_cell_after": [
+   5317,
+   5316
+  ]
+ },
+ "nih_cxr": {
+  "rows": 100908,
+  "placement": [
+   "outskirt_new_island",
+   "outskirt_new_island"
+  ],
+  "share_in_new_clusters": [
+   0.5898,
+   0.5898
+  ],
+  "new_clusters": [
+   4,
+   4
+  ],
+  "new_centroids": [
+   144,
+   144
+  ],
+  "joined_rows": [
+   41389,
+   41389
+  ],
+  "base_cells_gaining": [
+   6,
+   6
+  ],
+  "move_from_dock_median_radii": [
+   0.0,
+   0.0
+  ],
+  "fullest_base_cell_after": [
+   41600,
+   41600
+  ]
+ },
+ "quickdraw": {
+  "rows": 517500,
+  "placement": [
+   "interior_1c",
+   "interior_1c"
+  ],
+  "share_in_new_clusters": [
+   0.9999,
+   0.9999
+  ],
+  "new_clusters": [
+   48,
+   47
+  ],
+  "new_centroids": [
+   7094,
+   7094
+  ],
+  "joined_rows": [
+   71,
+   71
+  ],
+  "base_cells_gaining": [
+   62,
+   62
+  ],
+  "move_from_dock_median_radii": [
+   5.19,
+   4.95
+  ],
+  "fullest_base_cell_after": [
+   41600,
+   41603
+  ]
+ }
+}
