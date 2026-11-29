@@ -19,7 +19,7 @@ import os
 import subprocess
 import sys
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 import numpy as np
@@ -133,9 +133,10 @@ def build_map(cfg):
             run_recipe(cfg, 'top', '--map', m, '--umap', '--umap-seed', int(cfg.map['seed']))
         else:
             run_recipe(cfg, 'top', '--map', m, '--positions', top)
-        with gpu(cfg, 'rows'):
-            run_recipe(cfg, 'chain', '--map', m, '--device', dev)
-            run_recipe(cfg, 'rows', '--map', m, '--vectors', *vec, '--device', dev, '--threads', cfg.threads)
+        searching = r['mode'] == 'build'                     # from_levels reuses top15: no GPU work in chain or rows
+        with gpu(cfg, 'rows') if searching else nullcontext():
+            run_recipe(cfg, 'chain', '--map', m, '--device', dev if searching else 'cpu')
+            run_recipe(cfg, 'rows', '--map', m, '--vectors', *vec, '--device', dev if searching else 'cpu', '--threads', cfg.threads)
         Wf = np.load(m / 'world.npz')['W']; mass = finest_mass(m, len(Wf)); s, k = room_scale(cfg, Wf, mass)
         if r.get('scale'):                                      # a fixed factor (to rebuild an earlier map exactly)
             log(f"scale: measured {s!r}, using the configured {r['scale']!r}"); s = float(r['scale'])
