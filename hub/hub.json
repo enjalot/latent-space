@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-28",
+  "updated": "2026-11-29",
   "sections": [
     {
       "title": "The prototype (2026-11-22)",
@@ -23,6 +23,12 @@
       "title": "2D map (2026-11-28)",
       "note": "The same recipe laid out on a plane instead of in 3D: pan and zoom, pictures refine as you go in, click a square to see what it holds.",
       "items": [
+        {
+          "name": "Hexagon map, MONET 103.6M plus 4.2M added",
+          "desc": "The full corpus as 1.05M hexagon cells in 1,790 territories, with nine collections added afterwards (British Library, Places365, Quick, Draw! and six more). Geometry and names are precomputed; first view is about 1 MB.",
+          "url": "hexmap/#bundle=monet104-leaf-surgery",
+          "status": "ready"
+        },
         {
           "name": "Hexagon map, three layouts",
           "desc": "The same 20.3M images as territories of hexagons on water: flat colours far out, previews, then one picture per hexagon, then the book. Switch between cells at true map positions, even cells, and one cell per small group.",
