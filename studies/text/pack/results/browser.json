@@ -1,0 +1,1146 @@
+{
+ "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/151.0.7922.34 Safari/537.36",
+ "decompressionStream": {
+  "gzip": true,
+  "deflate": true,
+  "deflate-raw": true,
+  "brotli": false,
+  "zstd": false
+ },
+ "encodings": {
+  "nl": {
+   "ok": true,
+   "raw": 3418666,
+   "deflate": 1305283,
+   "parse_ms_per_1000_titles": 0.08424226459886437,
+   "inflate_ms_per_1000_titles": 1.4055156507971567,
+   "inflate_ms_per_block": 0.15849999994039535,
+   "parse_ms_per_block": 0.009500000178813934
+  },
+  "off32": {
+   "ok": true,
+   "raw": 3555990,
+   "deflate": 1430941,
+   "parse_ms_per_1000_titles": 0.30814932996714867,
+   "inflate_ms_per_1000_titles": 1.4565043905223845,
+   "inflate_ms_per_block": 0.1642500001192093,
+   "parse_ms_per_block": 0.034749999940395356
+  },
+  "lenprefix": {
+   "ok": true,
+   "raw": 3421620,
+   "deflate": 1342875,
+   "parse_ms_per_1000_titles": 0.29928172386272944,
+   "inflate_ms_per_1000_titles": 1.4166001590883688,
+   "inflate_ms_per_block": 0.15974999994039535,
+   "parse_ms_per_block": 0.03375
+  },
+  "front": {
+   "ok": true,
+   "raw": 3177970,
+   "deflate": 1352791,
+   "parse_ms_per_1000_titles": 0.6429014808903077,
+   "inflate_ms_per_1000_titles": 1.4542874883355914,
+   "inflate_ms_per_block": 0.16400000005960463,
+   "parse_ms_per_block": 0.0725
+  },
+  "tile_dict": {
+   "ok": true,
+   "raw": 2400149,
+   "deflate": 1578750,
+   "parse_ms_per_1000_titles": 0.4677662504177054,
+   "inflate_ms_per_1000_titles": 1.427684667379581,
+   "inflate_ms_per_block": 0.16099999994039535,
+   "parse_ms_per_block": 0.052750000059604646
+  },
+  "global_ids": {
+   "ok": true,
+   "raw": 1045984,
+   "deflate": 701134,
+   "parse_ms_per_1000_titles": 0.26824510117588585,
+   "inflate_ms_per_1000_titles": 1.3478762097970554,
+   "inflate_ms_per_block": 0.15200000017881393,
+   "parse_ms_per_block": 0.030250000059604643
+  }
+ },
+ "titles": 45108,
+ "cells": 400,
+ "inflate_parallel_ms_per_block": 0.15274999976158143,
+ "flights": [
+  {
+   "world": "world-openalex-v1",
+   "opts": {
+    "previews": "whole"
+   },
+   "top": 0,
+   "cells": 2996,
+   "steps": [
+    {
+     "step": "before flight: manifest",
+     "requests": 1,
+     "bytes": 15559,
+     "ms": 2.399999976158142
+    },
+    {
+     "step": "enter: cell table",
+     "requests": 2,
+     "bytes": 216779,
+     "ms": 4.899999976158142
+    },
+    {
+     "step": "look: previews of 3 sub-containers",
+     "requests": 2,
+     "bytes": 216779,
+     "ms": 5.600000023841858
+    },
+    {
+     "step": "all previews of the container",
+     "requests": 2,
+     "bytes": 216779,
+     "ms": 5.700000047683716
+    },
+    {
+     "step": "peek 5 cells",
+     "requests": 7,
+     "bytes": 228114,
+     "ms": 215.79999995231628
+    },
+    {
+     "step": "open 3 items",
+     "requests": 10,
+     "bytes": 285082,
+     "ms": 345.10000002384186
+    }
+   ],
+   "decodeMs": 5.600000500679016,
+   "sample": {
+    "cell": "Diversity and Impact of Dance",
+    "preview": [
+     "Lurid Tales of the Supernatural Poster",
+     "Scapino Press Release",
+     "“Don’t Bother Me, I Can’t Cope”"
+    ],
+    "title": "Blackfriars Dance Concert 2009 Promotional Card",
+    "record": {
+     "title": "Blackfriars Dance Concert 2009 Promotional Card",
+     "year": 2009,
+     "topic": "Diversity and Impact of Dance",
+     "subfield": "Experimental and Cognitive Psychology",
+     "field": "Psychology",
+     "type": "article",
+     "doi": null,
+     "link": null
+    }
+   },
+   "log": [
+    {
+     "what": "manifest.json",
+     "bytes": 15559,
+     "ms": 1.6
+    },
+    {
+     "what": "cells",
+     "bytes": 201220,
+     "ms": 1.3
+    },
+    {
+     "what": "titles",
+     "bytes": 1349,
+     "ms": 41.5
+    },
+    {
+     "what": "titles",
+     "bytes": 1258,
+     "ms": 41.6
+    },
+    {
+     "what": "titles",
+     "bytes": 3964,
+     "ms": 41.8
+    },
+    {
+     "what": "titles",
+     "bytes": 3423,
+     "ms": 41.2
+    },
+    {
+     "what": "titles",
+     "bytes": 1341,
+     "ms": 41.4
+    },
+    {
+     "what": "labels.json",
+     "bytes": 56930,
+     "ms": 41.6
+    },
+    {
+     "what": "records",
+     "bytes": 8,
+     "ms": 41.8
+    },
+    {
+     "what": "records",
+     "bytes": 30,
+     "ms": 42.6
+    }
+   ]
+  },
+  {
+   "world": "world-openalex-v1",
+   "opts": {
+    "previews": "range"
+   },
+   "top": 0,
+   "cells": 2996,
+   "steps": [
+    {
+     "step": "before flight: manifest",
+     "requests": 1,
+     "bytes": 15559,
+     "ms": 1.100000023841858
+    },
+    {
+     "step": "enter: cell table",
+     "requests": 2,
+     "bytes": 45415,
+     "ms": 2.3000000715255737
+    },
+    {
+     "step": "look: previews of 3 sub-containers",
+     "requests": 5,
+     "bytes": 66732,
+     "ms": 3.9000000953674316
+    },
+    {
+     "step": "peek 5 cells",
+     "requests": 10,
+     "bytes": 78067,
+     "ms": 216.60000002384186
+    },
+    {
+     "step": "open 3 items",
+     "requests": 13,
+     "bytes": 135035,
+     "ms": 302.60000002384186
+    }
+   ],
+   "decodeMs": 5.300000309944153,
+   "sample": {
+    "cell": "Diversity and Impact of Dance",
+    "preview": [
+     "Lurid Tales of the Supernatural Poster",
+     "Scapino Press Release",
+     "“Don’t Bother Me, I Can’t Cope”"
+    ],
+    "title": "Blackfriars Dance Concert 2009 Promotional Card",
+    "record": {
+     "title": "Blackfriars Dance Concert 2009 Promotional Card",
+     "year": 2009,
+     "topic": "Diversity and Impact of Dance",
+     "subfield": "Experimental and Cognitive Psychology",
+     "field": "Psychology",
+     "type": "article",
+     "doi": null,
+     "link": null
+    }
+   },
+   "log": [
+    {
+     "what": "manifest.json",
+     "bytes": 15559,
+     "ms": 0.5
+    },
+    {
+     "what": "cells",
+     "bytes": 29856,
+     "ms": 0.5
+    },
+    {
+     "what": "previews",
+     "bytes": 2274,
+     "ms": 0.7
+    },
+    {
+     "what": "previews",
+     "bytes": 15704,
+     "ms": 0.8
+    },
+    {
+     "what": "previews",
+     "bytes": 3339,
+     "ms": 0.9
+    },
+    {
+     "what": "titles",
+     "bytes": 1349,
+     "ms": 41.1
+    },
+    {
+     "what": "titles",
+     "bytes": 1258,
+     "ms": 41.5
+    },
+    {
+     "what": "titles",
+     "bytes": 3964,
+     "ms": 42.4
+    },
+    {
+     "what": "titles",
+     "bytes": 3423,
+     "ms": 42.1
+    },
+    {
+     "what": "titles",
+     "bytes": 1341,
+     "ms": 42.7
+    },
+    {
+     "what": "labels.json",
+     "bytes": 56930,
+     "ms": 0.8
+    },
+    {
+     "what": "records",
+     "bytes": 8,
+     "ms": 41.1
+    },
+    {
+     "what": "records",
+     "bytes": 30,
+     "ms": 41.7
+    }
+   ]
+  },
+  {
+   "world": "world-wikipedia-v1",
+   "opts": {
+    "previews": "whole"
+   },
+   "top": 0,
+   "cells": 357,
+   "steps": [
+    {
+     "step": "before flight: manifest",
+     "requests": 1,
+     "bytes": 32287,
+     "ms": 43.5
+    },
+    {
+     "step": "enter: cell table",
+     "requests": 2,
+     "bytes": 50506,
+     "ms": 86
+    },
+    {
+     "step": "look: previews of 3 sub-containers",
+     "requests": 2,
+     "bytes": 50506,
+     "ms": 86.5
+    },
+    {
+     "step": "all previews of the container",
+     "requests": 2,
+     "bytes": 50506,
+     "ms": 86.60000002384186
+    },
+    {
+     "step": "peek 5 cells",
+     "requests": 7,
+     "bytes": 70060,
+     "ms": 297.7000000476837
+    },
+    {
+     "step": "open 3 items",
+     "requests": 14,
+     "bytes": 90470,
+     "ms": 590.8999999761581
+    }
+   ],
+   "decodeMs": 5.0000001192092896,
+   "sample": {
+    "cell": "Whitley Warriors",
+    "preview": [
+     "Whitley Warriors",
+     "Metro FC (Australia)",
+     "FC Differdange 03"
+    ],
+    "record": {
+     "row": 607582,
+     "passage": ", 2010/11\nRunners-up  –  1997/98, 1999/00, 2000/01, 2006/07, 2007/08\n\nEnglish Cup:\nWinners  –  2001/02\nRunners-up  –  2000/01\n\nAnglo Scottish Cup:\nWinners  –  2000/01\n\nScottish Cup:\nWinners  –  1991/92,\nRunners-up  –  1992/93\n\nHeineken British Premier League:\nRunners-up  –  1987/88\n\nBenson & Hedges Cup:\nRunners-up  –  1992/93\n\nAutumn Cup:\nWinners  –  1971/72\nRunners-up  –  1972/73, 1974/75, 1976/77\n\nBIHA Cup:",
+     "own": ", 2010/11\nRunners-up  –  1997/98, 1999/00, 2000/01, 2006/07, 2007/08\n\nEnglish Cup:\nWinners  –  2001/02\nRunners-up  –  2000/01\n\nAnglo Scottish Cup:\nWinners  –  2000/01\n\nScottish Cup:\nWinners  –  1991/92,\nRunners-up  –  1992/93\n\nHeineken British Premier League:\nRunners-up  –  1987/88\n\nBenson & Hedges Cup:\nRunners-up  –  1992/93\n\nAutumn Cup:\nWinners  –  1971/72\nRunners-up  –  1972/73",
+     "tail": ", 1974/75, 1976/77\n\nBIHA Cup:",
+     "before": "The Whitley Warriors are an ice hockey team based in Whitley Bay in the north east of England. Founded in 1957 as the Bees, they changed their name to the Whitley Warriors in 1964. The Warriors played at the highest level of British ice hockey for much of their history but currently play in the third tier, National Ice Hockey League North Division 1.\n\nTheir home arena is The Whitley Bay Ice Rink.\n\nClub roster 2022-23\n(*) Denotes a Non-British Trained player (Import)\n\n2021/22 Outgoing\n\nHonours\nBritish Championship:\nWinners  –  1972/73, 1973/74\n\nEnglish National League Championship:\nWinners – 1999/2000, 2000/01, 2001/02, 2007/08\n\nEnglish National League:\nRunners-up  –  1997/98\n\nNorthern League:\nWinners  –  1973/74, 1974/75\nRunners-up  –  1976/77, 1977/78, 2006/07, 2010/11\n\nNorthern League Play-offs:\nWinners: 2006/07\nRunners-up  –  1967/68, 1976/77\n\nEnglish National League North:\nWinners  –  2001/02, 2009/10",
+     "after": ", 1974/75, 1976/77\n\nBIHA Cup:\nWinners  –  1957/58, 1958/59 (as Whitley Bees)\n\nNIHL North Cup:\nRunners-up  –  2019/20\nRunners-up  –  2021/22\n\nNIHL North Division 1 Moralee:\nWinners - 2019/20\nRunners-up  –  2021/22\n\nIce Hockey Journalists UK Hall of Fame:\nTerry Matthews (1987), Alfie Miller (1988), J.J. 'Icy' Smith (1988), Hilton Ruggles (2009), David Longsta",
+     "startsArticle": false,
+     "title": "Whitley Warriors",
+     "chunk": 2,
+     "link": "https://en.wikipedia.org/wiki/Whitley_Warriors"
+    }
+   },
+   "log": [
+    {
+     "what": "manifest.json",
+     "bytes": 32287,
+     "ms": 42.6
+    },
+    {
+     "what": "cells",
+     "bytes": 18219,
+     "ms": 41.9
+    },
+    {
+     "what": "titles",
+     "bytes": 4571,
+     "ms": 42.8
+    },
+    {
+     "what": "titles",
+     "bytes": 3380,
+     "ms": 41.6
+    },
+    {
+     "what": "titles",
+     "bytes": 3675,
+     "ms": 41.4
+    },
+    {
+     "what": "titles",
+     "bytes": 3687,
+     "ms": 41.8
+    },
+    {
+     "what": "titles",
+     "bytes": 4241,
+     "ms": 41.4
+    },
+    {
+     "what": "labels.json",
+     "bytes": 300,
+     "ms": 41.6
+    },
+    {
+     "what": "passage index",
+     "bytes": 4100,
+     "ms": 41.5
+    },
+    {
+     "what": "passages",
+     "bytes": 3346,
+     "ms": 42
+    },
+    {
+     "what": "passage index",
+     "bytes": 4100,
+     "ms": 41.2
+    },
+    {
+     "what": "passages",
+     "bytes": 1175,
+     "ms": 40.9
+    },
+    {
+     "what": "passage index",
+     "bytes": 4100,
+     "ms": 42.6
+    },
+    {
+     "what": "passages",
+     "bytes": 3289,
+     "ms": 41.1
+    }
+   ]
+  },
+  {
+   "world": "world-wikipedia-v1",
+   "opts": {
+    "previews": "range"
+   },
+   "top": 0,
+   "cells": 357,
+   "steps": [
+    {
+     "step": "before flight: manifest",
+     "requests": 1,
+     "bytes": 32287,
+     "ms": 1.3000000715255737
+    },
+    {
+     "step": "enter: cell table",
+     "requests": 2,
+     "bytes": 37637,
+     "ms": 2.100000023841858
+    },
+    {
+     "step": "look: previews of 3 sub-containers",
+     "requests": 5,
+     "bytes": 40164,
+     "ms": 3.399999976158142
+    },
+    {
+     "step": "peek 5 cells",
+     "requests": 10,
+     "bytes": 59718,
+     "ms": 213.80000007152557
+    },
+    {
+     "step": "open 3 items",
+     "requests": 17,
+     "bytes": 80128,
+     "ms": 464.89999997615814
+    }
+   ],
+   "decodeMs": 4.700000166893005,
+   "sample": {
+    "cell": "Whitley Warriors",
+    "preview": [
+     "Whitley Warriors",
+     "Metro FC (Australia)",
+     "FC Differdange 03"
+    ],
+    "record": {
+     "row": 607582,
+     "passage": ", 2010/11\nRunners-up  –  1997/98, 1999/00, 2000/01, 2006/07, 2007/08\n\nEnglish Cup:\nWinners  –  2001/02\nRunners-up  –  2000/01\n\nAnglo Scottish Cup:\nWinners  –  2000/01\n\nScottish Cup:\nWinners  –  1991/92,\nRunners-up  –  1992/93\n\nHeineken British Premier League:\nRunners-up  –  1987/88\n\nBenson & Hedges Cup:\nRunners-up  –  1992/93\n\nAutumn Cup:\nWinners  –  1971/72\nRunners-up  –  1972/73, 1974/75, 1976/77\n\nBIHA Cup:",
+     "own": ", 2010/11\nRunners-up  –  1997/98, 1999/00, 2000/01, 2006/07, 2007/08\n\nEnglish Cup:\nWinners  –  2001/02\nRunners-up  –  2000/01\n\nAnglo Scottish Cup:\nWinners  –  2000/01\n\nScottish Cup:\nWinners  –  1991/92,\nRunners-up  –  1992/93\n\nHeineken British Premier League:\nRunners-up  –  1987/88\n\nBenson & Hedges Cup:\nRunners-up  –  1992/93\n\nAutumn Cup:\nWinners  –  1971/72\nRunners-up  –  1972/73",
+     "tail": ", 1974/75, 1976/77\n\nBIHA Cup:",
+     "before": "The Whitley Warriors are an ice hockey team based in Whitley Bay in the north east of England. Founded in 1957 as the Bees, they changed their name to the Whitley Warriors in 1964. The Warriors played at the highest level of British ice hockey for much of their history but currently play in the third tier, National Ice Hockey League North Division 1.\n\nTheir home arena is The Whitley Bay Ice Rink.\n\nClub roster 2022-23\n(*) Denotes a Non-British Trained player (Import)\n\n2021/22 Outgoing\n\nHonours\nBritish Championship:\nWinners  –  1972/73, 1973/74\n\nEnglish National League Championship:\nWinners – 1999/2000, 2000/01, 2001/02, 2007/08\n\nEnglish National League:\nRunners-up  –  1997/98\n\nNorthern League:\nWinners  –  1973/74, 1974/75\nRunners-up  –  1976/77, 1977/78, 2006/07, 2010/11\n\nNorthern League Play-offs:\nWinners: 2006/07\nRunners-up  –  1967/68, 1976/77\n\nEnglish National League North:\nWinners  –  2001/02, 2009/10",
+     "after": ", 1974/75, 1976/77\n\nBIHA Cup:\nWinners  –  1957/58, 1958/59 (as Whitley Bees)\n\nNIHL North Cup:\nRunners-up  –  2019/20\nRunners-up  –  2021/22\n\nNIHL North Division 1 Moralee:\nWinners - 2019/20\nRunners-up  –  2021/22\n\nIce Hockey Journalists UK Hall of Fame:\nTerry Matthews (1987), Alfie Miller (1988), J.J. 'Icy' Smith (1988), Hilton Ruggles (2009), David Longsta",
+     "startsArticle": false,
+     "title": "Whitley Warriors",
+     "chunk": 2,
+     "link": "https://en.wikipedia.org/wiki/Whitley_Warriors"
+    }
+   },
+   "log": [
+    {
+     "what": "manifest.json",
+     "bytes": 32287,
+     "ms": 0.6
+    },
+    {
+     "what": "cells",
+     "bytes": 5350,
+     "ms": 0.5
+    },
+    {
+     "what": "previews",
+     "bytes": 604,
+     "ms": 0.6
+    },
+    {
+     "what": "previews",
+     "bytes": 1037,
+     "ms": 0.9
+    },
+    {
+     "what": "previews",
+     "bytes": 886,
+     "ms": 1
+    },
+    {
+     "what": "titles",
+     "bytes": 4571,
+     "ms": 42
+    },
+    {
+     "what": "titles",
+     "bytes": 3380,
+     "ms": 41.6
+    },
+    {
+     "what": "titles",
+     "bytes": 3675,
+     "ms": 41.5
+    },
+    {
+     "what": "titles",
+     "bytes": 3687,
+     "ms": 41.6
+    },
+    {
+     "what": "titles",
+     "bytes": 4241,
+     "ms": 41.7
+    },
+    {
+     "what": "labels.json",
+     "bytes": 300,
+     "ms": 0.7
+    },
+    {
+     "what": "passage index",
+     "bytes": 4100,
+     "ms": 41.5
+    },
+    {
+     "what": "passages",
+     "bytes": 3346,
+     "ms": 41.1
+    },
+    {
+     "what": "passage index",
+     "bytes": 4100,
+     "ms": 41.6
+    },
+    {
+     "what": "passages",
+     "bytes": 1175,
+     "ms": 41
+    },
+    {
+     "what": "passage index",
+     "bytes": 4100,
+     "ms": 41.2
+    },
+    {
+     "what": "passages",
+     "bytes": 3289,
+     "ms": 42
+    }
+   ]
+  },
+  {
+   "world": "openalex-interim",
+   "opts": {
+    "previews": "whole"
+   },
+   "top": 0,
+   "cells": 475,
+   "steps": [
+    {
+     "step": "before flight: manifest",
+     "requests": 1,
+     "bytes": 20025,
+     "ms": 42.300000071525574
+    },
+    {
+     "step": "enter: cell table",
+     "requests": 2,
+     "bytes": 50081,
+     "ms": 84.10000002384186
+    },
+    {
+     "step": "look: previews of 3 sub-containers",
+     "requests": 2,
+     "bytes": 50081,
+     "ms": 84.89999997615814
+    },
+    {
+     "step": "all previews of the container",
+     "requests": 2,
+     "bytes": 50081,
+     "ms": 84.89999997615814
+    },
+    {
+     "step": "peek 5 cells",
+     "requests": 7,
+     "bytes": 78113,
+     "ms": 297
+    },
+    {
+     "step": "open 3 items",
+     "requests": 10,
+     "bytes": 137159,
+     "ms": 435.2000000476837
+    }
+   ],
+   "decodeMs": 7.699999809265137,
+   "sample": {
+    "cell": "Latin American history and culture",
+    "preview": [
+     "Indians and the Antipodes",
+     "The Mexican War: A Lithographic Record",
+     "The Slidell Mission to Mexico: 1845-1846"
+    ],
+    "title": "‘These infants are future Australians’: making the nation through intercountry adoption",
+    "record": {
+     "title": "‘These infants are future Australians’: making the nation through intercountry adoption",
+     "year": 2010,
+     "topic": "Child Welfare and Adoption",
+     "subfield": "Safety Research",
+     "field": "Social Sciences",
+     "type": "article",
+     "doi": "10.1080/14443051003721171",
+     "link": "https://doi.org/10.1080/14443051003721171"
+    }
+   },
+   "log": [
+    {
+     "what": "manifest.json",
+     "bytes": 20025,
+     "ms": 41.5
+    },
+    {
+     "what": "cells",
+     "bytes": 30056,
+     "ms": 41.2
+    },
+    {
+     "what": "titles",
+     "bytes": 7197,
+     "ms": 42.5
+    },
+    {
+     "what": "titles",
+     "bytes": 6443,
+     "ms": 41.6
+    },
+    {
+     "what": "titles",
+     "bytes": 4024,
+     "ms": 40.9
+    },
+    {
+     "what": "titles",
+     "bytes": 3402,
+     "ms": 42.3
+    },
+    {
+     "what": "titles",
+     "bytes": 6966,
+     "ms": 42.5
+    },
+    {
+     "what": "labels.json",
+     "bytes": 56930,
+     "ms": 41.5
+    },
+    {
+     "what": "records",
+     "bytes": 783,
+     "ms": 49.1
+    },
+    {
+     "what": "records",
+     "bytes": 1333,
+     "ms": 42.7
+    }
+   ]
+  },
+  {
+   "world": "openalex-interim",
+   "opts": {
+    "previews": "range"
+   },
+   "top": 0,
+   "cells": 475,
+   "steps": [
+    {
+     "step": "before flight: manifest",
+     "requests": 1,
+     "bytes": 20025,
+     "ms": 1.399999976158142
+    },
+    {
+     "step": "enter: cell table",
+     "requests": 2,
+     "bytes": 25172,
+     "ms": 2.399999976158142
+    },
+    {
+     "step": "look: previews of 3 sub-containers",
+     "requests": 5,
+     "bytes": 40813,
+     "ms": 4.100000023841858
+    },
+    {
+     "step": "peek 5 cells",
+     "requests": 10,
+     "bytes": 68845,
+     "ms": 217.19999992847443
+    },
+    {
+     "step": "open 3 items",
+     "requests": 13,
+     "bytes": 127891,
+     "ms": 303.5
+    }
+   ],
+   "decodeMs": 5.400000095367432,
+   "sample": {
+    "cell": "Latin American history and culture",
+    "preview": [
+     "Indians and the Antipodes",
+     "The Mexican War: A Lithographic Record",
+     "The Slidell Mission to Mexico: 1845-1846"
+    ],
+    "title": "‘These infants are future Australians’: making the nation through intercountry adoption",
+    "record": {
+     "title": "‘These infants are future Australians’: making the nation through intercountry adoption",
+     "year": 2010,
+     "topic": "Child Welfare and Adoption",
+     "subfield": "Safety Research",
+     "field": "Social Sciences",
+     "type": "article",
+     "doi": "10.1080/14443051003721171",
+     "link": "https://doi.org/10.1080/14443051003721171"
+    }
+   },
+   "log": [
+    {
+     "what": "manifest.json",
+     "bytes": 20025,
+     "ms": 0.8
+    },
+    {
+     "what": "cells",
+     "bytes": 5147,
+     "ms": 0.6
+    },
+    {
+     "what": "previews",
+     "bytes": 5430,
+     "ms": 0.5
+    },
+    {
+     "what": "previews",
+     "bytes": 5536,
+     "ms": 1
+    },
+    {
+     "what": "previews",
+     "bytes": 4675,
+     "ms": 1.1
+    },
+    {
+     "what": "titles",
+     "bytes": 7197,
+     "ms": 42.2
+    },
+    {
+     "what": "titles",
+     "bytes": 6443,
+     "ms": 42.4
+    },
+    {
+     "what": "titles",
+     "bytes": 4024,
+     "ms": 41.2
+    },
+    {
+     "what": "titles",
+     "bytes": 3402,
+     "ms": 42.6
+    },
+    {
+     "what": "titles",
+     "bytes": 6966,
+     "ms": 41.8
+    },
+    {
+     "what": "labels.json",
+     "bytes": 56930,
+     "ms": 0.9
+    },
+    {
+     "what": "records",
+     "bytes": 783,
+     "ms": 41.7
+    },
+    {
+     "what": "records",
+     "bytes": 1333,
+     "ms": 41.7
+    }
+   ]
+  },
+  {
+   "world": "wikipedia-standin",
+   "opts": {
+    "previews": "whole"
+   },
+   "top": 0,
+   "cells": 768,
+   "steps": [
+    {
+     "step": "before flight: manifest",
+     "requests": 1,
+     "bytes": 1113,
+     "ms": 43.60000002384186
+    },
+    {
+     "step": "enter: cell table",
+     "requests": 2,
+     "bytes": 34427,
+     "ms": 86.89999997615814
+    },
+    {
+     "step": "look: previews of 3 sub-containers",
+     "requests": 2,
+     "bytes": 34427,
+     "ms": 87.5
+    },
+    {
+     "step": "all previews of the container",
+     "requests": 2,
+     "bytes": 34427,
+     "ms": 87.5
+    },
+    {
+     "step": "peek 5 cells",
+     "requests": 7,
+     "bytes": 63836,
+     "ms": 299.2999999523163
+    },
+    {
+     "step": "open 3 items",
+     "requests": 15,
+     "bytes": 91247,
+     "ms": 638.1999999284744
+    }
+   ],
+   "decodeMs": 7.1000001430511475,
+   "sample": {
+    "cell": "Signature Bank",
+    "preview": [
+     "Signature Bank",
+     "Dumbell's Bank",
+     "KeyBank"
+    ],
+    "record": {
+     "row": 99359,
+     "passage": "later, he acquired the Bentley business itself.\n\nThe Bentley enterprise was always underfunded, but inspired by the 1924 Le Mans win by John Duff and Frank Clement, Barnato agreed to finance Bentley's business. Barnato had incorporated Baromans Ltd in 1922, which existed as his finance and investment vehicle. Via Baromans, Barnato initially invested in excess of £100,000, saving the business and its workforce. A financial reorganisation of the original Bentley company was carried out and all existing creditors paid off for £75,000. Existing shares were devalued from £1 each to",
+     "own": "later, he acquired the Bentley business itself.\n\nThe Bentley enterprise was always underfunded, but inspired by the 1924 Le Mans win by John Duff and Frank Clement, Barnato agreed to finance Bentley's business. Barnato had incorporated Baromans Ltd in 1922, which existed as his finance and investment vehicle. Via Baromans, Barnato initially invested in excess of £100,000, saving the business and its workforce. A financial reorganisation of the original Bentley company was carried out and all existing creditors paid off for £75,000",
+     "tail": ". Existing shares were devalued from £1 each to",
+     "before": "Bentley Motors Limited is a British designer, manufacturer and marketer of luxury cars and SUVs. Headquartered in Crewe, England, the company was founded by W. O. Bentley (1888–1971) in 1919 in Cricklewood, North London, and became widely known for winning the 24 Hours of Le Mans in 1924, 1927, 1928, 1929 and 1930. Bentley has been a subsidiary of the Volkswagen Group since 1998 and consolidated under VW's premium brand arm Audi since 2022.\n\nProminent models extend from the historic sports-racing Bentley 4½ Litre and Bentley Speed Six; the more recent Bentley R Type Continental, Bentley Turbo R, and Bentley Arnage; to its current model line, including the Flying Spur, Continental GT, Bentayga and the Mulsanne—which are marketed worldwide, with China as its largest market as of November 2012.\n\nToday most Bentley models are assembled at the company's Crewe factory, with a small number assembled at Volkswagen's Dresden factory, Germany, and with bodies for the Continental manufactured in Zwickau and for the Bentayga manufactured at the Volkswagen Bratislava Plant.\n\nThe joining and eventual separation of Bentley and Rolls-Royce followed a series of mergers and acquisitions, beginning with the 1931 purchase by Rolls-Royce of Bentley, then in receivership. In 1971, Rolls-Royce itself was forced into receivership and the UK government nationalised the company—splitting it into an aerospace company (Rolls-Royce Plc) and an automotive company (Rolls-Royce Motors Limited, including Bentley). Rolls-Royce Motors was subsequently sold to engineering conglomerate Vickers, and in 1998 Vickers sold Rolls-Royce to Volkswagen AG, including Bentley with its name and logos (but not the name \"Rolls Royce\").\n\nHistory\n\nCricklewood (1919–1931)\nBefore World War I, Walter Owen Bentley and his brother, Horace Millner Bentley, sold French DFP cars in Cricklewood, North London, but W.O, as Walter was known, always wanted to design and build his own cars. At the DFP factory, in 1913, he noticed an aluminium paperweight and thought that aluminium might be a suitable replacement for cast iron to fabricate lighter pistons. The first Bentley aluminium pistons were fitted to Sopwith Camel aero engines during the First World War.\n\nThe same day that the Paris Peace Conference to end World War I started, Walter Owen (\"W.O.\") Bentley founded Bentley Motors Limited, on January 18, 1919 and registered Bentley Motors Ltd. in August 1919.  In October he exhibited a car chassis (with a dummy engine) at the London Motor Show. Ex–Royal Flying Corps officer Clive Gallop designed an innovative four-valves-per-cylinder engine for the chassis. By December the engine was built and running. Delivery of the first cars was scheduled for June 1920, but development took longer than estimated so the date was extended to September 1921. The durability of the first Bentley cars earned widespread acclaim, and they competed in hill climbs and raced at Brooklands.\n\nBentley's first major event was the 1922 Indianapolis 500, a race dominated by specialized cars with Duesenberg racing chassis. They entered a modified road car driven by works driver Douglas Hawkes, accompanied by riding mechanic H. S. \"Bertie\" Browning. Hawkes completed the full  and finished 13th with an average speed of  after starting in 19th position. The team was then rushed back to England to compete in the 1922 RAC Tourist Trophy.\n\nCaptain Woolf Barnato\nIn an ironic reference to his heavyweight boxer's stature, Captain Woolf Barnato was nicknamed \"Babe\". In 1925, he acquired his first Bentley, a 3-litre. With this car, he won numerous Brooklands races. Just a year ",
+     "after": "",
+     "startsArticle": false,
+     "title": "Bentley",
+     "chunk": 7,
+     "link": "https://en.wikipedia.org/wiki/Bentley"
+    }
+   },
+   "log": [
+    {
+     "what": "manifest.json",
+     "bytes": 1113,
+     "ms": 42.7
+    },
+    {
+     "what": "cells",
+     "bytes": 33314,
+     "ms": 42.4
+    },
+    {
+     "what": "titles",
+     "bytes": 8220,
+     "ms": 42.3
+    },
+    {
+     "what": "titles",
+     "bytes": 6045,
+     "ms": 41.6
+    },
+    {
+     "what": "titles",
+     "bytes": 6543,
+     "ms": 41.4
+    },
+    {
+     "what": "titles",
+     "bytes": 6264,
+     "ms": 42.3
+    },
+    {
+     "what": "titles",
+     "bytes": 2337,
+     "ms": 41.5
+    },
+    {
+     "what": "labels.json",
+     "bytes": 300,
+     "ms": 41.3
+    },
+    {
+     "what": "passage index",
+     "bytes": 4100,
+     "ms": 42.8
+    },
+    {
+     "what": "passages",
+     "bytes": 3703,
+     "ms": 41.9
+    },
+    {
+     "what": "passages",
+     "bytes": 3743,
+     "ms": 41.3
+    },
+    {
+     "what": "passage index",
+     "bytes": 4100,
+     "ms": 42.7
+    },
+    {
+     "what": "passages",
+     "bytes": 3594,
+     "ms": 41.9
+    },
+    {
+     "what": "passage index",
+     "bytes": 4100,
+     "ms": 42.4
+    },
+    {
+     "what": "passages",
+     "bytes": 3771,
+     "ms": 41.8
+    }
+   ]
+  },
+  {
+   "world": "wikipedia-standin",
+   "opts": {
+    "previews": "range"
+   },
+   "top": 0,
+   "cells": 768,
+   "steps": [
+    {
+     "step": "before flight: manifest",
+     "requests": 1,
+     "bytes": 1113,
+     "ms": 1.100000023841858
+    },
+    {
+     "step": "enter: cell table",
+     "requests": 2,
+     "bytes": 12522,
+     "ms": 2.100000023841858
+    },
+    {
+     "step": "look: previews of 3 sub-containers",
+     "requests": 5,
+     "bytes": 18246,
+     "ms": 3.9000000953674316
+    },
+    {
+     "step": "peek 5 cells",
+     "requests": 10,
+     "bytes": 47655,
+     "ms": 216.90000009536743
+    },
+    {
+     "step": "open 3 items",
+     "requests": 18,
+     "bytes": 75066,
+     "ms": 510
+    }
+   ],
+   "decodeMs": 5.4000004529953,
+   "sample": {
+    "cell": "Signature Bank",
+    "preview": [
+     "Signature Bank",
+     "Dumbell's Bank",
+     "KeyBank"
+    ],
+    "record": {
+     "row": 99359,
+     "passage": "later, he acquired the Bentley business itself.\n\nThe Bentley enterprise was always underfunded, but inspired by the 1924 Le Mans win by John Duff and Frank Clement, Barnato agreed to finance Bentley's business. Barnato had incorporated Baromans Ltd in 1922, which existed as his finance and investment vehicle. Via Baromans, Barnato initially invested in excess of £100,000, saving the business and its workforce. A financial reorganisation of the original Bentley company was carried out and all existing creditors paid off for £75,000. Existing shares were devalued from £1 each to",
+     "own": "later, he acquired the Bentley business itself.\n\nThe Bentley enterprise was always underfunded, but inspired by the 1924 Le Mans win by John Duff and Frank Clement, Barnato agreed to finance Bentley's business. Barnato had incorporated Baromans Ltd in 1922, which existed as his finance and investment vehicle. Via Baromans, Barnato initially invested in excess of £100,000, saving the business and its workforce. A financial reorganisation of the original Bentley company was carried out and all existing creditors paid off for £75,000",
+     "tail": ". Existing shares were devalued from £1 each to",
+     "before": "Bentley Motors Limited is a British designer, manufacturer and marketer of luxury cars and SUVs. Headquartered in Crewe, England, the company was founded by W. O. Bentley (1888–1971) in 1919 in Cricklewood, North London, and became widely known for winning the 24 Hours of Le Mans in 1924, 1927, 1928, 1929 and 1930. Bentley has been a subsidiary of the Volkswagen Group since 1998 and consolidated under VW's premium brand arm Audi since 2022.\n\nProminent models extend from the historic sports-racing Bentley 4½ Litre and Bentley Speed Six; the more recent Bentley R Type Continental, Bentley Turbo R, and Bentley Arnage; to its current model line, including the Flying Spur, Continental GT, Bentayga and the Mulsanne—which are marketed worldwide, with China as its largest market as of November 2012.\n\nToday most Bentley models are assembled at the company's Crewe factory, with a small number assembled at Volkswagen's Dresden factory, Germany, and with bodies for the Continental manufactured in Zwickau and for the Bentayga manufactured at the Volkswagen Bratislava Plant.\n\nThe joining and eventual separation of Bentley and Rolls-Royce followed a series of mergers and acquisitions, beginning with the 1931 purchase by Rolls-Royce of Bentley, then in receivership. In 1971, Rolls-Royce itself was forced into receivership and the UK government nationalised the company—splitting it into an aerospace company (Rolls-Royce Plc) and an automotive company (Rolls-Royce Motors Limited, including Bentley). Rolls-Royce Motors was subsequently sold to engineering conglomerate Vickers, and in 1998 Vickers sold Rolls-Royce to Volkswagen AG, including Bentley with its name and logos (but not the name \"Rolls Royce\").\n\nHistory\n\nCricklewood (1919–1931)\nBefore World War I, Walter Owen Bentley and his brother, Horace Millner Bentley, sold French DFP cars in Cricklewood, North London, but W.O, as Walter was known, always wanted to design and build his own cars. At the DFP factory, in 1913, he noticed an aluminium paperweight and thought that aluminium might be a suitable replacement for cast iron to fabricate lighter pistons. The first Bentley aluminium pistons were fitted to Sopwith Camel aero engines during the First World War.\n\nThe same day that the Paris Peace Conference to end World War I started, Walter Owen (\"W.O.\") Bentley founded Bentley Motors Limited, on January 18, 1919 and registered Bentley Motors Ltd. in August 1919.  In October he exhibited a car chassis (with a dummy engine) at the London Motor Show. Ex–Royal Flying Corps officer Clive Gallop designed an innovative four-valves-per-cylinder engine for the chassis. By December the engine was built and running. Delivery of the first cars was scheduled for June 1920, but development took longer than estimated so the date was extended to September 1921. The durability of the first Bentley cars earned widespread acclaim, and they competed in hill climbs and raced at Brooklands.\n\nBentley's first major event was the 1922 Indianapolis 500, a race dominated by specialized cars with Duesenberg racing chassis. They entered a modified road car driven by works driver Douglas Hawkes, accompanied by riding mechanic H. S. \"Bertie\" Browning. Hawkes completed the full  and finished 13th with an average speed of  after starting in 19th position. The team was then rushed back to England to compete in the 1922 RAC Tourist Trophy.\n\nCaptain Woolf Barnato\nIn an ironic reference to his heavyweight boxer's stature, Captain Woolf Barnato was nicknamed \"Babe\". In 1925, he acquired his first Bentley, a 3-litre. With this car, he won numerous Brooklands races. Just a year ",
+     "after": "",
+     "startsArticle": false,
+     "title": "Bentley",
+     "chunk": 7,
+     "link": "https://en.wikipedia.org/wiki/Bentley"
+    }
+   },
+   "log": [
+    {
+     "what": "manifest.json",
+     "bytes": 1113,
+     "ms": 0.8
+    },
+    {
+     "what": "cells",
+     "bytes": 11409,
+     "ms": 0.5
+    },
+    {
+     "what": "previews",
+     "bytes": 2192,
+     "ms": 0.5
+    },
+    {
+     "what": "previews",
+     "bytes": 2180,
+     "ms": 1.1
+    },
+    {
+     "what": "previews",
+     "bytes": 1352,
+     "ms": 1.4
+    },
+    {
+     "what": "titles",
+     "bytes": 8220,
+     "ms": 42.7
+    },
+    {
+     "what": "titles",
+     "bytes": 6045,
+     "ms": 42.4
+    },
+    {
+     "what": "titles",
+     "bytes": 6543,
+     "ms": 42.5
+    },
+    {
+     "what": "titles",
+     "bytes": 6264,
+     "ms": 41.6
+    },
+    {
+     "what": "titles",
+     "bytes": 2337,
+     "ms": 41.4
+    },
+    {
+     "what": "labels.json",
+     "bytes": 300,
+     "ms": 0.6
+    },
+    {
+     "what": "passage index",
+     "bytes": 4100,
+     "ms": 40.7
+    },
+    {
+     "what": "passages",
+     "bytes": 3703,
+     "ms": 41.1
+    },
+    {
+     "what": "passages",
+     "bytes": 3743,
+     "ms": 41.7
+    },
+    {
+     "what": "passage index",
+     "bytes": 4100,
+     "ms": 41.1
+    },
+    {
+     "what": "passages",
+     "bytes": 3594,
+     "ms": 41
+    },
+    {
+     "what": "passage index",
+     "bytes": 4100,
+     "ms": 42.6
+    },
+    {
+     "what": "passages",
+     "bytes": 3771,
+     "ms": 42
+    }
+   ]
+  }
+ ],
+ "chromium": "151.0.7922.34"
+}

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Naming text clusters · Latent Hunt text lab</title>
+<link rel="stylesheet" href="gallery.css">
+<link rel="stylesheet" href="naming.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="kicker"><a href="../../">Latent Hunt lab</a> · text worlds · naming</p>
+    <h1>Names for text clusters, from the fine nodes up</h1>
+    <p class="lede">The same clusters named several ways. Signs are at most three words; every arm is scored by a judge model that sees a held-out title and five signs and must pick the right one (chance is 20%). Pick a container to read its tree of names side by side.</p>
+  </header>
+</div>
+<div id="bar"><div class="wrap">
+  <div class="knobs">
+    <div class="group" id="g-ds"><span class="lbl">Dataset</span></div>
+    <div class="group" id="g-lv"><span class="lbl">Scores for</span></div>
+  </div>
+  <div class="knobs"><div class="group" id="g-arm"><span class="lbl">Columns</span></div></div>
+  <div class="knobs"><div class="group" id="g-top"><span class="lbl">Container</span></div></div>
+</div></div>
+<div class="wrap" id="main">
+  <h2>Scores <span class="sub" id="score-note"></span></h2>
+  <div class="box" id="scores"></div>
+  <p class="note" id="stab"></p>
+  <h2>Tree of names <span class="sub" id="tree-note"></span></h2>
+  <div class="box" id="toprow"></div>
+  <div class="panes">
+    <div><h3>Sub-containers <span class="sub">click one to list its fine nodes</span></h3><div class="box pane" id="subs"></div></div>
+    <div><h3>Fine nodes <span class="sub" id="fine-note"></span></h3><div class="box pane" id="fine"></div></div>
+  </div>
+  <h3>Selected node <span class="sub" id="sel-note"></span></h3>
+  <div class="box" id="sel"></div>
+  <p class="note" id="foot"></p>
+</div>
+<script src="naming.js"></script>
+</body>
+</html>

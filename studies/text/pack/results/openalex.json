@@ -1,0 +1,1003 @@
+{
+ "hierarchy": "/data2/hunt-lab/text/pack/hier/openalex-interim",
+ "n": 18273675,
+ "cells": 160432,
+ "subs": 2003,
+ "tops": 152,
+ "lengths": {
+  "n": 2000000,
+  "chars": {
+   "mean": 85.3825905,
+   "p1": 11,
+   "p10": 36,
+   "p25": 58,
+   "p50": 82,
+   "p75": 109,
+   "p90": 136,
+   "p99": 198,
+   "max": 5000
+  },
+  "bytes_mean": 85.9087905,
+  "hist": [
+   13871,
+   51629,
+   71261,
+   96596,
+   132775,
+   166692,
+   196535,
+   212142,
+   211259,
+   193674,
+   163545,
+   134233,
+   103482,
+   76415,
+   55256,
+   38103,
+   26521,
+   17721,
+   11729,
+   7837,
+   5344,
+   3491,
+   2397,
+   1717,
+   1201,
+   1113,
+   562,
+   459,
+   342,
+   267,
+   1831
+  ],
+  "empty": 0.000272,
+  "had_markup": 3e-06,
+  "all_caps": 0.051706,
+  "non_ascii": 0.1105165,
+  "glyphs": {
+   "distinct": 6399,
+   "cover_95": 87,
+   "cover_99": 264,
+   "cover_99_5": 648,
+   "cover_99_9": 3807,
+   "latin_only": 0.90643,
+   "latin_greek_punct": 0.991075
+  },
+  "trunc": {
+   "24": {
+    "whole": 0.049517468751500406,
+    "subtitle": 0.05598522798201111,
+    "boiler": 0.007221964374309812,
+    "cut": 0.8872753388921787,
+    "mean_chars": 20.53792
+   },
+   "40": {
+    "whole": 0.12281140470207896,
+    "subtitle": 0.10676504009090472,
+    "boiler": 0.010606885072739785,
+    "cut": 0.7598166701342766,
+    "mean_chars": 32.93393
+   },
+   "60": {
+    "whole": 0.27719339660387626,
+    "subtitle": 0.13949594289646783,
+    "boiler": 0.014185858553526559,
+    "cut": 0.5691248019461294,
+    "mean_chars": 48.02423
+   },
+   "80": {
+    "whole": 0.4834214906454556,
+    "subtitle": 0.13181985500056015,
+    "boiler": 0.013755741561704784,
+    "cut": 0.3710029127922795,
+    "mean_chars": 60.40599
+   }
+  },
+  "examples": [
+   {
+    "title": "ALLELIC VARIATION IN THE AMPHITROPICAL DISJUNCT LYCURUS SETOSUS (POACEAE: MUHLENBERGIINAE)",
+    "24": [
+     "ALLELIC VARIATION IN\u2026",
+     "cut"
+    ],
+    "40": [
+     "ALLELIC VARIATION IN THE AMPHITROPICAL\u2026",
+     "cut"
+    ],
+    "60": [
+     "ALLELIC VARIATION IN THE AMPHITROPICAL DISJUNCT LYCURUS\u2026",
+     "cut"
+    ]
+   },
+   {
+    "title": "Gain-of-function mutation in SKAP2 leads to type 1 diabetes and broader autoimmunity through hyperactive integrin signaling in myeloid cells",
+    "24": [
+     "Gain-of-function\u2026",
+     "cut"
+    ],
+    "40": [
+     "Gain-of-function mutation in SKAP2\u2026",
+     "cut"
+    ],
+    "60": [
+     "Gain-of-function mutation in SKAP2 leads to type 1\u2026",
+     "cut"
+    ]
+   },
+   {
+    "title": "Clarification of vinegar by ultrafiltration",
+    "24": [
+     "Clarification of\u2026",
+     "cut"
+    ],
+    "40": [
+     "Clarification of vinegar by\u2026",
+     "cut"
+    ],
+    "60": [
+     "Clarification of vinegar by ultrafiltration",
+     "whole"
+    ]
+   },
+   {
+    "title": "Perspectives of adolescents with neurofibromatosis 1 and cutaneous neurofibromas: Implications for clinical trials",
+    "24": [
+     "Perspectives of\u2026",
+     "cut"
+    ],
+    "40": [
+     "Perspectives of adolescents with\u2026",
+     "cut"
+    ],
+    "60": [
+     "Perspectives of adolescents with neurofibromatosis 1 and\u2026",
+     "cut"
+    ]
+   },
+   {
+    "title": "From Sturm-Liouville problems to fractional and anomalous diffusions",
+    "24": [
+     "From Sturm-Liouville\u2026",
+     "cut"
+    ],
+    "40": [
+     "From Sturm-Liouville problems to\u2026",
+     "cut"
+    ],
+    "60": [
+     "From Sturm-Liouville problems to fractional and anomalous\u2026",
+     "cut"
+    ]
+   },
+   {
+    "title": "Diffusion Learning with Partial Agent Participation and Local Updates",
+    "24": [
+     "Diffusion Learning\u2026",
+     "cut"
+    ],
+    "40": [
+     "Diffusion Learning with Partial Agent\u2026",
+     "cut"
+    ],
+    "60": [
+     "Diffusion Learning with Partial Agent Participation and\u2026",
+     "cut"
+    ]
+   },
+   {
+    "title": "Communication System Modeling in Transactive Systems",
+    "24": [
+     "Communication System\u2026",
+     "cut"
+    ],
+    "40": [
+     "Communication System Modeling in\u2026",
+     "cut"
+    ],
+    "60": [
+     "Communication System Modeling in Transactive Systems",
+     "whole"
+    ]
+   },
+   {
+    "title": "Research on Launch Technology of Unmanned Aerial Vehicle Based on Linear DC Motor",
+    "24": [
+     "Launch Technology of\u2026",
+     "cut"
+    ],
+    "40": [
+     "Launch Technology of Unmanned Aerial\u2026",
+     "cut"
+    ],
+    "60": [
+     "Launch Technology of Unmanned Aerial Vehicle Based on\u2026",
+     "cut"
+    ]
+   },
+   {
+    "title": "National curriculum assessment in England: how well has it worked? Perspectives from the UK, Europe and beyond",
+    "24": [
+     "National curriculum\u2026",
+     "cut"
+    ],
+    "40": [
+     "National curriculum assessment in\u2026",
+     "cut"
+    ],
+    "60": [
+     "National curriculum assessment in England",
+     "subtitle"
+    ]
+   },
+   {
+    "title": "The effect of silver nitrate on the draining vein pressure of arteriovenous malformation model",
+    "24": [
+     "Effect of silver\u2026",
+     "cut"
+    ],
+    "40": [
+     "Effect of silver nitrate on the\u2026",
+     "cut"
+    ],
+    "60": [
+     "Effect of silver nitrate on the draining vein pressure of\u2026",
+     "cut"
+    ]
+   },
+   {
+    "title": "Writing editorial notes on mapping geological maps (Student geological map Nr. 10. Author: Shumskiy T.V.)",
+    "24": [
+     "Writing editorial\u2026",
+     "cut"
+    ],
+    "40": [
+     "Writing editorial notes on mapping\u2026",
+     "cut"
+    ],
+    "60": [
+     "Writing editorial notes on mapping geological maps\u2026",
+     "cut"
+    ]
+   },
+   {
+    "title": "Developing a Multivariate Time Series Forecasting Model to Estimate the State of Drone Battery",
+    "24": [
+     "Developing a Multivaria\u2026",
+     "cut"
+    ],
+    "40": [
+     "Developing a Multivariate Time Series\u2026",
+     "cut"
+    ],
+    "60": [
+     "Developing a Multivariate Time Series Forecasting Model to\u2026",
+     "cut"
+    ]
+   },
+   {
+    "title": "Cascade Model-based Propensity Estimation for Counterfactual Learning to Rank",
+    "24": [
+     "Cascade Model-based\u2026",
+     "cut"
+    ],
+    "40": [
+     "Cascade Model-based Propensity\u2026",
+     "cut"
+    ],
+    "60": [
+     "Cascade Model-based Propensity Estimation for\u2026",
+     "cut"
+    ]
+   },
+   {
+    "title": "MYC promotes the progression of prostate cancer by regulating CD47 to induce an immunosuppressive microenvironment",
+    "24": [
+     "MYC promotes the\u2026",
+     "cut"
+    ],
+    "40": [
+     "MYC promotes the progression of\u2026",
+     "cut"
+    ],
+    "60": [
+     "MYC promotes the progression of prostate cancer by\u2026",
+     "cut"
+    ]
+   },
+   {
+    "title": "Typical scenario clustering method and application of oilfield microenergy grid",
+    "24": [
+     "Typical scenario\u2026",
+     "cut"
+    ],
+    "40": [
+     "Typical scenario clustering method and\u2026",
+     "cut"
+    ],
+    "60": [
+     "Typical scenario clustering method and application of\u2026",
+     "cut"
+    ]
+   },
+   {
+    "title": "Vectorial Complex\u2010Amplitude Holography and Dual\u2010Gray Nano\u2010Printing via Synthesis Metasurfaces",
+    "24": [
+     "Vectorial Complex\u2010Ampli\u2026",
+     "cut"
+    ],
+    "40": [
+     "Vectorial Complex\u2010Amplitude Holography\u2026",
+     "cut"
+    ],
+    "60": [
+     "Vectorial Complex\u2010Amplitude Holography and Dual\u2010Gray\u2026",
+     "cut"
+    ]
+   },
+   {
+    "title": "Reason in Madness: Ariosto\u2019s Ambiguous Irony between Truth and Morality",
+    "24": [
+     "Reason in Madness",
+     "subtitle"
+    ],
+    "40": [
+     "Reason in Madness",
+     "subtitle"
+    ],
+    "60": [
+     "Reason in Madness",
+     "subtitle"
+    ]
+   },
+   {
+    "title": "Self-pollution status in shellfish mudflat culture areas of the Rushan Bay East Valley",
+    "24": [
+     "Self-pollution status\u2026",
+     "cut"
+    ],
+    "40": [
+     "Self-pollution status in shellfish\u2026",
+     "cut"
+    ],
+    "60": [
+     "Self-pollution status in shellfish mudflat culture areas\u2026",
+     "cut"
+    ]
+   },
+   {
+    "title": "Genomic Analyses Reveal the Influence of Geographic Origin, Migration, and Hybridization on Modern Dog Breed Development",
+    "24": [
+     "Genomic Analyses\u2026",
+     "cut"
+    ],
+    "40": [
+     "Genomic Analyses Reveal the Influence\u2026",
+     "cut"
+    ],
+    "60": [
+     "Genomic Analyses Reveal the Influence of Geographic\u2026",
+     "cut"
+    ]
+   },
+   {
+    "title": "Analyses of areas and shapes of cells on the corneal surface of the albino rabbit by scanning electron microscopy",
+    "24": [
+     "Analyses of areas and\u2026",
+     "cut"
+    ],
+    "40": [
+     "Analyses of areas and shapes of cells\u2026",
+     "cut"
+    ],
+    "60": [
+     "Analyses of areas and shapes of cells on the corneal\u2026",
+     "cut"
+    ]
+   },
+   {
+    "title": "Energy Potential Assessment of Excavated Landfill Material: A Case Study of the Perm Region, Russia",
+    "24": [
+     "Energy Potential\u2026",
+     "cut"
+    ],
+    "40": [
+     "Energy Potential Assessment of\u2026",
+     "cut"
+    ],
+    "60": [
+     "Energy Potential Assessment of Excavated Landfill Material",
+     "subtitle"
+    ]
+   },
+   {
+    "title": "Efficient algorithms for Next Best View evaluation",
+    "24": [
+     "Efficient algorithms\u2026",
+     "cut"
+    ],
+    "40": [
+     "Efficient algorithms for Next Best\u2026",
+     "cut"
+    ],
+    "60": [
+     "Efficient algorithms for Next Best View evaluation",
+     "whole"
+    ]
+   },
+   {
+    "title": "Complications following radical surgery for malignant pleural mesothelioma\u2014prevention and management",
+    "24": [
+     "Complications following\u2026",
+     "cut"
+    ],
+    "40": [
+     "Complications following radical\u2026",
+     "cut"
+    ],
+    "60": [
+     "Complications following radical surgery for malignant\u2026",
+     "cut"
+    ]
+   },
+   {
+    "title": "Role of Surfactant Micelles on the Degradation of Reactive Azo Dyes from Dyeing Effluents by the Fenton Advanced Oxidation Process",
+    "24": [
+     "Role of Surfactant\u2026",
+     "cut"
+    ],
+    "40": [
+     "Role of Surfactant Micelles on the\u2026",
+     "cut"
+    ],
+    "60": [
+     "Role of Surfactant Micelles on the Degradation of Reactive\u2026",
+     "cut"
+    ]
+   }
+  ]
+ },
+ "global_vocab": {
+  "words": 65534,
+  "raw": 606500,
+  "gzip9": 307669,
+  "brotli11": 249559,
+  "token_coverage": 0.8757480897925252
+ },
+ "sample_tops": [
+  2,
+  5,
+  15,
+  26,
+  44,
+  63,
+  71,
+  93,
+  111,
+  116,
+  128,
+  147
+ ],
+ "dictionary": {
+  "zstd_dict_bytes": 114688,
+  "trained_on_cells": 3662,
+  "deflate_preset_bytes": 32768
+ },
+ "encodings": {
+  "n_titles": 378076,
+  "containers": [
+   2,
+   5
+  ],
+  "blocks": {
+   "cell": 3264,
+   "sub": 41,
+   "container": 2
+  },
+  "bytes_per_title": {
+   "cell|nl|none": 83.9385546821274,
+   "cell|nl|gzip-6": 35.0487150731599,
+   "cell|nl|gzip-9": 35.03771199441382,
+   "cell|nl|deflate-raw-9": 34.88231466689237,
+   "cell|nl|brotli-5": 33.6179260254552,
+   "cell|nl|brotli-11": 27.666783927041124,
+   "cell|nl|zstd-3": 36.38299177943059,
+   "cell|nl|zstd-19": 34.283519715612734,
+   "cell|nl|zstd-19+dict": 27.33496704366318,
+   "cell|nl|deflate-9+preset": 30.075302320168433,
+   "cell|off32|none": 86.98172060643891,
+   "cell|off32|gzip-6": 37.87941842380897,
+   "cell|off32|gzip-9": 37.86905807298004,
+   "cell|off32|deflate-raw-9": 37.71366074545858,
+   "cell|off32|brotli-5": 37.150967001343645,
+   "cell|off32|brotli-11": 29.594795755350777,
+   "cell|off32|zstd-3": 40.05326177805521,
+   "cell|off32|zstd-19": 37.05540949438737,
+   "cell|off32|zstd-19+dict": 30.468665030311367,
+   "cell|off32|deflate-9+preset": 33.08015055174092,
+   "cell|len16|none": 84.94718786698971,
+   "cell|len16|gzip-6": 36.421600418963386,
+   "cell|len16|gzip-9": 36.411134269300355,
+   "cell|len16|deflate-raw-9": 36.2557369417789,
+   "cell|len16|brotli-5": 36.53707720140924,
+   "cell|len16|brotli-11": 28.57572816047567,
+   "cell|len16|zstd-3": 37.86414371713624,
+   "cell|len16|zstd-19": 35.69126842222199,
+   "cell|len16|zstd-19+dict": 29.073464065426,
+   "cell|len16|deflate-9+preset": 31.610276769749998,
+   "cell|lenprefix|none": 84.08536907923275,
+   "cell|lenprefix|gzip-6": 36.02740718797279,
+   "cell|lenprefix|gzip-9": 36.017015097493626,
+   "cell|lenprefix|deflate-raw-9": 35.86161776997218,
+   "cell|lenprefix|brotli-5": 34.57802399517557,
+   "cell|lenprefix|brotli-11": 28.81539161438441,
+   "cell|lenprefix|zstd-3": 37.322839852304824,
+   "cell|lenprefix|zstd-19": 35.2715750272432,
+   "cell|lenprefix|zstd-19+dict": 28.536021858039124,
+   "cell|lenprefix|deflate-9+preset": 31.115035072313503,
+   "cell|sorted_nl|none": 83.9385546821274,
+   "cell|sorted_nl|gzip-6": 35.01509220368391,
+   "cell|sorted_nl|gzip-9": 35.00497783514426,
+   "cell|sorted_nl|deflate-raw-9": 34.849580507622804,
+   "cell|sorted_nl|brotli-5": 33.6503745278727,
+   "cell|sorted_nl|brotli-11": 27.652154593256384,
+   "cell|sorted_nl|zstd-3": 36.341809583258396,
+   "cell|sorted_nl|zstd-19": 34.24220791586877,
+   "cell|sorted_nl|zstd-19+dict": 27.319263851712353,
+   "cell|sorted_nl|deflate-9+preset": 30.03957934383563,
+   "cell|front|none": 80.49437679196775,
+   "cell|front|gzip-6": 36.229006866344335,
+   "cell|front|gzip-9": 36.2227435753658,
+   "cell|front|deflate-raw-9": 36.06734624784435,
+   "cell|front|brotli-5": 34.8605544916895,
+   "cell|front|brotli-11": 29.117431415905795,
+   "cell|front|zstd-3": 37.44849183761995,
+   "cell|front|zstd-19": 35.50931558734223,
+   "cell|front|zstd-19+dict": 28.903040658491943,
+   "cell|front|deflate-9+preset": 31.29772849903194,
+   "cell|tile_dict|none": 65.728707984638,
+   "cell|tile_dict|gzip-6": 43.21257101746739,
+   "cell|tile_dict|gzip-9": 43.21256043758398,
+   "cell|tile_dict|deflate-raw-9": 43.057163110062525,
+   "cell|tile_dict|brotli-5": 39.70884425353633,
+   "cell|tile_dict|brotli-11": 35.0519498725124,
+   "cell|tile_dict|zstd-3": 44.36639987727335,
+   "cell|tile_dict|zstd-19": 42.82168928998402,
+   "cell|tile_dict|zstd-19+dict": 37.57524413080968,
+   "cell|tile_dict|deflate-9+preset": 39.56733831293179,
+   "cell|global_ids|none": 39.293623504268986,
+   "cell|global_ids|gzip-6": 27.492763359747777,
+   "cell|global_ids|gzip-9": 27.491734466086182,
+   "cell|global_ids|deflate-raw-9": 27.336337138564733,
+   "cell|global_ids|brotli-5": 27.538965710597868,
+   "cell|global_ids|brotli-11": 25.29714925041526,
+   "cell|global_ids|zstd-3": 28.08423703170791,
+   "cell|global_ids|zstd-19": 27.212094922713952,
+   "cell|global_ids|zstd-19+dict": 26.12690834647002,
+   "cell|global_ids|deflate-9+preset": 26.418825844539192,
+   "sub|nl|none": 83.94707942318476,
+   "sub|nl|gzip-6": 28.95695838931855,
+   "sub|nl|gzip-9": 28.84305536452988,
+   "sub|nl|deflate-raw-9": 28.841103376040795,
+   "sub|nl|brotli-5": 25.8306187115818,
+   "sub|nl|brotli-11": 22.558440630984247,
+   "sub|nl|zstd-3": 28.443715020260477,
+   "sub|nl|zstd-19": 23.776695690813487,
+   "sub|nl|zstd-19+dict": 24.264129434293633,
+   "sub|nl|deflate-9+preset": 28.717011923528602,
+   "sub|off32|none": 86.9476216422095,
+   "sub|off32|gzip-6": 30.789015965044065,
+   "sub|off32|gzip-9": 30.67007691575239,
+   "sub|off32|deflate-raw-9": 30.668124927263303,
+   "sub|off32|brotli-5": 27.19407738126726,
+   "sub|off32|zstd-3": 32.02197970778362,
+   "sub|len16|none": 84.94718786698971,
+   "sub|len16|gzip-6": 29.926416910885642,
+   "sub|len16|gzip-9": 29.808297802558215,
+   "sub|len16|deflate-raw-9": 29.80634581406913,
+   "sub|len16|brotli-5": 26.812831282599266,
+   "sub|len16|zstd-3": 29.518562405442292,
+   "sub|lenprefix|none": 84.08536907923275,
+   "sub|lenprefix|gzip-6": 29.974587120049936,
+   "sub|lenprefix|gzip-9": 29.854563632708768,
+   "sub|lenprefix|deflate-raw-9": 29.85261164421968,
+   "sub|lenprefix|brotli-5": 26.973571451242606,
+   "sub|lenprefix|zstd-3": 29.535379130121985,
+   "sub|sorted_nl|none": 83.94707942318476,
+   "sub|sorted_nl|gzip-6": 29.618304256287097,
+   "sub|sorted_nl|gzip-9": 29.510328611178704,
+   "sub|sorted_nl|deflate-raw-9": 29.508376622689617,
+   "sub|sorted_nl|brotli-5": 25.90504819136893,
+   "sub|sorted_nl|zstd-3": 28.328783101810217,
+   "sub|front|none": 75.44371502026047,
+   "sub|front|gzip-6": 30.067962526052963,
+   "sub|front|gzip-9": 29.967607041970396,
+   "sub|front|deflate-raw-9": 29.96565505348131,
+   "sub|front|brotli-5": 26.77185803912441,
+   "sub|front|brotli-11": 23.1310345009998,
+   "sub|front|zstd-3": 28.919352193738824,
+   "sub|front|zstd-19": 24.500330621356554,
+   "sub|tile_dict|none": 40.450068240247994,
+   "sub|tile_dict|gzip-6": 26.597551814979,
+   "sub|tile_dict|gzip-9": 26.593243157460403,
+   "sub|tile_dict|deflate-raw-9": 26.591291168971317,
+   "sub|tile_dict|brotli-5": 25.72841439287339,
+   "sub|tile_dict|zstd-3": 27.081049841830744,
+   "sub|global_ids|none": 39.293623504268986,
+   "sub|global_ids|gzip-6": 24.36232397718977,
+   "sub|global_ids|gzip-9": 24.32757170515981,
+   "sub|global_ids|deflate-raw-9": 24.325619716670722,
+   "sub|global_ids|brotli-5": 23.502658195706683,
+   "sub|global_ids|brotli-11": 21.443119901818683,
+   "sub|global_ids|zstd-3": 24.81959711803976,
+   "sub|global_ids|zstd-19": 22.214208254425035,
+   "container|nl|none": 83.947182577048,
+   "container|nl|gzip-6": 28.859901183888955,
+   "container|nl|gzip-9": 28.742078312297,
+   "container|nl|deflate-raw-9": 28.74198309334631,
+   "container|nl|brotli-5": 24.59922608152858,
+   "container|nl|brotli-11": 21.061138501253716,
+   "container|nl|zstd-3": 27.84044213332769,
+   "container|nl|zstd-19": 21.042652799966145,
+   "container|nl|zstd-19+dict": 24.033596419767456,
+   "container|nl|deflate-9+preset": 28.736079518403706,
+   "container|off32|none": 86.94720902675652,
+   "container|off32|gzip-6": 30.43816058147039,
+   "container|off32|gzip-9": 30.3154921232768,
+   "container|off32|deflate-raw-9": 30.315396904326114,
+   "container|off32|brotli-5": 25.95878077423587,
+   "container|off32|zstd-3": 30.51659454712809,
+   "container|len16|none": 84.94718786698971,
+   "container|len16|gzip-6": 29.65051471132788,
+   "container|len16|gzip-9": 29.523923761360148,
+   "container|len16|deflate-raw-9": 29.52382854240946,
+   "container|len16|brotli-5": 25.49735767411843,
+   "container|len16|zstd-3": 28.60737523672489,
+   "container|lenprefix|none": 84.08536907923275,
+   "container|lenprefix|gzip-6": 29.880243654714924,
+   "container|lenprefix|gzip-9": 29.757278959785864,
+   "container|lenprefix|deflate-raw-9": 29.757183740835178,
+   "container|lenprefix|brotli-5": 25.77178133496969,
+   "container|lenprefix|zstd-3": 28.959137845300944,
+   "container|sorted_nl|none": 83.947182577048,
+   "container|sorted_nl|gzip-6": 29.295866439551837,
+   "container|sorted_nl|gzip-9": 29.180225668913128,
+   "container|sorted_nl|deflate-raw-9": 29.18013044996244,
+   "container|sorted_nl|brotli-5": 24.742501507633385,
+   "container|sorted_nl|zstd-3": 27.652411155429068,
+   "container|front|none": 72.26967064822945,
+   "container|front|gzip-6": 29.446061109406575,
+   "container|front|gzip-9": 29.355534337011605,
+   "container|front|deflate-raw-9": 29.355439118060918,
+   "container|front|brotli-5": 25.039039769781738,
+   "container|front|brotli-11": 21.170716998698673,
+   "container|front|zstd-3": 27.936798421481395,
+   "container|front|zstd-19": 21.344224441646652,
+   "container|tile_dict|none": 31.55266401464256,
+   "container|tile_dict|gzip-6": 22.448460097969722,
+   "container|tile_dict|gzip-9": 22.447119097747542,
+   "container|tile_dict|deflate-raw-9": 22.447023878796855,
+   "container|tile_dict|brotli-5": 22.159909647795683,
+   "container|tile_dict|zstd-3": 22.87611750018515,
+   "container|global_ids|none": 39.293623504268986,
+   "container|global_ids|gzip-6": 24.30177001449444,
+   "container|global_ids|gzip-9": 24.26570848189253,
+   "container|global_ids|deflate-raw-9": 24.26561326294184,
+   "container|global_ids|brotli-5": 22.93261143262201,
+   "container|global_ids|brotli-11": 19.948592346512342,
+   "container|global_ids|zstd-3": 24.589177837260234,
+   "container|global_ids|zstd-19": 20.111953681270432
+  }
+ },
+ "block_size_curve": {
+  "1": {
+   "deflate-raw-9": 34.88231466689237,
+   "brotli-11": 27.666783927041124,
+   "zstd-19": 34.283519715612734,
+   "mean_titles": 115.83210784313725
+  },
+  "2": {
+   "deflate-raw-9": 33.00254975190173,
+   "brotli-11": 26.592809382240606,
+   "zstd-19": 32.08400691924375,
+   "mean_titles": 231.6642156862745
+  },
+  "4": {
+   "deflate-raw-9": 31.313267702789915,
+   "brotli-11": 25.704059501264297,
+   "zstd-19": 30.157772511346923,
+   "mean_titles": 463.328431372549
+  },
+  "8": {
+   "deflate-raw-9": 30.10196627133169,
+   "brotli-11": 24.950454405992446,
+   "zstd-19": 28.46251811805034,
+   "mean_titles": 926.656862745098
+  },
+  "16": {
+   "deflate-raw-9": 29.43206127868471,
+   "brotli-11": 24.290883314465873,
+   "zstd-19": 27.000626858092023,
+   "mean_titles": 1853.313725490196
+  },
+  "32": {
+   "deflate-raw-9": 29.08576582486061,
+   "brotli-11": 23.680770532908728,
+   "zstd-19": 25.676374591352005,
+   "mean_titles": 3706.627450980392
+  },
+  "64": {
+   "deflate-raw-9": 28.912641902686232,
+   "brotli-11": 23.088535109343095,
+   "zstd-19": 24.53947883494324,
+   "mean_titles": 7413.254901960784
+  },
+  "256": {
+   "deflate-raw-9": 28.782321543816586,
+   "brotli-11": 22.03398523048276,
+   "zstd-19": 22.790060728530772,
+   "mean_titles": 29082.76923076923
+  }
+ },
+ "storage": {
+  "sample_items": 1626640,
+  "sample_cells": 14343,
+  "sample_containers": 12,
+  "by": {
+   "pv|container|raw": {
+    "bytes_per_item": 1.140760709191954,
+    "bytes_per_cell": 129.3737014571568,
+    "files_per_million_items": 7.37717011754291,
+    "disk_per_item_4k": 1.160832144789259
+   },
+   "pv|container|gz": {
+    "bytes_per_item": 0.4461939949835243,
+    "bytes_per_cell": 50.602872481349785,
+    "files_per_million_items": 7.37717011754291,
+    "disk_per_item_4k": 0.4633256282889883
+   },
+   "pv|container|br": {
+    "bytes_per_item": 0.37010709191953967,
+    "bytes_per_cell": 41.97385484208325,
+    "files_per_million_items": 7.37717011754291,
+    "disk_per_item_4k": 0.38274725815177296
+   },
+   "pv|sub|raw": {
+    "bytes_per_item": 1.140760709191954,
+    "bytes_per_cell": 129.3737014571568,
+    "files_per_million_items": 108.81325923375793,
+    "disk_per_item_4k": 1.3824226626666012
+   },
+   "pv|sub|gz": {
+    "bytes_per_item": 0.5060013278906211,
+    "bytes_per_cell": 57.38562364916684,
+    "files_per_million_items": 108.81325923375793,
+    "disk_per_item_4k": 0.7377957015688782
+   },
+   "pv|sub|br": {
+    "bytes_per_item": 0.41739475237298973,
+    "bytes_per_cell": 47.33674963396779,
+    "files_per_million_items": 108.81325923375793,
+    "disk_per_item_4k": 0.6471450351645109
+   },
+   "pv|cell|raw": {
+    "bytes_per_item": 1.140760709191954,
+    "bytes_per_cell": 129.3737014571568,
+    "files_per_million_items": 8817.562582993163,
+    "disk_per_item_4k": 36.11673633994
+   },
+   "pv|cell|gz": {
+    "bytes_per_item": 0.9268676535680913,
+    "bytes_per_cell": 105.11608450115038,
+    "files_per_million_items": 8817.562582993163,
+    "disk_per_item_4k": 36.11673633994
+   },
+   "pv|cell|br": {
+    "bytes_per_item": 0.8180513205134511,
+    "bytes_per_cell": 92.77522136233704,
+    "files_per_million_items": 8817.562582993163,
+    "disk_per_item_4k": 36.11673633994
+   },
+   "tt|container|raw": {
+    "bytes_per_item": 92.34173511041165,
+    "bytes_per_cell": 10472.478560970509,
+    "files_per_million_items": 7.37717011754291,
+    "disk_per_item_4k": 92.35792062164954
+   },
+   "tt|container|gz": {
+    "bytes_per_item": 31.784139084247283,
+    "bytes_per_cell": 3604.640033465802,
+    "files_per_million_items": 7.37717011754291,
+    "disk_per_item_4k": 31.8007573894654
+   },
+   "tt|container|br": {
+    "bytes_per_item": 22.817845374514338,
+    "bytes_per_cell": 2587.7724325454924,
+    "files_per_million_items": 7.37717011754291,
+    "disk_per_item_4k": 22.831377563566615
+   },
+   "tt|sub|raw": {
+    "bytes_per_item": 92.34173511041165,
+    "bytes_per_cell": 10472.478560970509,
+    "files_per_million_items": 108.81325923375793,
+    "disk_per_item_4k": 92.56188462105936
+   },
+   "tt|sub|gz": {
+    "bytes_per_item": 31.870552795947475,
+    "bytes_per_cell": 3614.440214738897,
+    "files_per_million_items": 108.81325923375793,
+    "disk_per_item_4k": 32.080263610878866
+   },
+   "tt|sub|br": {
+    "bytes_per_item": 24.248296488467023,
+    "bytes_per_cell": 2749.999930279579,
+    "files_per_million_items": 108.81325923375793,
+    "disk_per_item_4k": 24.475679929179165
+   },
+   "tt|cell|raw": {
+    "bytes_per_item": 92.34173511041165,
+    "bytes_per_cell": 10472.478560970509,
+    "files_per_million_items": 8817.562582993163,
+    "disk_per_item_4k": 110.33445138444893
+   },
+   "tt|cell|gz": {
+    "bytes_per_item": 38.35402916441253,
+    "bytes_per_cell": 4349.731436937879,
+    "files_per_million_items": 8817.562582993163,
+    "disk_per_item_4k": 55.581448876211084
+   },
+   "tt|cell|br": {
+    "bytes_per_item": 30.88937994885162,
+    "bytes_per_cell": 3503.165376838876,
+    "files_per_million_items": 8817.562582993163,
+    "disk_per_item_4k": 46.29479171789701
+   },
+   "rc|container|raw": {
+    "bytes_per_item": 20.787719470811,
+    "bytes_per_cell": 2357.5358014362405,
+    "files_per_million_items": 7.37717011754291,
+    "disk_per_item_4k": 20.804327939802292
+   },
+   "rc|container|gz": {
+    "bytes_per_item": 7.029324251217233,
+    "bytes_per_cell": 797.1958446629018,
+    "files_per_million_items": 7.37717011754291,
+    "disk_per_item_4k": 7.0455712388727685
+   },
+   "rc|container|br": {
+    "bytes_per_item": 5.005393940884277,
+    "bytes_per_cell": 567.66185595761,
+    "files_per_million_items": 7.37717011754291,
+    "disk_per_item_4k": 5.0210396891752325
+   },
+   "rc|sub|raw": {
+    "bytes_per_item": 20.787719470811,
+    "bytes_per_cell": 2357.5358014362405,
+    "files_per_million_items": 108.81325923375793,
+    "disk_per_item_4k": 21.015846161412483
+   },
+   "rc|sub|gz": {
+    "bytes_per_item": 7.097311636256332,
+    "bytes_per_cell": 804.9062957540264,
+    "files_per_million_items": 108.81325923375793,
+    "disk_per_item_4k": 7.327595534353022
+   },
+   "rc|sub|br": {
+    "bytes_per_item": 5.69590628534894,
+    "bytes_per_cell": 645.9728787561877,
+    "files_per_million_items": 108.81325923375793,
+    "disk_per_item_4k": 5.904883686617813
+   },
+   "rc|cell|raw": {
+    "bytes_per_item": 20.787719470811,
+    "bytes_per_cell": 2357.5358014362405,
+    "files_per_million_items": 8817.562582993163,
+    "disk_per_item_4k": 37.0383514483844
+   },
+   "rc|cell|gz": {
+    "bytes_per_item": 8.954283676781587,
+    "bytes_per_cell": 1015.5055427734784,
+    "files_per_million_items": 8817.562582993163,
+    "disk_per_item_4k": 36.11673633994
+   },
+   "rc|cell|br": {
+    "bytes_per_item": 8.306748266365023,
+    "bytes_per_cell": 942.0685351739525,
+    "files_per_million_items": 8817.562582993163,
+    "disk_per_item_4k": 36.11673633994
+   }
+  },
+  "names_only": {
+   "raw": 43.43505542773478,
+   "gz": 2.9306281809942134
+  }
+ },
+ "flight": {
+  "file per container|gz": {
+   "requests_median": 3.0,
+   "requests_p90": 3.0,
+   "bytes_median": 4556233.0,
+   "bytes_p90": 8422535.0
+  },
+  "file per sub-container|gz": {
+   "requests_median": 17.0,
+   "requests_p90": 27.0,
+   "bytes_median": 938310.0,
+   "bytes_p90": 1525732.3
+  },
+  "file per leaf|gz": {
+   "requests_median": 1062.5,
+   "requests_p90": 1854.0,
+   "bytes_median": 136124.0,
+   "bytes_p90": 222443.7
+  },
+  "file per leaf, previews only for the 30 looked at|gz": {
+   "requests_median": 37.0,
+   "requests_p90": 37.0,
+   "bytes_median": 26755.5,
+   "bytes_p90": 31181.6
+  },
+  "file per container|br": {
+   "requests_median": 3.0,
+   "requests_p90": 3.0,
+   "bytes_median": 3284808.0,
+   "bytes_p90": 5977220.0
+  },
+  "file per sub-container|br": {
+   "requests_median": 17.0,
+   "requests_p90": 27.0,
+   "bytes_median": 729011.5,
+   "bytes_p90": 1141423.2
+  },
+  "file per leaf|br": {
+   "requests_median": 1062.5,
+   "requests_p90": 1854.0,
+   "bytes_median": 121130.5,
+   "bytes_p90": 201922.0
+  },
+  "file per leaf, previews only for the 30 looked at|br": {
+   "requests_median": 37.0,
+   "requests_p90": 37.0,
+   "bytes_median": 22289.5,
+   "bytes_p90": 26122.3
+  },
+  "file per container|raw": {
+   "requests_median": 3.0,
+   "requests_p90": 3.0,
+   "bytes_median": 13285129.5,
+   "bytes_p90": 25604422.0
+  },
+  "file per sub-container|raw": {
+   "requests_median": 17.0,
+   "requests_p90": 27.0,
+   "bytes_median": 2699647.0,
+   "bytes_p90": 4468313.2
+  },
+  "file per leaf|raw": {
+   "requests_median": 1062.5,
+   "requests_p90": 1854.0,
+   "bytes_median": 195711.5,
+   "bytes_p90": 314470.8
+  },
+  "file per leaf, previews only for the 30 looked at|raw": {
+   "requests_median": 37.0,
+   "requests_p90": 37.0,
+   "bytes_median": 60346.5,
+   "bytes_p90": 75113.5
+  },
+  "packed blocks by range (recommended)|gz": {
+   "requests_median": 8.0,
+   "requests_p90": 8.0,
+   "bytes_median": 90101.0,
+   "bytes_p90": 139213.7
+  },
+  "uncompressed, byte ranges|raw": {
+   "requests_median": 11.0,
+   "requests_p90": 11.0,
+   "bytes_median": 208719.5,
+   "bytes_p90": 336646.8
+  }
+ },
+ "flight_spec": "enter 1 container (all its cells get a preview), look at 30 cells in 3 neighbouring sub-containers, peek 5 of them, open 3 items in 2 of the peeked cells; 240 flights over 12 random containers",
+ "seconds": 1686
+}

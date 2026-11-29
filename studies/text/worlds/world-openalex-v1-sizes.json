@@ -1,0 +1,102 @@
+{
+ "world": "world-openalex-v1",
+ "n": 18273675,
+ "containers": 139,
+ "subContainers": 1662,
+ "leaves": 243667,
+ "leafSize": {
+  "min": 56.0,
+  "p10": 71.0,
+  "median": 75.0,
+  "p90": 79.0,
+  "max": 112.0
+ },
+ "leavesPerSubContainer": {
+  "min": 36.0,
+  "p10": 60.0,
+  "median": 133.0,
+  "p90": 252.0,
+  "max": 597.0
+ },
+ "grid": {
+  "min": 6.0,
+  "p10": 8.0,
+  "median": 10.0,
+  "p90": 12.0,
+  "max": 16.0
+ },
+ "bytesBeforeFlight": {
+  "total": 4835570,
+  "files": {
+   "top.json.gz": 329724,
+   "shapes.json.gz": 24780,
+   "shapes.bin.gz": 561924,
+   "wrap2.json.gz": 27829,
+   "wrap2.bin.gz": 3862197,
+   "hulls.json.gz": 23327,
+   "names.json.gz": 5789
+  },
+  "uncompressedTotal": 11046574,
+  "note": "everything the prototype fetches before the first frame except pictures (there are none); gzip copies as fetchGz reads them"
+ },
+ "bytesPerEnteredContainer": {
+  "json": {
+   "min": 4750.0,
+   "p10": 7789.200000000001,
+   "median": 17191.5,
+   "p90": 33250.00000000001,
+   "max": 80313.0
+  },
+  "jsonGz": {
+   "min": 896.0,
+   "p10": 1413.3000000000002,
+   "median": 2978.0,
+   "p90": 5652.700000000001,
+   "max": 13633.0
+  },
+  "bin": {
+   "min": 27550.0,
+   "p10": 45295.0,
+   "median": 99795.0,
+   "p90": 189355.0,
+   "max": 447970.0
+  },
+  "total": {
+   "min": 32300.0,
+   "p10": 53098.0,
+   "median": 116868.5,
+   "p90": 222583.2,
+   "max": 528283.0
+  },
+  "totalWithGzJson": {
+   "min": 28464.0,
+   "p10": 46691.0,
+   "median": 102714.5,
+   "p90": 195017.7,
+   "max": 461603.0
+  }
+ },
+ "interiorBytesAll": 214613319,
+ "shellCubes": {
+  "tight": 233993,
+  "room": 1767689,
+  "tightPerShellMedian": 132.0
+ },
+ "layout": {
+  "mode": "cartogram",
+  "scale": 5.2358205069242425,
+  "disp": 0.10795890725224395,
+  "maxDisp": 2.4857321387362985,
+  "nn5": 0.5876052948255114,
+  "rho": 0.9817014594957355,
+  "ms": 4146,
+  "overlaps": 1754,
+  "surfOv": 0,
+  "pad": 5.964853286742904
+ },
+ "cubeEdge": {
+  "min": 3.429,
+  "median": 3.571,
+  "max": 3.634
+ }
+}

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Text tiles: packing titles and passages for the hunt worlds</title>
+<link rel="stylesheet" href="gallery.css"><link rel="stylesheet" href="page.css">
+</head>
+<body>
+<div class="wrap"><header>
+  <p class="kicker"><a href="../../">Latent Hunt lab</a> · text worlds · pack</p>
+  <h1>Text tiles: what a text world sends, and when</h1>
+  <p class="lede">Image worlds stream thumbnails in far, mid and near rings. Text worlds have no pictures: inside a container the cells show names and titles. This page measures how to store and send that text on OpenAlex (18,273,675 titles) and Wikipedia (41,969,857 passages), and runs the format that came out of it against real tiles on this server.</p>
+</header></div>
+<div id="bar"><div class="wrap">
+  <div class="knobs">
+    <div class="group" id="g-world"><span class="lbl">world</span><button class="pill" data-world="world-openalex-v1" aria-pressed="false" disabled>OpenAlex, official bundle</button><button class="pill" data-world="openalex-interim" aria-pressed="false" disabled>OpenAlex, larger cells</button><button class="pill" data-world="world-wikipedia-v1" aria-pressed="false" disabled>Wikipedia, official bundle</button><button class="pill" data-world="wikipedia-standin" aria-pressed="false" disabled>Wikipedia, stand-in cut</button></div>
+    <div class="group stepper"><span class="lbl">container</span><button class="pill" id="prev" aria-label="previous container">‹</button><span class="nm" id="topname">…</span><button class="pill" id="next" aria-label="next container">›</button></div>
+    <div class="group" id="g-tier"><span class="lbl">previews</span><button class="pill" data-tier="whole" aria-pressed="true">web: one file</button><button class="pill" data-tier="range" aria-pressed="false">phone: by range</button></div>
+    <div class="group"><button class="pill" id="reset">clear cache and counters</button></div>
+  </div>
+  <p id="caption">loading the manifest…</p>
+</div></div>
+<div class="wrap">
+  <div id="demo">
+    <div class="pane"><div class="hd"><div class="why">level 2 · entering a container</div><div class="nm" id="h-cells">cells</div></div><div class="bd" id="cells"></div></div>
+    <div class="pane"><div class="hd"><div class="why">level 3 · peeking at a cell</div><div class="nm" id="h-peek">click a cell</div></div><div class="bd" id="peek"><div class="empty">Click a cell on the left: its items arrive as one byte range of the container's titles pack.</div></div></div>
+    <div class="pane"><div class="hd"><div class="why">level 4 · opening an item</div><div class="nm" id="h-rec">click an item</div></div><div class="bd" id="rec"><div class="empty">Click an item in the list: the rest of its record arrives as one more range.</div></div></div>
+  </div>
+  <div id="readout">
+    <div class="box"><table id="counters"><thead><tr><th style="width:42%">what was fetched</th><th class="r">requests</th><th class="r">on the wire</th><th class="r">last, ms</th></tr></thead><tbody></tbody></table></div>
+    <div class="box"><table id="log"><thead><tr><th style="width:22%">request</th><th style="width:38%">file</th><th class="r">range</th><th class="r">bytes</th><th class="r">ms</th></tr></thead><tbody></tbody></table></div>
+  </div>
+  <p class="note">The demo reads <code>/hunt-lab/data/text/pack/tiles/…</code> through <code>texttiles.js</code>. Times include this server's stall of about 41 ms on each keep-alive range request, which is the server and not the format.</p>
+  <div id="report"></div>
+  <footer>Pack track, text-worlds study, 2026-11-27. Code: <code>pipeline/textpack/</code>, <code>proto/text-lab/pack/</code>. Data: <code>gsv:/data2/hunt-lab/text/pack/</code>. Numbers on this page are read from <code>studies/text/pack/results/*.json</code>.</footer>
+</div>
+<script src="data.js"></script>
+<script type="module" src="page.js"></script>
+</body>
+</html>

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Text worlds — icons and other previews for a cluster of text</title>
+<link rel="stylesheet" href="./gallery.css">
+<link rel="stylesheet" href="./icons.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js"}}</script>
+</head>
+<body>
+<header class="wrap">
+  <p class="kicker"><a href="/hunt-lab/">Latent Hunt lab</a> · text worlds · OpenAlex, 18,273,675 paper titles</p>
+  <h1>What stands for a cluster when there are no pictures?</h1>
+  <p class="lede">Real OpenAlex clusters at three levels, each with an icon picked from open icon sets by several methods, and with six previews that need no drawing at all. Scores, the cases where icons fail, and how the icons hold up on a cube face in WebGL are further down. Jump to: <a href="#real">real names</a> · <a href="#cards">test clusters</a> · <a href="#scores">scores</a> · <a href="#fails">failures</a> · <a href="#world">in the world</a> · <a href="#atlas">atlas</a> · <a href="#sources">sources and licences</a>.</p>
+</header>
+<div id="bar"><div class="wrap">
+  <div class="knobs">
+    <div class="group" role="group" aria-label="Level"><span class="lbl">level</span>
+      <button class="pill" data-level="l1" type="button">152 containers</button><button class="pill" data-level="l2" type="button">sub-containers</button><button class="pill" data-level="topic" type="button">topic names</button></div>
+    <div class="group" role="group" aria-label="Which clusters"><span class="lbl">show</span>
+      <button class="pill" data-filter="all" type="button">all</button><button class="pill" data-filter="abstract" type="button">abstract fields</button><button class="pill" data-filter="fail" type="button">failures</button></div>
+    <div class="group"><button class="pill" id="prev" type="button" aria-label="Previous page">‹</button><output id="pageno"></output><button class="pill" id="next" type="button" aria-label="Next page">›</button></div>
+    <div class="group"><span class="lbl">big preview</span><select id="arm" aria-label="Picking method for the large preview"></select></div>
+    <div class="group" role="group" aria-label="Atlas used in the WebGL panels"><span class="lbl">WebGL atlas</span>
+      <button class="pill" data-atlas="msdf" type="button">distance field</button><button class="pill" data-atlas="b64" type="button">bitmap 64</button><button class="pill" data-atlas="b32" type="button">bitmap 32</button></div>
+    <div class="group" role="group" aria-label="Real names: dataset and level"><span class="lbl">real names</span>
+      <button class="pill" data-rds="openalex" type="button">OpenAlex</button><button class="pill" data-rds="wikipedia" type="button">Wikipedia</button>
+      <button class="pill" data-rlv="top" type="button">containers</button><button class="pill" data-rlv="sub" type="button">sub</button><button class="pill" data-rlv="fine" type="button">fine</button></div>
+    <div class="group"><span class="lbl">turn</span><input id="turn" type="range" min="0" max="75" step="1" value="35" aria-label="Turn the cubes"><output id="turn-v"></output></div>
+  </div>
+  <div id="caption" role="status"></div>
+</div></div>
+
+<div class="wrap">
+  <h2 id="real">On the real names (both datasets)</h2>
+  <p class="note" id="real-note"></p>
+  <div class="tablebox real"><table id="real-table"></table></div>
+  <div class="tablebox real2"><table id="real-atlas"></table></div>
+  <div id="real-grid"></div>
+
+  <h2 id="cards">Test clusters, side by side</h2>
+  <p class="note">Each card: the large preview from the method chosen in the bar; six previews that use no drawing; then the same cluster under every icon source (picked by embedding similarity) and under every picking method. A small dot under an icon is the judge's verdict: filled = guessed from the icon's name among five neighbouring clusters, hollow = missed.</p>
+  <div id="loading">loading clusters…</div>
+  <div id="grid"></div>
+
+  <h2 id="scores">Scores on the fixed panel</h2>
+  <p class="note" id="scores-note"></p>
+  <div class="tablebox"><table id="score-table"></table></div>
+
+  <h2 id="fails">Where icons break down</h2>
+  <p class="note" id="fails-note"></p>
+  <div class="tablebox short"><table id="field-table"></table></div>
+  <div id="fail-grid"></div>
+
+  <h2 id="world">Icons in the world (WebGL)</h2>
+  <p class="note">Left: the same icons drawn at exactly 12, 16, 24, 32 and 48 pixels, facing the camera and tilted, from the three atlases. Right: an icon and a name on a cube face and on a medallion that faces the camera, at four distances. The atlas buttons and the turn slider are in the bar. Rendered here with software GL in the test screenshots.</p>
+  <div class="gl-row"><div class="glbox"><canvas id="gl-sizes" width="640" height="460"></canvas></div><div class="glbox"><canvas id="gl-world" width="800" height="460"></canvas></div></div>
+
+  <h2 id="atlas">The atlas and how many icons the picks need</h2>
+  <p class="note" id="atlas-note"></p>
+  <div class="tablebox short"><table id="atlas-table"></table></div>
+  <div class="atlas-imgs" id="atlas-imgs"></div>
+
+  <h2 id="sources">Sources and licences</h2>
+  <p class="note">Every set was downloaded as data; the page shows outlines re-drawn from them in one colour. The row of twelve subjects is each set's best match by embedding similarity, so empty-looking or odd cells are real gaps.</p>
+  <div class="tablebox"><table id="source-table"></table></div>
+  <div id="concepts"></div>
+  <p class="note" id="credits"></p>
+</div>
+<script type="module" src="./icons.js"></script>
+</body>
+</html>

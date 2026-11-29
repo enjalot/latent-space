@@ -1,0 +1,32 @@
+{
+ "uastc": {
+  "ktx2_bytes": 523712,
+  "gpu_bytes_bc7": 883600,
+  "median_field_mean_abs_texels": 0.09215903282165527,
+  "median_field_p99_texels": 0.5960784554481506,
+  "near_edge_mean_abs_texels": 0.1483510583639145,
+  "true_distance_mean_abs_texels": 0.0924815982580185,
+  "inside_outside_flips_share_of_edge_texels": 0.06225952781368053
+ },
+ "uastc-rdo": {
+  "ktx2_bytes": 513867,
+  "gpu_bytes_bc7": 883600,
+  "median_field_mean_abs_texels": 0.0987667664885521,
+  "median_field_p99_texels": 0.6274510025978088,
+  "near_edge_mean_abs_texels": 0.15043221414089203,
+  "true_distance_mean_abs_texels": 0.09896524250507355,
+  "inside_outside_flips_share_of_edge_texels": 0.06453013419034169
+ },
+ "etc1s": {
+  "ktx2_bytes": 288247,
+  "gpu_bytes_bc7": 883600,
+  "median_field_mean_abs_texels": 0.49466127157211304,
+  "median_field_p99_texels": 2.6666667461395264,
+  "near_edge_mean_abs_texels": 0.46446579694747925,
+  "true_distance_mean_abs_texels": 0.11538132280111313,
+  "inside_outside_flips_share_of_edge_texels": 0.2215912209873894
+ },
+ "png_bytes": 945326,
+ "rgba8_gpu_bytes": 3534400,
+ "note": "inter-regular atlas, 940x940, range 8 texels; errors of the decoded (BC7 transcode) field against the original, in atlas texels. Not rendered and not read by the optical reader."
+}

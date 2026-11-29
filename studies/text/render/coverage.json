@@ -1,0 +1,498 @@
+{
+ "openalex-2m": {
+  "titles": 2000000,
+  "characters": 149667811,
+  "distinct": 6242,
+  "length": {
+   "median": 82.0,
+   "p10": 36.0,
+   "p90": 136.0,
+   "p99": 198.0,
+   "max": 5000
+  },
+  "blocks": {
+   "ASCII": {
+    "share": 0.9954053914772629,
+    "distinct": 94
+   },
+   "General punctuation (dashes, quotes, spaces)": {
+    "share": 0.0015969098392171982,
+    "distinct": 33
+   },
+   "Cyrillic": {
+    "share": 0.0011953538894211527,
+    "distinct": 118
+   },
+   "Latin accents (Latin-1, Extended A/B)": {
+    "share": 0.0006601820347329059,
+    "distinct": 276
+   },
+   "Chinese / Japanese": {
+    "share": 0.0005836124642726284,
+    "distinct": 3681
+   },
+   "Greek": {
+    "share": 0.00021653954703727176,
+    "distinct": 103
+   },
+   "Hebrew / Arabic": {
+    "share": 0.0001456158131423463,
+    "distinct": 91
+   },
+   "Other": {
+    "share": 5.810200564769401e-05,
+    "distinct": 490
+   },
+   "Korean": {
+    "share": 5.269002030102518e-05,
+    "distinct": 835
+   },
+   "Maths operators and alphanumerics": {
+    "share": 4.226025594775352e-05,
+    "distinct": 256
+   },
+   "Thai": {
+    "share": 1.7879596034179988e-05,
+    "distinct": 47
+   },
+   "Letterlike, arrows, number forms": {
+    "share": 9.741573624003895e-06,
+    "distinct": 58
+   },
+   "Indic": {
+    "share": 8.799487285880061e-06,
+    "distinct": 131
+   },
+   "Superscripts, subscripts, currency": {
+    "share": 6.921996073023344e-06,
+    "distinct": 29
+   }
+  },
+  "faces": {
+   "Inter": {
+    "character_share": 0.9991373495801311,
+    "whole_title_share": 0.995866,
+    "distinct_drawn": 892
+   },
+   "Inter + Noto Sans + Noto Sans Math": {
+    "character_share": 0.999302936287349,
+    "whole_title_share": 0.996962,
+    "distinct_drawn": 1234
+   },
+   "IBM Plex Sans Condensed": {
+    "character_share": 0.9991478528405817,
+    "whole_title_share": 0.9956485,
+    "distinct_drawn": 675
+   },
+   "IBM Plex Sans Condensed + Noto Sans + Noto Sans Math": {
+    "character_share": 0.9993018004385726,
+    "whole_title_share": 0.99691,
+    "distinct_drawn": 1215
+   },
+   "Overpass": {
+    "character_share": 0.9989511438768888,
+    "whole_title_share": 0.9873195,
+    "distinct_drawn": 711
+   },
+   "Overpass + Noto Sans + Noto Sans Math": {
+    "character_share": 0.9993021211488153,
+    "whole_title_share": 0.9969105,
+    "distinct_drawn": 1227
+   },
+   "Atkinson Hyperlegible Next": {
+    "character_share": 0.9971332914062597,
+    "whole_title_share": 0.961242,
+    "distinct_drawn": 323
+   },
+   "Atkinson Hyperlegible Next + Noto Sans + Noto Sans Math": {
+    "character_share": 0.9993018004385726,
+    "whole_title_share": 0.99691,
+    "distinct_drawn": 1215
+   },
+   "Noto Sans": {
+    "character_share": 0.9991439040957176,
+    "whole_title_share": 0.995336,
+    "distinct_drawn": 866
+   },
+   "Noto Sans Math": {
+    "character_share": 0.9964430093789506,
+    "whole_title_share": 0.9256735,
+    "distinct_drawn": 535
+   }
+  }
+ },
+ "wikipedia-titles": {
+  "titles": 625156,
+  "characters": 10644199,
+  "distinct": 392,
+  "length": {
+   "median": 16.0,
+   "p10": 9.0,
+   "p90": 32.0,
+   "p99": 52.0,
+   "max": 152
+  },
+  "blocks": {
+   "ASCII": {
+    "share": 0.9948835041509464,
+    "distinct": 83
+   },
+   "Latin accents (Latin-1, Extended A/B)": {
+    "share": 0.004395633715604152,
+    "distinct": 161
+   },
+   "General punctuation (dashes, quotes, spaces)": {
+    "share": 0.0006514346452936477,
+    "distinct": 9
+   },
+   "Other": {
+    "share": 5.956296006867215e-05,
+    "distinct": 85
+   },
+   "Greek": {
+    "share": 4.321602781007758e-06,
+    "distinct": 12
+   },
+   "Combining marks": {
+    "share": 1.5031661846983507e-06,
+    "distinct": 8
+   },
+   "Maths operators and alphanumerics": {
+    "share": 1.5031661846983507e-06,
+    "distinct": 7
+   },
+   "Chinese / Japanese": {
+    "share": 1.5031661846983507e-06,
+    "distinct": 16
+   },
+   "Letterlike, arrows, number forms": {
+    "share": 3.757915461745877e-07,
+    "distinct": 4
+   },
+   "Cyrillic": {
+    "share": 1.8789577308729384e-07,
+    "distinct": 2
+   },
+   "Hebrew / Arabic": {
+    "share": 1.8789577308729384e-07,
+    "distinct": 2
+   },
+   "Superscripts, subscripts, currency": {
+    "share": 1.8789577308729384e-07,
+    "distinct": 2
+   },
+   "Korean": {
+    "share": 9.394788654364692e-08,
+    "distinct": 1
+   }
+  },
+  "faces": {
+   "Inter": {
+    "character_share": 0.999995678397219,
+    "whole_title_share": 0.9999472131755913,
+    "distinct_drawn": 359
+   },
+   "Inter + Noto Sans + Noto Sans Math": {
+    "character_share": 0.9999980270943826,
+    "whole_title_share": 0.9999760059889051,
+    "distinct_drawn": 371
+   },
+   "IBM Plex Sans Condensed": {
+    "character_share": 0.9999877867747493,
+    "whole_title_share": 0.9998464383289931,
+    "distinct_drawn": 325
+   },
+   "IBM Plex Sans Condensed + Noto Sans + Noto Sans Math": {
+    "character_share": 0.9999980270943826,
+    "whole_title_share": 0.9999760059889051,
+    "distinct_drawn": 371
+   },
+   "Overpass": {
+    "character_share": 0.99997717066357,
+    "whole_title_share": 0.9996896774565068,
+    "distinct_drawn": 327
+   },
+   "Overpass + Noto Sans + Noto Sans Math": {
+    "character_share": 0.9999980270943826,
+    "whole_title_share": 0.9999760059889051,
+    "distinct_drawn": 371
+   },
+   "Atkinson Hyperlegible Next": {
+    "character_share": 0.9997910599003269,
+    "whole_title_share": 0.9971159198664014,
+    "distinct_drawn": 238
+   },
+   "Atkinson Hyperlegible Next + Noto Sans + Noto Sans Math": {
+    "character_share": 0.9999980270943826,
+    "whole_title_share": 0.9999760059889051,
+    "distinct_drawn": 371
+   },
+   "Noto Sans": {
+    "character_share": 0.9999970876155172,
+    "whole_title_share": 0.999963209182988,
+    "distinct_drawn": 362
+   },
+   "Noto Sans Math": {
+    "character_share": 0.994962044584097,
+    "whole_title_share": 0.9320937494001498,
+    "distinct_drawn": 115
+   }
+  }
+ },
+ "charset": {
+  "min_count": 5,
+  "size": 746,
+  "character_share": 0.9993432057897597,
+  "seen_at_least_min": 3162,
+  "not_drawable": [
+   {
+    "char": "の",
+    "cp": "U+306E",
+    "count": 2621,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "に",
+    "cp": "U+306B",
+    "count": 1435,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "的",
+    "cp": "U+7684",
+    "count": 1339,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "る",
+    "cp": "U+308B",
+    "count": 1183,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "ة",
+    "cp": "U+0629",
+    "count": 978,
+    "block": "Hebrew / Arabic"
+   },
+   {
+    "char": "性",
+    "cp": "U+6027",
+    "count": 824,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "ン",
+    "cp": "U+30F3",
+    "count": 747,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "ー",
+    "cp": "U+30FC",
+    "count": 740,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "と",
+    "cp": "U+3068",
+    "count": 695,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "研",
+    "cp": "U+7814",
+    "count": 642,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "究",
+    "cp": "U+7A76",
+    "count": 631,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "お",
+    "cp": "U+304A",
+    "count": 532,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "用",
+    "cp": "U+7528",
+    "count": 492,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "す",
+    "cp": "U+3059",
+    "count": 481,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "ス",
+    "cp": "U+30B9",
+    "count": 474,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "分",
+    "cp": "U+5206",
+    "count": 471,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "化",
+    "cp": "U+5316",
+    "count": 468,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "け",
+    "cp": "U+3051",
+    "count": 466,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "ル",
+    "cp": "U+30EB",
+    "count": 440,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "中",
+    "cp": "U+4E2D",
+    "count": 421,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "を",
+    "cp": "U+3092",
+    "count": 418,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "学",
+    "cp": "U+5B66",
+    "count": 409,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "イ",
+    "cp": "U+30A4",
+    "count": 402,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "た",
+    "cp": "U+305F",
+    "count": 387,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "ト",
+    "cp": "U+30C8",
+    "count": 382,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "析",
+    "cp": "U+6790",
+    "count": 374,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "理",
+    "cp": "U+7406",
+    "count": 362,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "よ",
+    "cp": "U+3088",
+    "count": 354,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "生",
+    "cp": "U+751F",
+    "count": 348,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "：",
+    "cp": "U+FF1A",
+    "count": 339,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "合",
+    "cp": "U+5408",
+    "count": 339,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "ی",
+    "cp": "U+06CC",
+    "count": 338,
+    "block": "Hebrew / Arabic"
+   },
+   {
+    "char": "及",
+    "cp": "U+53CA",
+    "count": 327,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "、",
+    "cp": "U+3001",
+    "count": 322,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "い",
+    "cp": "U+3044",
+    "count": 305,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "シ",
+    "cp": "U+30B7",
+    "count": 301,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "子",
+    "cp": "U+5B50",
+    "count": 294,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "て",
+    "cp": "U+3066",
+    "count": 293,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "関",
+    "cp": "U+95A2",
+    "count": 289,
+    "block": "Chinese / Japanese"
+   },
+   {
+    "char": "リ",
+    "cp": "U+30EA",
+    "count": 288,
+    "block": "Chinese / Japanese"
+   }
+  ],
+  "not_drawable_blocks": {
+   "Chinese / Japanese": 1818,
+   "Hebrew / Arabic": 31,
+   "Thai": 42,
+   "Other": 100,
+   "Korean": 360,
+   "Indic": 65
+  }
+ }
+}

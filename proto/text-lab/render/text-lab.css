@@ -1,0 +1,25 @@
+/* Additions to gallery.css for the text rendering pages. Same rule: every box that holds a changing value has a fixed size. */
+#bar .knobs { margin-top: 0; }
+.group select { font: inherit; font-size: 14px; color: var(--amber); background: #1a1420; border: 1px solid var(--line); border-radius: 999px; padding: 5px 10px; width: 15em; }
+.group output.wide { width: 4.2em; }
+#grid.wide { grid-template-columns: repeat(auto-fill, minmax(640px, 1fr)); }
+#grid.two { grid-template-columns: repeat(auto-fill, minmax(560px, 1fr)); }
+.tile .view { position: relative; overflow: hidden; }
+.tile .view.fixed { aspect-ratio: auto; height: 330px; }
+.tile .view.tall { aspect-ratio: 4 / 3; }
+.tile .view.wide16 { aspect-ratio: 16 / 10; }
+.tile .view.light { background: #cfc7b6; }
+.tile .view .tag { position: absolute; left: 8px; bottom: 6px; font: 12px/1.2 ui-monospace, Menlo, monospace; color: #a9a394; pointer-events: none; }
+.tile .foot { height: 7.6em; }
+.tile .foot b { font-weight: normal; color: var(--ink); }
+table.num { border-collapse: collapse; font-size: 14.5px; font-variant-numeric: tabular-nums; margin: 10px 0 30px; }
+table.num th, table.num td { padding: 4px 12px 4px 0; text-align: right; border-bottom: 1px solid var(--edge); white-space: nowrap; }
+table.num th:first-child, table.num td:first-child { text-align: left; }
+table.num th { color: var(--amber); font-weight: normal; font-size: 12.5px; text-transform: uppercase; letter-spacing: .08em; }
+.note { color: var(--dim); max-width: 62em; font-size: 15.5px; }
+.note a, .foot a { color: var(--amber); }
+nav.pages { display: flex; gap: 14px; flex-wrap: wrap; margin: 8px 0 0; font-size: 15px; }
+nav.pages a { color: var(--amber); text-decoration: none; border-bottom: 1px dotted var(--line); }
+nav.pages a[aria-current] { color: var(--ink); border-bottom-color: transparent; }
+#hud { position: fixed; right: 12px; bottom: 10px; z-index: 7; font: 12.5px/1.45 ui-monospace, Menlo, monospace; color: var(--ink); background: #090d15d9; border: 1px solid var(--edge); border-radius: 8px; padding: 8px 10px; width: 29em; height: 12.6em; overflow: hidden; white-space: pre; pointer-events: none; }
+.peek-list { position: absolute; z-index: 5; pointer-events: none; }

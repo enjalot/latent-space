@@ -1,0 +1,218 @@
+{
+ "inter-regular": {
+  "name": "Inter Regular",
+  "capHeight": 0.72754,
+  "xHeight": 0.5459,
+  "em_per_char_caps": 0.6095,
+  "em_per_char_text": 0.4911,
+  "caps_chars_per_100px_at_cap10": 11.9,
+  "text_chars_per_100px_at_cap8": 18.5,
+  "png": 945326,
+  "webp": 676418,
+  "size": "940x940",
+  "glyphs": 746,
+  "sources": [
+   {
+    "face": "Inter-Regular.ttf",
+    "glyphs": 647
+   },
+   {
+    "face": "NotoSans-Regular.ttf",
+    "glyphs": 12
+   },
+   {
+    "face": "NotoSansMath-Regular.ttf",
+    "glyphs": 87
+   }
+  ]
+ },
+ "inter-semibold": {
+  "name": "Inter SemiBold",
+  "capHeight": 0.72754,
+  "xHeight": 0.5459,
+  "em_per_char_caps": 0.6158,
+  "em_per_char_text": 0.5016,
+  "caps_chars_per_100px_at_cap10": 11.8,
+  "text_chars_per_100px_at_cap8": 18.1,
+  "png": 957420,
+  "webp": 691082,
+  "size": "960x960",
+  "glyphs": 746,
+  "sources": [
+   {
+    "face": "Inter-SemiBold.ttf",
+    "glyphs": 647
+   },
+   {
+    "face": "NotoSans-Medium.ttf",
+    "glyphs": 12
+   },
+   {
+    "face": "NotoSansMath-Regular.ttf",
+    "glyphs": 87
+   }
+  ]
+ },
+ "plexcond-regular": {
+  "name": "IBM Plex Sans Condensed Regular",
+  "capHeight": 0.698,
+  "xHeight": 0.516,
+  "em_per_char_caps": 0.5181,
+  "em_per_char_text": 0.4191,
+  "caps_chars_per_100px_at_cap10": 13.5,
+  "text_chars_per_100px_at_cap8": 20.8,
+  "png": 945611,
+  "webp": 677638,
+  "size": "892x892",
+  "glyphs": 740,
+  "sources": [
+   {
+    "face": "IBMPlexSansCondensed-Regular.ttf",
+    "glyphs": 584
+   },
+   {
+    "face": "NotoSans-Regular.ttf",
+    "glyphs": 57
+   },
+   {
+    "face": "NotoSansMath-Regular.ttf",
+    "glyphs": 99
+   }
+  ]
+ },
+ "plexcond-semibold": {
+  "name": "IBM Plex Sans Condensed SemiBold",
+  "capHeight": 0.698,
+  "xHeight": 0.522,
+  "em_per_char_caps": 0.535,
+  "em_per_char_text": 0.4346,
+  "caps_chars_per_100px_at_cap10": 13.0,
+  "text_chars_per_100px_at_cap8": 20.1,
+  "png": 1047442,
+  "webp": 695496,
+  "size": "908x908",
+  "glyphs": 740,
+  "sources": [
+   {
+    "face": "IBMPlexSansCondensed-SemiBold.ttf",
+    "glyphs": 584
+   },
+   {
+    "face": "NotoSans-Medium.ttf",
+    "glyphs": 57
+   },
+   {
+    "face": "NotoSansMath-Regular.ttf",
+    "glyphs": 99
+   }
+  ]
+ },
+ "overpass-regular": {
+  "name": "Overpass Regular",
+  "capHeight": 0.7,
+  "xHeight": 0.511,
+  "em_per_char_caps": 0.58,
+  "em_per_char_text": 0.4633,
+  "caps_chars_per_100px_at_cap10": 12.1,
+  "text_chars_per_100px_at_cap8": 18.9,
+  "png": 957289,
+  "webp": 702416,
+  "size": "916x916",
+  "glyphs": 742,
+  "sources": [
+   {
+    "face": "Overpass-Regular.ttf",
+    "glyphs": 559
+   },
+   {
+    "face": "NotoSans-Regular.ttf",
+    "glyphs": 95
+   },
+   {
+    "face": "NotoSansMath-Regular.ttf",
+    "glyphs": 88
+   }
+  ]
+ },
+ "overpass-semibold": {
+  "name": "Overpass SemiBold",
+  "capHeight": 0.7,
+  "xHeight": 0.511,
+  "em_per_char_caps": 0.5898,
+  "em_per_char_text": 0.4781,
+  "caps_chars_per_100px_at_cap10": 11.9,
+  "text_chars_per_100px_at_cap8": 18.3,
+  "png": 968179,
+  "webp": 713450,
+  "size": "928x928",
+  "glyphs": 742,
+  "sources": [
+   {
+    "face": "Overpass-SemiBold.ttf",
+    "glyphs": 559
+   },
+   {
+    "face": "NotoSans-Medium.ttf",
+    "glyphs": 95
+   },
+   {
+    "face": "NotoSansMath-Regular.ttf",
+    "glyphs": 88
+   }
+  ]
+ },
+ "atkinson-regular": {
+  "name": "Atkinson Hyperlegible Next Regular",
+  "capHeight": 0.668,
+  "xHeight": 0.496,
+  "em_per_char_caps": 0.5755,
+  "em_per_char_text": 0.4573,
+  "caps_chars_per_100px_at_cap10": 11.6,
+  "text_chars_per_100px_at_cap8": 18.3,
+  "png": 1068721,
+  "webp": 719094,
+  "size": "912x912",
+  "glyphs": 740,
+  "sources": [
+   {
+    "face": "AtkinsonHyperlegibleNext-Regular.ttf",
+    "glyphs": 312
+   },
+   {
+    "face": "NotoSans-Regular.ttf",
+    "glyphs": 322
+   },
+   {
+    "face": "NotoSansMath-Regular.ttf",
+    "glyphs": 106
+   }
+  ]
+ },
+ "atkinson-medium": {
+  "name": "Atkinson Hyperlegible Next Medium",
+  "capHeight": 0.668,
+  "xHeight": 0.496,
+  "em_per_char_caps": 0.5876,
+  "em_per_char_text": 0.4709,
+  "caps_chars_per_100px_at_cap10": 11.4,
+  "text_chars_per_100px_at_cap8": 17.7,
+  "png": 997196,
+  "webp": 729108,
+  "size": "928x928",
+  "glyphs": 740,
+  "sources": [
+   {
+    "face": "AtkinsonHyperlegibleNext-Medium.ttf",
+    "glyphs": 312
+   },
+   {
+    "face": "NotoSans-Medium.ttf",
+    "glyphs": 322
+   },
+   {
+    "face": "NotoSansMath-Regular.ttf",
+    "glyphs": 106
+   }
+  ]
+ }
+}

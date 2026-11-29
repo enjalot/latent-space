@@ -1,0 +1,12 @@
+{
+ "world": "world-openalex-v1-leaf350",
+ "sub_containers_sampled": 300,
+ "leaves": 10044,
+ "leaves_in_their_own_cell": 0.392,
+ "displacement_cells": {
+  "mean": 0.65,
+  "p90": 1.0,
+  "max": 3
+ },
+ "distinct_wanted_cells_per_leaf_median": 0.526
+}

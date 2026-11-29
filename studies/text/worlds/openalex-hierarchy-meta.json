@@ -1,0 +1,59 @@
+{
+ "dataset": "openalex",
+ "made": "2026-11-27T04:15:13Z",
+ "level1_cut": "D-map-bal",
+ "row_id": "i = index into ruler-20261109/i/q19/rows.i64.npy (same i as the Lance table, s3/labels.npz and every s4/s5b per-row file)",
+ "sub_merge": {
+  "rule": "under 0.3 x mean sub size joins nearest 3D centre in the same container, smallest first, into non-dwarfs only",
+  "threshold_works": 2738.312937062937,
+  "merged": 340,
+  "dwarfs_kept": 0,
+  "k_before": 2002
+ },
+ "fine": {
+  "source": "s4/tree 2^15 nodes (parents of the 2^20 centroids) split at sub-container boundaries",
+  "nesting_of_unsplit_2p15_nodes_in_sub": {
+   "rows_in_majority_parent": 0.9955,
+   "nodes_fully_inside": 0.9737,
+   "nodes_under_80pct": 0.0123,
+   "share_p01": 0.749
+  },
+  "pieces": 33414,
+  "fragments_under_min": 1969,
+  "min_works": 100,
+  "cohesion_cos_centroid_to_fine_mean": 0.8317,
+  "cohesion_unsplit_2p15": 0.8326
+ },
+ "mean_vectors": "unit direction of the sum of the 2^20 centroid unit vectors (768-d DenseOn) weighted by rows per centroid; NOT centred",
+ "cone_norm": 0.3623,
+ "centred": false,
+ "n_rows": 18273675,
+ "dim": 768,
+ "levels": {
+  "fine": {
+   "k": 31445,
+   "size_min": 100,
+   "size_p10": 200,
+   "size_median": 507,
+   "size_p90": 1050,
+   "size_max": 4632
+  },
+  "sub": {
+   "k": 1662,
+   "size_min": 2755,
+   "size_p10": 4529,
+   "size_median": 9979,
+   "size_p90": 18935,
+   "size_max": 44797
+  },
+  "top": {
+   "k": 139,
+   "size_min": 38476,
+   "size_p10": 71627,
+   "size_median": 120633,
+   "size_p90": 203448,
+   "size_max": 272608
+  }
+ },
+ "position_frame": "the Q25 chain map frame of s0/chain/layer-k20.f32.npy (raw map units); node position = mean of its rows"
+}

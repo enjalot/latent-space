@@ -1,0 +1,22 @@
+{
+ "level1": {
+  "k": 143,
+  "dwarfs": 9,
+  "giants": 1,
+  "cut_seconds": 1.0
+ },
+ "level2": {
+  "k_before": 2005,
+  "k": 1852,
+  "threshold_rows": 598.503740648379,
+  "merged": 153,
+  "dwarfs_kept": 0
+ },
+ "fine": {
+  "k": 15055,
+  "target_rows": 250,
+  "min_rows": 50,
+  "merged_under_min": 933
+ },
+ "seconds": 8.1
+}

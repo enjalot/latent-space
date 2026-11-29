@@ -1,0 +1,102 @@
+{
+ "world": "world-wikipedia-v1",
+ "n": 4000000,
+ "containers": 143,
+ "subContainers": 1852,
+ "leaves": 53414,
+ "leafSize": {
+  "min": 50.0,
+  "p10": 67.0,
+  "median": 74.0,
+  "p90": 83.0,
+  "max": 112.0
+ },
+ "leavesPerSubContainer": {
+  "min": 8.0,
+  "p10": 12.0,
+  "median": 25.0,
+  "p90": 50.0,
+  "max": 135.0
+ },
+ "grid": {
+  "min": 4.0,
+  "p10": 5.0,
+  "median": 6.0,
+  "p90": 8.0,
+  "max": 10.0
+ },
+ "bytesBeforeFlight": {
+  "total": 2615218,
+  "files": {
+   "top.json.gz": 362242,
+   "shapes.json.gz": 24437,
+   "shapes.bin.gz": 122558,
+   "wrap2.json.gz": 26990,
+   "wrap2.bin.gz": 2026544,
+   "hulls.json.gz": 27507,
+   "names.json.gz": 24940
+  },
+  "uncompressedTotal": 6779385,
+  "note": "everything the prototype fetches before the first frame except pictures (there are none); gzip copies as fetchGz reads them"
+ },
+ "bytesPerEnteredContainer": {
+  "json": {
+   "min": 911.0,
+   "p10": 1325.1,
+   "median": 2674.5,
+   "p90": 5212.900000000005,
+   "max": 14129.0
+  },
+  "jsonGz": {
+   "min": 310.0,
+   "p10": 408.1,
+   "median": 674.5,
+   "p90": 1172.9,
+   "max": 2957.0
+  },
+  "bin": {
+   "min": 6000.0,
+   "p10": 9301.0,
+   "median": 19030.0,
+   "p90": 37291.00000000001,
+   "max": 101720.0
+  },
+  "total": {
+   "min": 6920.0,
+   "p10": 10672.0,
+   "median": 21733.0,
+   "p90": 42571.20000000001,
+   "max": 115849.0
+  },
+  "totalWithGzJson": {
+   "min": 6320.0,
+   "p10": 9712.1,
+   "median": 19701.5,
+   "p90": 38454.50000000001,
+   "max": 104677.0
+  }
+ },
+ "interiorBytesAll": 45647472,
+ "shellCubes": {
+  "tight": 63355,
+  "room": 1068386,
+  "tightPerShellMedian": 29.0
+ },
+ "layout": {
+  "mode": "cartogram",
+  "scale": 3.1455283341943967,
+  "disp": 0.05438089439402583,
+  "maxDisp": 0.5943770102618284,
+  "nn5": 0.5778617710583154,
+  "rho": 0.9965649835653194,
+  "ms": 2470,
+  "overlaps": 2227,
+  "surfOv": 0,
+  "pad": 5.697141155048609
+ },
+ "cubeEdge": {
+  "min": 5.696,
+  "median": 5.942,
+  "max": 6.194
+ }
+}

@@ -1,0 +1,9 @@
+{
+ "probed": "2026-11-27, curl from gsv, Accept-Encoding: gzip, br, zstd",
+ "rows": [
+  {"server": "LAN server gsv.local:8800 (python http.server with ranges)", "whole_file": "identity only, never compressed", "range": "206, identity bytes", "note": "about 41 ms stall per keep-alive range request (known quirk, not counted as format cost)"},
+  {"server": "Cloudflare R2 behind assets.latent.download", "whole_file": "application/json sent as Content-Encoding: zstd (178,502 B arrived as 57,510 B); objects stored with no-transform are sent as they are", "range": "206, identity bytes of the stored object (bytes 0-999 of 178,502), no Content-Encoding", "note": "compression happens only on whole responses of compressible types"},
+  {"server": "CloudFront d39ilm87hcfx1e.cloudfront.net", "whole_file": "application/json over 1,000 B sent as br (or gzip); zstd not offered; binary/octet-stream sent as it is", "range": "binary/octet-stream: 206, identity bytes. application/json with compression on: the Range header is ignored and the whole compressed file comes back as 200", "note": "a ranged read of a compressible type silently becomes a whole-file download"}
+ ],
+ "consequence": "A byte range always addresses stored bytes. To read part of a file and still get compression, the stored bytes must already be compressed in independent blocks, with an index, and the page must decompress them itself. The browser's built-in DecompressionStream does gzip / deflate / deflate-raw; brotli and zstd are not available there in Chromium headless shell (tested), so blocks are deflate-raw unless a decoder is shipped."
+}

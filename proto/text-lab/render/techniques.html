@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Text in WebGL: the techniques side by side</title>
+<link rel="stylesheet" href="./gallery.css">
+<link rel="stylesheet" href="./text-lab.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<header class="wrap">
+  <p class="kicker"><a href="/hunt-lab/">Latent Hunt lab</a> · text worlds · rendering</p>
+  <h1>The same words, drawn thirteen ways</h1>
+  <p class="lede">Each panel is one way of putting text on a surface in WebGL. All draw the same OpenAlex titles at capital heights of 24, 16, 12, 10, 8 and 6 pixels (measured at the middle of the panel), on a surface you can turn away from you. The last row has accents, Greek and maths.</p>
+  <div id="nav"></div>
+</header>
+<div id="bar"><div class="wrap">
+  <div class="knobs" id="knobs"></div>
+  <div class="knobs" id="knobs2"></div>
+  <div id="caption" role="status"></div>
+</div></div>
+<div class="wrap"><div id="loading">loading atlases…</div><div id="grid" class="wide"></div>
+  <h2 style="font-weight:normal">Measured legibility</h2>
+  <p class="note" id="ocr-note">The table is filled by <code>tools/ocr-run.mjs</code>: every panel is photographed at each turn, each row is flattened back to face-on, and an optical character reader (Tesseract) reads it. A row counts as readable when at least 90% of its characters come back right.</p>
+  <div id="ocr"></div>
+</div>
+<script type="module" src="./techniques.js"></script>
+</body>
+</html>

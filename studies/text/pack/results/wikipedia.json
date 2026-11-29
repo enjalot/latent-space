@@ -1,0 +1,523 @@
+{
+ "n": 41969857,
+ "corpus": {
+  "passages": 41969857,
+  "articles": 6407814,
+  "segment_bytes": 19567592311,
+  "passage_bytes": 21503850561,
+  "title_bytes": 128106105,
+  "tokens": 4258392090,
+  "recovery_seconds_cpu": 4419.3,
+  "dump": "gsv:/data/chunks/_wiki_download/20231101.en (41 parquet files, 11 GB, already on disk; nothing downloaded)"
+ },
+ "articles": {
+  "n": 6407814,
+  "passages_per_article": {
+   "mean": 6.549793268031812,
+   "p50": 3,
+   "p90": 14,
+   "p99": 55,
+   "max": 1038,
+   "one_passage": 0.25228478854099073,
+   "passages_in_articles_over_20": 0.3635087677329947
+  },
+  "title_bytes": {
+   "mean": 19.992169716536715,
+   "p50": 17,
+   "p90": 35,
+   "p99": 59,
+   "max": 253,
+   "fit_24": 0.7484666377644544,
+   "fit_40": 0.9433170188772645,
+   "fit_60": 0.9912773685378509,
+   "fit_80": 0.9991791272343423
+  }
+ },
+ "display_quality": {
+  "n": 200000,
+  "chars": {
+   "mean": 545.433755,
+   "p10": 450,
+   "p50": 560,
+   "p90": 637
+  },
+  "bytes_mean": 547.34361,
+  "capitals_per_passage": 22.86322,
+  "passages_with_non_ascii": 0.362525,
+  "non_ascii_letters_per_passage": 0.593165,
+  "chunk_is_raw_text": 0.005395,
+  "chunk_has_unk": 0.003665,
+  "chunk_spacing_artifacts_per_passage": 4.04824,
+  "newlines_per_passage": 4.81909,
+  "examples": [
+   {
+    "chunk": "lived in societies without formal hierarchies long before the establishment of states, realms, or empires. with the rise of organised hierarchical bodies, scepticism toward authority also rose. although traces of anarchist ideas are found all throughout histor",
+    "cleaned": "Lived in societies without formal hierarchies long before the establishment of states, realms, or empires. with the rise of organised hierarchical bodies, scepticism toward authority also rose. although traces of anarchist ideas are found all throughout histor",
+    "original": "lived in societies without formal hierarchies long before the establishment of states, realms, or empires. With the rise of organised hierarchical bodies, scepticism toward authority also rose. Although traces of anarchist ideas are found all throughout histor"
+   },
+   {
+    "chunk": "capitalism, bolshevism, feudalism, slavery, etc. ), autocratic religions ( e. g., fundamentalist islam, roman catholicism, etc. ), patriarchy, heterosexism, white supremacy, and imperialism. \" anarchist schools disagree on the methods by which these forms shou",
+    "cleaned": "Capitalism, bolshevism, feudalism, slavery, etc.), autocratic religions (e. g., fundamentalist islam, roman catholicism, etc.), patriarchy, heterosexism, white supremacy, and imperialism. \" anarchist schools disagree on the methods by which these forms should ",
+    "original": "capitalism, Bolshevism, feudalism, slavery, etc.), autocratic religions (e.g., fundamentalist Islam, Roman Catholicism, etc.), patriarchy, heterosexism, white supremacy, and imperialism.\" Anarchist schools disagree on the methods by which these forms should be"
+   },
+   {
+    "chunk": "[CLS] anthropology is the scientific study of humanity, concerned with human behavior, human biology, cultures, societies, and linguistics, in both the present and past, including past human species. social anthropology studies patterns of behavior, while cult",
+    "cleaned": "Anthropology is the scientific study of humanity, concerned with human behavior, human biology, cultures, societies, and linguistics, in both the present and past, including past human species. social anthropology studies patterns of behavior, while cultural a",
+    "original": "Anthropology is the scientific study of humanity, concerned with human behavior, human biology, cultures, societies, and linguistics, in both the present and past, including past human species. Social anthropology studies patterns of behavior, while cultural a"
+   },
+   {
+    "chunk": "honorary members paul gascoigne, and princes william and harry. chris tarrant cited dennis as his role model when he was a child, and paul rudd revealed roger the dodger was his favourite strip. stella mccartney created tribute fashion to both the beano and th",
+    "cleaned": "Honorary members paul gascoigne, and princes william and harry. chris tarrant cited dennis as his role model when he was a child, and paul rudd revealed roger the dodger was his favourite strip. stella mccartney created tribute fashion to both the beano and th",
+    "original": "honorary members Paul Gascoigne, and Princes William and Harry. Chris Tarrant cited Dennis as his role model when he was a child, and Paul Rudd revealed Roger the Dodger was his favourite strip. Stella McCartney created tribute fashion to both The Beano and Th"
+   },
+   {
+    "chunk": "personality paco stanley, who says he bought the structure because of its \u201c small friendly ghosts, \u201d naming it \u201c la princesita \u201d or the little princess. stanley uses the property both as living space and office. these houses and streets have provided the backd",
+    "cleaned": "Personality paco stanley, who says he bought the structure because of its \u201c small friendly ghosts, \u201d naming it \u201c la princesita \u201d or the little princess. stanley uses the property both as living space and office. these houses and streets have provided the backd",
+    "original": "personality Paco Stanley, who says he bought the structure because of its \u201csmall friendly ghosts,\u201d naming it \u201cLa Princesita\u201d or The Little Princess. Stanley uses the property both as living space and office. These houses and streets have provided the backdrop "
+   }
+  ]
+ },
+ "passage_store": {
+  "1|segments": {
+   "raw": 495.02241,
+   "deflate9": 297.493465,
+   "brotli11": 232.09776,
+   "zstd19": 312.92436,
+   "block_deflate9": 297.493465
+  },
+  "1|passages_with_overlap": {
+   "raw": 547.34361,
+   "deflate9": 323.87702,
+   "brotli11": 251.63628,
+   "zstd19": 339.47956,
+   "block_deflate9": 323.87702
+  },
+  "4|segments": {
+   "raw": 495.77241,
+   "deflate9": 248.92391,
+   "brotli11": 188.9534,
+   "zstd19": 252.3126,
+   "block_deflate9": 995.69564
+  },
+  "4|passages_with_overlap": {
+   "raw": 548.09361,
+   "deflate9": 257.97482,
+   "brotli11": 195.55324,
+   "zstd19": 261.24,
+   "block_deflate9": 1031.89928
+  },
+  "16|segments": {
+   "raw": 495.95991,
+   "deflate9": 219.34601,
+   "brotli11": 168.98588,
+   "zstd19": 215.66236,
+   "block_deflate9": 3509.53616
+  },
+  "16|passages_with_overlap": {
+   "raw": 548.28111,
+   "deflate9": 224.24349,
+   "brotli11": 172.85996,
+   "zstd19": 220.49508,
+   "block_deflate9": 3587.89584
+  },
+  "64|segments": {
+   "raw": 496.006785,
+   "deflate9": 199.38854,
+   "brotli11": 159.84052,
+   "zstd19": 192.54864,
+   "block_deflate9": 12760.86656
+  },
+  "64|passages_with_overlap": {
+   "raw": 548.327985,
+   "deflate9": 203.303475,
+   "brotli11": 163.10956,
+   "zstd19": 196.29976,
+   "block_deflate9": 13011.4224
+  },
+  "256|segments": {
+   "raw": 496.0185,
+   "deflate9": 188.08445,
+   "brotli11": 155.86244,
+   "zstd19": 176.8612,
+   "block_deflate9": 48103.43989769821
+  },
+  "256|passages_with_overlap": {
+   "raw": 548.3397,
+   "deflate9": 192.357765,
+   "brotli11": 159.02276,
+   "zstd19": 180.56352,
+   "block_deflate9": 49196.35933503836
+  },
+  "lowercased_chunks_16": {
+   "raw": 552.943305,
+   "deflate9": 214.587525
+  }
+ },
+ "cells": {
+  "cells": 3083,
+  "items": 393216,
+  "cell_size": {
+   "min": 1,
+   "p10": 61,
+   "median": 121,
+   "p90": 201,
+   "max": 350
+  },
+  "articles_per_cell": {
+   "distinct_share_mean": 0.8117279612247799,
+   "distinct_share_p10": 0.5763110667996012,
+   "distinct_share_p90": 0.9841015873015873,
+   "top_article_share_mean": 0.058493125341690044,
+   "passages_whose_article_repeats": 0.29044342041015625
+  },
+  "peek_bytes_per_item": {
+   "titles_repeated": {
+    "raw": 21.196116129557293,
+    "deflate9": 8.396761576334635,
+    "brotli11": 7.338142395019531,
+    "zstd19": 8.48968251546224
+   },
+   "titles_deduped": {
+    "raw": 18.94542948404948,
+    "deflate9": 9.772453308105469,
+    "brotli11": 8.259981791178385,
+    "zstd19": 9.945953369140625
+   },
+   "deduped_plus_snippet": {
+    "raw": 108.04902903238933,
+    "deflate9": 45.33606211344401,
+    "brotli11": 36.92594909667969,
+    "zstd19": 44.367584228515625
+   },
+   "deduped_plus_snippet_plus_row": {
+    "raw": 114.08039093017578,
+    "deflate9": 51.03692118326823,
+    "brotli11": 41.422569274902344,
+    "zstd19": 49.64392852783203
+   },
+   "with_full_passage": {
+    "raw": 529.5405095418295,
+    "deflate9": 183.48446146647134,
+    "brotli11": 150.5693613688151,
+    "zstd19": 171.41677856445312
+   }
+  },
+  "passages_in_cell_order": {
+   "deflate9_per_passage": 175.15008799235025,
+   "block_bytes_median": 21587.0
+  },
+  "preview_bytes_per_cell": {
+   "names": {
+    "raw": 21.991891015244892,
+    "deflate9_per_sub_block": 11.596821277975998,
+    "deflate9_per_cell": 23.69542653259812
+   },
+   "titles3": {
+    "raw": 64.92020759000972,
+    "deflate9_per_sub_block": 29.234511839117744,
+    "deflate9_per_cell": 57.7161855335712
+   },
+   "titles3_snip": {
+    "raw": 242.22056438533895,
+    "deflate9_per_sub_block": 105.71618553357119,
+    "deflate9_per_cell": 173.48005189750242
+   }
+  },
+  "preview_title_fit": {
+   "24": 0.7088607594936709,
+   "40": 0.9407118900789787,
+   "60": 0.992318511305853
+  },
+  "examples": [
+   {
+    "name": "Neil Young",
+    "n": 161,
+    "articles": 112,
+    "preview": [
+     "Neil Young",
+     "Frank Sampedro",
+     "Ralph Molina"
+    ],
+    "items": [
+     [
+      "Good Morning Spider",
+      "Good Morning Spider is the second album by American indie rock band Sparklehorse. It was\u2026"
+     ],
+     [
+      "Crazy Horse (cabaret)",
+      "Live with Me\" by The Rolling Stones in 1969, and also mentioned in the 1987 M\u00f6tley Cr\u00fce\u2026"
+     ],
+     [
+      "Crazy Horse (cabaret)",
+      "by Frederick Wiseman. Beyonc\u00e9's music video for 'Partition' was inspired by, and\u2026"
+     ],
+     [
+      "Gift Horse (album)",
+      "Gift Horse is a studio album by the folk rock band Lost Dogs. It was released in 1999 on\u2026"
+     ],
+     [
+      "Crazy Horse (album)",
+      "Crazy Horse is the debut album by Crazy Horse, released in 1971 by Reprise Records. It\u2026"
+     ],
+     [
+      "Crazy Horse (album)",
+      "\" On Neil Young's 2006 archival release Live at the Fillmore East 1970, the song is\u2026"
+     ]
+    ]
+   },
+   {
+    "name": "Henrik Visnapuu",
+    "n": 108,
+    "articles": 104,
+    "preview": [
+     "Henrik Visnapuu",
+     "August Gailit",
+     "Ott Arder"
+    ],
+    "items": [
+     [
+      "Ahmed Muradbegovi\u0107",
+      "(1936) U vezirovim odajama (1941) Husein-beg Grada\u0161\u010devi\u0107 (1942) Omer-Pa\u0161a Latas u Bosni\u2026"
+     ],
+     [
+      "Eno Raud",
+      "Story with Flying Saucers) 1974: IBBY Honour List (Three Jolly Fellows. 1) 1978: Honored\u2026"
+     ],
+     [
+      "Ene Mihkelson",
+      "i, or Explanations of Literature) and a collection of short stories (Surma s\u00fcnnip\u00e4ev, or\u2026"
+     ],
+     [
+      "Karl Ristikivi",
+      "kivi pages 268\u2013270. References 1912 births 1977 deaths People from L\u00e4\u00e4neranna Parish\u2026"
+     ],
+     [
+      "Albert Kivikas",
+      "end of his life. 1898 births 1978 deaths People from Suure-Jaani People from Kreis\u2026"
+     ],
+     [
+      "Folke Mellvig",
+      "1963)Vita frun (1962)Ryttare i bl\u00e5tt (1959)Brott i Paradiset (1959)Mannek\u00e4ng i r\u00f6tt\u2026"
+     ]
+    ]
+   },
+   {
+    "name": "Seven Network",
+    "n": 60,
+    "articles": 44,
+    "preview": [
+     "Seven Network",
+     "Seven West Media",
+     "Australian Football League"
+    ],
+    "items": [
+     [
+      "Seven Group Holdings",
+      "Seven Group Holdings Limited (SGH, formerly Seven Network Limited) is an Australian\u2026"
+     ],
+     [
+      "Australian Football League",
+      "Seven Network with AFL match coverage also transferred to the new channel. C7 Sport\u2026"
+     ],
+     [
+      "Australian Football League",
+      "the years that followed. On 25 January 2001, the Seven Network's main rivals, the Kerry\u2026"
+     ],
+     [
+      "Digital subchannel",
+      ", NITV and SBS WorldWatch) and a HD simulcast of its primary channel (SBS HD); as well\u2026"
+     ],
+     [
+      "TNT (Swedish TV channel)",
+      "Partners intends to give the channel a new profile and change it from a free-to-air\u2026"
+     ],
+     [
+      "History of the National Rugby League",
+      "C7 was left without a major sport to broadcast and subsequently ceased operation in\u2026"
+     ]
+    ]
+   },
+   {
+    "name": "Monster Hunter",
+    "n": 98,
+    "articles": 49,
+    "preview": [
+     "Monster Hunter",
+     "Monster Hunter: World",
+     "Monster Hunter Generations"
+    ],
+    "items": [
+     [
+      "Sengoku Basara",
+      "7/6/2019, 8/29/2019, 9/26/2019, 11/13/2019, 12/23/2019, 1/30/2020, and 6/24/2020\u2026"
+     ],
+     [
+      "Monster Hunter Freedom",
+      "is an action role-playing video game developed and published by Capcom for the\u2026"
+     ],
+     [
+      "Monster Hunter Freedom 2",
+      "is an action role-playing video game developed and published by Capcom for the\u2026"
+     ],
+     [
+      "Master of Monsters (video game)",
+      "-time strategy game StarCraft. Updates System Soft Alpha returned the game to its\u2026"
+     ],
+     [
+      "MT Framework",
+      "the \"Light Scattering from Human Hair Fibers\" paper presented at SIGGRAPH 2003) along\u2026"
+     ],
+     [
+      "MT Framework",
+      "stated that \"creators will have to start back at square one when they learn how [to]\u2026"
+     ]
+    ]
+   },
+   {
+    "name": "List of NHL players (C)",
+    "n": 70,
+    "articles": 57,
+    "preview": [
+     "List of NHL players (C)",
+     "List of Canadian Professional Rodeo Association Champions",
+     "Football Australia Hall of Fame"
+    ],
+    "items": [
+     [
+      "Football Australia Hall of Fame",
+      "Rodney Woods 2003 inductees Players Wally Savor Percy Lennard William \"Bill\" Henderson\u2026"
+     ],
+     [
+      "Football Australia Hall of Fame",
+      "Bruce Morrow Participants Roger Lamb Vic Dalgleish Harry Hetherington Phil Murphy Gary\u2026"
+     ],
+     [
+      "South Africa at the 2006 Commonwealth Games",
+      "Rupert Rheeder Track Durwan Benjamin Garth Thomas Gymnastics Maureen van Rooyen\u2026"
+     ],
+     [
+      "List of The Shield characters",
+      "Tom Bankston (Ron Canada) Guillermo Beltran (Francesco Quinn) Steve Billings (David\u2026"
+     ],
+     [
+      "List of The Wire characters",
+      "Klebanow, Thomas Koutris, Kristos Krawczyk, Andy Sylvester kirk L \"La La\" Lamar Lambert\u2026"
+     ],
+     [
+      "List of NHL players (K)",
+      "kalainen Chris Kelleher Clayton Keller Ralph Keller Ryan Keller Christer Kellgren Joel\u2026"
+     ]
+    ]
+   },
+   {
+    "name": "Occupy This Album",
+    "n": 168,
+    "articles": 165,
+    "preview": [
+     "Occupy This Album",
+     "Kassav'",
+     "Back Against the Wall"
+    ],
+    "items": [
+     [
+      "The Wheel (Rosanne Cash album)",
+      "harmonica, percussion, background vocals Steuart Smith \u2013 guitar, acoustic guitar Lincoln\u2026"
+     ],
+     [
+      "Aura (Asia album)",
+      "Vinnie Colaiuta \u2013 drums Luis Jardim \u2013 percussion \"Forgive Me\" Guthrie Govan \u2013 guitars\u2026"
+     ],
+     [
+      "As Time Goes By: The Great American Songbook, Volume II",
+      "1, 5, 7, 8, 9, 14) Reggie McBride \u2013 bass (2, 4, 6, 11, 13) Tom Barney \u2013 bass (3, 12)\u2026"
+     ],
+     [
+      "Trance-Fusion",
+      "\u2013 bass on track 2 Arthur Barrow \u2013 bass on track 6 (uncredited in the booklet) Chad\u2026"
+     ],
+     [
+      "Unravelled Broken Orchestra",
+      "also Funk Dubois). Kevin Chubey - spoken word. Robert Dickson - electronics (also\u2026"
+     ],
+     [
+      "Rockestra Theme",
+      "\u2013 vocals, bass, piano Linda McCartney \u2013 keyboards, backing vocals Denny Laine \u2013 electric\u2026"
+     ]
+    ]
+   },
+   {
+    "name": "Tsarist officers in the Red Army",
+    "n": 193,
+    "articles": 176,
+    "preview": [
+     "Tsarist officers in the Red Army",
+     "Pyotr Schmidt",
+     "Vladimir Sukhomlinov"
+    ],
+    "items": [
+     [
+      "Vladimir Sukhomlinov",
+      "his inefficacy and resistance to change, as some assert), Russia suffered badly in the\u2026"
+     ],
+     [
+      "Vladimir Sukhomlinov",
+      "Ostap Bondarenko and studying the Russo-Turkish War (1787\u201392). Perception Maurice\u2026"
+     ],
+     [
+      "Alexander Guchkov",
+      "putin to leave for Siberia. Since Rasputin was attacked in the Duma, the Tsarina\u2026"
+     ],
+     [
+      "Mikhail Viktorov",
+      "War he joined the Bolsheviks and commanded the cruiser Oleg and subsequently the\u2026"
+     ],
+     [
+      "Nikolai Ivanov (general)",
+      "Ulansky Tatar and the 3rd Ural Cossack regiments. General Ivanov is described by\u2026"
+     ],
+     [
+      "Tovmas Nazarbekian",
+      "appointed Chairman of the Military Council of Armenia, and on 15 July 1919 he was\u2026"
+     ]
+    ]
+   },
+   {
+    "name": "List of Carmelite saints and beatified people",
+    "n": 203,
+    "articles": 158,
+    "preview": [
+     "List of Carmelite saints and beatified people",
+     "Maria Pierina De Micheli",
+     "Madre Teresa Nuzzo"
+    ],
+    "items": [
+     [
+      "Saint Marcellina",
+      "and received the veil of consecrated virginity from Pope Liberius. This life she led\u2026"
+     ],
+     [
+      "Margherita Gonzaga, Duchess of Ferrara",
+      "the Church of Sant'Orsola became a place where princesses from the House of Gonzaga and\u2026"
+     ],
+     [
+      "Legio Maria",
+      "Maria was legally registered in Kenya in 1966 as a church, expanded massively in the\u2026"
+     ],
+     [
+      "Legio Maria",
+      "the particularity of the Legio Maria church. Another sign of continuity with the\u2026"
+     ],
+     [
+      "Maria Torribia",
+      "Maria Toribia (died 1175) was a Spanish peasant woman who is believed to have married\u2026"
+     ],
+     [
+      "Maria Maddalena de' Pazzi",
+      "Maria Maddalena de' Pazzi may refer to: Mary Magdalene de' Pazzi, Italian Carmelite\u2026"
+     ]
+    ]
+   }
+  ]
+ },
+ "seconds": 573
+}
