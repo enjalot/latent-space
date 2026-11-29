@@ -394,3 +394,5 @@ sketches as a white patch in the middle of the map among product/abstract cluste
 
 `bake.py` (baked-3, 6d83829) run on both: base 54 s, 89 MiB `baked/` (startup.json 61 KB); surgery 61 s, 100 MiB
 (startup.json 75 KB).
+
+Working folder after the run: 62 GB (the regenerated segment C vectors were deleted again; `vectors.py regen` rebuilds them in about 5 minutes, digest-checked). Places365 raw JPEGs (24 GB) kept for re-embedding.
