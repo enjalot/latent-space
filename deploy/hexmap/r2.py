@@ -120,12 +120,33 @@ def release(groups, release, source, publish, workers):
         h = s3.head_object(Bucket=bucket, Key=k); print('copied object', k.split('/', 3)[-1], h['ContentType'], h.get('CacheControl'))
 
 
+def delete_release(release, expect, publish):
+    """Delete every object under hunt/<release>/ (only there): lists it, requires the count to equal `expect`, deletes in
+    batches of 1,000, lists again."""
+    s3, bucket = R.client(); prefix = f'hunt/{release}/'; assert release and '/' not in release
+    keys = list(R.existing(s3, bucket, prefix)); size = sum(R.existing(s3, bucket, prefix).values())
+    print(f'{len(keys):,} objects, {size / R.GB:.2f} GB under {prefix}')
+    if len(keys) != expect:
+        sys.exit(f'expected {expect:,} objects; nothing deleted')
+    if not publish:
+        print('dry run; add --publish to delete'); return
+    for i in range(0, len(keys), 1000):
+        r = s3.delete_objects(Bucket=bucket, Delete={'Objects': [{'Key': k} for k in keys[i:i + 1000]], 'Quiet': True})
+        if r.get('Errors'):
+            sys.exit(f"errors: {r['Errors'][:3]}")
+    print(f'deleted; {len(R.existing(s3, bucket, prefix)):,} objects left under {prefix}')
+
+
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('cmd', choices=['plan', 'upload', 'verify', 'release']); ap.add_argument('bundles', nargs='+')
+    ap.add_argument('cmd', choices=['plan', 'upload', 'verify', 'release', 'delete']); ap.add_argument('bundles', nargs='+')
     ap.add_argument('--data-root', required=True); ap.add_argument('--release', required=True); ap.add_argument('--publish', action='store_true')
     ap.add_argument('--workers', type=int, default=16); ap.add_argument('--from-release', help='release to copy unchanged objects from (release command)')
-    a = ap.parse_args(); G = inventory(Path(a.data_root), a.release, a.bundles)
+    ap.add_argument('--expect', type=int, help='object count the delete command must find')
+    a = ap.parse_args()
+    if a.cmd == 'delete':
+        delete_release(a.release, a.expect, a.publish); sys.exit(0)
+    G = inventory(Path(a.data_root), a.release, a.bundles)
     if a.cmd == 'plan':
         R.plan(G)
     elif a.cmd == 'upload':

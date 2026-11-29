@@ -3,7 +3,7 @@
 # (visualizer/hexmap) at /hexmap/, both reading their data from R2 releases.
 #   deploy/build-pages.sh                       # -> /data2/hunt-lab/pages-dist
 #   RELEASE=20261127a deploy/build-pages.sh     # which R2 release prefix the 3D map reads (hunt/<RELEASE>/)
-#   HEX_RELEASE=hexmap-20261129a                # which R2 release the hexagon map reads (hunt/<HEX_RELEASE>/hexmap/)
+#   HEX_RELEASE=hexmap-20261129b                # which R2 release the hexagon map reads (hunt/<HEX_RELEASE>/hexmap/)
 # Same snapshot as visualizer/world3d/deploy.sh (no build step, scripts in a per-build folder so browsers never mix
 # versions), plus a config.js that points at R2 and turns the LAN-only search service off.
 set -euo pipefail
