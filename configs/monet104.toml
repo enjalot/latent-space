@@ -11,7 +11,7 @@ out = "/data2/hunt-lab/hexmap"                 # bundles and shared thumbnail st
 work = "/data2/hunt-lab/hexmap/build/monet104"
 threads = 20
 device = "cuda"
-credits_contact = "Takedown and contact: <address to be filled in by the owner>"
+credits_contact = "Takedown requests and contact: https://github.com/enjalot"
 readme = "MONET, all 103,649,675 world rows of the ruler 104M build, leaf layout (one hexagon per 2^20 centroid with rows)."
 
 [recipe]

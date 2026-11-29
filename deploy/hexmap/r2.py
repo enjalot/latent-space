@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""Plan, upload and check the hexagon map's R2 release (deploy/r2.py's conventions: resumable, never overwrites,
+`Cache-Control: public, max-age=31536000, immutable`, `.gz`/`.gzm` stored as bytes with no Content-Encoding so range
+requests into them return exactly the local bytes).
+
+  uv run --with boto3 deploy/hexmap/r2.py plan   --data-root /data2/hunt-lab/hexmap --release hexmap-20261129a monet104-base monet104-plus8
+  uv run --with boto3 deploy/hexmap/r2.py upload ... [--publish]
+  uv run --with boto3 deploy/hexmap/r2.py verify ...          # GET + range requests from outside, bytes compared with local files
+
+Keys: hunt/<release>/hexmap/<bundle>/... for each bundle, and hunt/<release>/hexmap/<store path>/... for every thumbnail
+store a manifest names by a relative URL (the page resolves `../stores/<map>/<key>/...` against the bundle folder, so
+the same relative layout works on R2). Stores named by absolute URLs (MONET's 128 px store) are already in the bucket
+and are not sent. Credentials: deploy/r2.py's client (~/.config/latent-craft/r2.json, mode 600).
+"""
+import argparse, hashlib, json, os, random, sys, time, urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import r2 as R  # noqa: E402  (deploy/r2.py: client, existing, upload, TYPES, CACHE)
+
+R.TYPES.update({'.gzm': 'application/octet-stream', '.bin': 'application/octet-stream', '.idx': 'application/octet-stream',
+                '.u64': 'application/octet-stream', '.blob': 'application/octet-stream'})
+SKIP = {'README.md'}
+
+
+def files(root: Path, key: str):
+    for d, _, fs in os.walk(root, followlinks=True):
+        for f in sorted(fs):
+            if f in SKIP:
+                continue
+            p = Path(d) / f; yield f"{key}/{p.relative_to(root).as_posix()}", p, p.stat().st_size
+
+
+def inventory(data_root: Path, release: str, bundles):
+    base = f'hunt/{release}/hexmap'; groups = {}; stores = set()
+    for b in bundles:
+        bd = data_root / b; groups[f'{b} · bundle'] = list(files(bd, f'{base}/{b}'))
+        for s in json.loads((bd / 'manifest.json').read_text())['thumb_stores']['stores']:
+            if not s['blob'].startswith(('/', 'http')):
+                stores.add((bd / s['blob'].split('{')[0]).resolve())
+        info = json.loads((bd / 'manifest.json').read_text()).get('baked', {}).get('info', {})
+        for u in info.get('files', []):
+            assert not u.startswith(('/', 'http')), f'{b}: absolute info URL {u}'
+            assert (bd / u).resolve().is_relative_to(data_root.resolve()), u
+    for d in sorted(stores):
+        rel = d.relative_to(data_root.resolve()).as_posix(); groups[f'store {rel}'] = list(files(d, f'{base}/{rel}'))
+    return groups
+
+
+def verify(groups, data_root: Path, release: str, n_per_group=3):
+    """Real GETs from outside: whole small files and ranges in large ones, bytes compared with the local files."""
+    rng = random.Random(1); bad = 0; done = 0
+    kinds = {}
+    for g, items in groups.items():
+        for k, p, size in items:
+            parts = k.split('/'); kind = next((x for x in ('members', 'atlas', 'far-meta3', 'far-meta', 'far-add', 'far', 'info') if x in parts), None) or Path(k).suffix
+            kinds.setdefault((g.split(' ·')[0] if ' · ' in g else 'store', kind), []).append((k, p, size))
+    for (g, kind), items in sorted(kinds.items()):
+        for k, p, size in rng.sample(items, min(n_per_group, len(items))):
+            if size <= 2_000_000:
+                a, b = 0, size - 1; hdr = {}
+            else:
+                a = rng.randrange(0, size - 65536); b = a + 65535; hdr = {'Range': f'bytes={a}-{b}'}
+            hdr.update({'Origin': 'https://enjalot.github.io', 'User-Agent': 'hunt-lab-deploy-check/1', 'Accept-Encoding': 'gzip, br'})
+            try:
+                with urllib.request.urlopen(urllib.request.Request(R.PUBLIC + k, headers=hdr), timeout=60) as r:
+                    body = r.read(); enc = r.headers.get('Content-Encoding'); st = r.status; cc = r.headers.get('Cache-Control'); cors = r.headers.get('Access-Control-Allow-Origin')
+                with open(p, 'rb') as f:
+                    f.seek(a); want = f.read(b - a + 1)
+                ok = body == want and not enc and cors == '*' and 'immutable' in (cc or '') and (st == 206 if 'Range' in hdr else st == 200)
+                note = f"{st} {len(body)} B enc={enc} cache={r.headers.get('CF-Cache-Status')}"
+            except Exception as e:
+                ok, note = False, str(e)
+            bad += not ok; done += 1; print('ok  ' if ok else 'FAIL', g, kind, k.split('/', 3)[-1], note, flush=True)
+    print(f'{done - bad}/{done} passed'); return bad == 0
+
+
+if __name__ == '__main__':
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('cmd', choices=['plan', 'upload', 'verify']); ap.add_argument('bundles', nargs='+')
+    ap.add_argument('--data-root', required=True); ap.add_argument('--release', required=True); ap.add_argument('--publish', action='store_true')
+    ap.add_argument('--workers', type=int, default=16)
+    a = ap.parse_args(); G = inventory(Path(a.data_root), a.release, a.bundles)
+    if a.cmd == 'plan':
+        R.plan(G)
+    elif a.cmd == 'upload':
+        R.plan(G); print(); t = time.monotonic(); R.upload(G, a.release, a.publish, a.workers); print(f'{time.monotonic() - t:.0f} s')
+    else:
+        sys.exit(0 if verify(G, Path(a.data_root), a.release) else 1)
