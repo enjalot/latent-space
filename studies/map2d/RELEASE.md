@@ -5,6 +5,22 @@ published. Data from the trial runs: `gsv:/data2/hunt-lab/hexmap/release-prep/` 
 `plan-104m.json`). Bundles: `generic-bl200k`, `generic-bl1m` under `gsv:/data2/hunt-lab/hexmap/` →
 `http://gsv.local:8800/hunt-lab/hexmap/#bundle=generic-bl1m`.
 
+## Release b (2026-11-29, later): no 404s, the British Library map, MONET as the 3D default
+
+- **404s fixed.** `baked-5`: `manifest.baked.present` lists the far tiles that exist (4 pyramids, per level; 3.2 KB for
+  a 104M bundle) and the files with `.gz` copies (now every whole-fetched file has one). The page asks only for listed
+  files; `npm test` and `deploy/check-hexmap.mjs` fail on any 4xx/5xx and pan over open water at four zooms. Live
+  session before: 10 to 11 far-tile 404s per visit; after: 605 requests, 0 failed (both maps, water panned).
+- **British Library 1.08M** (`bl1m`): 149 regions and 12 families named by Haiku from contact sheets (a draft per
+  family, then one sibling pass), USD 0.036 (ledger `inputs/bl1m/naming-ledger.jsonl`); per-picture records with the
+  MONET map's BL fields and credits; on small territories 116 of 149 region names do not fit before thumbnails, so
+  families carry the far view.
+- **Release:** `hunt/hexmap-20261129b/hexmap/`, 49,478 objects, 20.18 GB, USD 0.30 a month: 48,639 copied server-side
+  from release a, 839 uploaded; 157 of 157 outside checks byte-identical. Release a stays until the owner removes it.
+- **Pages:** `gh-pages` e55da6b. `/hexmap/` has a map chooser (MONET 103.6M with its toggle; British Library 1.08M
+  with no additions controls) and links to the matching 3D world; the 3D page opens MONET 104M with no hash and links
+  to the matching 2D map. Both 3D worlds pass `check-site.mjs --live`.
+
 ## Published (2026-11-29, owner's go-ahead)
 
 - **Site:** https://enjalot.github.io/latent-space/hexmap/ (default `monet104-plus8`, toggle to `monet104-base`), linked
