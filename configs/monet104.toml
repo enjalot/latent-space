@@ -178,7 +178,9 @@ send_to_api = false
 fields = [{key = "ct", label = "cell type", link = false}, {key = "ex", label = "experiment", link = false}, {key = "pl", label = "plate", link = false},
           {key = "we", label = "well", link = false}, {key = "si", label = "site", link = false}, {key = "wt", label = "well type", link = false}, {key = "sr", label = "siRNA", link = false}]
 vectors = {kind = "npy", files = ["/data2/hunt-lab/hexmap/inputs/monet104/vectors/rxrx1.f16.npy"]}
-thumbs = {kind = "hexstore", dir = "/data2/hunt-lab/hexmap/stores/monet104-base/rxrx1"}
+# 256 px WebP thumbnails from the 3D surgery world (round 6 blob, copied to inputs/), bytes copied; row i checked by
+# content against the earlier 128 px store; shard boundaries of that store, so this map's refs did not change
+thumbs = {kind = "blob", blob = "/data2/hunt-lab/hexmap/inputs/monet104/thumbs256/rxrx1.blob", offsets = "/data2/hunt-lab/hexmap/inputs/monet104/thumbs256/rxrx1.offsets.u64", encode = "copy", px = 256, store_dir = "/data2/hunt-lab/hexmap/stores/monet104-base/rxrx1-256", same_layout_as = "/data2/hunt-lab/hexmap/stores/monet104-base/rxrx1", shard_mib = 200}
 meta = {kind = "records", rec = "/data2/hunt-lab/hexmap/inputs/monet104/records/rxrx1.rec", off = "/data2/hunt-lab/hexmap/inputs/monet104/records/rxrx1.off", label = "ct", label_more = ["ex"]}
 
 [[collections]]
@@ -199,7 +201,9 @@ credit = "Kather, Halama and Marx (2018), NCT-CRC-HE-100K, Zenodo, doi:10.5281/z
 send_to_api = true
 fields = [{key = "tc", label = "tissue class", link = false}, {key = "code", label = "class code", link = false}, {key = "id", label = "tile id", link = false}]
 vectors = {kind = "npy", files = ["/data2/hunt-lab/hexmap/inputs/monet104/vectors/nct_crc.f16.npy"]}
-thumbs = {kind = "hexstore", dir = "/data2/hunt-lab/hexmap/stores/monet104-base/nct_crc"}
+# 256 px WebP thumbnails from the 3D surgery world (round 6 blob, copied to inputs/), bytes copied; row i checked by
+# content against the earlier 128 px store; shard boundaries of that store, so this map's refs did not change
+thumbs = {kind = "blob", blob = "/data2/hunt-lab/hexmap/inputs/monet104/thumbs256/nct_crc.blob", offsets = "/data2/hunt-lab/hexmap/inputs/monet104/thumbs256/nct_crc.offsets.u64", encode = "copy", px = 256, store_dir = "/data2/hunt-lab/hexmap/stores/monet104-base/nct_crc-256", same_layout_as = "/data2/hunt-lab/hexmap/stores/monet104-base/nct_crc", shard_mib = 200}
 meta = {kind = "records", rec = "/data2/hunt-lab/hexmap/inputs/monet104/records/nct_crc.rec", off = "/data2/hunt-lab/hexmap/inputs/monet104/records/nct_crc.off", label = "tc"}
 
 [[collections]]
@@ -223,7 +227,9 @@ fields = [{key = "pt", label = "perturbation type", link = false}, {key = "g", l
           {key = "co", label = "concentration", link = false}, {key = "ct", label = "cell type", link = false}, {key = "ex", label = "experiment", link = false},
           {key = "pl", label = "plate", link = false}, {key = "we", label = "well", link = false}, {key = "wt", label = "well type", link = false}]
 vectors = {kind = "npy", files = ["/data2/hunt-lab/hexmap/inputs/monet104/vectors/rxrx3.f16.npy"]}
-thumbs = {kind = "hexstore", dir = "/data2/hunt-lab/hexmap/stores/monet104-base/rxrx3"}
+# 256 px WebP thumbnails from the 3D surgery world (round 6 blob, copied to inputs/), bytes copied; row i checked by
+# content against the earlier 128 px store; shard boundaries of that store, so this map's refs did not change
+thumbs = {kind = "blob", blob = "/data2/hunt-lab/hexmap/inputs/monet104/thumbs256/rxrx3.blob", offsets = "/data2/hunt-lab/hexmap/inputs/monet104/thumbs256/rxrx3.offsets.u64", encode = "copy", px = 256, store_dir = "/data2/hunt-lab/hexmap/stores/monet104-base/rxrx3-256", same_layout_as = "/data2/hunt-lab/hexmap/stores/monet104-base/rxrx3", shard_mib = 200}
 meta = {kind = "records", rec = "/data2/hunt-lab/hexmap/inputs/monet104/records/rxrx3.rec", off = "/data2/hunt-lab/hexmap/inputs/monet104/records/rxrx3.off", label = "pt", label_more = ["g"]}
 
 [[collections]]

@@ -11,7 +11,8 @@ shards closed at `shard_rows` rows or `shard_mib` MiB, whichever comes first (bo
 Default: copy. A source of WebP or JPEG thumbnails is never resized or re-compressed unless the collection asks for it
 (`encode = "webp"`, with `px`); only `kind = "files"` sources in another format (PNG, TIFF, ...) are re-encoded by
 default. A copied store's `px` is the collection's `px` if given, else measured (longest side of a sample of rows).
-`store_dir` (per collection) writes the store into a folder of its own, e.g. one shared by several maps.
+`store_dir` (per collection) writes the store into a folder of its own, e.g. one shared by several maps;
+`same_layout_as` (a store folder) closes shards at that store's row counts, so refs into the earlier store stay valid.
 A `hexstore` may be shared by maps that number the collection's rows differently: `rows` (a .npy, collection row ->
 store row) maps them.
 """
@@ -110,6 +111,10 @@ def write_store(cfg, coll, n_rows, threads=8):
     d.mkdir(parents=True, exist_ok=True); _T.update(spec=spec, encode=encode, px=px)
     spans = [(a, min(a + 2048, n_rows)) for a in range(0, n_rows, 2048)]
     pay = np.zeros(n_rows, np.uint32); has = np.zeros(n_rows, bool); shard = 0; cur: list[bytes] = []; cur_b = 0; tot = 0; t0 = time.monotonic()
+    fixed = None
+    if spec.get('same_layout_as'):                           # shard boundaries of an earlier store: refs into it stay valid
+        fixed = [len(np.fromfile(f, '<u8')) - 1 for f in sorted(Path(spec['same_layout_as']).glob('*.offsets.u64'))]
+        assert sum(fixed) == n_rows, f'{coll.key}: layout store has {sum(fixed)} rows, vectors {n_rows}'
 
     def close():
         nonlocal shard, cur, cur_b
@@ -123,7 +128,7 @@ def write_store(cfg, coll, n_rows, threads=8):
         it = pool.imap(_job, spans, chunksize=1) if pool else map(_job, spans)
         for a, out in it:
             for j, x in enumerate(out):
-                if cur and (len(cur) >= max_rows or cur_b + len(x) > cap):
+                if cur and (len(cur) >= fixed[shard] if fixed else (len(cur) >= max_rows or cur_b + len(x) > cap)):
                     close()
                 assert shard < 16384, 'more than 16,384 shards'
                 pay[a + j] = (shard << 14) | len(cur); has[a + j] = bool(x); cur.append(x); cur_b += len(x); tot += len(x)
