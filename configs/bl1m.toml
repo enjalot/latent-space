@@ -37,4 +37,4 @@ credit = "British Library, via Flickr Commons"
 fields = [{key = "t", label = "book title", link = false}, {key = "y", label = "year", link = false}, {key = "k", label = "kind", link = false}]
 vectors = {kind = "npy", files = ["/data/latent-basemap/substrates/bl-siglip2-1m/substrate.f16.npy"]}
 thumbs = {kind = "subset-shards", root = "/data/latent-craft/releases/bl-20260907a/thumbs/bl", subsets = ["covers", "medium", "embellishments", "plates"], encode = "webp"}
-meta = {kind = "table", path = "/data2/hunt-lab/hexmap/release-prep/bl-meta.parquet", columns = {t = "title", y = "date", k = "image_type"}, label = "k"}
+meta = {kind = "table", path = "/data2/hunt-lab/hexmap/inputs/bl1m/bl-meta.parquet", columns = {t = "title", y = "date", k = "image_type"}, label = "k"}

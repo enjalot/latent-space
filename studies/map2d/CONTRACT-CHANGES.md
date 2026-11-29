@@ -365,3 +365,13 @@ For the viewer (layout as the visualizer's `resolveFile` already reads it):
    but `hexmap-1`; accepting `hexmap-2` is the only change the page needs (with it, `bl1m` and `monet104-base` open,
    books fill from sharded members and relative stores, records show). The names note is still a fixed sentence:
    please show `manifest.names_note` when present.
+
+## 2026-11-29 (later) — pipeline: credits fields and names; nothing else changed
+
+- `collections[]` and `baked.info.collections[key]` gain `licence_url`, `attribution`, `noncommercial` (bool), and the
+  `licence` / `licence_status` wording changed; `manifest.credits_contact` (a placeholder for the owner's takedown
+  address). Written by `python -m hexmap credits`: `monet104-base` changed only in `manifest.json(.gz)`.
+- `monet104-plus8` was rebuilt so that the 34 label-made names are distinct (e.g. "RxRx3: crispr, compound 3",
+  "RxRx1: RPE, HEPG2; HEPG2-02"): `clusters.json`, `baked/labels.json`, `baked/startup.json` and the cluster records
+  changed with them; cells, members, stores and per-picture records are byte-for-byte what they were in content.
+- `monet104-leaf-base`, `monet104-leaf-surgery` and the 19.3M bundles (`monet-*`, `fixture`, `viewer-*`) are deleted.
