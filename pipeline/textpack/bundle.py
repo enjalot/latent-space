@@ -8,8 +8,8 @@ fine.sample.i32.npy (K x 4 row ids nearest each leaf's centre, -1 padded: the pr
 import json, sys
 from pathlib import Path
 import numpy as np
-sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
-S = textsettings.load()
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import settings  # noqa: E402
+S = settings.load('text')
 W = S.worlds; name = sys.argv[1]; world = W / name; out = S.pack / 'hier' / name; out.mkdir(parents=True, exist_ok=True)
 top = json.loads((world / 'top.json').read_text()); H = W / top['dataset'] / 'hierarchy'; ks = top['k']; sparent = np.load(H / 'sub.parent.i32.npy'); assert len(sparent) == ks
 order = []; fsize = []; fparent = []; sample = []; hfine = []

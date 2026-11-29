@@ -9,7 +9,7 @@ Leaves are merged 2^18 centroids inside each sub-container (about leaf16 size), 
 nearest its mean vector (thumbnailed rows only). Names here are the CLIP placeholders; the Haiku names are published later.
 """
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
+import settings; CFG = settings.load('world3d')      # every machine path: configs/world3d.toml  # noqa: E402
 import os
 os.environ.setdefault('OMP_NUM_THREADS', '1')
 import argparse, json, mmap, sys, time

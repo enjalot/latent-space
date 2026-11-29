@@ -6,8 +6,8 @@ world's build totals to results/build-<world>.json) for the page and the notes.
 import json, sys
 from pathlib import Path
 import numpy as np
-sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
-S = textsettings.load()
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import settings  # noqa: E402
+S = settings.load('text')
 T = S.pack / 'tiles'; RES = Path(__file__).resolve().parents[2] / 'studies/text/pack/results'
 def fb(b): return f'{b:.0f} B' if b < 1000 else f'{b / 1e3:.1f} KB' if b < 1e6 else f'{b / 1e6:.1f} MB' if b < 1e9 else f'{b / 1e9:.2f} GB'
 def load(w):

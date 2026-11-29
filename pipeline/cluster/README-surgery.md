@@ -38,7 +38,7 @@ On gsv a full build of the seven-collection run takes about 25 minutes, most of 
   Zoo 2) are named from their own labels. The others take the name an earlier world gave the room sharing most images
   (`--names-from`); with no earlier world they are numbered. Fresh names need a run of `pipeline/naming`.
 - **Paths come from `configs/world3d.toml`** (`cluster`, `surgery`, `basemap` for the overlap-removal routine; see
-  `pipeline/settings3d.py`). Imports between these files are relative to the file.
+  `pipeline/settings.py`). Imports between these files are relative to the file.
 - **The base world's files are never changed.** A base cluster that gains images is rewritten in the new world's folder; the
   rest are symlinks.
 

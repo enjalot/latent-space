@@ -6,7 +6,7 @@ picks and atlases (`atlas.py` bakes them with `draw.py`); `names.py` picks icons
 
 ## Configuration
 
-Paths come from `configs/text.toml` through `pipeline/textsettings.py`. The full description is in
+Paths come from `configs/text.toml` through `pipeline/settings.py`. The full description is in
 [`../textworld/README.md`](../textworld/README.md#configuring-the-text-pipelines). The keys used here are `icons` (sources,
 catalogues, picks, atlases, the call ledger and cache under `llm/`), `openalex_search` (the s5b test clusters), `naming`
 and `worlds` (`names.py`), `site` (the gallery goes to `<site>/icons/`), `icons_node` and `nvm` (the msdf baker in

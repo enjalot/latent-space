@@ -6,7 +6,7 @@ full 256px store, already served at <lan_data>monet-thumbs256/), and map points 
 Usage: <python> build_monet_aux104.py world-monet-104m-leaf18 [world-monet-104m-leaf20]
 """
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
+import settings; CFG = settings.load('world3d')      # every machine path: configs/world3d.toml  # noqa: E402
 import json, os, sys
 from multiprocessing import get_context
 from pathlib import Path

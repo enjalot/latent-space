@@ -1,10 +1,10 @@
 """Grid occupancy statistics for every substrate -> studies/scale/occupancy.json + table."""
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
+import settings; CFG = settings.load('world3d')      # every machine path: configs/world3d.toml  # noqa: E402
 import json, sys
 import numpy as np
 from common import *
-STUDY = f'{settings3d.REPO}/studies/scale/'
+STUDY = f'{settings.REPO}/studies/scale/'
 sets = [s for s in ['bl-1m', 'monet-2m', 'monet-12m', 'monet-19m', 'monet-104m', 'openalex-2m', 'openalex-24m'] if (OUT / s / 'coords3d.f32.npy').exists()]
 res = {'grids': GRIDS, 'frame_rule': 'robust_percentile_cubify 0.1-99.9 pct, 2% pad, clipped; cubic G^3 over that cube', 'thresh': 10, 'datasets': {}}
 variants = [(s, 'coords3d.f32.npy') for s in sets] + [(s + ' (tight frame)', 'coords3d_tight.f32.npy') for s in sets if (OUT / s / 'coords3d_tight.f32.npy').exists()]

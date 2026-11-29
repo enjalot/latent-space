@@ -10,8 +10,8 @@ from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
-S = textsettings.load()
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import settings  # noqa: E402
+S = settings.load('text')
 
 ROOT = S.worlds
 LEVELS = ('fine', 'sub', 'top')

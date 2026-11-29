@@ -11,8 +11,8 @@ glyph outlines (weight 400).
 import hashlib, json, re, sys
 from functools import lru_cache
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
-S = textsettings.load()
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import settings  # noqa: E402
+S = settings.load('text')
 
 ROOT = S.icons; SRC = ROOT / 'sources'; CAT = ROOT / 'catalog'; GEOM = ROOT / 'work' / 'geom'
 STROKED = ('lucide', 'tabler', 'openmoji')

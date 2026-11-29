@@ -2,7 +2,7 @@
 # world-v2-cleiden65k: Leiden over the 65,536 layer centroids (leiden_sweep.py arm layer65536, seed 1), refined interiors.
 set -uo pipefail
 cd "$(dirname "$0")"
-eval "$(python3 ../settings3d.py env)"      # WORLD3D_* from configs/world3d.toml; WORLD3D_<KEY> in the environment wins
+eval "$(python3 ../settings.py world3d env)"      # WORLD3D_* from configs/world3d.toml; WORLD3D_<KEY> in the environment wins
 PY=$WORLD3D_PYTHON; W=$WORLD3D_CLUSTER; A=cleiden_f65536_k150_s1; B=world-v2-cleiden65k
 OMP_NUM_THREADS=2 $PY -u sheets.py $A
 OMP_NUM_THREADS=4 $PY -u layout.py $A --fills 0.08

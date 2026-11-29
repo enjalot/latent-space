@@ -12,7 +12,7 @@ The page (visualizer/world3d/experiment.js) shows one row per group in the setti
 when it does not. Any other experiment can write the same file by hand or with its own script: the groups are just lists.
 """
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
+import settings; CFG = settings.load('world3d')      # every machine path: configs/world3d.toml  # noqa: E402
 import argparse, json
 from pathlib import Path
 

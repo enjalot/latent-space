@@ -21,7 +21,7 @@ Rules, fixed before the run (also in research/campaigns/hunt-tiles-20261122/e3-w
             rows with a thumbnail first; a leaf with no thumbnailed member has no picture
 """
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
+import settings; CFG = settings.load('world3d')      # every machine path: configs/world3d.toml  # noqa: E402
 import hashlib, json, os, sys, time
 from pathlib import Path
 import numpy as np

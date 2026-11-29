@@ -2,7 +2,7 @@
 # Names for the MONET worlds: 150 e-means clusters (v0), 145 containers and 2,049 sub-containers (v1), then publish.
 set -uo pipefail
 cd "$(dirname "$0")"
-eval "$(python3 ../settings3d.py env)"      # WORLD3D_* from configs/world3d.toml; WORLD3D_<KEY> in the environment wins
+eval "$(python3 ../settings.py world3d env)"      # WORLD3D_* from configs/world3d.toml; WORLD3D_<KEY> in the environment wins
 PY=$WORLD3D_PYTHON; M=$WORLD3D_RULER_M; MODEL=anthropic/claude-haiku-5.5; TAG=anthropic_claude-haiku-5.5
 for pair in "l1:labels-l1" "e150:labels-emeans150" "l2:labels-l2"; do
   r=monet-${pair%%:*}; L=$M/${pair##*:}.i32.npy

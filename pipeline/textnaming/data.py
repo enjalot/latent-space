@@ -14,7 +14,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'textworld'))
 import hier  # noqa: E402
 
-S = hier.S                                   # the text settings (pipeline/textsettings.py, configs/text.toml)
+S = hier.S                                   # the text settings (pipeline/settings.py, configs/text.toml)
 NAMING = S.naming
 LEVELS = ('fine', 'sub', 'top')
 PARENT = {'fine': 'sub', 'sub': 'top'}

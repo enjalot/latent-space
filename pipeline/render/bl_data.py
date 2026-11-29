@@ -1,6 +1,6 @@
 """Read-only BL readers (copied from the game's scripts/build-corpus.py): voxel coords + thumbnail bytes."""
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
+import settings; CFG = settings.load('world3d')      # every machine path: configs/world3d.toml  # noqa: E402
 from pathlib import Path
 import io, json
 import numpy as np

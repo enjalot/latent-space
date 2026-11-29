@@ -2,7 +2,7 @@
 # Names for the 103.6M MONET worlds: 146 containers and 2,078 sub-containers, then publish to both leaf sizes.
 set -uo pipefail
 cd "$(dirname "$0")"
-eval "$(python3 ../settings3d.py env)"      # WORLD3D_* from configs/world3d.toml; WORLD3D_<KEY> in the environment wins
+eval "$(python3 ../settings.py world3d env)"      # WORLD3D_* from configs/world3d.toml; WORLD3D_<KEY> in the environment wins
 PY=$WORLD3D_PYTHON; N=$WORLD3D_RULER_N; MODEL=anthropic/claude-haiku-5.5; TAG=anthropic_claude-haiku-5.5
 for pair in "l1:labels-l1" "l2:labels-l2"; do
   r=monet104-${pair%%:*}; L=$N/${pair##*:}.i32.npy

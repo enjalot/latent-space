@@ -17,8 +17,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'naming'))
 import llm as _llm  # noqa: E402  (provider code shared with the image naming pipeline)
-sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
-S = textsettings.load()
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import settings  # noqa: E402
+S = settings.load('text')
 
 ROOT = S.naming
 LEDGER = ROOT / 'logs' / 'ledger.jsonl'; COST = ROOT / 'cost.json'

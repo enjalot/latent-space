@@ -2,8 +2,8 @@
 import json, sys
 from pathlib import Path
 import numpy as np
-sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
-S = textsettings.load()
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import settings  # noqa: E402
+S = settings.load('text')
 
 R = S.worlds; b = sys.argv[1]; W = R / b; A = R / 'proto-aux'; sz = lambda p: p.stat().st_size if p.exists() else 0
 top = json.loads((W / 'top.json').read_text()); build = json.loads((W / 'build.json').read_text())

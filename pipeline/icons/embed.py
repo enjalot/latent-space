@@ -11,8 +11,8 @@ Query variants: 'name' (the sign only) and 'terms' (sign + top topic names).
 import json, sys
 from pathlib import Path
 import numpy as np
-sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
-S = textsettings.load()
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import settings  # noqa: E402
+S = settings.load('text')
 
 ROOT = S.icons; CAT = ROOT / 'catalog'; EMB = ROOT / 'emb'; SL = ROOT / 'shortlist'; CL = ROOT / 'clusters'
 SOURCES = ['noto', 'openmoji', 'lucide', 'phosphor', 'tabler', 'material', 'fontawesome', 'game-icons', 'healthicons', 'bioicons', 'reactome']

@@ -2,13 +2,13 @@
 # builders), as on the workstation gsv. Every machine path, host name and tool location those scripts use lives in this
 # file and nowhere in their code.
 #
-# Read by pipeline/settings3d.py. On another machine copy this file, change the values, and point at it with
+# Read by pipeline/settings.py. On another machine copy this file, change the values, and point at it with
 #   WORLD3D_CONFIG=/path/to/mine.toml          (or --world3d-config /path/to/mine.toml on any script's command line)
 # One value can be overridden without a file: environment WORLD3D_<KEY> (WORLD3D_DATA=/srv/hunt) or
 # --world3d-set data=/srv/hunt. Keys are one flat namespace (section names are for reading only). "${key}" is another
 # key of this file, "${VAR}" an environment variable, a leading "~" the home folder. Print what a config resolves to:
-#   python3 pipeline/settings3d.py show            (add --check to see which paths exist)
-# Shell drivers take the same values with:  eval "$(python3 pipeline/settings3d.py env)"
+#   python3 pipeline/settings.py world3d show            (add --check to see which paths exist)
+# Shell drivers take the same values with:  eval "$(python3 pipeline/settings.py world3d env)"
 
 [machine]
 host = "gsv"                                         # machine name written in front of paths in generated READMEs / JSON

@@ -4,10 +4,13 @@
 //   node ocr-run.mjs read      Tesseract (tesseract.js, English, one text line per image) on every crop -> ocr/read.json
 // Headless Chromium, software GL, device pixel ratio 1.
 import { createRequire } from 'node:module';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { launch, BASE } from './shot.mjs';
-const require = createRequire('/data2/hunt-lab/text/render/node/');
-const OUT = '/data2/hunt-lab/text/render/ocr/';
+// the render track's data folder: TEXT_RENDER, else `render` in configs/text.toml; tesseract.js is installed in <render>/node/
+const RENDER = process.env.TEXT_RENDER || execFileSync('python3', [new URL('../../../../pipeline/settings.py', import.meta.url).pathname, 'text', 'get', 'render'], { encoding: 'utf8' }).trim();
+const require = createRequire(`${RENDER}/node/`);
+const OUT = `${RENDER}/ocr/`;
 const CONFIGS = [];
 for (const [tilt, axis] of [[0, 'turn'], [30, 'turn'], [60, 'turn'], [75, 'turn'], [60, 'lean']]) for (const ground of ['dark', 'light']) for (const set of [0, 1, 2]) CONFIGS.push({ tilt, axis, ground, set });
 
@@ -35,7 +38,7 @@ if (process.argv[2] === 'capture') {
 } else if (process.argv[2] === 'read') {
   const tag = process.argv[3] || 'base';
   const { createWorker } = require('tesseract.js'), crops = JSON.parse(readFileSync(`${OUT}crops-${tag}.json`, 'utf8')), N = 6;
-  const workers = await Promise.all(Array.from({ length: N }, async () => { const w = await createWorker('eng', 1, { cachePath: '/data2/hunt-lab/text/render/node/tessdata' }); await w.setParameters({ tessedit_pageseg_mode: '7' }); return w; }));
+  const workers = await Promise.all(Array.from({ length: N }, async () => { const w = await createWorker('eng', 1, { cachePath: `${RENDER}/node/tessdata` }); await w.setParameters({ tessedit_pageseg_mode: '7' }); return w; }));
   let next = 0, done = 0; const out = new Array(crops.length);
   await Promise.all(workers.map(async w => { while (next < crops.length) { const i = next++, c = crops[i]; const { data } = await w.recognize(OUT + c.file); out[i] = { ...c, read: data.text.trim(), confidence: data.confidence }; if (++done % 200 === 0) console.log(done, '/', crops.length); } }));
   writeFileSync(`${OUT}read-${tag}.json`, JSON.stringify(out)); await Promise.all(workers.map(w => w.terminate()));

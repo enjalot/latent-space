@@ -7,7 +7,7 @@ thumbnail atlas) per container. CPU only. Output: <render>/bl-test (see its READ
       python pipeline/render/build_bl_test.py [stage ...]     stages: pca clusters containers samples interiors atlases
 """
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
+import settings; CFG = settings.load('world3d')      # every machine path: configs/world3d.toml  # noqa: E402
 import os
 os.environ.setdefault('OMP_NUM_THREADS', '12')
 os.environ.setdefault('NUMBA_NUM_THREADS', '2')

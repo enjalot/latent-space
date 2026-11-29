@@ -8,7 +8,7 @@ any name was read:
 Cuts are row-label files: <cluster>/work/e3/<cut>.npy (or work/e/<cut>.npy over sub-containers).
 """
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
+import settings; CFG = settings.load('world3d')      # every machine path: configs/world3d.toml  # noqa: E402
 import json, re, sys, time
 from pathlib import Path
 import numpy as np

@@ -8,8 +8,8 @@ Output exp/wiki-sample/: rows.i64.npy (48, 8192) global passage rows, cell.i16.n
 import glob, json, sys, time
 from pathlib import Path
 import numpy as np, faiss
-sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
-TS = textsettings.load()                       # (S is the seed count below)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import settings  # noqa: E402
+TS = settings.load('text')                       # (S is the seed count below)
 faiss.omp_set_num_threads(4)
 OUT = TS.pack / 'exp/wiki-sample'; OUT.mkdir(parents=True, exist_ok=True)
 fs = sorted(glob.glob(f'{TS.wiki_embeddings}/*.npy')); mm = [np.load(f, mmap_mode='r') for f in fs]

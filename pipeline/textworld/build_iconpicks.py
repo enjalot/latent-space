@@ -8,8 +8,8 @@ Picks marked `fallback` get -1 (the page shows a monogram). Run with the cluster
 import json, os, sys
 from pathlib import Path
 import numpy as np
-sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
-S = textsettings.load()
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import settings  # noqa: E402
+S = settings.load('text')
 for ds in ('openalex', 'wikipedia'):
     A = f'{S.icons}/atlas/{ds}/'; F = f'{S.icons}/final/{ds}/'; O = f'{S.proto}/iconpicks/{ds}/'
     os.makedirs(O + 'region', exist_ok=True)

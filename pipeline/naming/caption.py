@@ -1,6 +1,6 @@
 """Step 2 of naming: a vision model describes each group's contact sheet. Resumable: one JSON per group. See README.md."""
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
+import settings; CFG = settings.load('world3d')      # every machine path: configs/world3d.toml  # noqa: E402
 import argparse, json, re
 from pathlib import Path
 from llm import complete, DEFAULT_MODEL

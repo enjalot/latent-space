@@ -12,8 +12,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'naming'))
 import llm  # noqa: E402
-sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
-S = textsettings.load()
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import settings  # noqa: E402
+S = settings.load('text')
 
 DIR = S.icons / 'llm'; CAP = 4.0; STOP_AT = 3.95; MODEL = 'anthropic/claude-haiku-5.5'
 PRICE_IN, PRICE_OUT = 1.0e-6, 5.0e-6   # only used if the provider does not report a cost

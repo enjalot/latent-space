@@ -2,7 +2,7 @@
 # world-v3-voronoi: British Library cut along the map (bl_voronoi.py), refined interiors, current shells, 128 pictures, names.
 set -uo pipefail
 cd "$(dirname "$0")"
-eval "$(python3 ../settings3d.py env)"      # WORLD3D_* from configs/world3d.toml; WORLD3D_<KEY> in the environment wins
+eval "$(python3 ../settings.py world3d env)"      # WORLD3D_* from configs/world3d.toml; WORLD3D_<KEY> in the environment wins
 PY=$WORLD3D_PYTHON; W=$WORLD3D_CLUSTER; A=voronoi_k150_s1; B=world-v3-voronoi
 step() { echo "=== $(date -u +%H:%M:%S) $*"; "$@" || { echo "FAILED: $*"; exit 1; }; }
 OMP_NUM_THREADS=2 step $PY -u sheets.py $A

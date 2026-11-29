@@ -19,8 +19,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cost  # noqa: E402
-sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
-S = textsettings.load()
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import settings  # noqa: E402
+S = settings.load('text')
 
 ROOT = S.icons; CL = ROOT / 'clusters'; PK = ROOT / 'picks'; JD = ROOT / 'judge'
 LEVELS = tuple(os.environ.get('ICON_LEVELS', 'l1,l2,topic').split(','))

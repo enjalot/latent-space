@@ -21,7 +21,7 @@ same order as the bundle's interior file, so a page can move every image from it
 Does not touch the world bundles. Usage: <python> build_members.py [bundle ...]
 """
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[2] / "pipeline"))
-import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
+import settings; CFG = settings.load('world3d')      # every machine path: configs/world3d.toml  # noqa: E402
 import sys, json
 from pathlib import Path
 import numpy as np

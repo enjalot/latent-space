@@ -19,7 +19,7 @@ Scores (one per cut, the same for every arm):
 Outputs: <cluster>/work/e/  (cuts, scores.json). CPU only.
 """
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
+import settings; CFG = settings.load('world3d')      # every machine path: configs/world3d.toml  # noqa: E402
 import json, sys, time
 from pathlib import Path
 

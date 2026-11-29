@@ -2,8 +2,8 @@
 import json, sys
 from pathlib import Path
 import numpy as np
-sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
-S = textsettings.load()
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import settings  # noqa: E402
+S = settings.load('text')
 
 ds, n, l = sys.argv[1:4]; W = S.worlds; s = json.loads((W / n / 'sizes.json').read_text()); d = json.loads((W / n / 'displacement.json').read_text()); f = lambda x: f'{int(x):,}'
 b = s['bytesBeforeFlight']; e = s['bytesPerEnteredContainer']; unit = 'works' if ds == 'openalex' else 'passages'; H = W / ds / 'hierarchy'

@@ -14,7 +14,7 @@ MONET fields (pool-20m and pool-complement-88m light columns; pool-20m-urls and 
   s source collection, u original URL, w / h original size, a aesthetic score
 """
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
+import settings; CFG = settings.load('world3d')      # every machine path: configs/world3d.toml  # noqa: E402
 import json, os, sys, time
 from multiprocessing import get_context
 from pathlib import Path

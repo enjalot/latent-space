@@ -4,7 +4,7 @@ small atlas in the render library's font-atlas format, so textlayer.js can draw 
   in   <icons>/atlas/all/{msdf.png, manifest.json}       (icons track: 1,538 icons, 4096 px, RGB msdf)
        <icons>/final/openalex-s5b/topic/picks.json       (icons track: one pick + alternates per topic id)
   out  <proto>/icons/openalex-{clusters,topics}.{png,json}   (+ README.md, build.json)
-<icons>, <proto>, <worlds>, <python>: keys of configs/text.toml (pipeline/textsettings.py).
+<icons>, <proto>, <worlds>, <python>: keys of configs/text.toml (pipeline/settings.py).
 
 A topic whose pick is not in the atlas takes its first alternate that is; else it has no icon (the page falls back).
 The png is RGBA: RGB as baked, alpha = the median of the three (stands in for the true-distance channel the library's
@@ -13,8 +13,8 @@ import json, os, sys
 from pathlib import Path
 import numpy as np
 from PIL import Image
-sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
-S = textsettings.load()
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import settings  # noqa: E402
+S = settings.load('text')
 
 SRC = f'{S.icons}/'
 OUT = f'{S.proto}/icons/'

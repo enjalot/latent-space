@@ -14,7 +14,7 @@ monet_world.py's v1 recipe, unchanged, on the ruler's 104M build
 - no twins with the 19.3M worlds (different rows); twins between leaf18 and leaf20 are the same container ids.
 """
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
+import settings; CFG = settings.load('world3d')      # every machine path: configs/world3d.toml  # noqa: E402
 import os
 os.environ.setdefault('OMP_NUM_THREADS', '1')
 import argparse, json, mmap, sys, time

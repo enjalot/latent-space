@@ -6,13 +6,13 @@
            { top: [[name, long, terms]], sub: [[name, long, terms]] }   (terms: up to 3 key terms, one string)
        <proto>/names/world-<dataset>-v1.pack.json      for `pipeline/textpack/build.py --names`:
            { top: [...], sub: [...], fine: [name per CELL of the tiles] }
-<naming>, <pack>, <proto>: keys of configs/text.toml (pipeline/textsettings.py).
+<naming>, <pack>, <proto>: keys of configs/text.toml (pipeline/settings.py).
 Run: <python> pipeline/textworld/build_names.py"""
 import json, gzip, os, sys
 from pathlib import Path
 import numpy as np
-sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
-S = textsettings.load()
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import settings  # noqa: E402
+S = settings.load('text')
 OUT = f'{S.proto}/names/'
 os.makedirs(OUT, exist_ok=True)
 for ds in ('openalex', 'wikipedia'):

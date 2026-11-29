@@ -14,8 +14,8 @@ Per level and arm, over the panel clusters (N in the table):
 import json, sys
 from collections import Counter, defaultdict
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
-S = textsettings.load()
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import settings  # noqa: E402
+S = settings.load('text')
 
 ROOT = S.icons; CL = ROOT / 'clusters'; PK = ROOT / 'picks'; JD = ROOT / 'judge'
 OUT = Path(__file__).resolve().parents[2] / 'studies/text/icons'

@@ -26,7 +26,7 @@ Rules fixed before any E3 score was seen (also in the E3 page):
   winner        the top recipe at ~150 by that ranking, excluding the D (Voronoi) control family
 """
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
+import settings; CFG = settings.load('world3d')      # every machine path: configs/world3d.toml  # noqa: E402
 import json, os, sys, time
 from pathlib import Path
 
@@ -78,7 +78,7 @@ def frame_coords(fr):
     """A Lance map's per-row raw 3D positions to [0,1]^3 by the lab's frame rule (m1.py's compute_frame / to_unit)."""
     if fr == 'm1':
         return G('P')
-    sys.path.insert(0, f'{settings3d.REPO}/pipeline/scale'); from common import compute_frame, to_unit  # noqa
+    sys.path.insert(0, f'{settings.REPO}/pipeline/scale'); from common import compute_frame, to_unit  # noqa
     R = np.load(LANCE / 'maps' / 'monet' / FRAMES[fr] / 'layer.f32.npy'); return to_unit(R, compute_frame(R)).astype(np.float64)
 
 

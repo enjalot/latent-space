@@ -20,8 +20,8 @@ import glob, json, os, sys, time
 from pathlib import Path
 from urllib.parse import quote
 import numpy as np, pyarrow.parquet as pq
-sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
-S = textsettings.load()
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import settings  # noqa: E402
+S = settings.load('text')
 
 RAW = f'{S.wiki_dump}/train-%05d-of-00041.parquet'
 CH = f'{S.wiki_chunks}/data-%05d-of-00041.parquet'

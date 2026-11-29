@@ -19,7 +19,7 @@ Usage:
   nice -n 15 <python> build_story_monet.py [--world world-monet-v1-e3dbal-flat] [--grid 112]
 """
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[2] / "pipeline"))
-import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
+import settings; CFG = settings.load('world3d')      # every machine path: configs/world3d.toml  # noqa: E402
 import argparse, json, time
 from pathlib import Path
 import numpy as np

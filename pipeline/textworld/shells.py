@@ -8,8 +8,8 @@ then gzip copies beside the files the prototype fetches through fetchGz.
 """
 import gzip, re, sys
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
-S = textsettings.load()
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import settings  # noqa: E402
+S = settings.load('text')
 
 PROTO = Path(__file__).resolve().parents[2] / 'pipeline' / 'world3d'; ROOT = str(S.worlds)
 for script in ('build_shapes.py', 'build_hull.py'):

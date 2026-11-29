@@ -12,7 +12,7 @@ shapes and names come from world-monet-v1-leaf16-flat (which links into world-mo
 Names for the containers come from the naming pipeline when its run exists (publish step), else the largest member's name.
 """
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
+import settings; CFG = settings.load('world3d')      # every machine path: configs/world3d.toml  # noqa: E402
 import json, math, os, sys, time
 from pathlib import Path
 import numpy as np

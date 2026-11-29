@@ -2,7 +2,7 @@
 # Build world bundles. Usage: run_worlds.sh v1|alt|cleiden|cleiden-variants
 set -uo pipefail
 cd "$(dirname "$0")"
-eval "$(python3 ../settings3d.py env)"      # WORLD3D_* from configs/world3d.toml; WORLD3D_<KEY> in the environment wins
+eval "$(python3 ../settings.py world3d env)"      # WORLD3D_* from configs/world3d.toml; WORLD3D_<KEY> in the environment wins
 PY=$WORLD3D_PYTHON; W=$WORLD3D_CLUSTER
 case "$1" in
 v1)

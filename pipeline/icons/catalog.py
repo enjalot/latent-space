@@ -9,8 +9,8 @@ Sources live in <icons>/sources/<source>/ (<icons>: `icons` in configs/text.toml
 import json, re, sys
 from collections import Counter
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
-S = textsettings.load()
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import settings  # noqa: E402
+S = settings.load('text')
 
 ROOT = S.icons; SRC = ROOT / 'sources'; OUT = ROOT / 'catalog'
 

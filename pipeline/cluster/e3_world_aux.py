@@ -4,7 +4,7 @@ world_points taught the E3 labels (it knows only labels-l1 / labels-l2), then bu
   python e3_world_aux.py <skel|dbal> [--workers 7]
 """
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
+import settings; CFG = settings.load('world3d')      # every machine path: configs/world3d.toml  # noqa: E402
 import json, os, sys, subprocess, time
 from multiprocessing import get_context
 from pathlib import Path

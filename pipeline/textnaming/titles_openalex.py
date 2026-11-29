@@ -8,8 +8,8 @@ Map row i -> store row comes from the ruler's rows.i64.npy; the metadata parquet
 import glob, sys
 from pathlib import Path
 import numpy as np, pyarrow as pa, pyarrow.parquet as pq
-sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
-S = textsettings.load()
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import settings  # noqa: E402
+S = settings.load('text')
 
 POOL = str(S.openalex_pool / 'metadata')
 ROWS = str(S.ruler / 'i/q19/rows.i64.npy')

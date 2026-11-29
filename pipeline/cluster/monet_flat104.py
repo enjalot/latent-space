@@ -21,7 +21,7 @@ The recipe of the 19.3M world (e3_world_labels.py `dbal`, then monet_flat.py), o
 - rows are GLOBAL MONET rows and thumbnails are refs into the full 256 px store, as world-monet-104m-leaf18.
 """
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
+import settings; CFG = settings.load('world3d')      # every machine path: configs/world3d.toml  # noqa: E402
 import os
 os.environ.setdefault('OMP_NUM_THREADS', '1'); os.environ.setdefault('E3_THREADS', '24')
 import json, math, subprocess, sys, time

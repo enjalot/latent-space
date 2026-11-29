@@ -18,8 +18,8 @@ for topics), sib (4 nearest clusters with a different descr, used as hard distra
 import json, sys
 from pathlib import Path
 import numpy as np
-sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
-S = textsettings.load()
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import settings  # noqa: E402
+S = settings.load('text')
 
 CAMP = S.openalex_search; S5B = CAMP / 's5b'; CUT = 'L-skel-cos-p1q0'
 OUT = S.icons / 'clusters'

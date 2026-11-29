@@ -7,12 +7,12 @@ bundle into the cells the builder reads, and `common.py` holds the readers and e
 
 ## Configuration
 
-Paths come from `configs/text.toml` through `pipeline/textsettings.py`. The full description is in
+Paths come from `configs/text.toml` through `pipeline/settings.py`. The full description is in
 [`../textworld/README.md`](../textworld/README.md#configuring-the-text-pipelines). The keys used here are `pack` (tiles,
 `hier/`, `src/`, `exp/`), `worlds` (`bundle.py`), `openalex_search`, `openalex_pool` and `openalex24` (OpenAlex rows,
 titles, labels, DOIs), `wiki_dump`, `wiki_chunks`, `wiki_embeddings` and `hf_home` (Wikipedia passages, the MiniLM
 tokenizer), `render` (fonts and atlases for `pictures.py`) and `basisu`. `build.py` takes its hierarchy and output
 folders as arguments, for example:
 
-    python pipeline/textpack/build.py --dataset openalex --hierarchy "$(python3 pipeline/textsettings.py get pack)/hier/world-openalex-v1" \
-        --out "$(python3 pipeline/textsettings.py get pack)/tiles/world-openalex-v1" --all --procs 6
+    python pipeline/textpack/build.py --dataset openalex --hierarchy "$(python3 pipeline/settings.py text get pack)/hier/world-openalex-v1" \
+        --out "$(python3 pipeline/settings.py text get pack)/tiles/world-openalex-v1" --all --procs 6

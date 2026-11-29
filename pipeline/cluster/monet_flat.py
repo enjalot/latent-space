@@ -10,7 +10,7 @@ the whole map (the sub-worlds only know their place inside their container): the
 from the ruler compute's labels-l2 and the chained map.
 """
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
+import settings; CFG = settings.load('world3d')      # every machine path: configs/world3d.toml  # noqa: E402
 import json, math, os, sys, time
 from pathlib import Path
 import numpy as np
