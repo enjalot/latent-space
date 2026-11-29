@@ -32,7 +32,8 @@ void main(){
   float cl = mix(1., mix(.42, 1., cw), uCountLit);
   // lit or dimmed is decided per cell from its own arrival share / flags, never from a preview picture; a cell with only a
   // few joined arrivals is partly lit (ramp over 2%..20% of its pictures), so a scattering of arrivals does not read as a new region
-  if (uMode == 1) lit = mix(uDim, 1., smoothstep(.02, .2, vCol.a));
+  // holding any arrivals lights a cell part way; the share brightens it to full (same rule in the far view)
+  if (uMode == 1) lit = max(mix(uDim, 1., smoothstep(.02, .2, vCol.a)), (fl & 1u) != 0u ? mix(uDim, 1., .55) : 0.);
   else if (uMode == 2) lit = (fl & 2u) != 0u ? 1. : uDim;
   if (((uOn >> coll) & 1u) == 0u) lit = min(lit, uDim * .6);
   vec3 ring = uLandCol;
@@ -121,13 +122,13 @@ void main(){
       if (land > 0. && wb > best) { best = wb; cid = uint(t.r * 255. + .5); }
     }
     vec4 f2 = texelFetch(uFlag, ivec2(vUv * vec2(textureSize(uFlag, 0))), 0);
-    coll = cid; fl = f2.g > .5 ? 2u : 0u; m = wsum > 0. ? vec4(b / wsum, 0., 0., g / wsum) : vec4(0.);
+    coll = cid; fl = (f2.g > .5 ? 2u : 0u) | (f2.b > .5 ? 1u : 0u); m = wsum > 0. ? vec4(b / wsum, 0., 0., g / wsum) : vec4(0.);
   }
   if (uAddFmt == 2) {     // baked-2 far-meta: R collection, G log count, B arrival share; flags from far-add (G new cluster)
     vec4 f2 = texelFetch(uFlag, ivec2(vUv * vec2(textureSize(uFlag, 0))), 0);
-    coll = uint(m.r * 255. + .5); fl = f2.g > .5 ? 2u : 0u; m = vec4(m.b, 0., 0., m.g);
+    coll = uint(m.r * 255. + .5); fl = (f2.g > .5 ? 2u : 0u) | (f2.b > .5 ? 1u : 0u); m = vec4(m.b, 0., 0., m.g);
   }
-  if (uMode == 1) lit = mix(uDim, 1., smoothstep(.02, .2, m.r));
+  if (uMode == 1) lit = max(mix(uDim, 1., smoothstep(.02, .2, m.r)), (fl & 1u) != 0u ? mix(uDim, 1., .55) : 0.);
   else if (uMode == 2) lit = (fl & 2u) != 0u ? 1. : uDim;
   if (((uOn >> coll) & 1u) == 0u) lit = min(lit, uDim * .6);
   vec3 col = c.rgb;

@@ -34,13 +34,20 @@ export function createBook({ root, getB, describe, onStep, onClose }) {
 
   // thumbnails: a small queue, newest book only
   let gen = 0, busy = 0; const queue = [];
-  const pump = () => { while (busy < 6 && queue.length) { const j = queue.shift(); if (j.gen !== gen) continue; busy++;
+  // newest requests first; a card that has left the view by the time its turn comes is skipped (it asks again when it returns)
+  const near = el => { const g = grid.getBoundingClientRect(), r = el.getBoundingClientRect(); return r.bottom > g.top - 600 && r.top < g.bottom + 600; };
+  const pump = () => { while (busy < 6 && queue.length) { const j = queue.pop(); if (j.gen !== gen) continue;
+    const card = j.img.parentNode; if (card && !near(card)) { card.dataset.loaded = ''; continue; } busy++;
     getB().fetchThumb(j.ref).then(b => { if (b && j.gen === gen) { const u = URL.createObjectURL(b); j.img.src = u; j.img.onload = () => { j.img.parentNode?.classList.add('in'); URL.revokeObjectURL(u); }; } })
       .catch(() => {}).finally(() => { busy--; pump(); }); } };
-  const io = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); queue.push({ ref: +e.target.dataset.ref, img: e.target.querySelector('img'), gen }); pump(); } }, { root: grid, rootMargin: '300px' });
+  // thumbnails load as cards come near the view and are released once they are far from it, so a 40,000-picture
+  // book scrolled thousands deep keeps only a few hundred decoded images
+  const far = new IntersectionObserver(es => { for (const e of es) if (!e.isIntersecting) { const img = e.target.querySelector('img'); if (img?.src) { img.removeAttribute('src'); e.target.classList.remove('in'); e.target.dataset.loaded = ''; } } }, { root: grid, rootMargin: '2500px' });
+  const io = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting && !e.target.dataset.loaded) { e.target.dataset.loaded = '1'; queue.push({ ref: +e.target.dataset.ref, img: e.target.querySelector('img'), gen }); pump(); } }, { root: grid, rootMargin: '300px' });
+  window.hexmap && (window.hexmap.bookImgs = () => grid.querySelectorAll('.card img[src]').length);
 
   async function show(cell) {
-    const g = ++gen; queue.length = 0; io.disconnect();
+    const g = ++gen; queue.length = 0; io.disconnect(); far.disconnect();
     const d = describe(cell);
     $('.b-path').replaceChildren(...d.path); $('.b-count').textContent = d.count;
     $('.b-prev').disabled = !d.hasPrev; $('.b-next').disabled = !d.hasNext;
@@ -60,10 +67,11 @@ export function createBook({ root, getB, describe, onStep, onClose }) {
     for (let i = open.made; i < end; i++) {
       const it = open.list[i], c = document.createElement('div'); c.className = 'card' + (it.coll ? ' added' : ''); c.dataset.ref = it.ref;
       if (it.coll) c.style.setProperty('--c', getB().collections.find(x => x.id === it.coll)?.colour || '#888');
-      c.append(document.createElement('img')); c.onclick = () => openViewer(i); grid.append(c); io.observe(c);
+      c.append(document.createElement('img')); c.onclick = () => openViewer(i); grid.append(c); io.observe(c); far.observe(c);
     }
     open.made = end;
   }
+  let rescan = 0; grid.addEventListener('scroll', () => { clearTimeout(rescan); rescan = setTimeout(() => { for (const c of grid.querySelectorAll('.card:not([data-loaded="1"])')) if (near(c)) { c.dataset.loaded = '1'; queue.push({ ref: +c.dataset.ref, img: c.querySelector('img'), gen }); } pump(); }, 120); }, { passive: true });
   grid.addEventListener('scroll', () => { if (open && open.made < (open.list?.length || 0) && grid.scrollTop + grid.clientHeight > grid.scrollHeight - 900) more(); }, { passive: true });
 
   let vAt = 0, vGen = 0;
@@ -84,7 +92,7 @@ export function createBook({ root, getB, describe, onStep, onClose }) {
   function close(fromHistory = false) {
     if (!open) return;
     const back = fromHistory ? 0 : depth; viewer.hidden = true;
-    root.classList.remove('open'); root.setAttribute('aria-hidden', 'true'); gen++; io.disconnect(); const was = open.cell; open = null; depth = 0;
+    root.classList.remove('open'); root.setAttribute('aria-hidden', 'true'); gen++; io.disconnect(); far.disconnect(); const was = open.cell; open = null; depth = 0;
     if (back) { ours++; history.go(-back); }
     onClose?.(was);
   }

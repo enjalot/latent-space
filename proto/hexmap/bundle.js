@@ -10,18 +10,31 @@ export const totalBytes = () => Object.values(stats.bytes).reduce((a, b) => a + 
 export const SQ3 = Math.sqrt(3);
 export const hexX = (q, r) => SQ3 * (q + r / 2), hexY = r => 1.5 * r;
 
+/** fetch with a stall guard: a request with no answer in 10 s is abandoned and tried once more (seen in headless runs
+ *  against the LAN server: an occasional request never completes and holds the view's data back) */
+async function fetchGuarded(url, opts, signal) {
+  for (let attempt = 0; ; attempt++) {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort('stall'), 10000);
+    const onAbort = () => ctl.abort(signal.reason); signal?.addEventListener('abort', onAbort);
+    try { const r = await fetch(url, { ...opts, signal: ctl.signal }); const buf = r.ok ? await r.arrayBuffer() : (r.body?.cancel().catch(() => {}), null); return { r, buf }; }
+    catch (e) { if (ctl.signal.reason === 'stall' && attempt === 0 && !signal?.aborted) { stats.stalls = (stats.stalls || 0) + 1; continue; } if (signal?.aborted) throw new DOMException('aborted', 'AbortError'); throw e; }
+    finally { clearTimeout(t); signal?.removeEventListener('abort', onAbort); }
+  }
+}
 async function getBuf(url, kind, signal, range) {
-  const res = await fetch(url, { signal, headers: range ? { Range: `bytes=${range[0]}-${range[1] - 1}` } : undefined });
+  const { r: res, buf: body } = await fetchGuarded(url, { headers: range ? { Range: `bytes=${range[0]}-${range[1] - 1}` } : undefined }, signal);
+  // an unread body keeps the connection busy (HTTP/1.1, 6 per host): a few 404s for missing far tiles stalled every later fetch
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`${url.split('/').slice(-2).join('/')}: HTTP ${res.status}`);
   if (range && res.status !== 206) throw new Error(`${url}: range ignored`);
-  const buf = await res.arrayBuffer(); count(kind, buf.byteLength);
+  const buf = body; count(kind, buf.byteLength);
   return buf;
 }
 /** a file, preferring the gzip copy beside it (the LAN server sends no Content-Encoding); 404 on both -> null */
 async function getMaybeGz(url, kind) {
   if (typeof DecompressionStream !== 'undefined') {
     const r = await fetch(url + '.gz').catch(() => null);
+    if (r && !r.ok) r.body?.cancel().catch(() => {});
     if (r && r.ok) {
       const buf = await r.arrayBuffer(); count(kind, buf.byteLength);
       return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();

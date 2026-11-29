@@ -1,5 +1,6 @@
 // Scripted checks for the map2d viewer: node shots.mjs '<json list of jobs>' (or a path to a .json file)
 // One JSON line per job: { url, values: [result of each step's eval], errors }. Copied from proto/cluster/shots.mjs.
+// step order: eval, input, waitFor, wait, measure, out. Put readings taken after a change in `measure`, not `eval`.
 // job = { url, width?, height?, touch?, dpr?, steps: [{ eval?, wheel?: [x,y,dy], drag?: [x0,y0,x1,y1,steps], tap?, click?, waitFor?, wait?, out? }] }
 // Headless chrome-headless-shell with SwiftShader (software GL on the CPU): not a phone, not a GPU.
 import { createRequire } from 'node:module';
@@ -26,11 +27,13 @@ for (const job of jobs) {
     if (step.wheel) { await page.mouse.move(step.wheel[0], step.wheel[1]); for (let i = 0; i < (step.wheel[3] || 1); i++) { await page.mouse.wheel(0, step.wheel[2]); await page.waitForTimeout(16); } }
     if (step.drag) { const [a, b, c, d, n] = step.drag; await page.mouse.move(a, b); await page.mouse.down(); for (let i = 1; i <= (n || 20); i++) { await page.mouse.move(a + (c - a) * i / (n || 20), b + (d - b) * i / (n || 20)); await page.waitForTimeout(16); } await page.mouse.up(); }
     if (step.key) await page.keyboard.press(step.key);
+    if (step.move) await page.mouse.move(...step.move, { steps: 3 });
     if (step.click) await page.mouse.click(...step.click);
     if (step.dblclick) { await page.mouse.click(...step.dblclick); await page.waitForTimeout(80); await page.mouse.click(...step.dblclick); }
     if (step.tap) await page.touchscreen.tap(...step.tap);
     if (step.waitFor) await page.waitForFunction(step.waitFor, null, { timeout: step.timeout || 60000 }).catch(e => errors.push(`waitFor ${step.waitFor.slice(0, 60)}: ${e.message.slice(0, 60)}`));
     if (step.wait) await page.waitForTimeout(step.wait);
+    if (step.measure) values.push(await page.evaluate(step.measure).catch(e => 'EVAL ERROR ' + String(e).slice(0, 300)));   // after the waits (eval runs before them)
     if (step.out) await page.screenshot({ path: step.out, timeout: 180000 });
   }
   console.log(JSON.stringify({ url: job.url, values, errors: errors.slice(0, 12) }));

@@ -12,9 +12,15 @@ import { createPreview } from './preview.js';
 import { createBook } from './book.js';
 
 const LAYOUTS = { leaf: 'Small groups', place: 'Where things are', even: 'Even cells' };
-const VERSIONS = { base: 'Original', 'surgery-r6': 'After the additions' };
-const parseName = n => { const m = /^monet-(place|even|leaf)-(base|surgery-r6)$/.exec(n); return m ? { layout: m[1], version: m[2] } : null; };
-const nameOf = (layout, version) => `monet-${layout}-${version}`;
+const VERSIONS = { base: 'Original', after: 'After the additions' };
+// maps: one per MONET world; each has layouts and an Original / After pair. Labels for the chooser come from the manifests.
+const WORLDS = { monet: { after: 'surgery-r6', fallback: 'MONET 19.3M + 7 collections' }, monet104: { after: 'surgery', fallback: 'MONET 103.6M + 9 collections' } };
+const parseName = n => {
+  const m = /^(monet|monet104)-(place|even|leaf)-(base|surgery-r6|surgery)$/.exec(n);
+  return m ? { world: m[1], layout: m[2], version: m[3] === 'base' ? 'base' : 'after' } : null;
+};
+const nameOf = (world, layout, version) => `${world}-${layout}-${version === 'base' ? 'base' : WORLDS[world].after}`;
+const shortTitle = (t, fb) => { const m = /^MONET ([\d.]+M)\b.*?(\d+) collections/.exec(t || ''); return m ? `MONET ${m[1]} + ${m[2]} collections` : fb; };
 const DEFAULTS = ['monet-leaf-surgery-r6', 'monet-place-surgery-r6', 'monet-place-base', 'monet-even-surgery-r6', 'monet-even-base', 'fixture', 'viewer-synth'];
 const OPEN_MAX = 91;           // a cell opens into its own pictures on the map up to this many; bigger ones open as a book
 
@@ -198,7 +204,7 @@ function frame(now) {
   const farFade = Math.min(1, Math.max(0, (Lf - (maxL + 0.4)) / 0.5));     // beyond the coarsest preview: flat colours
   // far range from tiles; cells by block from hexagons of ~2 px (fetch), cross-fading in over 2.5..3.5 px
   const cellA = Math.min(1, Math.max(0, w - 2.5)), farOn = w < 3.6 || G.missing > 0;
-  FAR.needFlags = state.mode === 2;
+  FAR.needFlags = state.mode === 1 || state.mode === 2;     // far-add: new-cluster and holds-arrivals flags
   let want = FAR.update(v, farOn) + G.update(v, w >= 2) + N.update(v, w);      // far tiles only while they are drawn
   if (PV && A <= maxL + 1) want += PV.update((t > 0.02 ? [A, A + 1] : [A]).filter(L => L >= 1 && L <= maxL), vis.slice().sort((a, b) => ((a.box[0] + a.box[2]) / 2 - v.cx) ** 2 + ((a.box[1] + a.box[3]) / 2 - v.cy) ** 2 - (((b.box[0] + b.box[2]) / 2 - v.cx) ** 2 + ((b.box[1] + b.box[3]) / 2 - v.cy) ** 2)));
   M.lastWant = want;
@@ -366,7 +372,7 @@ function sync() {
 }
 const jumpAt = new Map();
 function buildControls() {
-  $('title').textContent = B.manifest.title || (parseName(B.name) ? `MONET${parseName(B.name).version === 'base' ? '' : ' plus seven collections'}` : B.manifest.name);
+  $('title').textContent = B.manifest.title || (parseName(B.name)?.world === 'monet' ? `MONET${parseName(B.name).version === 'base' ? '' : ' plus seven collections'}` : B.manifest.name);
   $('g-show').hidden = !B.hasArrivals;
   const ul = $('colls'); ul.replaceChildren();
   for (const c of B.collections.filter(c => c.kind !== 'base')) {
@@ -390,20 +396,34 @@ function buildControls() {
   }
   sync();
 }
-const exists = async name => { try { return (await fetch(`${DATA_ROOT}${name}/manifest.json`, { method: 'HEAD' })).ok; } catch { return false; } };
+const exists = async name => { try { const r = await fetch(`${DATA_ROOT}${name}/manifest.json`, { method: 'HEAD' }); r.body?.cancel().catch(() => {}); return r.ok; } catch { return false; } };
 async function buildSwitches() {
-  const me = parseName(B.name);
-  for (const [id, field, labels] of [['version', 'version', VERSIONS], ['layout', 'layout', LAYOUTS]]) {
-    const g = $(`g-${id}`), seg = $(id); seg.replaceChildren();
-    if (!me) { g.hidden = true; continue; }
-    const opts = [];
-    for (const val of Object.keys(labels)) { const name = nameOf(field === 'layout' ? val : me.layout, field === 'version' ? val : me.version); if (name === B.name || await exists(name)) opts.push([val, name]); }
-    g.hidden = opts.length < 2;
-    for (const [val, name] of opts) {
-      const b = document.createElement('button'); b.textContent = labels[val]; b.classList.toggle('on', name === B.name);
-      b.onclick = () => { if (name !== B.name) return switchTo(name, field === 'layout').catch(e => { console.error('switch', e); toast('Could not open that map: ' + e.message); }); }; seg.append(b);
+  // every candidate bundle is checked at once (HEAD on its manifest); the three rows are then filled together
+  const me = parseName(B.name), nb = B;
+  for (const id of ['world', 'version', 'layout']) { $(`g-${id}`).hidden = true; $(id).replaceChildren(); }
+  if (!me) return;
+  const head = name => (name === B.name ? Promise.resolve(true) : exists(name));
+  const worlds = await Promise.all(Object.keys(WORLDS).map(async wd => {
+    if (wd === me.world) return [wd, B.name, shortTitle(B.manifest.title, WORLDS[wd].fallback)];
+    for (const lay of Object.keys(LAYOUTS)) {
+      const name = nameOf(wd, lay, me.version), r = await fetch(`${DATA_ROOT}${name}/manifest.json`).catch(() => null);
+      if (r?.ok) { const m = await r.json().catch(() => ({})); return [wd, name, shortTitle(m.title, WORLDS[wd].fallback)]; }
+      r?.body?.cancel().catch(() => {});
+    }
+    return null;
+  }));
+  const versions = await Promise.all(Object.keys(VERSIONS).map(async v => { const n = nameOf(me.world, me.layout, v); return (await head(n)) ? [v, n, VERSIONS[v]] : null; }));
+  const layouts = await Promise.all(Object.keys(LAYOUTS).map(async l => { const n = nameOf(me.world, l, me.version); return (await head(n)) ? [l, n, LAYOUTS[l]] : null; }));
+  if (B !== nb) return;
+  for (const [id, opts, mode] of [['world', worlds, 'world'], ['version', versions, 'version'], ['layout', layouts, 'layout']]) {
+    const list = opts.filter(Boolean), seg = $(id); $(`g-${id}`).hidden = list.length < 2;
+    for (const [, name, label] of list) {
+      const b = document.createElement('button'); b.textContent = label; b.classList.toggle('on', name === B.name);
+      b.onclick = () => { if (name !== B.name) return switchTo(name, mode === 'layout', mode === 'world').catch(e => { console.error('switch', e); toast('Could not open that map: ' + e.message); }); };
+      seg.append(b);
     }
   }
+  M.switchesReady = true;
 }
 
 // ---- loading ---------------------------------------------------------------------------------------------------------------
@@ -432,14 +452,15 @@ async function load(name) {
   G.onLoad = blk => { N.addBlock(blk); PV?.addBlock(blk); dirty = true; };
   G.onEvict = blk => { N.removeBlock(blk); PV?.removeBlock(blk); };
   if (state.previews) startPreviews();
-  buildControls(); buildSwitches(); buildLadder(); hudKey = ''; dirty = true;
+  buildControls(); M.switchesReady = false; buildSwitches().catch(e => console.error('switches', e)); buildLadder(); hudKey = ''; dirty = true;
 }
 let labelsBy = {};
 /** switch bundles; a layout switch keeps the cluster the view was centred on (coordinates differ), a version switch keeps x, y */
-async function switchTo(name, layout = false) {
-  const c = G.nearCell(cam.cx, cam.cy, 8), clId = c >= 0 ? B.cells.cluster[c] : null, keep = { ...cam }, wasW = hexW();
+async function switchTo(name, layout = false, world = false) {
+  const c = G.nearCell(cam.cx, cam.cy, 8), clId = c >= 0 ? B.cells.cluster[c] : (G.clusterAt(cam.cx, cam.cy) >= 0 ? G.clusterAt(cam.cx, cam.cy) : null), keep = { ...cam };
   await load(name);
-  if (layout && clId !== null && B.byId.get(clId)) { const t = fitBox(B.byId.get(clId).box, 1.4); Object.assign(cam, t); }
+  if (world) Object.assign(cam, homeView());        // another world: the whole map
+  else if (layout && clId !== null && B.byId.get(clId)) { const t = fitBox(B.byId.get(clId).box, 1.4); Object.assign(cam, t); }
   else Object.assign(cam, keep);
   clampCam(); changed();
 }

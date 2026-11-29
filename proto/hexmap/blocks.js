@@ -39,14 +39,17 @@ export function createBlocks(B, R, O, opts = {}) {
     const d = blk.decoded; blk.decoded = null; {
       blk.n = d.n; blk.orig = d.orig; blk.count = d.count; blk.cluster = d.cluster; blk.local = d.local; blk.qr = d.qr;
       blk.layers = new Int16Array(d.n * 2).fill(-1);
-      blk.set = R.hexSet({ pos: d.pos, col: d.col, info: d.info, qr: d.qr, layer: blk.layers }, d.n);
+      const t0 = performance.now();
+      blk.set = R.hexSet({ pos: d.pos, col: d.col, info: d.info, qr: d.qr, layer: blk.layers }, d.n); const t1 = performance.now();
       blk.lineC = R.lineSet(d.bc); blk.lineF = R.lineSet(d.bf);
       for (let i = 0; i < d.n; i++) {          // the sparse columns (indexed by cells.bin order) the rest of the page reads
         const o = d.orig[i], q = d.qr[i * 2], r = d.qr[i * 2 + 1];
         C.q[o] = q; C.r[o] = r; C.cluster[o] = d.cluster[i]; C.count[o] = d.count[i]; C.x[o] = SQ3 * (q + r / 2); C.y[o] = 1.5 * r; C.have[o] = 1;
       }
+      const t2 = performance.now();
       blk.state = 'ready'; held += d.n; K.stats.loaded++; blk.used = frame;
       K.onLoad(blk);
+      (K.prof ??= []).push([d.n, +(t1 - t0).toFixed(1), +(t2 - t1).toFixed(1), +(performance.now() - t2).toFixed(1)]);
     }
   }
   function evict(blk) {
