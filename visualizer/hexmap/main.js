@@ -272,16 +272,9 @@ function drawOverlay(v, w, vis) {
     if (z < l.z_min || ((!clu || baked4) && z >= l.z_max) || wA <= 0) continue;
     const a = wA * Math.min(1, l.z_min < -50 ? 1 : (z - l.z_min) / FADE, clu ? (baked4 ? Math.min(1, (l.z_max - z) / 0.12) : thumbA) : (l.z_max - z) / FADE); if (a < 0.03) continue;
     let x = sx(l.x), y = sy(l.y);
-    const inView = (px, py) => px >= vx0 && px <= vx1 && py >= vy0 && py <= vy1;
-    if (clu && !inView(x, y)) {     // anchor off screen: a baked alternative anchor that is on screen and reached, else slide
-      let alt = null; for (const [ax, ay, az] of l.anchors || []) if (z >= az && inView(sx(ax), sy(ay))) { alt = [sx(ax), sy(ay)]; break; }
-      const p = alt || slideLabel(l, vx0, vy0, vx1, vy1); if (!p) continue; [x, y] = p;
-    }
+    // drawn at the baked anchor only: the bake guarantees no two names overlap there; a name moved to stay on screen
+    // could land on another, so names whose anchor leaves the view simply leave with it
     if (x < -l.w || x > W + l.w || y < -40 || y > H + 40) continue;
-    if (clu) {      // never overhang the screen edge: nudge inside, but only while the box stays on its own land
-      const nx = Math.min(W - 6 - l.w / 2, Math.max(6 + l.w / 2, x));
-      if (nx !== x) { const mx = cam.cx + (nx - W / 2) / cam.k, my = cam.cy + (y - H / 2) / cam.k; if (G.clusterAt(mx, my) === l.id) x = nx; else continue; }
-    }
     nNames++;
     const fam = l.kind === 'family', lh = fam ? 19 : 16, y0 = y - (l.lines.length - 1) * lh / 2;
     if (fam) {
@@ -293,7 +286,8 @@ function drawOverlay(v, w, vis) {
     ctx.font = `${weak ? 'italic ' : ''}600 13px system-ui, sans-serif`;
     if (busy) { ctx.fillStyle = `rgba(16,18,20,${0.78 * a})`; roundRect(x - l.w / 2, y - l.h / 2, l.w, l.h, 5); ctx.fill(); }
     const fill = (B.hasArrivals && state.mode && c?.state === 'new') ? `rgba(240,194,90,${a})` : `rgba(244,240,230,${a * (weak ? 0.88 : 1)})`;
-    l.lines.forEach((t, i) => { if (!busy) { ctx.lineWidth = 3.5; ctx.strokeStyle = `rgba(10,14,17,${0.85 * a})`; ctx.strokeText(t, x, y0 + i * lh); } ctx.fillStyle = fill; ctx.fillText(t, x, y0 + i * lh); });
+    l.lines.forEach((t, i) => { if (!busy) { ctx.lineWidth = 4.5; ctx.strokeStyle = `rgba(8,11,14,${0.92 * a})`;      // strong halo: names may overhang water and other land
+      ctx.strokeText(t, x, y0 + i * lh); } ctx.fillStyle = fill; ctx.fillText(t, x, y0 + i * lh); });
   }
   M.namesShown = nNames;
   // family outlines (switch): baked locate index closed and smoothed per family, from the families rung through regions
@@ -329,24 +323,6 @@ function drawOverlay(v, w, vis) {
 function cellLine(c) {
   const n = B.cells.count[c];
   return `${fmt(n)} picture${n === 1 ? '' : 's'} · ${n <= OPEN_MAX ? 'click to open, or zoom in' : 'click to open the book'}`;
-}
-/** a screen point inside the visible part of label l's territory, box kept on screen and on its own land; null if none */
-function slideLabel(l, x0, y0, x1, y1) {
-  const c = B.byId.get(l.id); if (!c?.box) return null;
-  const bx0 = Math.max(x0 + l.w / 2, sx(c.box[0]) + l.w / 2), bx1 = Math.min(x1 - l.w / 2, sx(c.box[2]) - l.w / 2);
-  const by0 = Math.max(y0 + l.h / 2, sy(c.box[1]) + l.h / 2), by1 = Math.min(y1 - l.h / 2, sy(c.box[3]) - l.h / 2);
-  if (bx0 > bx1 || by0 > by1) return null;
-  const ax = sx(l.x), ay = sy(l.y), tx = Math.min(bx1, Math.max(bx0, ax)), ty = Math.min(by1, Math.max(by0, ay));
-  const onLand = (px, py) => { const mx = cam.cx + (px - W / 2) / cam.k, my = cam.cy + (py - H / 2) / cam.k, hw = l.w / 2 / cam.k * 0.8;
-    return [[0, 0], [-hw, 0], [hw, 0]].every(([dx]) => G.clusterAt(mx + dx, my) === l.id); };
-  // the clamped point, else the nearest point on a small grid over the visible box that is on its land
-  if (onLand(tx, ty)) return [tx, ty];
-  let best = null, bd = Infinity;
-  for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) {
-    const px = bx0 + (bx1 - bx0) * i / 8, py = by0 + (by1 - by0) * j / 8; if (!onLand(px, py)) continue;
-    const d = (px - tx) ** 2 + (py - ty) ** 2; if (d < bd) { bd = d; best = [px, py]; }
-  }
-  return best;
 }
 function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
 
