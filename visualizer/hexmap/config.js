@@ -9,8 +9,8 @@ export default {
   /** the two-way map toggle: bundles sharing one frame (same view kept when switching); [] hides the toggle.
    *  A label may be omitted: it is then taken from the bundles' manifest titles. */
   toggle: [
-    { bundle: 'monet104-base' },
-    { bundle: 'monet104-plus8' },
+    { bundle: 'monet104-base', label: 'MONET 103.6M' },
+    { bundle: 'monet104-plus8', label: 'plus 8 collections' },
   ],
   /** [from, to] prefixes applied to every URL a manifest names (thumbnail stores, info files); first match wins */
   rewrite: [],
