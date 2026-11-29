@@ -1,4 +1,4 @@
-"""Text tiles builder (format `texttiles-1`, described in proto/text-lab/pack/README.md).
+"""Text tiles builder (format `texttiles-1`, described in experiments/text-lab/pack/README.md).
 
     python pipeline/textpack/build.py --dataset openalex  --hierarchy <dir> --out <dir> [--tops 3,17,40 | --all] [--names names.json]
     python pipeline/textpack/build.py --dataset wikipedia --hierarchy <dir> --out <dir> --all

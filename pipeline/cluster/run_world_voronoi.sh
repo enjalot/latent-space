@@ -8,10 +8,10 @@ OMP_NUM_THREADS=2 step $PY -u sheets.py $A
 OMP_NUM_THREADS=4 step $PY -u layout.py $A --fills 0.08
 HUNT_REFINE_EPOCHS=200 HUNT_GLOBAL_COORDS=$W/work/layer/k65536/mean-old.coords3d.f32.npy step $PY -u interior.py $A --world $W/$B --workers 6 --coords refine --tag=-refine-e200
 OMP_NUM_THREADS=4 step $PY -u bundle.py $A --world $W/$B --layout umap-relaxed --interiors-tag=-refine-e200 --method "Map-aligned (Voronoi) cut: k-means on the images' positions in the 3D map, balanced; interiors = global positions refined by a 200-epoch UMAP per cluster"
-cd ../../proto/cluster
+cd ../world3d
 step $PY -u build_aux.py $B; step $PY -u build_map.py $B; step $PY -u build_shapes.py $B; step $PY -u build_faces.py $B; step $PY -u build_hull.py $B; step $PY -u build_faces2.py bl $B; step $PY -u build_members.py $B
 chmod -R a+rX $W/$B $W/proto-aux
-cd ../../pipeline/naming
+cd ../naming
 step $PY bundle_labels.py $B
 step $PY sample.py --labels /data2/hunt-lab/naming/labels/$B.i32.npy --run bl-$B
 step $PY caption.py --run bl-$B --model anthropic/claude-haiku-5.5 --tag anthropic_claude-haiku-5.5

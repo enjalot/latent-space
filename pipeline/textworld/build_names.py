@@ -6,7 +6,7 @@
            { top: [[name, long, terms]], sub: [[name, long, terms]] }   (terms: up to 3 key terms, one string)
        /data2/hunt-lab/text/proto/names/world-<dataset>-v1.pack.json      for `pipeline/textpack/build.py --names`:
            { top: [...], sub: [...], fine: [name per CELL of the tiles] }
-Run: /data2/hunt-lab/cluster/venv/bin/python proto/text-proto/build_names.py"""
+Run: /data2/hunt-lab/cluster/venv/bin/python pipeline/textworld/build_names.py"""
 import json, gzip, os
 import numpy as np
 OUT = '/data2/hunt-lab/text/proto/names/'

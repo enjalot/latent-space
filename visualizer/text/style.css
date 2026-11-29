@@ -127,7 +127,7 @@ body.touch #exit kbd { display: none; }
   body.touch #help { left: 124px; bottom: 30px; max-width: 58vw; font-size: 12px; }
 }
 
-/* ---- cluster prototype additions (everything above is proto/grid/style.css, kept identical on purpose) ---- */
+/* ---- cluster prototype additions (everything above is experiments/grid/style.css, kept identical on purpose) ---- */
 #bundles { position: fixed; left: 50%; top: 10px; transform: translateX(-50%); display: flex; z-index: 5; border: 1px solid var(--line); border-radius: 999px; background: #1a1420cc; backdrop-filter: blur(4px); overflow: hidden; }
 #bundles button { border: 0; background: none; padding: 8px 14px; color: var(--dim); cursor: pointer; white-space: nowrap; }
 #bundles button + button { border-left: 1px solid var(--line); }

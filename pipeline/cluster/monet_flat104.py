@@ -28,7 +28,7 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE)); sys.path.insert(0, str(HERE.parents[1] / 'proto' / 'cluster')); sys.path.insert(0, '/home/enjalot/code/latent-basemap')
+sys.path.insert(0, str(HERE)); sys.path.insert(0, str(HERE.parents[1] / 'pipeline' / 'world3d')); sys.path.insert(0, '/home/enjalot/code/latent-basemap')
 
 N = Path('/data2/latent-basemap-research/ruler-20261109/n/monet-104m'); ROOT = Path('/data2/hunt-lab/cluster'); AUX = ROOT / 'proto-aux'
 OUT = ROOT / 'work' / 'e3w104'; OUT.mkdir(parents=True, exist_ok=True)
@@ -231,7 +231,7 @@ def aux():
         total += n; missing += int((ln[p] == 0).sum())
     log('refs', total, 'images;', missing, 'without a thumbnail', round(time.monotonic() - t), 's')
     r = A.shapes(NAME); log('shapes', r, round(time.monotonic() - t), 's')
-    r = subprocess.run([sys.executable, str(HERE.parents[1] / 'proto' / 'cluster' / 'build_hull.py'), NAME], capture_output=True, text=True); print(r.stdout[-1500:], r.stderr[-1500:]); assert r.returncode == 0
+    r = subprocess.run([sys.executable, str(HERE.parents[1] / 'pipeline' / 'world3d' / 'build_hull.py'), NAME], capture_output=True, text=True); print(r.stdout[-1500:], r.stderr[-1500:]); assert r.returncode == 0
     import gzip                                   # the page prefers a .gz copy of its startup files (tiles.js fetchGz); names.json.gz is written by the names publish
     for f in (W / 'top.json', AUX / 'shapes' / NAME / 'shapes.bin', AUX / 'shapes' / NAME / 'wrap2.bin', AUX / 'names' / NAME / 'names.json'):
         Path(str(f) + '.gz').write_bytes(gzip.compress(f.read_bytes(), 6))

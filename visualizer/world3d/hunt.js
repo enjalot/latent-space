@@ -1,4 +1,4 @@
-/** hunt: the tiny two-level hot/cold test (same shape as proto/grid/hunt.js, same twelve target images).
+/** hunt: the tiny two-level hot/cold test (same shape as experiments/grid/hunt.js, same twelve target images).
  *  One target image; the ember (wand tip) and a one-word cue say how warm you are — toward the target's cluster
  *  while outside, toward its place in the cluster's map once inside it, and "not in here" (with the kin window
  *  nearest the target's direction glowing) inside any other cluster. Aiming at a cluster or a picture probes it.

@@ -1,6 +1,6 @@
 /** textlayer: ALL in-world text of the text-world prototype goes through this one small interface, so the renderer
- *  behind it can be swapped in one place. Today it is the render track's library (proto/text-lab/render/lib, linked here
- *  as ./textlib): a pre-baked distance-field font atlas, one instanced draw for every glyph, one for every plate.
+ *  behind it can be swapped in one place. Today it is the render track's library (./textlib, kept in this folder since
+ *  2026-11-29; the render lab pages link to it): a pre-baked distance-field font atlas, one instanced draw for every glyph, one for every plate.
  *
  *    const assets = await loadTextAssets();                 // { font, icons }: the typeface and a set of icons, once per page
  *    const icons = await loadIconSet(url, 'topic');         // another icon set: { font, glyphOf(key) } (see below)
@@ -29,7 +29,7 @@ export function loadTextAssets() {
     .then(([font, f]) => { const keys = [...f.glyphs.keys()].filter(cp => f.glyphs.get(cp).ink).sort((a, b) => a - b);
       return { font, icons: { font: f, name: 'placeholder symbols', placeholder: true, glyphOf: key => f.glyphs.get(keys[((key % keys.length) + keys.length) % keys.length]) } }; });
 }
-/** An icon atlas whose JSON also carries a table { key: icon index } under `table` (proto/text-proto/build_icons.py):
+/** An icon atlas whose JSON also carries a table { key: icon index } under `table` (pipeline/textworld/build_icons.py):
  *  glyphOf(key) is that icon, or null when the key has none. */
 const iconSets = new Map();
 export function loadIconSet(url, table) {

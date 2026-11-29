@@ -237,7 +237,7 @@ ATLASES = [  # name, policy, n, block_px, faces, ktx2
 ]
 
 
-# Face frames, shared with proto/shared/containers.js: for each face (+x,-x,+y,-y,+z,-z) the unit vectors
+# Face frames, shared with visualizer/world3d/shared/containers.js: for each face (+x,-x,+y,-y,+z,-z) the unit vectors
 # that run right and down across the face as seen from outside. Mosaic cell (col,row) sits at right/down.
 FACE_FRAMES = [((0, 0, -1), (0, -1, 0)), ((0, 0, 1), (0, -1, 0)), ((1, 0, 0), (0, 0, 1)),
                ((1, 0, 0), (0, 0, -1)), ((1, 0, 0), (0, -1, 0)), ((-1, 0, 0), (0, -1, 0))]

@@ -8,7 +8,7 @@ from multiprocessing import get_context
 from pathlib import Path
 import numpy as np
 
-HERE = Path(__file__).resolve().parent; sys.path.insert(0, str(HERE.parents[1] / 'proto' / 'cluster'))
+HERE = Path(__file__).resolve().parent; sys.path.insert(0, str(HERE.parents[1] / 'pipeline' / 'world3d'))
 import build_monet_aux as ba  # noqa: E402
 
 E3W = Path('/data2/hunt-lab/cluster/work/e3w'); WORLDS = {'skel': 'world-monet-v1-e3skel', 'dbal': 'world-monet-v1-e3dbal'}
@@ -32,6 +32,6 @@ if __name__ == '__main__':
     with get_context('fork').Pool(WORKERS) as pool:
         res = list(pool.imap_unordered(ba.one, worlds))
     (E3W / w / 'aux.json').write_text(json.dumps(res, indent=1))
-    r = subprocess.run([sys.executable, str(HERE.parents[1] / 'proto' / 'cluster' / 'build_hull.py'), *worlds, '--quiet'], capture_output=True, text=True)
+    r = subprocess.run([sys.executable, str(HERE.parents[1] / 'pipeline' / 'world3d' / 'build_hull.py'), *worlds, '--quiet'], capture_output=True, text=True)
     print(r.stdout[-2000:], r.stderr[-2000:]); assert r.returncode == 0
     nothumb = sum(x['refs']['no_thumbnail'] for x in res); print(time.strftime('%H:%M:%S'), NAME, 'aux done', len(worlds), 'worlds', 'images without a thumbnail', nothumb, round(time.monotonic() - t), 's', flush=True)

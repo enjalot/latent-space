@@ -3,7 +3,7 @@
 An atlas is a uniform grid of square *blocks* (block_px). A block is one mosaic: n x n
 thumbnails of cell_px = block_px // n. A container owns `faces` consecutive blocks
 (1 = same mosaic on every face, 6 = +x,-x,+y,-y,+z,-z). Block b sits at column b % cols,
-row b // cols, origin top-left. The JS loader (proto/shared/thumb-atlas.js) turns a
+row b // cols, origin top-left. The JS loader (visualizer/world3d/shared/thumb-atlas.js) turns a
 container index into UV rects from {width,height,blockPx,cols,faces} alone.
 
 Library:  build_atlas(reader, containers, out_stem, n=4, block_px=256, faces=1)

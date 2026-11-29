@@ -7,7 +7,7 @@
   uv run --with boto3 deploy/r2.py check                     # public range + CORS probes on a sample of objects
 
 Worlds default to the ones on the prototype's list. Keys mirror what the LAN server serves under /hunt-lab/data/, below
-hunt/<release>/, so the site only needs a different base (proto/cluster/config.js). MONET thumbnails are not sent: the worlds read the
+hunt/<release>/, so the site only needs a different base (visualizer/world3d/config.js). MONET thumbnails are not sent: the worlds read the
 128 px store latent-craft already keeps in the bucket. Nothing is overwritten or deleted: an object that exists with a
 different size stops the run. Credentials: ~/.config/latent-craft/r2.json (mode 600), the bucket-only publisher key.
 """

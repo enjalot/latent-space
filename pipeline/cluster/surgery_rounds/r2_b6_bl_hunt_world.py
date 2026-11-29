@@ -45,7 +45,7 @@ from scipy.spatial.distance import cdist
 sys.path.insert(0, '/home/enjalot/code/latent-basemap')
 sys.path.insert(0, str(Path(__file__).resolve().parents[1])); sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'naming'))
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'proto' / 'cluster'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'pipeline' / 'world3d'))
 
 ROOT = Path('/data2/hunt-lab/cluster')
 AUX = ROOT / 'proto-aux'

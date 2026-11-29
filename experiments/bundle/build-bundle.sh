@@ -9,7 +9,7 @@ HERE=$(cd "$(dirname "$0")" && pwd); B=/data2/hunt-lab/bundle; W=world-monet-v1-
 source ~/.nvm/nvm.sh >/dev/null
 export ELECTRON_CACHE=/data2/cache/electron electron_config_cache=/data2/cache/electron npm_config_cache=/data2/cache/npm
 # 1. the renderer, as deployed for the desktop tier
-bash "$HERE/../cluster/deploy-tiles.sh" desktop $W
+bash "$HERE/../../visualizer/world3d/deploy-tiles.sh" desktop $W
 # 2. the site tree the hunt:// scheme serves
 S=$B/site; rm -rf "$S"; mkdir -p "$S/hunt-lab/data/cluster/proto-aux"
 cp -r ~/.agent/hunt-lab/tiles-proto-desktop "$S/hunt-lab/tiles-proto-desktop"

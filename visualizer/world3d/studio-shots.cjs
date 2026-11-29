@@ -1,4 +1,4 @@
-// Scripted flights on studio (real GPU). node hunt-shots.cjs jobs.json outdir   -- same job format as proto/cluster/shots.mjs
+// Scripted flights on studio (real GPU). node hunt-shots.cjs jobs.json outdir   -- same job format as visualizer/world3d/shots.mjs
 const { chromium } = require('playwright-core'); const fs = require('fs');
 (async () => {
   const jobs = JSON.parse(fs.readFileSync(process.argv[2], 'utf8')), out = process.argv[3]; fs.mkdirSync(out, { recursive: true });

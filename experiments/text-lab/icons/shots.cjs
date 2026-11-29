@@ -1,5 +1,5 @@
 // Screenshots of the icons gallery in headless Chromium (software GL). Reads the page from the LAN static server.
-//   source ~/.nvm/nvm.sh && NODE_PATH=/data2/hunt-lab/text/icons/node/node_modules node proto/text-lab/icons/shots.cjs [out dir]
+//   source ~/.nvm/nvm.sh && NODE_PATH=/data2/hunt-lab/text/icons/node/node_modules node experiments/text-lab/icons/shots.cjs [out dir]
 const { chromium } = require('playwright-core');
 const fs = require('fs'), path = require('path'), os = require('os');
 const OUT = process.argv[2] || '/data2/hunt-lab/text/icons/screenshots';

@@ -1,6 +1,6 @@
 /** textsource: every title and passage the prototype shows, behind one small interface, so where text comes from can
- *  change in one place. Today: the pack track's text tiles (proto/text-lab/pack/texttiles.js, linked here as
- *  ./texttiles.js), one ranged request per player action. The tiles are the pack track's builder run again with the
+ *  change in one place. Today: the pack track's text tiles (./texttiles.js, kept in this folder since 2026-11-29;
+ *  the pack lab page links to it), one ranged request per player action. The tiles are the pack track's builder run again with the
  *  naming track's names (jobs/tiles.sh): /data2/hunt-lab/text/proto/tiles/<world>/.
  *    cells(cluster)             entering a cluster: every cell's name, icon id and up to 3 preview lines
  *    titles(cluster, leaf)      aiming at / opening a cell: its full list

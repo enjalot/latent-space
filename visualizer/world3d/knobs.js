@@ -1,4 +1,4 @@
-/** knobs: the design-knobs panel and its state (same mechanics as proto/grid/knobs.js so the two prototypes feel
+/** knobs: the design-knobs panel and its state (same mechanics as experiments/grid/knobs.js so the two prototypes feel
  *  alike). State lives in the URL hash (only values that differ from the defaults), so a setting can be shared
  *  as a link. Does not own what a knob does: main.js subscribes. */
 import { BUNDLES } from './world.js';

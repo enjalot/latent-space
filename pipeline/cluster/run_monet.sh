@@ -9,5 +9,5 @@ step $PY pipeline/cluster/monet_world.py v0 --workers 12
 until [ -e $M/leaves-16.json ] && [ -e $M/leaves-18.json ]; do sleep 30; done
 step $PY pipeline/cluster/monet_world.py v1 16 --workers 12
 step $PY pipeline/cluster/monet_world.py v1 18 --workers 12
-for w in world-monet-v0 world-monet-v1-leaf16 world-monet-v1-leaf18; do AUX_WORKERS=8 step $PY proto/cluster/build_monet_aux.py $w; done
+for w in world-monet-v0 world-monet-v1-leaf16 world-monet-v1-leaf18; do AUX_WORKERS=8 step $PY pipeline/world3d/build_monet_aux.py $w; done
 echo "=== $(date -u +%H:%M:%S) MONET worlds done"

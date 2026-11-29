@@ -1,6 +1,6 @@
 /** Track GRID prototype: a coarse grid of image-filled blocks; shrink into one and arrive in its own finer map.
  *  This file is the whole journey in one place: top level → aim → enter (shared transition) → room → leaf → exit.
- *  Rendering primitives come from proto/shared (not edited here); data from world.js; the room from room.js. */
+ *  Rendering primitives come from visualizer/world3d/shared (not edited here); data from world.js; the room from room.js. */
 import * as THREE from 'three';
 import { createStage, NIGHT } from 'shared/stage.js';
 import { createContainers } from 'shared/containers.js';
@@ -306,7 +306,7 @@ stage.start();
 // two frames so the atlas is uploaded and drawn, then count what the top level cost and lift the curtain
 requestAnimationFrame(() => requestAnimationFrame(() => { net.top = bytesNow(); net.marks.top = net.top; $('loading').classList.add('gone'); }));
 
-// ---- handles for scripted flights / measurements (proto/grid/shots.mjs) ---------------------------------------------
+// ---- handles for scripted flights / measurements (experiments/grid/shots.mjs) ---------------------------------------------
 window.proto = {
   stage, state, knobs, world, net, fly, hunt, sheet, get transition() { return transition; }, get room() { return room; }, get containers() { return containers; }, get fps() { return fps; }, get idle() { return !transition && !glide; },
   /** Enter block `id` from the side facing the camera. */

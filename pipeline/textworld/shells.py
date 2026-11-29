@@ -1,5 +1,5 @@
-"""Shells for a text world: runs proto/cluster/build_shapes.py and build_hull.py UNCHANGED against the text-worlds root
-(their source is read and executed with ROOT pointing at /data2/hunt-lab/text/worlds, so nothing under proto/cluster or
+"""Shells for a text world: runs pipeline/world3d/build_shapes.py and build_hull.py UNCHANGED against the text-worlds root
+(their source is read and executed with ROOT pointing at /data2/hunt-lab/text/worlds, so nothing under pipeline/world3d or
 /data2/hunt-lab/cluster is touched). Output: /data2/hunt-lab/text/worlds/proto-aux/shapes/<bundle>/ (shapes, wrap, hull, wrap2),
 then gzip copies beside the files the prototype fetches through fetchGz.
 
@@ -8,7 +8,7 @@ then gzip copies beside the files the prototype fetches through fetchGz.
 import gzip, sys
 from pathlib import Path
 
-PROTO = Path(__file__).resolve().parents[2] / 'proto' / 'cluster'; ROOT = '/data2/hunt-lab/text/worlds'
+PROTO = Path(__file__).resolve().parents[2] / 'pipeline' / 'world3d'; ROOT = '/data2/hunt-lab/text/worlds'
 for script in ('build_shapes.py', 'build_hull.py'):
     src = (PROTO / script).read_text(); old = "ROOT = Path('/data2/hunt-lab/cluster')"; assert src.count(old) == 1, script
     exec(compile(src.replace(old, f"ROOT = Path('{ROOT}')"), str(PROTO / script), 'exec'), {'__name__': '__main__'})

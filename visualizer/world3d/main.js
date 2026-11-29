@@ -1,7 +1,7 @@
 /** Track CLUSTER prototype: 100–330 clusters as picture-covered cells, all there from the first frame; shrink
  *  into one and arrive in its own map. This file is the whole journey in one place:
- *  top level → aim → enter (shared transition) → cell → leaf → exit. Laid out like proto/grid/main.js on purpose.
- *  Rendering primitives come from proto/shared (not edited here); data from world.js; the top level from top.js;
+ *  top level → aim → enter (shared transition) → cell → leaf → exit. Laid out like experiments/grid/main.js on purpose.
+ *  Rendering primitives come from visualizer/world3d/shared (not edited here); data from world.js; the top level from top.js;
  *  a cluster's inside from cell.js. */
 import * as THREE from 'three';
 import { createStage } from 'shared/stage.js';
@@ -910,7 +910,7 @@ setInterval(() => {
 }, 150);
 requestAnimationFrame(() => requestAnimationFrame(() => { mark('first frame'); progress.set(0.55, 'clusters'); net.top = bytesNow(); net.topData = net.data; net.marks.top = net.topData; $('loading').classList.add('gone'); }));
 
-// ---- handles for scripted flights / measurements (proto/cluster/shots.mjs) ---------------------------------------------
+// ---- handles for scripted flights / measurements (visualizer/world3d/shots.mjs) ---------------------------------------------
 window.proto = {
   stage, state, knobs, get world() { return world; }, net, fly, hunt, sheet, get top() { return top; }, switchWorld, descend, ascend, goMonet, approachCluster, get transition() { return transition; }, get cell() { return cell; }, get fps() { return fps; }, get hover() { return hover; },
   /** level 2: is every sub-container wholly inside the room (centre and six points on its bound), and are you? */

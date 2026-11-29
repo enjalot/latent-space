@@ -103,7 +103,7 @@ def main(cutname, dst):
 def sidecars(dst, row_c, L2, P):
     """build_monet_aux's top-level shells, faces and map hulls for this cut (its world_points knows only the l1 / l2 labels,
     so it is given this cut's points), and faces + hulls for every sub-world (sub-world shells were copied above)."""
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'proto' / 'cluster')); import build_monet_aux as ba
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'pipeline' / 'world3d')); import build_monet_aux as ba
     top = json.loads((ROOT / dst / 'top.json').read_text()); Pd = P.astype(np.float64)
     def wp(world, t):
         if world == dst:

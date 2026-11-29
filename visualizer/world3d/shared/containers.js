@@ -476,7 +476,7 @@ void main(){
   float cells = uCells * uCells, sub = mod(vSub, cells), row = floor((sub + .5) / uCells); vec2 ij = vec2(sub - row * uCells, row);
   vec2 uv = vec2(vUv.x, 1. - vUv.y); float lod;
   #ifdef TILES
-  // tiles (proto/cluster/tiles.js). Far away, a face is one flat colour: the mean colour of the picture it will show
+  // tiles (visualizer/world3d/tiles.js). Far away, a face is one flat colour: the mean colour of the picture it will show
   // (uCol: one texel per picture, laid out like the mid atlas). As the picture grows past a few pixels on screen, and once
   // its page has arrived, the colour gives way to the picture itself. Without a colour ring: the far ring's one picture.
   float fl; vec3 farc = farBlock(vTile, uv * .96 + .02, dFdx(uv), dFdy(uv), fl).rgb;

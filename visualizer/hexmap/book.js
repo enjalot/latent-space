@@ -1,7 +1,7 @@
 /** book: a cell opened as a sheet of its pictures you scroll through (lazy: cards are made as you scroll, thumbnails
  *  fetched as cards come into view), with previous / next cell so you can leaf through a territory, and one picture
  *  at a time, large. Back closes the large picture, then the book (each adds a history entry), as do Esc, × and a tap
- *  outside. Feel copied from proto/cluster/sheet.js. */
+ *  outside. Feel copied from visualizer/world3d/sheet.js. */
 
 export function createBook({ root, getB, describe, onStep, onClose, getLit = () => null }) {
   let open = null, ours = 0, depth = 0;

@@ -1,11 +1,11 @@
 // The prototype's spaced layout for a text world, computed once here instead of in the page.
 //   node layout.mjs <bundle>      (source ~/.nvm/nvm.sh first)
-// Imports proto/cluster/spacing.js unchanged and builds the items exactly as proto/cluster/top.js itemOf does for
+// Imports visualizer/world3d/spacing.js unchanged and builds the items exactly as visualizer/world3d/top.js itemOf does for
 // shape = wrap, sizing = population, size = 1, spread = 260, layout = spaced (start from the map places), then
 // spaceItems(mode cartogram, gap 1.3, expand 1). Writes top.json `tilesLayout` (the key top.js reads) and top.json.gz.
 import fs from 'node:fs'; import zlib from 'node:zlib'; import path from 'node:path'; import { fileURLToPath, pathToFileURL } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url)), ROOT = '/data2/hunt-lab/text/worlds', bundle = process.argv[2];
-const { spaceItems } = await import(pathToFileURL(path.join(here, '../../proto/cluster/spacing.js')).href);
+const { spaceItems } = await import(pathToFileURL(path.join(here, '../../visualizer/world3d/spacing.js')).href);
 const topPath = `${ROOT}/${bundle}/top.json`, top = JSON.parse(fs.readFileSync(topPath)), aux = `${ROOT}/proto-aux/`;
 const hulls = JSON.parse(fs.readFileSync(`${aux}map/${bundle}/hulls.json`)).hulls, j2 = JSON.parse(fs.readFileSync(`${aux}shapes/${bundle}/wrap2.json`)), w2 = new Uint8Array(fs.readFileSync(`${aux}shapes/${bundle}/wrap2.bin`));
 const cut = r => w2.subarray(r.off * 4, (r.off + r.n) * 4);
@@ -24,6 +24,6 @@ const t0 = Date.now(), stats = spaceItems(items, { mode: 'cartogram', gap: 1.3, 
 const edges = items.map(it => 2 * it.size / it.vox.g).sort((a, b) => a - b);
 top.tilesLayout = { layout: 'spaced', spacer: 'cartogram', gap: 1.3, expand: 1, spread: S, size, sizing: 'population', shape: 'wrap', stats: { ...stats, ms }, world: bundle,
   positions: items.map(it => it.position.map(v => +v.toFixed(4))), cubeEdge: { min: +edges[0].toFixed(3), median: +edges[edges.length >> 1].toFixed(3), max: +edges[edges.length - 1].toFixed(3) },
-  note: `computed ${new Date().toISOString().slice(0, 10)} in node by pipeline/textworld/layout.mjs with proto/cluster/spacing.js (not in a browser)` };
+  note: `computed ${new Date().toISOString().slice(0, 10)} in node by pipeline/textworld/layout.mjs with visualizer/world3d/spacing.js (not in a browser)` };
 const b = Buffer.from(JSON.stringify(top)); fs.writeFileSync(topPath, b); fs.writeFileSync(topPath + '.gz', zlib.gzipSync(b, { level: 6 }));
 console.log(JSON.stringify({ bundle, items: items.length, ms, stats, cubeEdge: top.tilesLayout.cubeEdge, topJson: b.length }));

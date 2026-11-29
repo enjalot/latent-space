@@ -7,7 +7,7 @@ small atlas in the render library's font-atlas format, so textlayer.js can draw 
 
 A topic whose pick is not in the atlas takes its first alternate that is; else it has no icon (the page falls back).
 The png is RGBA: RGB as baked, alpha = the median of the three (stands in for the true-distance channel the library's
-halo reads). Run: /data2/hunt-lab/cluster/venv/bin/python proto/text-proto/build_icons.py"""
+halo reads). Run: /data2/hunt-lab/cluster/venv/bin/python pipeline/textworld/build_icons.py"""
 import json, os
 import numpy as np
 from PIL import Image

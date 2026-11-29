@@ -1,4 +1,4 @@
-/** shared-fixes: local workarounds for two shader problems in proto/shared (which this prototype must not edit).
+/** shared-fixes: local workarounds for two shader problems in visualizer/world3d/shared (which this prototype must not edit).
  *  Both are written up in SHARED-NOTES.md with the one-line fix for the shared files. Delete this file when
  *  the shared shaders are fixed.
  *

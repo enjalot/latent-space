@@ -5,7 +5,7 @@
 // Env: DIST (built site), OUT (screenshots), WORLDS (comma list). Prints one JSON line per world; exits 1 on any failed request or page error.
 import { createRequire } from 'node:module';
 import { readdirSync, readFileSync, existsSync, mkdirSync } from 'node:fs';
-const require = createRequire('/home/enjalot/code/latent-basemap/web/');      // playwright-core borrowed, as proto/cluster/shots.mjs does
+const require = createRequire('/home/enjalot/code/latent-basemap/web/');      // playwright-core borrowed, as visualizer/world3d/shots.mjs does
 const { chromium } = require('playwright-core');
 const cache = `${process.env.HOME}/.cache/ms-playwright`, dir = readdirSync(cache).filter(d => d.startsWith('chromium_headless_shell')).sort().pop();
 const DIST = process.env.DIST || '/data2/hunt-lab/pages-dist', OUT = process.env.OUT || '/data2/hunt-lab/deploy/check', live = process.argv.includes('--live');

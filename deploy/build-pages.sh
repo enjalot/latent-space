@@ -2,7 +2,7 @@
 # Build the public static site (GitHub Pages): the cluster prototype with its data read from the R2 release.
 #   deploy/build-pages.sh                       # -> /data2/hunt-lab/pages-dist
 #   RELEASE=20261127a deploy/build-pages.sh     # which R2 release prefix the site reads (hunt/<RELEASE>/)
-# Same snapshot as proto/cluster/deploy.sh (no build step, scripts in a per-build folder so browsers never mix
+# Same snapshot as visualizer/world3d/deploy.sh (no build step, scripts in a per-build folder so browsers never mix
 # versions), plus a config.js that points at R2 and turns the LAN-only search service off.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -16,8 +16,8 @@ PAGES=${PAGES:-index.html}                     # space-separated; story.html sha
 
 rm -rf "$OUT"; mkdir -p "$OUT"
 rsync -aL --exclude '*.mjs' --exclude '*.cjs' --exclude '*.py' --exclude '*.sh' --exclude '*.md' --exclude '*.html' \
-  --exclude __pycache__ --exclude node_modules --exclude measurements.json --exclude surgery-view proto/cluster/ "$OUT/"
-for p in $PAGES; do cp "proto/cluster/$p" "$OUT/"; done
+  --exclude __pycache__ --exclude node_modules --exclude measurements.json --exclude surgery-view visualizer/world3d/ "$OUT/"
+for p in $PAGES; do cp "visualizer/world3d/$p" "$OUT/"; done
 cat > "$OUT/config.js" <<JS
 /** Public build ($(git rev-parse --short HEAD), release $RELEASE): data on R2, no search service. Written by deploy/build-pages.sh. */
 export const DATA = '$DATA';

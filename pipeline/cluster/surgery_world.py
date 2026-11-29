@@ -9,7 +9,7 @@ Stages (run in this order by `--stage all`; each can be run alone once the ones 
   joined   arriving images that the update placed in rooms the map already had are added to those rooms
   top      top.json (base clusters with their new counts, then the new rooms), names, surface atlases, placeholder hulls
   aux      voxel shapes and shrink-wrap shells for every cluster, gzip copies of the startup files, experiment groups
-  tiles    picture tiles for both budgets (proto/cluster/build_tiles.py)
+  tiles    picture tiles for both budgets (pipeline/world3d/build_tiles.py)
   compare  against another world built from the same state: positions, room membership, names
 
 It replaces the per-round builders r2_b6_* .. r6_outskirts_hunt_world.py (kept for the record; see README-surgery.md).
@@ -45,7 +45,7 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, '/home/enjalot/code/latent-basemap'); sys.path.insert(0, str(HERE)); sys.path.insert(0, str(HERE.parents[1] / 'proto' / 'cluster'))
+sys.path.insert(0, '/home/enjalot/code/latent-basemap'); sys.path.insert(0, str(HERE)); sys.path.insert(0, str(HERE.parents[1] / 'pipeline' / 'world3d'))
 from surgery_datasets import DS_CONFIG, SURGERY_DATA, local_metadata_name  # noqa: E402
 
 ROOT = Path('/data2/hunt-lab/cluster'); AUX = ROOT / 'proto-aux'; T0 = SURGERY_DATA / 't0_monet19m'; E3 = ROOT / 'work' / 'e3w' / 'dbal'
@@ -351,7 +351,7 @@ def top(R: Run):
 # ---------------------------------------------------------------- aux, tiles
 def aux(R: Run):
     import build_monet_aux as A
-    t = time.monotonic(); log('shapes', A.shapes(R.dst)); proto = HERE.parents[1] / 'proto' / 'cluster'
+    t = time.monotonic(); log('shapes', A.shapes(R.dst)); proto = HERE.parents[1] / 'pipeline' / 'world3d'
     for cmd in ([sys.executable, str(proto / 'build_hull.py'), R.dst, '--quiet'], [sys.executable, str(proto / 'build_experiment.py'), R.dst, '--base', R.base, '--title', 'Local surgery',
                 '--note', json.loads((R.W / 'top.json').read_text())['method']]):
         r = subprocess.run(cmd, capture_output=True, text=True); print(r.stdout[-600:], r.stderr[-600:]); assert r.returncode == 0, cmd
@@ -362,7 +362,7 @@ def aux(R: Run):
 
 def tiles(R: Run):
     for tier in ('web', 'mobile'):
-        r = subprocess.run([sys.executable, str(HERE.parents[1] / 'proto' / 'cluster' / 'build_tiles.py'), tier, '--world', R.dst, '--out', R.dst, '--workers', str(R.workers)], capture_output=True, text=True)
+        r = subprocess.run([sys.executable, str(HERE.parents[1] / 'pipeline' / 'world3d' / 'build_tiles.py'), tier, '--world', R.dst, '--out', R.dst, '--workers', str(R.workers)], capture_output=True, text=True)
         print(r.stdout[-300:], r.stderr[-800:]); assert r.returncode == 0, tier
 
 

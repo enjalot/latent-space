@@ -8,7 +8,7 @@ A world built by adding data to another world (the local-surgery worlds) is comp
   new        clusters the base does not have; also one group per arriving collection (labels[0] / labels[1] of the cluster)
 Writes proto-aux/experiment/<world>/experiment.json:
   { title, base, note, groups: [{ key, label, parent?, clusters: [index in top.json, ...], images, added? }] }
-The page (proto/cluster/experiment.js) shows one row per group in the settings panel when this file exists, and nothing
+The page (visualizer/world3d/experiment.js) shows one row per group in the settings panel when this file exists, and nothing
 when it does not. Any other experiment can write the same file by hand or with its own script: the groups are just lists.
 """
 import argparse, json

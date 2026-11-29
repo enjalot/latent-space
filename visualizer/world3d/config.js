@@ -1,5 +1,5 @@
 /** Where world bundles and thumbnail stores live.
- *  Defaults to the public Cloudflare R2 release so anyone cloning the repo can serve `proto/cluster/`
+ *  Defaults to the public Cloudflare R2 release so anyone cloning the repo can serve `visualizer/world3d/`
  *  directly with no local data setup. On a local LAN host (`gsv.local`) or with `?local=1`, switches
  *  to `/hunt-lab/data/` and enables the local SigLIP 2 search service.
  *  `deploy/build-pages.sh` writes a static R2-only copy of this file into the GitHub Pages build. */
