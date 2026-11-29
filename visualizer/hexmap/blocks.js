@@ -37,7 +37,7 @@ export function createBlocks(B, R, O, opts = {}) {
   const uploads = [];
   function upload(blk) {
     const d = blk.decoded; blk.decoded = null; {
-      blk.n = d.n; blk.orig = d.orig; blk.count = d.count; blk.cluster = d.cluster; blk.local = d.local; blk.qr = d.qr;
+      blk.n = d.n; blk.orig = d.orig; blk.count = d.count; blk.cluster = d.cluster; blk.local = d.local; blk.qr = d.qr; blk.col = d.col;      // col: text maps pick light or dark type by it
       blk.layers = new Int16Array(d.n * 2).fill(-1);
       const t0 = performance.now();
       blk.set = R.hexSet({ pos: d.pos, col: d.col, info: d.info, qr: d.qr, layer: blk.layers }, d.n); const t1 = performance.now();
@@ -54,7 +54,7 @@ export function createBlocks(B, R, O, opts = {}) {
   }
   function evict(blk) {
     R.dropSet(blk.set); R.dropLines(blk.lineC); R.dropLines(blk.lineF); K.onEvict(blk);
-    held -= blk.n || 0; blk.set = blk.lineC = blk.lineF = null; blk.orig = blk.count = blk.cluster = blk.local = blk.qr = blk.layers = null;
+    held -= blk.n || 0; blk.set = blk.lineC = blk.lineF = null; blk.orig = blk.count = blk.cluster = blk.local = blk.qr = blk.col = blk.layers = null;
     blk.state = 'none'; K.stats.evicted++;
   }
   const keyAt = (q, r) => `${Math.floor(q / BS)}_${Math.floor(r / BS)}`;

@@ -16,6 +16,7 @@ Everything deployment-specific is in `config.js`:
 | `defaultBundle` | bundle opened when the URL names none |
 | `toggle` | `[{ bundle, label }, { bundle, label }]`: the two-way map switch (bundles sharing one frame; the view is kept). `[]` hides it |
 | `rewrite` | `[[from, to], ...]` URL prefixes applied to every URL a manifest names (thumbnail stores, info files) |
+| `maps` | `[{ id, label, bundle, toggle?, world3d?, noun? }]`: the maps offered (replaces `defaultBundle` + `toggle`); `defaultMap` names the one opened first |
 
 Titles, collections, licences, credits and per-picture fields come from each bundle's `manifest.json`.
 `config.example-r2.js` shows a static host with data on an object store (R2/S3: range requests and CORS needed).
@@ -51,6 +52,29 @@ kept in local storage, and fitting and name placement use the screen area it lea
 default ("Zoom guide" in the options); without it, the trail says at cell zoom what a tap on the cell does.
 "→ 3D version" at the bottom of the options links the same data on the 3D site when `world3dUrl` is set.
 
+## Text maps
+
+A bundle with `manifest.kind = "text"` (format: "Text maps") is a map of titled rows with no pictures, and the page
+changes accordingly:
+
+- Cells keep their stored colour at every zoom (it is the density ramp); a legend at the bottom left shows the ramp
+  with a few counts. No sheets, previews, thumbnails, members or far twin tiles are requested, and the switches about
+  pictures (previews, glow, additions) are hidden.
+- Names at four depths: families and regions as on a picture map, then district names (`baked/districts.json`) until
+  `z_cell`, then each cell's own text written on its hexagon with its count under it (`baked/celltext.gzm`, read by
+  block). Cell text is wrapped to the hexagon's shape, never leaves its hexagon, grows a little with zoom and is cut
+  with an ellipsis when it cannot fit; light or dark type by the cell's colour. The zoom stops at hexagons 200 px wide.
+- Hover (mouse): a card with the cell's text, count, `district › region` and its first titles (the cell's record,
+  fetched after the pointer rests 140 ms, kept for 96 cells). Click or tap: the list of every work in the cell, with
+  the collection's field labels; a side panel on wide screens (the map stays usable), the whole screen on a phone;
+  ×, Esc or Back closes it.
+- Trail: `family › region › district › cell text` as each level starts to show (a phone shows the deepest one).
+  Zoom guide: Whole map, Families, Regions, Districts, Cells.
+- What a row is called comes from `config.js` (`maps[].noun: ['work', 'works']`), then `manifest.text.noun`, else
+  "works".
+
+Code: `text.js` (district names, cell text) and `list.js` (the list); the rest is in `main.js` behind `B.text`.
+
 ## Browsers
 
 WebGL2, ES modules, `DecompressionStream('gzip')`, `createImageBitmap`. Current Chrome, Edge, Firefox and Safari 16.4+.
@@ -70,6 +94,8 @@ default, and an old `show=2` link falls back to Everything. It also sweeps the z
 device scale 2 with far tiles arriving late, and fails if any frame changes much more than its neighbours (mean
 luminance difference over the centre, scale-compensated; limit 8 and 3x the median + 3). The synthetic map is too flat
 to show a flicker, so add real bundles with `HEXMAP_SWEEP=monet104-plus8,bl1m` (folders under `HEXMAP_DATA`).
+`HEXMAP_TEXT=openalex18m` (folders under `HEXMAP_DATA`) adds the text-map checks: every rung reached, nothing about
+pictures requested, district names and cell text drawn, a hover showing titles, a click listing the cell's works.
 `tools/sweep.mjs <url> [dpr] [w0] [w1] [steps] [far delay ms]` runs the same sweep on a served page.
 `tools/shots.mjs` runs scripted screenshot jobs the same way.
 
@@ -80,5 +106,5 @@ to exact cells once the deepest far level would be magnified (earlier on high-de
 
 `main.js` camera, input, frame, names, heads-up display and controls · `bundle.js` every fetch (sharded files, range
 reads) · `blocks.js` + `block-worker.js` cells and borders by block · `far.js` far tile pyramids · `near.js` sheets and
-opened cells · `preview.js` optional continent previews · `book.js` the book and the large picture · `gl.js` drawing ·
+opened cells · `preview.js` optional continent previews · `book.js` the book and the large picture · `text.js` a text map's district names and cell text · `list.js` its list of works · `gl.js` drawing ·
 `polyline.js` baked border decoding · `tools/` synthetic data and screenshots · `test/` the smoke test.

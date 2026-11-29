@@ -1,6 +1,6 @@
 // Smoke test: load a synthetic baked bundle headless and check the page reaches each zoom rung, opens a book and
 // shows a picture's information.
-//   HEXMAP_DATA=<folder holding test-synth/> PLAYWRIGHT=<folder with node_modules/playwright-core> [HEXMAP_SWEEP=<real bundles>] npm test
+//   HEXMAP_DATA=<folder holding test-synth/> PLAYWRIGHT=<folder with node_modules/playwright-core> [HEXMAP_SWEEP=<real bundles>] [HEXMAP_TEXT=<text bundles>] npm test
 // Make the bundles with tools/make_test_map.py <folder> <latent-basemap checkout> (the pipeline's own CLI). A static server with range requests is started on
 // 127.0.0.1 (random port) for the page and the data; config.js is replaced by one pointing at it.
 import { createServer } from 'node:http';
@@ -102,6 +102,59 @@ for (const name of [BUNDLE, ...(process.env.HEXMAP_SWEEP || '').split(',').filte
   await hi.close();
 } catch (e) { check(false, `${name}: zoom sweep: ${e.message}`); }
 check(errors.length === 0, `no page errors after the sweep${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
+// Text maps (manifest.kind = "text"): HEXMAP_TEXT=<bundle>,<bundle> (folders under HEXMAP_DATA). Every rung is reached,
+// nothing about pictures is requested, district names and cell text are drawn, a hover shows titles, a click lists the works.
+for (const name of (process.env.HEXMAP_TEXT || '').split(',').filter(Boolean)) try {
+  const tp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  const terr = [], tbad = [], urls = [];
+  tp.on('pageerror', e => terr.push(String(e))); tp.on('request', r => urls.push(r.url().replace(base, '')));
+  tp.on('response', r => { if (r.status() >= 400) tbad.push(`${r.status()} ${r.url().replace(base, '')}`); });
+  const tidle = () => tp.waitForFunction('window.hexmap && hexmap.idle()', null, { timeout: 90000 });
+  await tp.goto(base + 'index.html#bundle=' + name + '&zg=1', { waitUntil: 'load' });
+  await tp.waitForFunction('window.hexmap && hexmap.state.ready', null, { timeout: 90000 }); await tidle();
+  check(await tp.evaluate(() => !!hexmap.B.text && hexmap.B.manifest.kind === 'text'), `${name}: opens as a text map`);
+  check(await tp.evaluate(() => ['g-previews', 'g-glow', 'g-show'].every(id => document.getElementById(id).hidden) && document.getElementById('to3d').hidden), `${name}: picture controls hidden (previews, glow, additions, 3D link)`);
+  const legend = await tp.evaluate(() => ({ shown: !document.getElementById('legend').hidden, ticks: hexmap.legend, title: document.getElementById('lg-t').textContent }));
+  check(legend.shown && legend.ticks?.length >= 2 && legend.ticks[0] === '1', `${name}: density legend "${legend.title}" with ticks ${legend.ticks?.join(', ')}`);
+  const rungs = await tp.evaluate(() => [...document.querySelectorAll('#ladder .rung')].map(b => b.textContent.trim()));
+  check(rungs.join(',') === 'Whole map,Families,Regions,Districts,Cells', `${name}: rungs are ${rungs.join(', ')}`);
+  // aim at the fullest region so that every rung has land under the centre
+  await tp.evaluate(() => { const c = hexmap.B.clusters.slice().sort((a, b) => b.n_cells - a.n_cells)[0]; hexmap.setView(c.label[0], c.label[1], Math.log2(hexmap.cam.k)); }); await tidle();
+  const seen = {}, tiny = await tp.evaluate(() => hexmap.fitBox(hexmap.B.cells.land, 1.04).k * Math.sqrt(3) >= 2.2);      // a map so small that the whole-map view already is the Families rung
+  for (let i = 0; i < rungs.length; i++) {
+    await tp.evaluate(i => document.querySelectorAll('#ladder .rung')[i].click(), i);
+    await tp.waitForTimeout(900); await tidle();
+    const st = await tp.evaluate(() => ({ here: [...document.querySelectorAll('#ladder .rung')].findIndex(b => b.classList.contains('here')), names: hexmap.namesShown, districts: hexmap.districtsShown, cells: hexmap.cellTextShown, cut: hexmap.TXT.stats.cut, hud: hexmap.hud,
+      trail: [...document.querySelectorAll('#hud .part:not([hidden]) button')].map(b => b.textContent).filter(Boolean).join(' › ') }));
+    seen[rungs[i]] = st;
+    check(st.here === i || (tiny && i <= 1 && st.here <= 1), `${name}: rung ${i} (${rungs[i]}) reached (ladder shows ${st.here}; names ${st.names}, districts ${st.districts}, cell texts ${st.cells}; trail: ${st.trail})`);
+  }
+  check(seen.Districts.districts > 0 && seen.Districts.cells === 0 && !!seen.Districts.hud.district, `${name}: district names drawn at the Districts rung (${seen.Districts.districts}), district in the trail (${seen.Districts.hud.district})`);
+  check(seen.Cells.cells > 0 && seen.Cells.districts === 0 && !!seen.Cells.hud.cell, `${name}: cell text drawn at the Cells rung (${seen.Cells.cells} cells, ${seen.Cells.cut} cut short), cell text in the trail (${seen.Cells.hud.cell})`);
+  // hover the cell under the middle of the free area: its tooltip carries the cell's text and its first titles
+  const at = await tp.evaluate(() => { const c = hexmap.G.nearCell(hexmap.cam.cx, hexmap.cam.cy, 4), C = hexmap.B.cells, k = hexmap.cam.k; return { c, n: C.count[c], x: innerWidth / 2 + (C.x[c] - hexmap.cam.cx) * k, y: innerHeight / 2 + (C.y[c] - hexmap.cam.cy) * k }; });
+  await tp.mouse.move(at.x - 3, at.y - 3); await tp.mouse.move(at.x, at.y);
+  await tp.waitForFunction(c => hexmap.tip?.cell === c && hexmap.tip.titles?.length > 0, at.c, { timeout: 30000 }).catch(() => {});
+  const tip = await tp.evaluate(() => ({ ...hexmap.tip, shown: !document.getElementById('tip').hidden, lines: document.querySelectorAll('#tip .tp-l li').length, meta: document.querySelector('#tip .tp-m')?.textContent }));
+  check(tip.shown && tip.cell === at.c && tip.lines >= Math.min(3, at.n) && tip.lines <= 5 && !!tip.titles?.[0], `${name}: tooltip shows "${tip.text}" · ${tip.meta} · ${tip.lines} titles (first: ${String(tip.titles?.[0]).slice(0, 60)})`);
+  await tp.mouse.click(at.x, at.y);
+  await tp.waitForFunction(c => hexmap.listShown?.cell === c, at.c, { timeout: 30000 }).catch(() => {});
+  const list = await tp.evaluate(() => ({ ...hexmap.listShown, li: document.querySelectorAll('#list .l-rows li .l-t').length, title: document.querySelector('#list .l-title')?.textContent, links: document.querySelectorAll('#list .l-rows a[href^="http"]').length,
+    labels: [...new Set([...document.querySelectorAll('#list .l-rows .k')].map(k => k.textContent))], tipHidden: document.getElementById('tip').hidden }));
+  check(list.cell === at.c && list.n === at.n && list.li === Math.min(at.n, 150), `${name}: list opens with the cell's ${at.n} works ("${list.title}", ${list.li} rows made, fields ${list.labels.join(', ')}, ${list.links} links)`);
+  await tp.keyboard.press('Escape'); await tp.waitForTimeout(300);
+  check(await tp.evaluate(() => !document.getElementById('list').classList.contains('open') && hexmap.listShown === null), `${name}: Esc closes the list`);
+  for (const w of [0.5, 3, 12, 40, 120]) for (const [fx, fy] of [[-0.2, -0.2], [1.2, -0.1], [-0.1, 1.2], [1.1, 1.1]]) {     // open water at several zooms
+    await tp.evaluate(([w, fx, fy]) => { const L = hexmap.B.fits.land; hexmap.setHexW(w, L[0] + fx * (L[2] - L[0]), L[1] + fy * (L[3] - L[1])); }, [w, fx, fy]);
+    await tp.waitForTimeout(150); await tidle();
+  }
+  const pics = urls.filter(u => /\/atlas\/|\/lod\d|far-meta|far-add|members|\.blob|stores\//.test(u));
+  check(pics.length === 0, `${name}: nothing about pictures requested (${urls.length} requests)${pics.length ? ': ' + pics.slice(0, 3).join(' | ') : ''}`);
+  check(await tp.evaluate(() => hexmap.cam.k * Math.sqrt(3)) <= 200.01 && await tp.evaluate(() => { hexmap.setHexW(999); return hexmap.cam.k * Math.sqrt(3); }) >= 160, `${name}: zoom stops with hexagons 160 to 200 px wide`);
+  check(tbad.length === 0, `${name}: no 4xx/5xx responses${tbad.length ? ': ' + tbad.slice(0, 4).join(' | ') : ''}`);
+  check(terr.length === 0, `${name}: no page errors${terr.length ? ': ' + terr.slice(0, 3).join(' | ') : ''}`);
+  await tp.close();
+} catch (e) { check(false, `${name}: text map: ${e.message}`); }
 await browser.close(); server.close();
 console.log(failed ? `${failed} check(s) failed` : 'all checks passed');
 process.exit(failed ? 1 : 0);

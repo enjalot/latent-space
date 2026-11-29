@@ -11,6 +11,8 @@ import { createFar } from './far.js';
 import { createNear } from './near.js';
 import { createPreview } from './preview.js';
 import { createBook } from './book.js';
+import { createText } from './text.js';
+import { createList } from './list.js';
 
 const OPEN_MAX = 91;           // a cell opens into its own pictures on the map up to this many; bigger ones open as a book
 
@@ -20,14 +22,18 @@ const fmt = n => Math.round(n).toLocaleString('en-US');
 const many = (n, one, more = one + 's') => `${fmt(n)} ${n === 1 ? one : more}`;
 const about = n => (n >= 1e6 ? `${(n / 1e6).toPrecision(n >= 1e7 ? 3 : 2)} million` : n >= 1e4 ? `${fmt(Math.round(n / 1000))} thousand` : fmt(n));
 
+/** what one row of the map is called: config (maps[].noun), then the manifest (text.noun), else works on a text map, pictures otherwise */
+const noun = () => { const v = mapOf(B.name)?.noun || B.text?.noun || (B.text ? 'work' : 'picture'); return Array.isArray(v) ? v : [v, v + 's']; };
+const nouns = () => noun()[1], things = n => many(n, ...noun());
+
 const canvas = $('map'), over = $('overlay'), ctx = over.getContext('2d');
 const R = createRenderer(canvas);
-let B = null, G = null, N = null, PV = null, FAR = null, O = [0, 0];      // G: the block manager (cell lookups)
+let B = null, G = null, N = null, PV = null, FAR = null, TXT = null, O = [0, 0];      // G: the block manager (cell lookups); TXT: a text map's names and cell text
 let W = innerWidth, H = innerHeight; const DPR = Math.min(devicePixelRatio || 1, 3);      // full device resolution up to 3x (it was capped at 2: blurry on 3x phones)
 const cam = { cx: 0, cy: 0, k: 1 };
 const state = { mode: 0, off: new Set(), glow: 1, previews: false, famOutline: false, guide: false, panel: true, ready: false, hover: null };
 let dirty = true, anim = null;
-const M = window.hexmap = { cam, state, stats, cpu: [], frames: [], get B() { return B; }, get N() { return N; }, get G() { return G; }, get PV() { return PV; }, get FAR() { return FAR; } };
+const M = window.hexmap = { cam, state, stats, cpu: [], frames: [], get B() { return B; }, get N() { return N; }, get G() { return G; }, get PV() { return PV; }, get FAR() { return FAR; }, get TXT() { return TXT; } };
 
 function resize() {
   W = innerWidth; H = innerHeight; R.resize(W, H, DPR);
@@ -51,7 +57,8 @@ function fitBox([x0, y0, x1, y1], pad = 1.25) {
 }
 const homeView = () => fitBox(B.cells.land, 1.04);            // fit the land, not the bounding box
 const kMin = () => homeView().k * 0.6;
-const kMax = () => (W > 0 ? Math.max(360, Math.min(W, H) * 0.9) / SQ3 : 300);
+const TEXT_MAX_W = 200;       // a text map stops where a hexagon is this wide (CSS px): its text and count read at a glance, nothing lies deeper
+const kMax = () => (B?.text ? TEXT_MAX_W / SQ3 : W > 0 ? Math.max(360, Math.min(W, H) * 0.9) / SQ3 : 300);
 const clampCam = () => { cam.k = Math.min(kMax(), Math.max(kMin(), cam.k)); const b = B.manifest.bounds; cam.cx = Math.min(b[2], Math.max(b[0], cam.cx)); cam.cy = Math.min(b[3], Math.max(b[1], cam.cy)); };
 const toMap = (sx, sy) => [cam.cx + (sx - W / 2) / cam.k, cam.cy + (sy - H / 2) / cam.k];
 function zoomAt(sx, sy, f) { const [mx, my] = toMap(sx, sy); cam.k *= f; clampCam(); cam.cx = mx - (sx - W / 2) / cam.k; cam.cy = my - (sy - H / 2) / cam.k; clampCam(); changed(); }
@@ -72,7 +79,16 @@ const RUNGS = [
   { id: 'cells', label: 'Cells', w: 64, says: 'one picture per cell, every cell the same size' },
   { id: 'pictures', label: 'Pictures', w: 300, says: "a cell's own pictures" },
 ];
-const rungs = () => RUNGS.filter(r => r.id !== 'previews' || state.previews).map(r => (r.id === 'cells' && !state.previews ? { ...r, w: 24 } : r));
+// a text map: no pictures, so the ladder ends at cells; districts and cells sit where their names and text read well
+const textW = () => ({ district: SQ3 * 2 ** B.text.zDistrict, cell: SQ3 * 2 ** B.text.zCell });
+const textRungs = () => { const t = textW(); return [
+  { id: 'world', label: 'Whole map', w: null, says: `the whole map, coloured by how many ${nouns()} share a cell` },
+  { id: 'families', label: 'Families', w: 2.2, says: 'groups of neighbouring regions' },
+  { id: 'regions', label: 'Regions', w: 5.5, says: 'named regions' },
+  { id: 'districts', label: 'Districts', w: Math.min(t.cell * 0.7, Math.max(t.district * 1.5, Math.sqrt(t.district * t.cell) * 1.2)), says: 'named districts, a few dozen cells each' },
+  { id: 'cells', label: 'Cells', w: Math.min(TEXT_MAX_W, t.cell * 1.3), says: `each cell says what its ${nouns()} are about, with its count` },
+]; };
+const rungs = () => (B?.text ? textRungs() : RUNGS.filter(r => r.id !== 'previews' || state.previews).map(r => (r.id === 'cells' && !state.previews ? { ...r, w: 24 } : r)));
 const rungW = r => (r.w === null ? SQ3 * homeView().k : Math.max(r.w, SQ3 * homeView().k));
 
 // ---- hash ---------------------------------------------------------------------------------------------------------
@@ -137,7 +153,7 @@ function pick(sx, sy) {
   const pic = N.pictureAt(mx, my);
   if (pic) { openBook(pic.o.i, pic.k); return; }
   const c = G.cellAt(mx, my); if (c < 0) return;
-  if (hexW() >= 14) { openBook(c); return; }
+  if (hexW() >= 14) { if (B.text) openList(c); else openBook(c); return; }
   const cl = B.byId.get(B.cells.cluster[c]); if (cl) flyTo(fitBox(cl.box, 1.4));
 }
 M.pick = pick;
@@ -168,6 +184,24 @@ function openBook(i, picture = -1) {
   B.record(B.cells.cluster[i]).catch(() => {}).then(() => book.show(i)).then(() => { if (picture >= 0) book.openViewer(picture); });
 }
 M.openBook = openBook;
+// ---- the list (text maps): a cell's works -------------------------------------------------------------------------
+const pathButton = (text, cls, fn) => { const b = document.createElement('button'); b.className = cls; b.textContent = text; b.onclick = fn; return b; };
+/** a view of one district: where its own name shows, a little before cells take over at the latest */
+const districtView = d => ({ cx: d.x, cy: d.y, k: Math.min(2 ** B.text.zCell * 0.85, Math.max(textRungs()[3].w / SQ3, 2 ** (d.z_min ?? B.text.zDistrict) * 1.25)) });
+const list = createList({
+  root: $('list'), getB: () => B,
+  describe: i => {
+    const C = B.cells, cl = B.byId.get(C.cluster[i]), f = cl && B.famById.get(cl.family), t = TXT?.of(i), path = [], sep = () => document.createTextNode(' › ');
+    const narrowClose = () => { if (narrow()) list.close(); };
+    if (f) path.push(pathButton(f.name, 'fam', () => { narrowClose(); flyTo(fitBox(f.bbox)); }));
+    if (cl) path.push(sep(), pathButton(cl.name, 'clu', () => { narrowClose(); flyTo(fitBox(cl.box, 1.4)); }));
+    if (t?.district) path.push(sep(), pathButton(t.district.name, 'dis', () => { narrowClose(); flyTo(districtView(t.district)); }));
+    return { title: t?.text || (t ? 'This cell' : '…'), path, count: things(C.count[i]) };
+  },
+  onClose: () => { bookCell = -1; M.bookCell = -1; dirty = true; },
+});
+function openList(i) { bookCell = i; M.bookCell = i; dirty = true; tip.hide(); return list.show(i); }
+M.openList = async i => { if (!B.cells.have[i]) await B.cellRecord(i); return openList(i); };
 /** checks: open cell i's book at its member k (members.bin order) */
 M.openMember = async (i, k) => { if (!B.cells.have[i]) await B.cellRecord(i); bookCell = i; M.bookCell = i; return B.record(B.cells.cluster[i]).catch(() => {}).then(() => book.show(i)).then(() => book.openMember(k)); };
 
@@ -208,6 +242,7 @@ function frame(now, once) {
   FAR.needFlags = state.mode === 1;     // far-add: the holds-arrivals flag
   v.dpr = DPR;
   let want = FAR.update(v, farOn) + G.update(v, w >= wHand * 0.8) + N.update(v, w);      // far tiles only while they are drawn
+  const text = !!B.text; if (TXT) want += TXT.update(v, Math.log2(cam.k) >= B.text.zDistrict - 0.3);      // cell text and district ids by block, from a little before district names show
   if (PV && A <= maxL + 1) want += PV.update((t > 0.02 ? [A, A + 1] : [A]).filter(L => L >= 1 && L <= maxL), vis.slice().sort((a, b) => ((a.box[0] + a.box[2]) / 2 - v.cx) ** 2 + ((a.box[1] + a.box[3]) / 2 - v.cy) ** 2 - (((b.box[0] + b.box[2]) / 2 - v.cx) ** 2 + ((b.box[1] + b.box[3]) / 2 - v.cy) ** 2)));
   M.lastWant = want;
   R.begin(cam);
@@ -216,19 +251,20 @@ function frame(now, once) {
   // far: full range; previews: gentler, so a continent stays filled; cells: the ring carries it
   // one strength at every zoom: a level-dependent strength made cells change brightness as levels crossed
   const pvOn = !!PV?.levels.length, ringFrom = pvOn ? 30 : 6;
-  const farCount = !!B.baked?.farGeom?.meta, countLit = state.glow === 1 ? 0.45 * (farCount ? 1 : cellA) : 0;     // baked-2 far tiles carry count
-  const base = { mode, on, dim: DIM, countLit, density: w >= ringFrom ? state.glow : 0, landCol: LAND, glow: [0.95, 0.72, 0.38], t32: N.arrays[32], t96: N.arrays[96], tl: PV?.tex };
+  const farCount = !!B.baked?.farGeom?.meta, countLit = text ? 0 : state.glow === 1 ? 0.45 * (farCount ? 1 : cellA) : 0;     // baked-2 far tiles carry count; a text map's colour already is its count
+  const base = { mode, on, dim: DIM, countLit, density: !text && w >= ringFrom ? state.glow : 0, landCol: LAND, glow: [0.95, 0.72, 0.38], t32: N.arrays[32], t96: N.arrays[96], tl: PV?.tex };
   const minPx = 1.6;
   // countries (family land with a coast) only while zoomed out; nearer, the borders hug each territory's own cells
   const famA = 1 - Math.min(1, Math.max(0, (w - 4) / 5));
   if (farOn) FAR.draw(v, { mode, on, dim: DIM, countLit: farCount ? countLit : 0 });
   const blks = cellA > 0 ? G.visible : [];
   // the ring between cells grows in with the hexagons (from 6 px without previews, 30 px with), at most ~5 px
-  const inset = w < ringFrom ? 1 : 1 - Math.min(0.12 * Math.min(1, (w - ringFrom) / 24), 5 / cam.k);
+  // a text map keeps the ring thin (2.5 px): the hexagon is the page its text is written on
+  const inset = w < ringFrom ? 1 : 1 - Math.min(0.12 * Math.min(1, (w - ringFrom) / 24), (text ? 2.5 : 5) / cam.k);
   const open = []; for (const i of N.openedReady()) open.push(B.cells.q[i], B.cells.r[i]);
   const each = (o, alpha = 1) => { for (const b of blks) R.hexes(b.set, null, { ...o, alpha: alpha * cellA }); };
   const drawLevel = (L, alpha) => {
-    if (L === 0) { each({ ...base, inset, thumb: w >= 46 ? 2 : w >= 14 ? 1 : 0, open }, alpha); return; }
+    if (L === 0) { each({ ...base, inset, thumb: text ? 0 : w >= 46 ? 2 : w >= 14 ? 1 : 0, open }, alpha); return; }
     const l = PV?.level(L); if (!l) return;
     for (const b of blks) { const d = b.lod?.[L]; if (d) R.hexes(b.set, null, { ...base, inset: 1, thumb: 3, lod: d.buf, lodScale: l.f, alpha: alpha * cellA }); }
   };
@@ -255,7 +291,7 @@ function frame(now, once) {
   hud(v, w);
   if (M.afterFrame) M.afterFrame(R.gl, canvas);      // checks: read the drawing buffer in the same task (tools/sweep.mjs)
   const cpu = performance.now() - t0; M.cpu.push(cpu); if (M.cpu.length > 600) M.cpu.shift(); M.frames.push(dt); if (M.frames.length > 600) M.frames.shift();
-  if (N.pending() || PV?.pending() || FAR.pending() || G.pending() || anim) dirty = true;
+  if (N.pending() || PV?.pending() || FAR.pending() || G.pending() || TXT?.pending() || anim) dirty = true;
 }
 
 // ---- names ---------------------------------------------------------------------------------------------------------------
@@ -295,6 +331,12 @@ function drawOverlay(v, w, vis) {
       ctx.strokeText(t, x, y0 + i * lh); } ctx.fillStyle = fill; ctx.fillText(t, x, y0 + i * lh); });
   }
   M.namesShown = nNames;
+  // a text map's two deeper levels of names: districts until z_cell, then each cell's own text on its hexagon
+  if (TXT) {
+    const zc = B.text.zCell;
+    M.districtsShown = z < zc ? TXT.drawDistricts(ctx, cam, W, H, z, roundRect) : 0;
+    M.cellTextShown = z >= zc ? TXT.drawCells(ctx, cam, W, H, Math.min(1, 0.35 + (z - zc) / 0.1), FA) : 0;
+  }
   // family outlines (switch): baked locate index closed and smoothed per family, from the families rung through regions
   if (state.famOutline && famHulls) {
     const fa = Math.min(1, Math.max(0, (w - famW * 0.75) / (famW * 0.25))) * (1 - Math.min(1, Math.max(0, (w - 12) / 6)));
@@ -318,17 +360,53 @@ function drawOverlay(v, w, vis) {
   };
   const tag = $('tag');
   let tagText = '';
+  let tipCell = -1;
   if (state.hover && w >= 14 && !book.open) {
     const [mx, my] = toMap(...state.hover), c = G.cellAt(mx, my);
-    if (c >= 0) { mark(c, 'rgba(240,194,90,0.95)', 2); tagText = cellLine(c); tag.style.transform = `translate(${Math.round(state.hover[0] + 14)}px, ${Math.round(state.hover[1] + 12)}px)`; }
+    if (c >= 0 && TXT) { mark(c, 'rgba(240,194,90,0.95)', 2); if (c !== bookCell) tipCell = c; }      // the opened cell's works are in the list already
+    else if (c >= 0) { mark(c, 'rgba(240,194,90,0.95)', 2); tagText = cellLine(c); tag.style.transform = `translate(${Math.round(state.hover[0] + 14)}px, ${Math.round(state.hover[1] + 12)}px)`; }
   }
+  if (tipCell >= 0 && !gesture) tip.show(tipCell, state.hover[0], state.hover[1]); else tip.hide();
   if (bookCell >= 0) mark(bookCell, '#f0c25a', 2.5);
   if (tag.textContent !== tagText) tag.textContent = tagText; tag.hidden = !tagText;
 }
 function cellLine(c) {
   const n = B.cells.count[c];
-  return `${fmt(n)} picture${n === 1 ? '' : 's'} · ${n <= OPEN_MAX ? 'click to open, or zoom in' : 'click to open the book'}`;
+  return `${things(n)} · ${n <= OPEN_MAX ? 'click to open, or zoom in' : 'click to open the book'}`;
 }
+// ---- the tooltip of a text map: the cell's text, its count, district › region, and its first titles ----------------
+const titleKey = () => { const F = B.info?.collections?.[B.collections[0]?.key]?.fields || []; return (F.find(f => f.key === 't') || F.find(f => !f.link) || { key: 't' }).key; };
+const tip = (() => {
+  const el = $('tip'), SHOW = 4; let cur = -1, timer = 0, recs = null, failed = false, sig = '', size = [0, 0];
+  const div = (cls, text) => { const d = document.createElement('div'); d.className = cls; d.textContent = text; return d; };
+  function render(c) {
+    const C = B.cells, n = C.count[c], t = TXT.of(c), cl = B.byId.get(C.cluster[c]);
+    const s = `${B.name}|${c}|${t ? t.text : '?'}|${recs ? recs.length : failed ? 'x' : '-'}`; if (s === sig) return; sig = s;
+    const out = [div('tp-t', t ? t.text || 'This cell' : '…'), div('tp-m', [things(n), [t?.district?.name, cl?.name].filter(Boolean).join(' › ')].filter(Boolean).join(' · '))];
+    if (recs) {
+      const k = titleKey(), show = recs.length <= SHOW + 1 ? recs.length : SHOW, ol = document.createElement('ol'); ol.className = 'tp-l';
+      for (let i = 0; i < show; i++) { const li = document.createElement('li'); li.textContent = recs[i]?.[k] || 'Untitled'; ol.append(li); }
+      out.push(ol, div('tp-x', recs.length > show ? `and ${fmt(recs.length - show)} more · click for the list` : 'click for the list'));
+    } else out.push(div('tp-x', failed ? 'titles could not be loaded' : 'titles…'));
+    el.replaceChildren(...out); el.hidden = false; size = [el.offsetWidth, el.offsetHeight];
+    M.tip = { cell: c, text: t?.text ?? null, titles: recs ? recs.slice(0, SHOW + 1).map(r => r?.[titleKey()]) : null };
+  }
+  /** the cell's records: at once when they are on hand, else after the pointer has rested on it a moment; a reply is
+   *  shown only if the pointer is still on the cell it was asked for */
+  function fetchFor(c) {
+    const nb = B;
+    B.cellInfo(c).then(r => { if (B !== nb || cur !== c) return; recs = r || []; dirty = true; }).catch(() => { if (B === nb && cur === c) { failed = true; dirty = true; } });
+  }
+  return {
+    show(c, x, y) {
+      if (c !== cur) { cur = c; recs = null; failed = false; clearTimeout(timer); if (B.cellInfoCached(c)) fetchFor(c); else timer = setTimeout(() => { if (cur === c) fetchFor(c); }, 140); }
+      render(c);
+      const [w, h] = size, px = x + 16 + w > W - 8 ? Math.max(8, x - 14 - w) : x + 16, py = y + 18 + h > H - 8 ? Math.max(topBar() + 4, y - 12 - h) : y + 18;
+      el.style.transform = `translate(${Math.round(px)}px, ${Math.round(py)}px)`;
+    },
+    hide() { if (cur < 0) return; cur = -1; sig = ''; recs = null; clearTimeout(timer); el.hidden = true; M.tip = null; },
+  };
+})();
 function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
 
 // ---- heads-up display: what the view is centred on, and the zoom ladder -------------------------------------------
@@ -347,30 +425,46 @@ function hud(v, w) {
   const ws = R2.map(rungW), lw = Math.log(w); let pos = 0;
   for (let i = 0; i < ws.length - 1; i++) { const a = Math.log(ws[i]), b = Math.log(ws[i + 1]); if (lw >= a) pos = i + Math.min(1, (lw - a) / Math.max(1e-6, b - a)); }
   const cellN = c >= 0 && w >= 30 ? B.cells.count[c] : 0;      // the cell aimed at, once cells are visible
-  const key = `${f?.id}|${cl?.id}|${pos.toFixed(2)}|${cellN}|${zoomedOut}`;
-  M.hud = { family: f?.name, cluster: cl?.name, pos: +pos.toFixed(2) };
+  // a text map: the district once district names show, the cell's own text once cells carry text
+  const TX = B.text, zNow = Math.log2(cam.k), ct = TX && c >= 0 && zNow >= TX.zDistrict ? TXT.of(c) : null;
+  const dis = ct?.district || null, cellOn = !!TX && c >= 0 && zNow >= TX.zCell;
+  const here = TX ? (zNow >= TX.zCell ? 4 : zNow >= TX.zDistrict ? 3 : w <= ws[0] * 1.03 ? 0 : Math.min(2, Math.round(pos))) : Math.round(pos);
+  const key = `${f?.id}|${cl?.id}|${pos.toFixed(2)}|${cellN}|${zoomedOut}` + (TX ? `|${dis?.id}|${cellOn ? c : ''}|${ct ? ct.text : ''}|${here}` : '');
+  M.hud = { family: f?.name, cluster: cl?.name, pos: +pos.toFixed(2), here, district: dis?.name ?? null, cell: cellOn ? ct?.text ?? null : null };
+  document.body.classList.toggle('deep-3', !!dis && !cellOn); document.body.classList.toggle('deep-4', cellOn && !!ct);      // phones show the deepest name only
   document.body.classList.toggle('trail-wins', !!cl && w >= rungW(RUNGS[2]) * 0.9);      // phones: title at world/families, trail inside a region
   if (key === hudKey) return; hudKey = key;
   $('h-fam').textContent = f ? f.name : (zoomedOut ? 'The whole map' : 'Open sea'); $('h-fam').dataset.fit = f ? `f${f.id}` : 'home';
-  $('h-fam-n').textContent = f ? `${many(f.n_clusters, 'region')} · ${about(f.n)} pictures` : zoomedOut ? `${fmt(B.clusters.length)} regions · ${about(B.manifest.n_rows)} pictures` : 'no region here · click for the whole map';
+  $('h-fam-n').textContent = TX && (dis || cellOn) ? '' : f ? `${many(f.n_clusters, 'region')} · ${about(f.n)} ${nouns()}` : zoomedOut ? `${fmt(B.clusters.length)} regions · ${about(B.manifest.n_rows)} ${nouns()}` : 'no region here · click for the whole map';
   $('h-sep').style.visibility = cl ? 'visible' : 'hidden';
   $('h-clu').textContent = cl ? cl.name : ''; $('h-clu').classList.toggle('weak', !!cl && (cl.rec || cl.weak === undefined ? (cl.name_overlap ?? 1) < 0.5 : cl.weak)); $('h-clu').dataset.fit = cl ? `c${cl.id}` : '';
-  $('h-clu-n').textContent = !cl ? '' : cellN ? `this cell: ${many(cellN, 'picture')} · ${cellN > OPEN_MAX ? 'tap it to open the book' : 'tap to open, or zoom in'}` : `${many(cl.n_cells, 'cell')} · ${about(cl.n)} pictures`;
+  $('h-clu-n').textContent = !cl ? '' : TX ? (dis || cellOn ? '' : `${many(cl.n_cells, 'cell')} · ${about(cl.n)} ${nouns()}`)
+    : cellN ? `this cell: ${many(cellN, 'picture')} · ${cellN > OPEN_MAX ? 'tap it to open the book' : 'tap to open, or zoom in'}` : `${many(cl.n_cells, 'cell')} · ${about(cl.n)} pictures`;
+  // text maps: › district, then › the cell's text
+  const showDis = !!dis, showCel = cellOn && !!ct; hudCell = showCel ? c : -1;
+  $('h-sep2').hidden = $('h-dis-part').hidden = !showDis; $('h-sep3').hidden = $('h-cel-part').hidden = !showCel;
+  if (showDis) { $('h-dis').textContent = dis.name; $('h-dis').dataset.fit = `d${dis.id}`; $('h-dis-n').textContent = showCel ? '' : `${many(dis.n_cells, 'cell')} · ${things(dis.n)}`; }
+  if (showCel) { $('h-cel').textContent = ct.text || 'this cell'; $('h-cel-n').textContent = things(B.cells.count[c]); }
   // ladder
   const els = $('ladder').children, last = R2.length - 1;
   for (let i = 0; i < R2.length; i++) {
-    const el = els[i]; if (!el) continue; el.classList.toggle('here', Math.round(pos) === i); el.classList.toggle('past', i < Math.round(pos));
+    const el = els[i]; if (!el) continue; el.classList.toggle('here', here === i); el.classList.toggle('past', i < here);
+    if (TX) continue;
     if (i === last) el.querySelector('.l').textContent = cellN > OPEN_MAX ? `Open the book` : 'Pictures';
     if (i === last) el.title = cellN > OPEN_MAX ? `This cell holds ${fmt(cellN)} pictures: too many to lay out on the map, so it opens as a book` : R2[i].says;
   }
-  $('ladder-mark').style.setProperty('--p', (pos / last).toFixed(4));
-  const next = Math.min(last, Math.floor(pos + 0.5) + 1), here = Math.round(pos);
-  $('ladder-next').textContent = here >= last ? (cellN > OPEN_MAX ? `This cell holds ${fmt(cellN)} pictures: tap it to open the book.` : 'All the way down: each cell shows its own pictures.')
+  $('ladder-mark').style.setProperty('--p', (Math.min(last, pos) / last).toFixed(4));
+  const next = Math.min(last, Math.floor(pos + 0.5) + 1);
+  $('ladder-next').textContent = TX ? (here >= last ? `All the way down: ${phone ? 'tap' : 'click'} a cell to list its ${nouns()}.` : `Next: ${R2[Math.min(last, here + 1)].says}`)
+    : here >= last ? (cellN > OPEN_MAX ? `This cell holds ${fmt(cellN)} pictures: tap it to open the book.` : 'All the way down: each cell shows its own pictures.')
     : next === last && cellN > OPEN_MAX ? `Next: open the book of this cell (${fmt(cellN)} pictures)` : `Next: ${R2[next].says}`;
 }
+let hudCell = -1;
 $('hud').addEventListener('click', e => {
   const fit = e.target.closest('[data-fit]')?.dataset.fit; if (!fit) return;
-  if (fit === 'home') flyTo(homeView()); else if (fit[0] === 'f') flyTo(fitBox(B.famById.get(+fit.slice(1)).bbox)); else if (fit[0] === 'c') flyTo(fitBox(B.byId.get(+fit.slice(1)).box, 1.4));
+  if (fit === 'cell') { if (hudCell >= 0) openList(hudCell); }
+  else if (fit[0] === 'd') flyTo(districtView(B.text.districts[+fit.slice(1)]));
+  else if (fit === 'home') flyTo(homeView()); else if (fit[0] === 'f') flyTo(fitBox(B.famById.get(+fit.slice(1)).bbox)); else if (fit[0] === 'c') flyTo(fitBox(B.byId.get(+fit.slice(1)).box, 1.4));
 });
 function buildLadder() {
   const el = $('ladder'); el.replaceChildren();
@@ -378,7 +472,7 @@ function buildLadder() {
   R2.forEach((r, i) => {
     const b = document.createElement('button'); b.className = 'rung'; b.innerHTML = `<span class="d"></span><span class="l">${r.label}</span>`; b.title = r.says;
     b.onclick = () => {
-      if (i === R2.length - 1) { const c = G.nearCell(cam.cx, cam.cy, 3); if (c >= 0 && B.cells.count[c] > OPEN_MAX) { openBook(c); return; } }
+      if (i === R2.length - 1 && !B.text) { const c = G.nearCell(cam.cx, cam.cy, 3); if (c >= 0 && B.cells.count[c] > OPEN_MAX) { openBook(c); return; } }
       const k = i === 0 ? homeView().k : rungW(r) / SQ3; flyTo(i === 0 ? homeView() : { cx: cam.cx, cy: cam.cy, k });
     };
     el.append(b);
@@ -441,6 +535,9 @@ $('credits-btn').addEventListener('click', () => { const c = $('credits'); c.hid
 function buildControls() {
   const t = B.manifest.title || B.manifest.name || B.name; const lbl = mapOf(B.name)?.label || t; document.title = `${lbl} — Latent Space 2D Atlas`; $('title').textContent = lbl; $('title').title = t;
   $('g-show').hidden = !B.hasArrivals; buildCredits();
+  // a text map has no pictures to sample and its colour already is the count: those switches go, the density legend comes
+  const text = !!B.text; document.body.classList.toggle('text-map', text); $('g-previews').hidden = $('g-glow').hidden = text;
+  canvas.setAttribute('aria-label', text ? `Map of ${nouns()}` : 'Map of images'); buildLegend();
   const ul = $('colls'); ul.replaceChildren();
   for (const c of B.collections.filter(c => c.kind !== 'base')) {
     const li = document.createElement('li');
@@ -466,6 +563,20 @@ function buildControls() {
     ul.append(li);
   }
   sync();
+}
+/** the density legend of a text map: the ramp (manifest.text.ramp, log scale) with a few counts marked on it */
+function buildLegend() {
+  const el = $('legend'), r = B.text?.ramp; el.hidden = !r?.stops?.length; if (el.hidden) return;
+  const top = Math.max(2, r.count_p995 || r.count_max || 2), at = n => Math.min(1, Math.max(0, Math.log(n) / Math.log(top)));
+  $('lg-t').textContent = `${nouns()[0].toUpperCase()}${nouns().slice(1)} per cell`;
+  $('lg-bar').style.background = `linear-gradient(to right, ${r.stops.map(([p, c]) => `${c} ${(p * 100).toFixed(1)}%`).join(', ')})`;
+  // 1, the median and the top of the scale (99.5% of cells hold fewer); a power of ten between them where there is room
+  const ticks = [[1, '1'], [top, `${fmt(top)}${(r.count_max || 0) > top ? '+' : ''}`]];
+  const room = n => ticks.every(([m]) => Math.abs(at(m) - at(n)) >= 0.17);
+  if (r.count_median > 1 && room(r.count_median)) ticks.push([r.count_median, fmt(r.count_median)]);
+  for (const n of [10, 100, 1000, 10000]) if (n < top && room(n)) ticks.push([n, fmt(n)]);
+  $('lg-ticks').replaceChildren(...ticks.map(([n, label]) => { const t = document.createElement('span'); t.textContent = label; t.style.left = `${(at(n) * 100).toFixed(1)}%`; if (n === r.count_median) t.title = 'the median cell'; return t; }));
+  M.legend = ticks.map(t => t[1]);
 }
 /** maps: config.maps = [{ id, label?, bundle, toggle?: [{ bundle, label? }, ...], world3d? }]; older configs give one map
  *  from defaultBundle + toggle. A map's bundles are its default bundle and its toggle's; titles come from manifests. */
@@ -530,7 +641,7 @@ function startPreviews() {
   (nb.lods ? Promise.resolve() : nb.loadLods()).then(() => { if (B !== nb || !state.previews || PV) return; PV = createPreview(B, R, O, { layers: phone ? 10 : 24 }); PV.onChange = () => { dirty = true; }; for (const blk of G.ready()) PV.addBlock(blk); dirty = true; M.lodAt = performance.now(); }).catch(e => console.warn('lod', e.message));
 }
 function setPreviews(on) {
-  state.previews = on; if (on) startPreviews(); else { PV?.dispose(); PV = null; }
+  state.previews = on; if (on && !B?.text) startPreviews(); else { PV?.dispose(); PV = null; }
   buildLadder(); hudKey = ''; sync(); changed();
 }
 $('famoutline').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { state.famOutline = b.dataset.fo === '1'; sync(); changed(); } });
@@ -538,22 +649,26 @@ $('previews').addEventListener('click', e => { const b = e.target.closest('butto
 async function load(name) {
   const nb = await openBundle(name);
   if (!nb.baked) throw new Error('this map needs baking (pipeline: bake.py), the page reads baked bundles only');
-  N?.dispose(); PV?.dispose(); G?.dispose(); FAR?.dispose(); book.close();
-  B = nb; M.bundle = B.name; PV = null;
+  N?.dispose(); PV?.dispose(); G?.dispose(); FAR?.dispose(); TXT?.dispose(); book.close(); list.close(); tip.hide();
+  B = nb; M.bundle = B.name; PV = null; TXT = null;
   const b = B.fits.land; O = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; R.setOrigin(O);
   labelsBy = { desktop: B.labels.filter(l => (l.set || 'desktop') === 'desktop'), phone: B.labels.filter(l => (l.set || 'desktop') === 'phone') };
   if (!labelsBy.phone.length) labelsBy.phone = labelsBy.desktop;
   FAR = createFar(B, R, O, { tileCap: phone ? 40 : 80 }); FAR.onChange = () => { dirty = true; };
   G = createBlocks(B, R, O, { cellBudget: phone ? 250000 : 700000 }); G.onChange = () => { dirty = true; };
-  N = createNear(B, R, phone ? { layers32: 32, layers96: 6, pages: 2, inflight: 3, thumbInflight: 8 } : {});
+  // a text map has no sheets, members' thumbnails or opened cells: nothing of the near layer is created or fetched
+  N = B.text ? NO_NEAR() : createNear(B, R, phone ? { layers32: 32, layers96: 6, pages: 2, inflight: 3, thumbInflight: 8 } : {});
   N.geom = G; N.onChange = () => { dirty = true; };
+  if (B.text) { TXT = createText(B, G, { blocks: phone ? 12 : 24 }); TXT.onChange = () => { dirty = true; hudKey = ''; list.refresh(); }; }
   G.onLoad = blk => { N.addBlock(blk); PV?.addBlock(blk); dirty = true; };
   G.onEvict = blk => { N.removeBlock(blk); PV?.removeBlock(blk); };
-  if (state.previews) startPreviews();
+  if (state.previews && !B.text) startPreviews();
   buildFamHulls();
   buildControls(); M.switchesReady = false; buildSwitches().catch(e => console.error('switches', e)); buildLadder(); hudKey = ''; dirty = true;
 }
 let labelsBy = {}, famHulls = null;
+const NO_NEAR = () => ({ arrays: {}, geom: null, opened: [], stats: {}, onChange() {}, update: () => 0, pending: () => 0, addBlock() {}, removeBlock() {}, pictureAt: () => null,
+  pictureDraw: () => [], openedReady: () => [], sheetCount: () => ({ s32: 0, s96: 0 }), dispose() {} });
 /** family outlines from the baked locate index: each 8x8-hexagon square gets its family, the grid is closed (dilate,
  *  then erode) so a family's scattered territories read as one area, boundary edges are chained into loops and
  *  smoothed (Chaikin), in map units. Built once per bundle from data already loaded. */
@@ -634,7 +749,7 @@ async function switchTo(name) {
 M.switchTo = switchTo; M.flyTo = flyTo; M.fitBox = (b, p) => fitBox(b, p);
 M.setView = (x, y, z) => { anim = null; cam.cx = x; cam.cy = y; cam.k = 2 ** z; clampCam(); changed(); };
 M.setHexW = (w, x = cam.cx, y = cam.cy) => M.setView(x, y, Math.log2(w / SQ3));
-M.idle = () => !!N && !anim && !dirty && N.pending() === 0 && !(PV?.pending()) && !FAR.pending() && !G.pending() && M.lastWant === 0;
+M.idle = () => !!N && !anim && !dirty && N.pending() === 0 && !(PV?.pending()) && !FAR.pending() && !G.pending() && !(TXT?.pending()) && M.lastWant === 0;
 M.totalBytes = totalBytes;
 /** texels of the far tile level in use per device pixel (1 = sharp; below 1 the tile is magnified) */
 M.farTexelsPerDevicePx = () => { const f = B?.baked?.farGeom; if (!f || FAR?.zt === undefined) return null; return (f.tile_px * 2 ** FAR.zt / f.side) / (cam.k * DPR); };
@@ -643,7 +758,7 @@ M.farTexelsPerDevicePx = () => { const f = B?.baked?.farGeom; if (!f || FAR?.zt 
   const h = readHash(), name = h.bundle || (MAPS.find(m => m.id === h.map) || MAPS.find(m => m.id === config.defaultMap) || MAPS[0]).bundle;
   try { await load(name); } catch (e) { $('loading').textContent = `This map could not be opened (${name}): ${e.message}`; console.error(e); return; }
   state.mode = h.show === '1' ? 1 : 0;      // 'Only new regions' (show=2) is gone: old links show everything
-  state.guide = h.zg === '1'; applyGuide(); state.glow = h.glow !== undefined ? +h.glow : 1; if (h.pv === '1') setPreviews(true); state.famOutline = h.fo === '1'; if (h.off) for (const k of h.off.split(',')) state.off.add(k);
+  state.guide = h.zg === '1'; applyGuide(); state.glow = h.glow !== undefined ? +h.glow : 1; if (h.pv === '1' && !B.text) setPreviews(true); state.famOutline = h.fo === '1'; if (h.off) for (const k of h.off.split(',')) state.off.add(k);
   buildControls();
   if (h.x && h.y && h.z) { cam.cx = +h.x; cam.cy = +h.y; cam.k = 2 ** +h.z; } else Object.assign(cam, homeView());
   clampCam(); dirty = true; requestAnimationFrame(frame);

@@ -22,7 +22,7 @@ export function createFar(B, R, O, opts = {}) {
     const t = { z, x, y, state: 'loading', used: frame, ctrl: new AbortController() }; tiles.set(k, t); inflight++;
     const get = d => (has(d, z, x, y) ? fetchBitmap(`${base}${d}/${z}/${x}_${y}.webp`, 'far', t.ctrl.signal) : Promise.resolve(null));
     // baked-2: far-meta carries collection, count and share; far-add is only needed for its new-cluster flag ("Only new regions")
-    Promise.all([get('far'), !f.meta || F.needFlags ? get('far-add').catch(() => null) : null, f.meta ? get(f.meta3 ? 'far-meta3' : 'far-meta').catch(() => null) : null])
+    Promise.all([get('far'), f.plain ? null : !f.meta || F.needFlags ? get('far-add').catch(() => null) : null, f.meta ? get(f.meta3 ? 'far-meta3' : 'far-meta').catch(() => null) : null])      // plain (text maps): the colour tile alone
       .then(([a, b, c]) => { if (!a) { t.state = 'none'; return; } t.tex = R.tileTex(a, false); t.add = b ? R.tileTex(b, true) : null; t.meta = c ? R.tileTex(c, true) : null; a.close?.(); b?.close?.(); c?.close?.(); t.state = 'ready'; t.readyAt = performance.now(); F.stats.tiles++; })
       .catch(e => { if (e.name === 'AbortError') tiles.delete(k); else t.state = 'none'; })
       .finally(() => { inflight--; F.onChange(); });

@@ -84,6 +84,23 @@ export async function fetchBitmap(url, kind, signal) {
 }
 export const fetchMaybeGz = getMaybeGz;
 
+/** a text map's own tables (docs/hexmap-format.md "Text maps"): the density ramp, district names, and where each
+ *  block's cell text sits in baked/celltext.gzm. Cell text is read by block on demand (B.text.block). */
+async function openText(base, manifest) {
+  const T = manifest.baked.text, str = (v, d) => (typeof v === 'string' ? v : d);
+  const [ix, ds] = await Promise.all([getJSON(base + str(T.index, 'baked/text.json'), 'text'), getJSON(base + str(T.districts, 'baked/districts.json'), 'text')]);
+  const ct = ix.celltext || {}, zs = ds.z || [], file = resolveData(str(ct.file, 'baked/celltext.gzm'), base), ranges = ct.blocks || [];
+  const zDistrict = T.z_district ?? zs[0], zCell = T.z_cell ?? zs[1];
+  return { ramp: manifest.text?.ramp || null, zDistrict, zCell, noun: manifest.text?.noun || null,
+    districts: (ds.districts || []).map(d => ({ id: d.id, name: d.name, lines: d.text?.length ? d.text : [d.name], x: d.anchor[0], y: d.anchor[1], w: d.box?.[0] || 0, h: d.box?.[1] || 0, n: d.n, n_cells: d.n_cells, z_min: d.z_min ?? null })),
+    /** block id -> { t: [text], d: [district id], m: [0 | 1] }, one entry per cell in the block's own order; null = the block has none */
+    block: async (id, signal) => {
+      const r = ranges[id]; if (!r || !r[1]) return null;
+      const gz = await getBuf(file, 'celltext', signal, [r[0], r[0] + r[1]]); if (!gz) return null;
+      return new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+    } };
+}
+
 const B0 = {};
 export async function openBundle(name) {
   B0.recordAt = null; B0.recordFile = null; B0.find = null;
@@ -134,6 +151,8 @@ export async function openBundle(name) {
     bk.count_p995 = bk.far.meta?.count_p995 || bk.count_p995 || Math.min(st.max || 64, (st.p95 || 64) * 2.2);
     bk.labels4 = String(bk.version || '') >= 'baked-4' || labelsVersion >= 'baked-4';
     bk.farGeom.meta = !!bk.far.meta; bk.farGeom.meta3 = !!bk.meta3;
+    // a text map's colour is its density ramp and nothing dims or lights it: the count / collection twin tiles are never read
+    if (manifest.kind === 'text') { bk.farGeom.meta = bk.farGeom.meta3 = false; bk.farGeom.plain = true; }
     // baked-5: which far tiles exist, per pyramid and level (only tiles with land are baked); null = ask and accept a 404
     bk.farGeom.present = bk.present ? Object.fromEntries(Object.entries(bk.present).filter(([k]) => k.startsWith('far'))
       .map(([k, lv]) => [k, Object.fromEntries(Object.entries(lv).map(([z, ids]) => [z, new Set(ids)]))])) : null;
@@ -147,6 +166,7 @@ export async function openBundle(name) {
   const p95 = C.p95 || 1, maxCount = C.maxCount || 1;
   const collections = manifest.collections || [];
   const B = { name, base, manifest, cells: C, clusters, families, byId, famById, collections, p95, maxCount, baked: bk || null, fits, labels, blocks, locate,
+    text: manifest.kind === 'text' && bk?.text ? await openText(base, manifest) : null,
     hasArrivals: collections.some(c => c.kind && c.kind !== 'base'),
     newCluster: new Set(clusters.filter(c => c.state === 'new').map(c => c.id)),
     atlas: manifest.atlas || { block: 16, sizes: [32, 96], blocks: [] } };
@@ -202,21 +222,34 @@ export async function openBundle(name) {
   // cached while its book is open, so stepping through pictures does not refetch.
   const I = manifest.baked?.info || null;
   B.info = I ? { collections: I.collections || {} } : null;
-  const cellInfo = new Map();
+  // A text map reads a cell's record on hover as well as when its list opens, and neighbouring cells sit together in
+  // cells.bin, so there the index is read in pages of 256 cells (4 KiB) and more records are kept.
+  const cellInfo = new Map(), isText = manifest.kind === 'text', IPAGE = 256, infoPages = new Map(), infoKeep = isText ? 96 : 8;
+  const infoIndex = async (cell, signal) => {
+    if (!isText) { const ix = await getBuf(base + (I.cells || 'baked/info/cells.bin'), 'info', signal, [cell * 16, cell * 16 + 16]); return ix ? new DataView(ix) : null; }
+    const p = Math.floor(cell / IPAGE);
+    if (!infoPages.has(p)) {
+      const pr = getBuf(base + (I.cells || 'baked/info/cells.bin'), 'info', undefined, [p * IPAGE * 16, Math.min(C.n, (p + 1) * IPAGE) * 16]);
+      pr.catch(() => infoPages.delete(p)); infoPages.set(p, pr); if (infoPages.size > 64) infoPages.delete(infoPages.keys().next().value);
+    }
+    const buf = await infoPages.get(p); return buf ? new DataView(buf, (cell - p * IPAGE) * 16, 16) : null;
+  };
   B.cellInfo = cell => {
     if (!I) return Promise.resolve(null);
     if (cellInfo.has(cell)) return cellInfo.get(cell);
     const p = (async () => {
-      const ix = await getBuf(base + (I.cells || 'baked/info/cells.bin'), 'info', undefined, [cell * 16, cell * 16 + 16]); if (!ix) return null;
-      const d = new DataView(ix), file = d.getUint16(0, true), len = d.getUint32(4, true), at = u64(d, 1);
+      const d = await infoIndex(cell); if (!d) return null;
+      const file = d.getUint16(0, true), len = d.getUint32(4, true), at = u64(d, 1);
       if (!len || !I.files?.[file]) return [];
       const gz = await getBuf(resolveFile(I.files[file], base), 'info', undefined, [at, at + len]); if (!gz) return null;
       const text = await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
       return text.split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } });
     })().catch(e => { cellInfo.delete(cell); throw e; });
-    cellInfo.set(cell, p); if (cellInfo.size > 8) cellInfo.delete(cellInfo.keys().next().value);
+    cellInfo.set(cell, p); if (cellInfo.size > infoKeep) cellInfo.delete(cellInfo.keys().next().value);
     return p;
   };
+  /** already fetched (or on its way)? a hover shows such a cell's titles without waiting */
+  B.cellInfoCached = cell => cellInfo.has(cell);
   B.fetchInfo = async (cell, k) => (await B.cellInfo(cell))?.[k] ?? null;
   /** a cluster's full record (baked-2: one gzip member each in clusters.rec.gzm), merged into B.byId's object once */
   B.find = B0.find || null;

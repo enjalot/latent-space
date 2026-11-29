@@ -6,11 +6,13 @@ export default {
   dataRoot: '/hunt-lab/data/hexmap/',
   /** the maps offered (a chooser shows when there are several). Each: id (in the URL hash), bundle (opened first),
    *  optional toggle (bundles sharing one frame, switched at the same view; a missing label is the manifest title),
-   *  optional world3d (the 3D world of the same data, linked when world3dUrl is set). Labels default to manifest titles. */
+   *  optional world3d (the 3D world of the same data, linked when world3dUrl is set), optional noun ([one, many]: what a
+   *  row is called; pictures, or works on a text map, when missing). Labels default to manifest titles. */
   maps: [
     { id: 'monet104', label: 'MONET 103.6M', bundle: 'monet104-plus8', world3d: 'world-monet-104m-voronoi-flat',
       toggle: [{ bundle: 'monet104-base', label: 'MONET 103.6M' }, { bundle: 'monet104-plus8', label: 'plus 8 collections' }] },
     { id: 'bl1m', label: 'British Library 1.08M', bundle: 'bl1m', world3d: 'world-v3-voronoi' },
+    { id: 'openalex', label: 'OpenAlex 18.3M', bundle: 'openalex18m', noun: ['work', 'works'] },      // a text map (manifest.kind = "text"): no pictures
   ],
   defaultMap: 'monet104',
   /** the 3D site (its index.html), for the link to the same data in 3D; null hides the link */
