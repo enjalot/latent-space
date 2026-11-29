@@ -1,4 +1,4 @@
-# hexmap bundle format (`hexmap-2`, baked `baked-7`, per-picture `info-1`)
+# hexmap bundle format (`hexmap-2`, baked `baked-8`, per-picture `info-1`)
 
 The single specification of what `python -m hexmap` writes and the visualizer reads. The history of each rule is in
 `studies/map2d/CONTRACT-CHANGES.md`; this file states the format as it is. Writer: `pipeline/hexmap/writer.py`,
@@ -186,8 +186,40 @@ absent and not asked again.
 - `manifest.baked.info.collections[key] = {name, description, home, licence, licence_status, credit, fields:
   [{key, label, link}], missing}`: show each field of a record with its label, as a link when `link` is true.
 
+## Facets (`baked/facets/<key>.bin`, `manifest.baked.facets`, baked-8)
+
+A facet is a per-picture value from a collection's metadata that the page can filter on (so far `kind: number`, e.g.
+the British Library year of publication). Declared in the map's config (`[[facets]] key, label, field, kind, bins,
+coverage, collections, clean_field`); written by `python -m hexmap facets` after `info` (`pipeline/hexmap/facets.py`).
+
+- `manifest.baked.facets[key] = {label, kind, field, value_field, parse, edges, bins, open_ended, rule, coverage,
+  collections, file, dtype, layout, totals, no_value, pictures, saturated_cells, per_collection}`.
+  - `edges` E (ascending, n + 1 numbers) make `n + 2` bins: bin 0 is `v < E[0]` ("before ..."), bin `i` is
+    `E[i-1] <= v < E[i]`, the last is `v >= E[-1]` ("... and later"); `bins` are their display labels.
+    `rule: decades` = decades clipped to the range holding `coverage` (0.995) of the pictures with a value.
+  - `totals[i]`: pictures of the whole map in bin `i` (for a histogram under the slider); `no_value`: pictures with
+    none; `pictures` = their sum = the map's pictures.
+- `file` (`baked/facets/<key>.bin`, with a `.gz` copy listed in `manifest.baked.present.gz`): cells in `cells.bin`
+  order, each `len(bins) + 1` little-endian u16: the cell's pictures in each bin, then its pictures with no value.
+  Counts saturate at 65535 (`saturated_cells` says how many cells hit it; a cell holds at most 65535 pictures in
+  `cells.bin`, so 0 in practice). For bins `[a, b]` the share of a cell inside is `sum(row[a..b]) / sum(row)`.
+- Per picture: the value is in the cell's info records (field `value_field`, see "Per-picture information"), so the
+  book reads it with the same two requests it already makes (the 16-byte index entry, then the gzip member).
+- Parsing (`parse_number`): a number as it is if in 1000..2099; a string's first 4-digit number in 1000..2099
+  (`"[1871]"` 1871, `"c. 1880"` 1880, `"1850-1860"` 1850); anything else (`"n.d."`, `"Unknown"`, `"18--"`, none) has no
+  value. If the raw values are not all clean numbers the config sets `clean_field`, and the info step writes the
+  parsed value into that record field (`value_field`); otherwise `value_field` is the raw `field`.
+- Far view: the far-meta tiles cannot carry an arbitrary range. A map whose cells all fit the page's cell budget
+  (700,000 desktop, 250,000 phone; `bl1m` has 16,384 cells in 12 blocks, 0.2 MB of `cells.blk.bin.gz`) can draw cells
+  at every zoom while a facet filter is on. A larger map (`monet104-plus8`: 1,076,854 cells) would need per-bin far
+  tiles: for each bin (or each cumulative bin range, so a range is a difference of two tiles) a pyramid like
+  `far-meta` holding per pixel the share of pictures in that bin, i.e. about `len(bins)` times the far-meta bytes
+  (24 bins x 145 tiles for MONET), and the page summing the bins of the selected range per pixel. Not built: a facet
+  on a large map is drawn only from the cell zoom on.
+
 ## Versions
 
+- `baked-8` (2026-11-29): facets (`baked/facets/<key>.bin`, `manifest.baked.facets`); nothing else changed.
 - `baked-7` (2026-11-29): cluster names' line breaks, size (`scale`) and a small anchor shift chosen to fit their
   territory; `stats.fit` (share of text outside own land, on other land). Same placement range and thinning as baked-6.
 - `baked-6` (2026-11-29): cluster names on the centre of mass from the Regions rung to thumbnails, thinned label against

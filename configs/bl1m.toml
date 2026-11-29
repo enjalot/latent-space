@@ -25,6 +25,15 @@ cells_per_cluster = 110
 order = ["api", "placeholder"]
 api = {enabled = true, families = true, model = "anthropic/claude-haiku-5.5", key_env = "OPENROUTER_KEY", cap_usd = 1.0, ledger = "/data2/hunt-lab/hexmap/inputs/bl1m/naming-ledger.jsonl", parallel = 6}
 
+# a per-picture value the page can filter on (docs/hexmap-format.md, "Facets"): the book's year of publication.
+# The BL years are already clean integers (5,291 "Unknown" in the source have none), so no clean_field is needed.
+[[facets]]
+key = "year"
+label = "Year"
+field = "y"
+kind = "number"
+bins = "decades"         # decades clipped to the range holding 99.5% of dated pictures, open-ended first and last bins
+
 [[collections]]
 key = "bl"
 name = "British Library book images"

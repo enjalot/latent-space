@@ -26,7 +26,7 @@ from . import layout as LY
 from . import recipe as RC
 from .hexlib import log
 
-ALL = ('map', 'layout', 'stores', 'names', 'bundle', 'bake', 'info', 'verify')
+ALL = ('map', 'layout', 'stores', 'names', 'bundle', 'bake', 'info', 'facets', 'verify')
 
 
 def jdump(p, obj):
@@ -291,10 +291,7 @@ def step_index(cfg, target):
     index_bundle(cfg.bundle_dir(target))
 
 
-def step_info(cfg, target):
-    from .info import write_info
-    bd = cfg.bundle_dir(target); man = json.loads((bd / 'manifest.json').read_text()); cs = colls(cfg, target)
-    recs = [records_for(cfg, c) for c in cs]
+def _ref_rows(cfg, cs):
     inv = []
     for i, c in enumerate(cs):                     # payload (shard << 14 | row) -> collection row
         p = np.load(cfg.work / 'stores' / c.key / 'payload.u32.npy').astype(np.int64); o = np.argsort(p); inv.append((p[o], o))
@@ -304,12 +301,31 @@ def step_info(cfg, target):
         for ci in np.unique(coll):
             m = coll == ci; ps, o = inv[int(ci)]; j = np.searchsorted(ps, pay[m]); out[m] = o[j]
         return out
+    return local_of_ref
+
+
+def step_info(cfg, target):
+    from .info import write_info
+    bd = cfg.bundle_dir(target); man = json.loads((bd / 'manifest.json').read_text()); cs = colls(cfg, target)
+    recs = [records_for(cfg, c) for c in cs]; local_of_ref = _ref_rows(cfg, cs)
     info_coll = {c.key: collection_info(c) for c in cs}
     reuse = None
     if target == 'update':
         bb = cfg.bundle_dir('base'); from .writer import Members
         bm = Members(bb); um = Members(bd); nb = len(bm.idx) - 1; same = np.diff(um.idx)[:nb] == np.diff(bm.idx); reuse = (bb, nb, same)
     write_info(cfg, bd, man, local_of_ref, recs, info_coll, reuse=reuse, workers=cfg.threads)
+
+
+def step_facets(cfg, target):
+    """Facet count tables (baked/facets/<key>.bin) and manifest.baked.facets from the config's [[facets]]; then the
+    existing-files index (so the facet's .gz copy is listed). Changes no other file."""
+    import gzip
+    from .bake import index_bundle
+    from .facets import write_facets
+    bd = cfg.bundle_dir(target); man = json.loads((bd / 'manifest.json').read_text()); cs = colls(cfg, target)
+    write_facets(cfg, bd, man, cs, [records_for(cfg, c) for c in cs], _ref_rows(cfg, cs))
+    (bd / 'manifest.json').write_text(json.dumps(man, indent=1)); (bd / 'manifest.json.gz').write_bytes(gzip.compress((bd / 'manifest.json').read_bytes(), 9))
+    index_bundle(bd)
 
 
 def step_verify(cfg, target):
@@ -394,5 +410,5 @@ def step_check(cfg, target):
 
 
 STEPS = dict(prep=lambda cfg, t: RC.prep(cfg), map=step_map, layout=step_layout, stores=step_stores, names=step_names, bundle=step_bundle,
-             bake=step_bake, info=step_info, verify=step_verify, score=step_score,
+             bake=step_bake, info=step_info, facets=step_facets, verify=step_verify, score=step_score,
              **{'index': step_index, 'export-names': step_export_names, 'check': step_check, 'credits': lambda cfg, t: step_credits(cfg, t)})

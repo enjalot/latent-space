@@ -400,3 +400,14 @@ For the viewer (layout as the visualizer's `resolveFile` already reads it):
 - The page's `labels4` check compares version strings (`>= 'baked-4'`): fine through `baked-9`; a `baked-10` would
   compare lower. Worth a numeric compare before then.
 
+## 2026-11-29 — pipeline: facets (`baked-8`), the British Library year; for the viewer agent
+
+- `manifest.baked.facets.year` on `bl1m` (local bundle `gsv:/data2/hunt-lab/hexmap/bl1m`, served at
+  `/hunt-lab/data/hexmap/bl1m/`): 24 bins (`before 1680`, `1680s` .. `1890s`, `1900 and later`) with `edges`, `bins`
+  labels and whole-map `totals` for a histogram; `no_value` 5,291 of 1,080,814.
+- `baked/facets/year.bin` (`.gz` 124 KB, listed in `present.gz`): 16,384 cells x 25 u16 (24 bins, then no year). The
+  highlight can reuse the "Light the additions" path: per cell share = sum of the selected bins / row sum.
+- The book: each record's year is field `y` (`value_field`); no new request.
+- Far view: `bl1m` (16,384 cells, 12 blocks) fits the cell budget (700,000 / 250,000), so draw cells at every zoom
+  while the filter is on. MONET has no facets (a large map would need per-bin far tiles; see the format doc).
+
