@@ -11,6 +11,7 @@ out = "/data2/hunt-lab/hexmap"                 # bundles and shared thumbnail st
 work = "/data2/hunt-lab/hexmap/build/monet104"
 threads = 20
 device = "cuda"
+credits_contact = "Takedown and contact: <address to be filled in by the owner>"
 readme = "MONET, all 103,649,675 world rows of the ruler 104M build, leaf layout (one hexagon per 2^20 centroid with rows)."
 
 [recipe]
@@ -83,8 +84,11 @@ role = "base"
 colour = "#c8ccd4"
 description = "Web images gathered from several open image collections for the MONET pool (DINOv2 ViT-g embeddings, frozen PCA to 768)."
 home = "https://huggingface.co/datasets/jasperai/monet"
-licence = "Apache-2.0 for the compilation (jasperai/monet); the images stay their owners' (LAION, COYO, CC12M, CommonCatalog CC-BY, Megalith-10M, synthetic sources), and the card leaves upstream terms to the user"
-licence_status = "unclear"
+licence = "Apache-2.0, as the dataset card states for the compilation; the card leaves the rights of the underlying images to their upstream sources"
+licence_url = "https://huggingface.co/datasets/jasperai/monet"
+attribution = "MONET (jasperai/monet), arXiv:2605.21272 (the card asks users to cite it)"
+noncommercial = false
+licence_status = "accepted for the public release by the owner on 2026-11-29 (the source terms leave it unclear)"
 commercial_ok = false
 credit = "MONET (jasperai/monet, arXiv 2605.21272)"
 missing = "Original URLs are as recorded when the pool was built and may no longer resolve."
@@ -137,7 +141,10 @@ role = "addition"
 colour = "#e0a458"
 description = "Illustrations and pages from 19th-century books digitised by the British Library and released on Flickr."
 home = "https://www.flickr.com/photos/britishlibrary/"
-licence = "No known copyright restrictions (Public Domain Mark; CC0 on the Hugging Face copy), given without warranty"
+licence = "No known copyright restrictions (Flickr Commons; Public Domain Mark), given without warranty"
+licence_url = "https://www.flickr.com/commons/usage/"
+attribution = "British Library (expected practice, not a legal condition, per the dataset card)"
+noncommercial = false
 licence_status = "clear"
 commercial_ok = true
 credit = "British Library, via Flickr Commons"
@@ -158,8 +165,11 @@ role = "addition"
 colour = "#5fb3e0"
 description = "Fluorescence microscopy of four human cell types treated with siRNAs (Recursion RxRx1, as packaged by WILDS)."
 home = "https://www.rxrx.ai/rxrx1"
-licence = "CC BY-NC-SA 4.0 (non-commercial, share-alike)"
-licence_status = "unclear"
+licence = "CC BY-NC-SA 4.0 (Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International)"
+licence_url = "https://creativecommons.org/licenses/by-nc-sa/4.0/"
+attribution = "Recursion Pharmaceuticals, RxRx1 (https://www.rxrx.ai/rxrx1), CC BY-NC-SA 4.0"
+noncommercial = true
+licence_status = "accepted for the public release by the owner on 2026-11-29 (the source terms leave it unclear)"
 commercial_ok = false
 credit = "Recursion Pharmaceuticals, RxRx1 (CC BY-NC-SA 4.0), via WILDS"
 send_to_api = false
@@ -167,7 +177,7 @@ fields = [{key = "ct", label = "cell type", link = false}, {key = "ex", label = 
           {key = "we", label = "well", link = false}, {key = "si", label = "site", link = false}, {key = "wt", label = "well type", link = false}, {key = "sr", label = "siRNA", link = false}]
 vectors = {kind = "npy", files = ["/data2/hunt-lab/hexmap/world104/work/adds/rxrx1/pca768.f16.npy"]}
 thumbs = {kind = "blob", blob = "/data2/hunt-lab/hexmap/world104/thumbs/rxrx1.blob", offsets = "/data2/hunt-lab/hexmap/world104/thumbs/rxrx1.offsets.u64", encode = "copy"}
-meta = {kind = "records", rec = "/data2/hunt-lab/hexmap/work/info104/rxrx1.rec", off = "/data2/hunt-lab/hexmap/work/info104/rxrx1.off", label = "ct"}
+meta = {kind = "records", rec = "/data2/hunt-lab/hexmap/work/info104/rxrx1.rec", off = "/data2/hunt-lab/hexmap/work/info104/rxrx1.off", label = "ct", label_more = ["ex"]}
 
 [[collections]]
 key = "nct_crc"
@@ -177,7 +187,10 @@ role = "addition"
 colour = "#d46a9a"
 description = "224 px tiles of H&E-stained colorectal cancer and normal tissue, nine tissue classes (Kather et al., 2018)."
 home = "https://zenodo.org/records/1214456"
-licence = "CC BY 4.0"
+licence = "CC BY 4.0 (Creative Commons Attribution 4.0 International)"
+licence_url = "https://creativecommons.org/licenses/by/4.0/"
+attribution = "Kather, Halama and Marx (2018), NCT-CRC-HE-100K, Zenodo, doi:10.5281/zenodo.1214456, CC BY 4.0"
+noncommercial = false
 licence_status = "clear"
 commercial_ok = true
 credit = "Kather, Halama and Marx (2018), NCT-CRC-HE-100K, Zenodo, doi:10.5281/zenodo.1214456, CC BY 4.0"
@@ -195,8 +208,11 @@ role = "addition"
 colour = "#3f7fd4"
 description = "Cell Painting images of HUVEC cells under gene knockouts (CRISPR) and compounds (Recursion RxRx3-core)."
 home = "https://www.rxrx.ai/rxrx3"
-licence = "The source states both CC BY-NC-SA 4.0 and a Recursion non-commercial end-user licence agreement (not read)"
-licence_status = "unclear"
+licence = "CC BY-NC-SA 4.0 per the rxrx.ai comparison table; the same page names a Recursion Non-Commercial End User License Agreement"
+licence_url = "https://www.rxrx.ai/rxrx3"
+attribution = "Fay et al. (2023), RxRx3: Phenomics Map of Biology, bioRxiv 2023.02.07.527350 (the format the source asks for)"
+noncommercial = true
+licence_status = "accepted for the public release by the owner on 2026-11-29 (the source terms leave it unclear)"
 commercial_ok = false
 credit = "Recursion Pharmaceuticals, RxRx3-core; Fay et al. (2023), RxRx3: Phenomics Map of Biology, bioRxiv 2023.02.07.527350"
 missing = "Concentration units are not stated in the table (values as published)."
@@ -206,7 +222,7 @@ fields = [{key = "pt", label = "perturbation type", link = false}, {key = "g", l
           {key = "pl", label = "plate", link = false}, {key = "we", label = "well", link = false}, {key = "wt", label = "well type", link = false}]
 vectors = {kind = "npy", files = ["/data2/hunt-lab/hexmap/world104/work/adds/rxrx3/pca768.f16.npy"]}
 thumbs = {kind = "blob", blob = "/data2/hunt-lab/hexmap/world104/thumbs/rxrx3.blob", offsets = "/data2/hunt-lab/hexmap/world104/thumbs/rxrx3.offsets.u64", encode = "copy"}
-meta = {kind = "records", rec = "/data2/hunt-lab/hexmap/work/info104/rxrx3.rec", off = "/data2/hunt-lab/hexmap/work/info104/rxrx3.off", label = "pt"}
+meta = {kind = "records", rec = "/data2/hunt-lab/hexmap/work/info104/rxrx3.rec", off = "/data2/hunt-lab/hexmap/work/info104/rxrx3.off", label = "pt", label_more = ["g"]}
 
 [[collections]]
 key = "prelinger"
@@ -216,8 +232,11 @@ role = "addition"
 colour = "#e8d36a"
 description = "Frames from educational, industrial and amateur films of the Prelinger Archives at the Internet Archive."
 home = "https://archive.org/details/prelinger"
-licence = "Varies by film: some are public domain or carry a Creative Commons Public Domain Dedication, many do not (Prelinger Archives: \"DO NOT ASSUME that all Prelinger Archives films are in the public domain\"); not checked film by film"
-licence_status = "unclear"
+licence = "Rights vary by film: many carry a Creative Commons Public Domain Dedication, some are in copyright or orphan works (\"DO NOT ASSUME that all Prelinger Archives films are in the public domain\")"
+licence_url = "https://www.panix.com/~footage/prelarch.html"
+attribution = "Prelinger Archives, Internet Archive"
+noncommercial = false
+licence_status = "accepted for the public release by the owner on 2026-11-29 (the source terms leave it unclear)"
 commercial_ok = false
 credit = "Prelinger Archives, Internet Archive"
 missing = "Date present for about 80% of films."
@@ -236,8 +255,11 @@ role = "addition"
 colour = "#9b7be0"
 description = "SDSS galaxy images with morphology from Galaxy Zoo 2 volunteer votes (as packaged by mwalmsley/gz2)."
 home = "https://data.galaxyzoo.org/"
-licence = "CC BY-NC-SA 4.0 as packaged (mwalmsley/gz2); the SDSS image policy allows use for any purpose with credit (CC BY): which governs these cutouts is unresolved"
-licence_status = "unclear"
+licence = "CC BY-NC-SA 4.0 as packaged (mwalmsley/gz2); SDSS images: \"used for any purpose, provided that you maintain the image credits\" (CC BY)"
+licence_url = "https://huggingface.co/datasets/mwalmsley/gz2"
+attribution = "Galaxy Zoo 2, Willett et al. 2013 (\"please cite this paper\"); images: Sloan Digital Sky Survey"
+noncommercial = true
+licence_status = "accepted for the public release by the owner on 2026-11-29 (the source terms leave it unclear)"
 commercial_ok = false
 credit = "Galaxy Zoo 2 (Willett et al. 2013) and the Sloan Digital Sky Survey; images via mwalmsley/gz2"
 missing = "No SDSS object id in the tables on this machine, so no SkyServer link. Vote shares only for the 166,850 train images."
@@ -257,8 +279,11 @@ role = "addition"
 colour = "#5fd4a0"
 description = "Frontal chest X-rays with up to 14 text-mined finding labels (NIH Clinical Center)."
 home = "https://nihcc.app.box.com/v/ChestXray-NIHCC"
-licence = "NIH Clinical Center: \"There are no restrictions on the use of the NIH chest x-ray images\" (as quoted by a mirror; NIH's own page was not readable); cite the paper and acknowledge the NIH Clinical Center"
-licence_status = "unclear"
+licence = "\"There are no restrictions on the use of the NIH chest x-ray images\" (NIH Clinical Center, as quoted by a mirror of its README)"
+licence_url = "https://nihcc.app.box.com/v/ChestXray-NIHCC"
+attribution = "Acknowledge the NIH Clinical Center as the data provider; cite Wang et al., ChestX-ray8, CVPR 2017; link https://nihcc.app.box.com/v/ChestXray-NIHCC"
+noncommercial = false
+licence_status = "accepted for the public release by the owner on 2026-11-29 (the source terms leave it unclear)"
 commercial_ok = false
 credit = "NIH Clinical Center (data provider); Wang et al., ChestX-ray8, CVPR 2017"
 missing = "Patient age and sex are in the tables for 55,305 of 100,908 images; the other 45,603 were taken without them."
@@ -277,7 +302,10 @@ role = "addition"
 colour = "#f2f2f2"
 description = "28 px drawings made in the Google Quick, Draw! game, the first 1,500 of each of 345 words."
 home = "https://github.com/googlecreativelab/quickdraw-dataset"
-licence = "CC BY 4.0"
+licence = "CC BY 4.0 (Creative Commons Attribution 4.0 International)"
+licence_url = "https://creativecommons.org/licenses/by/4.0/"
+attribution = "This data made available by Google, Inc. under the Creative Commons Attribution 4.0 International license (Quick, Draw! dataset)"
+noncommercial = false
 licence_status = "clear"
 commercial_ok = true
 credit = "Google Creative Lab, Quick, Draw! dataset (CC BY 4.0)"

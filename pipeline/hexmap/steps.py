@@ -166,9 +166,7 @@ def collections_table(cfg, cs, counts, target):
         rec = dict(id=i, key=c.key, name=c.name, n=int(counts[i]), kind='base' if c.role == 'base' else ('far' if placement != 'docked' else 'near'),
                    colour=c.get('colour', '#c8ccd4'), licence=c.get('licence', 'see source'), licence_status=c.get('licence_status', 'unclear'),
                    commercial_ok=bool(c.get('commercial_ok', False)))
-        for k in ('credit', 'home', 'description'):
-            if c.get(k):
-                rec[k] = c.get(k)
+        rec.update({k: v for k, v in collection_info(c).items() if k in CREDIT_KEYS})
         if placement:
             rec['placement'] = placement
         out.append(rec)
@@ -194,10 +192,10 @@ def step_names(cfg, target):
         lab = c.meta.get('label')
         if lab and c.meta:
             R = None
-            def f(rows, c=c, lab=lab, box={}):
+            def f(rows, field=None, c=c, lab=lab, box={}):
                 if 'R' not in box:
                     box['R'] = records_for(cfg, c)
-                return box['R'].labels(rows, lab)
+                return box['R'].labels(rows, field or lab)
             labels.append(f)
         else:
             labels.append(None)
@@ -269,7 +267,7 @@ def step_bundle(cfg, target):
                     cl_rec, fams, stores, scores=scores, built=dict(command=f'python -m hexmap bundle --target {target}', config=cfg.path.name, S=float(L['S']) if 'S' in L else None),
                     readme=cfg.sec('update' if target == 'update' else 'map').get('readme', ''), workers=cfg.threads,
                     base_rows=A['n_base'] if target == 'update' else None, rep_from=rep_from, title=title,
-                    members_shard_bytes=int(float(cfg.sec('layout')['members_shard_mib']) * 2 ** 20), extra=dict(names_note=names_note))
+                    members_shard_bytes=int(float(cfg.sec('layout')['members_shard_mib']) * 2 ** 20), extra=dict(names_note=names_note, **({'credits_contact': cfg.map['credits_contact']} if cfg.map.get('credits_contact') else {})))
 
 
 def names_note_of(nm):
@@ -300,10 +298,7 @@ def step_info(cfg, target):
         for ci in np.unique(coll):
             m = coll == ci; ps, o = inv[int(ci)]; j = np.searchsorted(ps, pay[m]); out[m] = o[j]
         return out
-    info_coll = {}
-    for c in cs:
-        info_coll[c.key] = dict(name=c.name, description=c.get('description'), home=c.get('home'), licence=c.get('licence'), licence_status=c.get('licence_status', 'unclear'),
-                                credit=c.get('credit'), fields=c.get('fields', []), missing=c.get('missing'))
+    info_coll = {c.key: collection_info(c) for c in cs}
     reuse = None
     if target == 'update':
         bb = cfg.bundle_dir('base'); from .writer import Members
@@ -321,5 +316,77 @@ def step_score(cfg, target):
     return V.score(cfg, target)
 
 
+CREDIT_KEYS = ('credit', 'attribution', 'licence_url', 'home', 'description', 'noncommercial')
+
+
+def collection_info(c):
+    """A collection's credits as the manifest carries them (collections[] and baked.info.collections)."""
+    d = dict(name=c.name, description=c.get('description'), home=c.get('home'), licence=c.get('licence'), licence_url=c.get('licence_url'),
+             licence_status=c.get('licence_status', 'unclear'), attribution=c.get('attribution'), credit=c.get('credit'),
+             noncommercial=bool(c.get('noncommercial', False)), commercial_ok=bool(c.get('commercial_ok', False)),
+             fields=c.get('fields', []), missing=c.get('missing'))
+    return {k: v for k, v in d.items() if v is not None}
+
+
+def step_credits(cfg, target):
+    """Rewrites only the credits in a built bundle's manifest (collections[], baked.info.collections, credits_contact)
+    from the config; no other file changes."""
+    import gzip
+    bd = cfg.bundle_dir(target); man = json.loads((bd / 'manifest.json').read_text()); cs = {c.key: c for c in colls(cfg, target)}
+    for rec in man['collections']:
+        c = cs[rec['key']]; rec.update({k: v for k, v in collection_info(c).items() if k not in ('fields', 'missing', 'name')})
+        rec['commercial_ok'] = bool(c.get('commercial_ok', False))
+    if man.get('baked', {}).get('info'):
+        man['baked']['info']['collections'] = {k: collection_info(c) for k, c in cs.items()}
+    if cfg.map.get('credits_contact'):
+        man['credits_contact'] = cfg.map['credits_contact']
+    (bd / 'manifest.json').write_text(json.dumps(man, indent=1)); (bd / 'manifest.json.gz').write_bytes(gzip.compress((bd / 'manifest.json').read_bytes(), 9))
+    log(f'credits rewritten in {bd.name}/manifest.json')
+
+
+def step_export_names(cfg, target):
+    """Writes the bundle's cluster and family names to `[naming] names_file` (base) / `names_file_update` (update)."""
+    nm = cfg.sec('naming'); p = nm.get('names_file_update' if target == 'update' else 'names_file')
+    if not p:
+        raise SystemExit('[naming] names_file / names_file_update is not set')
+    bd = cfg.bundle_dir(target); cl = json.loads((bd / 'clusters.json').read_text()); fa = json.loads((bd / 'families.json').read_text())
+    keep = ('id', 'name', 'name_overlap', 'name_weak', 'name_how', 'state')
+    jdump(p, dict(map=cfg.map['name'], bundle=bd.name, clusters=[{k: c[k] for k in keep if k in c} for c in cl], families=[dict(id=f['id'], name=f['name']) for f in fa]))
+    log(f'names: {len(cl)} clusters, {len(fa)} families -> {p}')
+
+
+def step_check(cfg, target):
+    """Resolves the config without building: every input opens and has the expected row count."""
+    from .adapters import open_vectors, open_thumbs
+    out = {}
+    for c in colls(cfg, target):
+        from .adapters import vector_segments_to_build
+        try:
+            n = len(open_vectors(c.vectors)); vstate = 'ok'
+        except FileNotFoundError:
+            if not vector_segments_to_build(c.vectors):
+                raise
+            vstate = 'segment cache missing: `hexmap prep` rebuilds it'
+            n = len(np.load(c.thumbs['rows'], mmap_mode='r')) if c.thumbs.get('rows') else None
+        t = len(open_thumbs(c.thumbs)); R = records_for(cfg, c); r = None
+        if R is not None:
+            r = (len(R.pos) if R.pos is not None else len(R.off) - 1) if R.kind == 'records' else len(next(iter(R.cols.values())))
+        out[c.key] = dict(vectors=n, vectors_state=vstate, thumbs=t, records=r, ok=(n is None or t >= n) and (r in (None, n)))
+    r = cfg.sec('recipe')
+    for k in ('map_dir', 'levels_from', 'top', 'top15', 'cos1', 'parents'):
+        v = r.get(k)
+        if v and v != 'umap':
+            out[f'recipe.{k}'] = Path(v).exists()
+    nm = cfg.sec('naming')
+    for k in ('names_file', 'names_file_update', 'carry_from', 'carry_from_update'):
+        if nm.get(k):
+            out[f'naming.{k}'] = Path(nm[k]).exists()
+    jdump(cfg.target_work(target) / 'check.json', out); log('check', json.dumps(out))
+    bad = [k for k, v in out.items() if v is False or (isinstance(v, dict) and not v['ok'])]
+    if bad:
+        raise SystemExit(f'check failed: {bad}')
+
+
 STEPS = dict(prep=lambda cfg, t: RC.prep(cfg), map=step_map, layout=step_layout, stores=step_stores, names=step_names, bundle=step_bundle,
-             bake=step_bake, info=step_info, verify=step_verify, score=step_score)
+             bake=step_bake, info=step_info, verify=step_verify, score=step_score,
+             **{'export-names': step_export_names, 'check': step_check, 'credits': lambda cfg, t: step_credits(cfg, t)})
