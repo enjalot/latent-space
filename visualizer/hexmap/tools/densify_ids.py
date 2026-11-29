@@ -1,5 +1,5 @@
 """Renumber cluster and family ids of a synthetic hexmap-1 bundle to 0..n-1 (the pipeline's baker assumes dense ids).
-    python3 proto/hexmap/tools/densify_ids.py <bundle dir>   (numpy)"""
+    python3 densify_ids.py <bundle dir>   (numpy)"""
 import json, sys
 import numpy as np
 D = sys.argv[1]

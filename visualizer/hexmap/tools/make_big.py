@@ -1,7 +1,7 @@
 """Synthetic hexmap-1 bundle at real scale (~317K cells, 2,000 clusters, 50 families) for measuring the far view.
 Cells, clusters and families only: no atlas, no members, no preview levels (the page must cope without them).
 
-    UV_CACHE_DIR=/data/cache/uv uv run --with numpy --with scipy python proto/hexmap/tools/make_big.py /data2/hunt-lab/hexmap/viewer-big
+    RAD=1150 NC=8000 NF=120 python make_big.py <out dir>      (numpy, scipy; then densify_ids.py and bake.py)
 """
 import json, math, os, sys, time
 import numpy as np
@@ -48,7 +48,7 @@ for c in range(NC):
     if e <= s: continue
     m = slice(s, e); xs, ys = x[m], y[m]; i = int(np.argmin((xs - xs.mean()) ** 2 + (ys - ys.mean()) ** 2))
     clusters.append(dict(id=c, name=f'region {c}', name_overlap=float(rng.uniform(0.2, 0.9)), family=int(fam[c]), n=int(rec['count'][m].astype(np.int64).sum()),
-                         n_cells=int(e - s), cell_start=int(s), state='base', collection_mix={'monet': 1}, label=[float(xs[i]), float(ys[i])], rep=[]))
+                         n_cells=int(e - s), cell_start=int(s), state='base', collection_mix={'base': 1}, label=[float(xs[i]), float(ys[i])], rep=[]))
 json.dump(clusters, open(f'{OUT}/clusters.json', 'w'))
 fams = []
 for f in range(NF):
@@ -59,7 +59,7 @@ for f in range(NF):
 json.dump(fams, open(f'{OUT}/families.json', 'w'))
 json.dump(dict(format='hexmap-1', name=os.path.basename(OUT.rstrip('/')), n_rows=int(rec['count'].astype(np.int64).sum()), n_cells=n, n_clusters=len(clusters), n_families=len(fams),
                cell_target=64, bounds=[float(x.min() - 3), float(y.min() - 3), float(x.max() + 3), float(y.max() + 3)],
-               collections=[dict(id=0, key='monet', name='synthetic', n=n, kind='base', colour='#c8ccd4')], thumb_stores=dict(stores=[]),
+               collections=[dict(id=0, key='base', name='synthetic', n=n, kind='base', colour='#c8ccd4')], thumb_stores=dict(stores=[]),
                atlas=dict(block=16, sizes=[32, 96], blocks=[]), lod=[], built=dict(command=' '.join(sys.argv), utc=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()))),
           open(f'{OUT}/manifest.json', 'w'))
 open(f'{OUT}/README.md', 'w').write(__doc__)

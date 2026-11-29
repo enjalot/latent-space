@@ -1,19 +1,15 @@
-"""Synthetic hexmap-1 bundle for building the viewer before the real data exists.
-
-    UV_CACHE_DIR=/data/cache/uv uv run --with numpy --with pillow \
-        python proto/hexmap/tools/make_synth.py /data2/hunt-lab/hexmap/viewer-synth
+"""Synthetic hexmap-1 bundle (before baking) for testing the visualizer: python make_synth.py <out dir>  (numpy, pillow)
 
 Territories are grown on a pointy-top axial grid from random centres (one hexagon of water between clusters, two
-between families); pictures are random MONET pool thumbnails from the 128 px store, so pictures are real but their
-places mean nothing. Collections: MONET (base), one docking test set (a new cluster beside the map), one island set.
-Follows BRIEF-HEX.md + CONTRACT-CHANGES.md (hexmap-1).
+between families). Pictures are generated (coloured shapes with a number) into a single-blob store inside the bundle,
+so nothing outside the repository is needed. Collections: a base, one docking test set and one island set.
+Bake it with pipeline/hexmap/bake.py; tools/make_test_bundle.sh does all of it.
 """
 import io, json, math, os, sys, time
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 OUT = sys.argv[1]
-STORE = '/data/latent-craft/releases/monet-thumbs128-20260908a/shards/'
 rng = np.random.default_rng(11)
 NB = [(1, 0), (1, -1), (0, -1), (-1, 0), (-1, 1), (0, 1)]
 center = lambda q, r: (math.sqrt(3) * (q + r / 2), 1.5 * r)
@@ -27,16 +23,17 @@ def axial(x, y):
     return int(rq), int(rr)
 
 # ---- families and clusters ------------------------------------------------------------------------------------
-NF, NC = 12, 150
-fam_c = [(rng.uniform(-60, 60), rng.uniform(-45, 45)) for _ in range(NF)]
+S = float(os.environ.get('SYNTH_SCALE', 4))          # map size: x4 gives ~50K cells, enough for every zoom rung
+NF, NC = int(12 * S ** .5), int(150 * S)
+fam_c = [(rng.uniform(-60, 60) * S, rng.uniform(-45, 45) * S) for _ in range(NF)]
 clusters = []
 for k in range(NC):
     f = k % NF if k < NC - 2 else NF        # last two: a docking new cluster and an island family
-    if f < NF: x, y = fam_c[f][0] + rng.normal() * 9, fam_c[f][1] + rng.normal() * 9
-    elif k == NC - 2: x, y = 75, 0           # docks at the east edge
-    else: x, y = -95, 60                     # island out at sea
+    if f < NF: x, y = fam_c[f][0] + rng.normal() * 9 * S ** .5, fam_c[f][1] + rng.normal() * 9 * S ** .5
+    elif k == NC - 2: x, y = 75 * S, 0           # docks at the east edge
+    else: x, y = -95 * S, 60 * S                     # island out at sea
     clusters.append(dict(id=k, fam=f if k != NC - 2 else int(np.argmax([c[0] for c in fam_c])), x=x, y=y,
-                         quota=int(rng.integers(4, 70)), coll=0 if k < NC - 2 else (1 if k == NC - 2 else 2)))
+                         quota=int(rng.integers(4, 70) * S ** .5), coll=0 if k < NC - 2 else (1 if k == NC - 2 else 2)))
 clusters[-1]['fam'] = NF
 owner, fam_of = {}, {}
 frontier = {c['id']: [axial(c['x'], c['y'])] for c in clusters}
@@ -73,24 +70,22 @@ while active:
 clusters = [c for c in clusters if cells_of[c['id']]]
 print('cells', len(owner), 'clusters', len(clusters))
 
-# ---- thumbnails -----------------------------------------------------------------------------------------------
-man = json.load(open(STORE + '../manifest.json'))
-shard_n = np.array([s[0] for s in man['shards']])
-good = np.nonzero(shard_n >= 9990)[0][:1500]
-_off = {}
-def ref_bytes(ref):
-    s, i = (ref >> 14) & 0x3FFF, ref & 0x3FFF
-    if s not in _off: _off[s] = np.fromfile(f'{STORE}{s:04d}.offsets.u64', dtype='<u8')
-    o = _off[s]
-    with open(f'{STORE}{s:04d}.blob', 'rb') as f: f.seek(int(o[i])); return f.read(int(o[i + 1] - o[i]))
-def rand_refs(n):
-    sh = rng.choice(good, n); row = (rng.random(n) * shard_n[sh]).astype(np.int64)
-    return (sh << 14 | row).astype(np.uint32)
-def square(ref, px):
-    b = ref_bytes(int(ref))
-    im = Image.open(io.BytesIO(b)).convert('RGB') if b else Image.new('RGB', (128, 128), (40, 40, 40))
-    s = min(im.size); l, t = (im.width - s) // 2, (im.height - s) // 2
-    return im.crop((l, t, l + s, t + s)).resize((px, px), Image.LANCZOS)
+# ---- thumbnails: a pool of generated pictures in one single-blob store inside the bundle (no external data) ------
+K = 600
+os.makedirs(f'{OUT}/thumbs', exist_ok=True)
+pool, offs = [], [0]
+for i in range(K):
+    c0 = tuple(int(v) for v in rng.integers(30, 225, 3)); c1 = tuple(int(v) for v in rng.integers(30, 225, 3))
+    im = Image.new('RGB', (128, 128), c0); d = ImageDraw.Draw(im)
+    for _ in range(3):
+        x0, y0 = (int(v) for v in rng.integers(0, 96, 2)); r = int(rng.integers(16, 48))
+        (d.ellipse if rng.random() < .5 else d.rectangle)([x0, y0, x0 + r, y0 + r], fill=c1)
+    d.text((6, 6), str(i), fill=(255, 255, 255))
+    buf = io.BytesIO(); im.save(buf, 'WEBP', quality=80); pool.append(im); offs.append(offs[-1] + buf.tell())
+    with open(f'{OUT}/thumbs/synth.blob', 'ab' if i else 'wb') as f: f.write(buf.getvalue())
+np.array(offs, dtype='<u8').tofile(f'{OUT}/thumbs/synth.offsets.u64')
+def rand_refs(n): return (np.uint32(1 << 28) | rng.integers(0, K, n).astype(np.uint32)).astype(np.uint32)
+def square(ref, px): return pool[int(ref) & 0x0FFFFFFF].resize((px, px), Image.LANCZOS)
 
 # ---- cells, members -------------------------------------------------------------------------------------------
 os.makedirs(OUT, exist_ok=True)
@@ -114,7 +109,7 @@ for c in clusters:
         new = c['coll'] != 0
         rec.append((h[0], h[1], c['id'], n, refs[0], col[0], col[1], col[2], (1 if new else 0) | (2 if new else 0),
                     255 if new else 0, c['coll'], int(rng.integers(0, 256)), 0))
-    key = ['monet', 'near_set', 'far_set'][c['coll']]
+    key = ['base', 'near_set', 'far_set'][c['coll']]
     xs = [center(*h) for h in hs]
     lab = min(xs, key=lambda p: sum((p[0] - u) ** 2 + (p[1] - v) ** 2 for u, v in xs))
     cl_out.append(dict(id=c['id'], name=words[c['id'] % len(words)] + ('' if c['id'] < len(words) else f' {c["id"] // len(words) + 1}'),
@@ -132,7 +127,7 @@ for f in range(NF + 1):
     if not cs: continue
     pts = [center(int(q), int(r)) for c in cs for q, r in zip(cells['q'][c['cell_start']:c['cell_start'] + c['n_cells']], cells['r'][c['cell_start']:c['cell_start'] + c['n_cells']])]
     xs, ys = [p[0] for p in pts], [p[1] for p in pts]
-    fams.append(dict(id=f, name=fam_words[f], n=sum(c['n'] for c in cs), n_clusters=len(cs), clusters=[c['id'] for c in cs],
+    fams.append(dict(id=f, name=fam_words[f] if f < len(fam_words) - 1 and f < NF else (fam_words[-1] if f == NF else f'FAMILY {f}'), n=sum(c['n'] for c in cs), n_clusters=len(cs), clusters=[c['id'] for c in cs],
                      label=[round(float(np.mean(xs)), 3), round(float(np.mean(ys)), 3)], bbox=[min(xs), min(ys), max(xs), max(ys)]))
 json.dump(fams, open(f'{OUT}/families.json', 'w'))
 
@@ -176,15 +171,14 @@ for L in (1, 2, 3):
     print('lod', L, len(arr))
 X = [center(int(c['q']), int(c['r'])) for c in cells]
 bounds = [min(p[0] for p in X) - 2, min(p[1] for p in X) - 2, max(p[0] for p in X) + 2, max(p[1] for p in X) + 2]
-manifest = dict(format='hexmap-1', name='viewer-synth', n_rows=int(n_rows), n_cells=len(cells), n_clusters=len(cl_out), n_families=len(fams),
+manifest = dict(format='hexmap-1', name=os.path.basename(OUT.rstrip('/')), title='Synthetic test map', n_rows=int(n_rows), n_cells=len(cells), n_clusters=len(cl_out), n_families=len(fams),
                 cell_target=64, bounds=bounds,
                 grid=dict(orientation='pointy', radius=1, axial='x = sqrt(3)*(q + r/2), y = 1.5*r'),
-                collections=[dict(id=0, key='monet', name='MONET (synthetic layout)', n=0, kind='base', colour='#c8ccd4', licence='mixed'),
+                collections=[dict(id=0, key='base', name='Synthetic base', n=0, kind='base', colour='#c8ccd4', licence='test data'),
                              dict(id=1, key='near_set', name='Docking test set', n=0, kind='near', colour='#e0a458', licence='test'),
                              dict(id=2, key='far_set', name='Island test set', n=0, kind='far', colour='#5fb3e0', licence='test')],
-                thumb_stores=dict(ref='u32: store = ref >>> 28; store 0 (sharded): shard = (ref >>> 14) & 0x3FFF, row = ref & 0x3FFF',
-                                  stores=[dict(id=0, key='monet', kind='sharded', px=128, blob='/hunt-lab/data/monet-thumbs128/{shard:04d}.blob',
-                                               offsets='/hunt-lab/data/monet-thumbs128/{shard:04d}.offsets.u64')]),
+                thumb_stores=dict(ref='u32: store = ref >>> 28; store 1 (single): row = ref & 0x0FFFFFFF',
+                                  stores=[dict(id=1, key='synth', kind='single', px=128, blob='thumbs/synth.blob', offsets='thumbs/synth.offsets.u64')]),
                 atlas=dict(block=16, sizes=[32, 96], blocks=[list(b) for b in blocks]), lod=lod_meta, scores={},
                 built=dict(command=' '.join(sys.argv), utc=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())))
 for col in manifest['collections']: col['n'] = int(cells['count'][cells['coll'] == col['id']].astype(np.int64).sum())

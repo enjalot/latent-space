@@ -1,0 +1,9 @@
+{
+  "name": "hexmap-visualizer",
+  "private": true,
+  "type": "module",
+  "description": "Pan-and-zoom map of a baked hexmap bundle: static files, no build step",
+  "scripts": {
+    "test": "node test/smoke.mjs"
+  }
+}

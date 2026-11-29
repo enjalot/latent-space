@@ -1,0 +1,65 @@
+# hexmap visualizer
+
+A pan-and-zoom map of a large image collection drawn as hexagons: one flat colour per cell far out, region and family
+names in between, one thumbnail per cell near in, and a book of every picture in a cell with per-picture information.
+It reads a *baked* hexmap bundle (format: `docs/hexmap-format.md`) and computes nothing about the map's shape itself.
+
+Plain static files: ES modules, WebGL2, no build step, no dependencies.
+
+## Point it at a bundle
+
+Everything deployment-specific is in `config.js`:
+
+| key | meaning |
+| --- | --- |
+| `dataRoot` | URL of the folder holding one sub-folder per bundle (ends in `/`) |
+| `defaultBundle` | bundle opened when the URL names none |
+| `toggle` | `[{ bundle, label }, { bundle, label }]`: the two-way map switch (bundles sharing one frame; the view is kept). `[]` hides it |
+| `rewrite` | `[[from, to], ...]` URL prefixes applied to every URL a manifest names (thumbnail stores, info files) |
+
+Titles, collections, licences, credits and per-picture fields come from each bundle's `manifest.json`.
+`config.example-r2.js` shows a static host with data on an object store (R2/S3: range requests and CORS needed).
+
+## Run locally
+
+Serve this folder and the data with any static server that answers HTTP `Range` requests, then open `index.html`:
+
+```sh
+# the page at /page/, a bundle folder at /data/ ; set dataRoot: '/data/' in config.js
+npx http-server -p 8080 .        # or caddy, nginx, python -m RangeHTTPServer, ...
+```
+
+Plain `python -m http.server` does not support ranges and will not work.
+
+## Deploy
+
+`./deploy.sh <out dir> [config file]` copies the page into `<out dir>`, with scripts under `v/<stamp>/` so a reload
+never mixes cached modules, and the given config as `config.js`.
+
+## URL hash
+
+`#bundle=<name>&x=<map x>&y=<map y>&z=<log2 px per map unit>&show=<0 everything | 1 light the additions | 2 only new
+regions>&off=<collection keys, comma separated>&glow=<0 none | 1 pictures per cell | 2 packing>&pv=1 (previews)&fo=1
+(family outlines)`. "Copy link to this view" writes it.
+
+## Browsers
+
+WebGL2, ES modules, `DecompressionStream('gzip')`, `createImageBitmap`. Current Chrome, Edge, Firefox and Safari 16.4+.
+
+## Test
+
+```sh
+tools/make_test_bundle.sh <data folder>          # synthetic baked bundle -> <data folder>/test-synth (numpy, pillow)
+HEXMAP_DATA=<data folder> PLAYWRIGHT_DIR=<folder with node_modules/playwright-core> npm test
+```
+
+The test serves the page and the bundle on 127.0.0.1, opens it headless (Chromium, software WebGL), and checks that
+every zoom rung is reached, a book opens, and a picture's information shows. `tools/shots.mjs` runs scripted
+screenshot jobs the same way.
+
+## Files
+
+`main.js` camera, input, frame, names, heads-up display and controls · `bundle.js` every fetch (sharded files, range
+reads) · `blocks.js` + `block-worker.js` cells and borders by block · `far.js` far tile pyramids · `near.js` sheets and
+opened cells · `preview.js` optional continent previews · `book.js` the book and the large picture · `gl.js` drawing ·
+`polyline.js` baked border decoding · `tools/` synthetic data and screenshots · `test/` the smoke test.
