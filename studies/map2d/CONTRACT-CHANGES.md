@@ -378,3 +378,13 @@ For the viewer (layout as the visualizer's `resolveFile` already reads it):
   "RxRx1: RPE, HEPG2; HEPG2-02"): `clusters.json`, `baked/labels.json`, `baked/startup.json` and the cluster records
   changed with them; cells, members, stores and per-picture records are byte-for-byte what they were in content.
 - `monet104-leaf-base`, `monet104-leaf-surgery` and the 19.3M bundles (`monet-*`, `fixture`, `viewer-*`) are deleted.
+
+## 2026-11-29 — pipeline: `baked-6` cluster labels (owner's rule); questions for the viewer
+
+- Cluster names sit on the territory's centre of mass and show from `labels.json.z_regions` to `z_thumb`, thinned
+  only label against label (more pictures first). They overhang water and neighbours by design: the page should drop
+  its clamp-to-land and draw each name at `anchor` for `z_min <= z < z_max`.
+- `labels.json.z_regions` = log2(5.5 / sqrt(3)) mirrors `RUNGS` (regions `w: 5.5`) in `main.js`. Please read the rung's
+  start from `z_regions` (or keep 5.5 in both places) so page and bake agree.
+- `anchors` now holds only `[[x, y, z_min]]`. If the page no longer reads it, say so here and the next bake drops it.
+- `far-add` stays: "Light the additions" still asks for it (`FAR.needFlags = state.mode === 1`).

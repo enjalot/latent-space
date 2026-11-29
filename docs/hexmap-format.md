@@ -1,4 +1,4 @@
-# hexmap bundle format (`hexmap-2`, baked `baked-5`, per-picture `info-1`)
+# hexmap bundle format (`hexmap-2`, baked `baked-6`, per-picture `info-1`)
 
 The single specification of what `python -m hexmap` writes and the visualizer reads. The history of each rule is in
 `studies/map2d/CONTRACT-CHANGES.md`; this file states the format as it is. Writer: `pipeline/hexmap/writer.py`,
@@ -129,14 +129,22 @@ screens, files, bytes, timing, meta, meta3, startup, ...}`.
 - **Locate** `locate.bin`: per block, a 16 x 16 u16 grid (row-major by `floor((r - 128 br) / 8)`, then
   `floor((q - 128 bq) / 8)`) of the cluster with most cells in that square, `0xFFFF` = none.
 - **Fits** `fits.json`: `{clusters: [{id, bbox, centre}], families: [...]}` in map units.
-- **Labels** `labels.json`: `{version, zoom, fonts, margin_px, screens, z_thumb, labels: [{kind: family | cluster,
-  id, text: [lines], anchor, anchors (clusters: up to 4 [x, y, z_fit]), box: [w, h] CSS px, size, width, z:
-  {desktop: [z_min, z_max] | null, phone: ...}}]}`. Show a label when `z_min <= z < z_max`; `null` = never; phone set
-  below 700 CSS px. Cluster names: `[z_fit, z_thumb)` where `z_fit` is the zoom at which the box covers only the
-  territory's own hexagons and `z_thumb = log2(14 / sqrt(3))`; no cluster name in the whole-map view. Family names
-  start when a third of on-screen families fit, end when a third of their clusters show names, or the family is as
-  wide as the screen, or a cluster name would overlap. Reference fonts: DejaVu Sans Bold 13 px (clusters), DejaVu
-  Serif 15 px upper case, tracking 0.2 em (families), bundled in `pipeline/hexmap/fonts/`.
+- **Labels** `labels.json`: `{version, zoom, fonts, margin_px, screens, z_regions, z_thumb, stats, labels: [{kind:
+  family | cluster, id, text: [lines], anchor: [x, y], anchors, box: [w, h] CSS px, size, width, z: {desktop:
+  [z_min, z_max] | null, phone: ...}}]}`. Show a label when `z_min <= z < z_max`; `null` = never; phone set below 700
+  CSS px. Named zooms, shared with the page: `z_regions = log2(5.5 / sqrt(3))` (the page's Regions rung: hexagons 5.5
+  CSS px wide) and `z_thumb = log2(14 / sqrt(3))` (thumbnails from hexagons 14 px wide).
+  - Clusters (baked-6): the anchor is the centre of mass of the territory's cells, or its cell nearest that point when
+    the point is not on the territory; the text is the most compact (smallest box) of the 1, 2 and 3 line versions;
+    a name need not fit inside its land. Range `[z_regions, z_thumb)`, thinned only against other cluster names: by
+    pictures (most first), a name that would overlap one already placed starts at the zoom where they separate (null
+    if that is at or after `z_thumb`). Desktop and phone sets are identical (overlaps between labels do not depend on
+    the screen). `anchors` holds the anchor alone, `[[x, y, z_min]]` (kept for older pages; nothing to slide to).
+  - Families (unchanged since baked-4): none in the whole-map view; from the first zoom where a third of the
+    on-screen families fit, until a third of the family's clusters show names, the family is as wide as the screen,
+    or the first zoom at which a cluster name then shown would overlap it: a family name yields to cluster names.
+  - Reference fonts: DejaVu Sans Bold 13 px (clusters), DejaVu Serif 15 px upper case, tracking 0.2 em (families),
+    bundled in `pipeline/hexmap/fonts/`.
 - **Family outlines** `family-outlines.json`: `{version, margin_map_units, families: [{id, rings, vertices,
   closing_radius}]}`, smooth hulls around each family's land.
 - **Startup** `startup.json`: columnar per cluster (`family, n, n_cells, state` 0 base 1 joined 2 new, `collection`,
@@ -174,6 +182,8 @@ absent and not asked again.
 
 ## Versions
 
+- `baked-6` (2026-11-29): cluster names on the centre of mass from the Regions rung to thumbnails, thinned label against
+  label only. `baked-5`: `present` (far tiles, `.gz` copies).
 - `hexmap-2` (2026-11-29): members sharded (`files.members`, `members/`), all thumbnail stores sharded (no single
   blobs over 256 MiB), manifest URLs relative to the bundle unless absolute, `collections[].licence_status`,
   `names_note`, cluster `name_how`. Everything else as `hexmap-1`.

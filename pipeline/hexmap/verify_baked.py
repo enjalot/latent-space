@@ -66,7 +66,7 @@ def overlaps(ls, z, margin):
     m = (dx < sx) & (dy < sy); np.fill_diagonal(m, False); return int(m.sum() // 2)
 
 
-def verify_baked(bd: Path, render_dir: Path, pair_with: Path | None = None) -> dict:
+def verify_baked(bd: Path, render_dir: Path, pair_with: Path | None = None, zooms=None) -> dict:
     """Checks of the baked files (pictures into render_dir); with pair_with, the base/update comparison."""
     bd = Path(bd); name = bd.name; RENDER = Path(render_dir); man = json.loads((bd / 'manifest.json').read_text())['baked']; RENDER.mkdir(parents=True, exist_ok=True); rep = {}
     blocks = json.loads((bd / 'baked' / 'blocks.json').read_text())['blocks']
@@ -98,7 +98,7 @@ def verify_baked(bd: Path, render_dir: Path, pair_with: Path | None = None) -> d
     # 3. labels at four zooms, desktop window 1440 x 900 centred on that family
     font_c = ImageFont.truetype(str(FONT_DIR / FONTS['cluster']['file']), FONTS['cluster']['px']); font_f = ImageFont.truetype(str(FONT_DIR / FONTS['family']['file']), FONTS['family']['px'])
     zs_all = sorted(v for L in labels for s in ('desktop',) if L['z'][s] for v in L['z'][s] if v > -90)
-    zlist = [float(np.percentile(zs_all, p)) for p in (5, 35, 60, 85)] if zs_all else []     # a small map may show no names before thumbnails
+    zlist = list(zooms) if zooms else ([float(np.percentile(zs_all, p)) for p in (5, 35, 60, 85)] if zs_all else [])     # a small map may show no names before thumbnails
     for i, z in enumerate(zlist):
         W, Hh_ = 1440, 900; ppu = 2 ** z; win = (cx - W / 2 / ppu, cy - Hh_ / 2 / ppu, cx + W / 2 / ppu, cy + Hh_ / 2 / ppu)
         t = int(np.clip(round(math.log2(ppu * 2 * man['far']['frame_half'] / 1024)), 0, tmax))
@@ -138,7 +138,8 @@ def verify_baked(bd: Path, render_dir: Path, pair_with: Path | None = None) -> d
         z = L['z']['desktop'][0] + 1e-3; w, h = L['box']; bw, bh = w / 2 ** z, h / 2 ** z
         X, Y = np.meshgrid(L['anchor'][0] + np.linspace(-bw / 2, bw / 2, max(25, int(bw / 0.1))), L['anchor'][1] + np.linspace(-bh / 2, bh / 2, max(9, int(bh / 0.1))))
         qq, rr = H.hex_round(np.stack([X.ravel(), Y.ravel()], -1)); v, hit = lk.get(qq, rr); tested += 1; bad += int(not (hit.all() and (v == L['id']).all()))
-    rep['cluster_labels_over_water_or_other_land'] = dict(tested=tested, bad=bad)
+    # baked-6 names need not fit inside their land (only label against label is thinned): reported, not a failure
+    rep['cluster_labels_over_water_or_other_land'] = dict(tested=tested, overhanging=bad, rule=lab.get('version'))
     rep['shown'] = {s: sum(1 for L in labels if L['z'][s]) for s in ('desktop', 'phone')}; rep['labels'] = len(labels)
     bb = np.array([f['bbox'] for f in fits['clusters']]); mw, mh = bb[:, 2].max() - bb[:, 0].min(), bb[:, 3].max() - bb[:, 1].min()
     rep['labels_in_whole_map_view'] = {s: len(shown(labels, s, math.log2(min(w / mw, h / mh)))) for s, (w, h) in (('desktop', (1440, 900)), ('phone', (390, 800)))}
