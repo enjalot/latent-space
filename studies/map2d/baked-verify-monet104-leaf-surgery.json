@@ -1,0 +1,47 @@
+{
+ "labels_view_0": {
+  "z": 1.046,
+  "shown_in_window": 2
+ },
+ "labels_view_1": {
+  "z": 2.409,
+  "shown_in_window": 4
+ },
+ "labels_view_2": {
+  "z": 3.015,
+  "shown_in_window": 0
+ },
+ "labels_view_3": {
+  "z": 3.015,
+  "shown_in_window": 0
+ },
+ "overlapping_label_pairs_over_400_zooms": {
+  "desktop": 0,
+  "phone": 0
+ },
+ "cluster_labels_over_water_or_other_land": {
+  "tested": 1591,
+  "bad": 0
+ },
+ "shown": {
+  "desktop": 1641,
+  "phone": 1641
+ },
+ "labels": 2059,
+ "labels_in_whole_map_view": {
+  "desktop": 0,
+  "phone": 0
+ },
+ "cluster_labels_ending_before_thumbnails": 0,
+ "label_stats": {
+  "z_thumb": 3.0149,
+  "clusters_without_label": 418,
+  "share_of_pictures_without_label": 0.082,
+  "lines": {
+   "1": 19,
+   "2": 480,
+   "3": 1092
+  },
+  "alt_anchors_median": 1.0
+ }
+}

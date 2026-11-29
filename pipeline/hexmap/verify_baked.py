@@ -143,6 +143,12 @@ def main():
         qq, rr = H.hex_round(np.stack([X.ravel(), Y.ravel()], -1)); v, hit = lk.get(qq, rr); tested += 1; bad += int(not (hit.all() and (v == L['id']).all()))
     rep['cluster_labels_over_water_or_other_land'] = dict(tested=tested, bad=bad)
     rep['shown'] = {s: sum(1 for L in labels if L['z'][s]) for s in ('desktop', 'phone')}; rep['labels'] = len(labels)
+    bb = np.array([f['bbox'] for f in fits['clusters']]); mw, mh = bb[:, 2].max() - bb[:, 0].min(), bb[:, 3].max() - bb[:, 1].min()
+    rep['labels_in_whole_map_view'] = {s: len(shown(labels, s, math.log2(min(w / mw, h / mh)))) for s, (w, h) in (('desktop', (1440, 900)), ('phone', (390, 800)))}
+    zt = lab.get('z_thumb')
+    if zt is not None:
+        rep['cluster_labels_ending_before_thumbnails'] = sum(1 for L in labels if L['kind'] == 'cluster' and L['z']['desktop'] and L['z']['desktop'][1] < zt - 1e-3)
+        rep['label_stats'] = lab.get('stats')
     if a.pair:
         rep['pair'] = pair(bd, OUT / a.pair)
     (STUDY / f'baked-verify-{a.bundle}.json').write_text(json.dumps(rep, indent=1)); print(json.dumps(rep))

@@ -396,3 +396,29 @@ sketches as a white patch in the middle of the map among product/abstract cluste
 (startup.json 75 KB).
 
 Working folder after the run: 62 GB (the regenerated segment C vectors were deleted again; `vectors.py regen` rebuilds them in about 5 minutes, digest-checked). Places365 raw JPEGs (24 GB) kept for re-embedding.
+
+### 104M names and label rules (2026-11-29)
+
+**Names** (`pipeline/hexmap/rename104.py`, Haiku 5.5 via OpenRouter):
+- **Families:** 45 drafts from member names plus a 16-picture contact sheet (MONET pictures only, drawn by count),
+  then one sibling pass over all 45 together.
+- **Clusters:** 857 weak or carried-over names renamed from 12-picture sheets plus their 6 nearest neighbours' names.
+  Then 235 more where one family had several identical names. Pictures from Places365, RxRx1, RxRx3 and Galaxy Zoo 2
+  were never sent.
+- **Cost:** 1,159 calls, USD 0.31. Ledger at `gsv:/data2/hunt-lab/hexmap/work/naming104/ledger.jsonl`.
+- **Mechanical fixes:** 3 Places folder-letter names fixed.
+- **Shared names, by design:** 9 groups (57 clusters) still share a name inside a family. They are clusters of the
+  non-commercial collections, named from their own labels ("RxRx3: CRISPR" and similar).
+- **Weak names left:** 0 among licence-safe clusters.
+- **Record:** old names are kept as `name_old` / `families[].name_old`. Base clusters and families are identical in
+  both bundles.
+
+**Labels** (`baked-4`, rules in CONTRACT-CHANGES):
+- No label in the whole-map view on desktop or phone.
+- No overlapping pair at 400 zooms, and no cluster name over water or another territory.
+- Cluster names last until thumbnails appear (`z_thumb = 3.015`).
+- 282 base clusters (7.2% of pictures) are too small for their name to fit before thumbnails, so they have no map
+  name. In the surgery bundle: 418 (8.2%).
+- Lines: 16 one-line, 447 two-line and 1,045 three-line names (base).
+- Family outlines in `baked/family-outlines.json`.
+- Bake time: 103 s (base), 110 s (surgery), 0.9 GB peak memory.

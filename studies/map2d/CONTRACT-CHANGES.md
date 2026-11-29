@@ -290,3 +290,32 @@ manifest value; the page estimates P from `cells_per_picture_stats` until then).
    - `weak_name` (per cluster, 1 when `name_overlap < 0.5`), also listed in `columns`.
    - `find`: `{collection key: [[cluster id, share of that collection's pictures in the cluster, x, y], ...]}`, top 30
      by share, the point being the cluster's label anchor.
+
+## 2026-11-29 — pipeline: `baked-4` label rules, family outlines (104M bundles re-baked)
+
+Only the contents of `labels.json` change, plus one new file. Record fields are as before, plus `anchors` on clusters.
+- **Cluster names.**
+  - `z = [z_fit, z_thumb)` where `z_fit` is the zoom at which the box, centred on the anchor, covers only the
+    territory's own hexagons. `z_thumb = log2(14 / sqrt(3)) = 3.0149` (hexagon 14 CSS px wide, the viewer's thumbnail
+    switch); also in `labels.json.z_thumb`.
+  - There is no thinning between cluster names: each box lies inside its own land, so two cannot overlap.
+  - The text is the 1-, 2- or 3-line version that fits earliest (the break is baked).
+  - A territory whose name fits only at or after `z_thumb` has `z: null`. The page shows no name for it.
+  - `anchors: [[x, y, z_fit], ...]` gives up to 4 points well inside the land (cells at least 60% as deep as the
+    deepest, spread out), each with its own `z_fit`. The first is `anchor`. While panning, use any anchor whose `z_fit`
+    has been reached and which is on screen.
+  - Desktop and phone sets are identical for clusters.
+- **Family names.**
+  - None in the whole-map view. A screen set's families start at the first zoom (at least whole-map + 0.3) at which,
+    in a view centred on the map, at least a third of the families whose anchors are on screen can be shown without
+    overlap (greedy by size).
+  - A family's name ends at the earliest of: the zoom at which a third of its clusters show their names; the zoom at
+    which the family is as wide as the screen; the first zoom at which any shown cluster name would overlap it.
+  - Families still do not overlap each other (larger first).
+- **`baked/family-outlines.json(.gz)`** = `{version, margin_map_units: 6, families: [{id, rings: [[[x, y], ...], ...],
+  vertices, closing_radius}]}`: a smooth hull around each family's territories, outer rings only, at most about 300
+  vertices per family, map units.
+  - Method: closed with the smallest radius that leaves at most 3 pieces, opened back to 6 map units outside the land,
+    Chaikin-smoothed, simplified.
+  - Hulls of neighbouring families can overlap a little.
+- `startup.weak_name` now follows `clusters[k].name_weak` when present (the renamed clusters are not weak).
