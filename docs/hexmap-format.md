@@ -99,8 +99,9 @@ count-weighted dominant; packing mean. Sheet: record `i` is slot `i % 256` of pa
 `ref` (32 bits) = `store << 28 | shard << 14 | row`: `store` = `thumb_stores.stores[].id` (0..15), `shard`, `row` <
 16,384. Every store is `kind: "sharded"`: `blob` and `offsets` are URL templates with `{shard:04d}`; the offsets file
 holds u64 byte offsets (rows + 1). A picture = two range requests: 16 bytes of the offsets file at `row * 8`, then the
-blob range `[off[row], off[row+1])` (empty = no thumbnail). WebP or JPEG, longest side up to `px` (MONET 128, the
-British Library 256: the release's own files, not re-encoded). Stores live outside the bundles
+blob range `[off[row], off[row+1])` (empty = no thumbnail). WebP or JPEG, longest side up to `px` (MONET 128; the
+British Library, RxRx1, NCT-CRC and RxRx3 256: their sources' own files, not re-encoded; Prelinger, Galaxy Zoo 2, NIH
+ChestX-ray14 and Quick, Draw! 128). Stores live outside the bundles
 (`<data root>/stores/<map name>/<key>/`, a shared folder such as `stores/shared/bl-256/` used by both `bl1m` and
 `monet104-plus8`, or an existing store elsewhere) and are shared by every bundle that lists them.
 

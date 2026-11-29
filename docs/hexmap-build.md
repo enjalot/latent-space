@@ -76,7 +76,9 @@ Adapters (`pipeline/hexmap/adapters.py` lists every option):
   explicit `encode = "webp"` at the 128 px default: 256 px originals of about 7 KB became 128 px copies of about 2 KB
   and looked blurry beside MONET; a re-encode now has to be asked for. `store_dir` writes a store into a folder of
   its own (one store can serve several maps), and `shard_rows` / `shard_mib` can be set per collection (shards stay
-  under 256 MiB);
+  under 256 MiB)
+  `same_layout_as` keeps an earlier store's shard boundaries, so a map's refs stay valid when a store is replaced
+  (how the RxRx1, NCT-CRC and RxRx3 stores of `monet104-plus8` went from 128 to 256 px without rebuilding the bundle);
 - `[atlas] sizes` (default `[32, 96]`): cell sheet sizes in px; add `192` for maps whose hexagons get large.
 - records `table` (parquet/csv columns), `records` (JSON record buffer with offsets, optionally keyed by thumbnail).
 

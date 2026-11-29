@@ -5,7 +5,23 @@ published. Data from the trial runs: `gsv:/data2/hunt-lab/hexmap/release-prep/` 
 `plan-104m.json`). Bundles: `generic-bl200k`, `generic-bl1m` under `gsv:/data2/hunt-lab/hexmap/` →
 `http://gsv.local:8800/hunt-lab/hexmap/#bundle=generic-bl1m`.
 
-## Release f (2026-11-29, published, current): the year filter, British Library thumbnails at 256 px
+## Release g (2026-11-29, verified, waiting to publish): the other added collections at 256 px where a source exists
+
+- **Upgraded** (256 px WebP from the 3D surgery world's round-6 blobs, copied byte for byte, `inputs/monet104/thumbs256`;
+  row i matched by content: the same row is the best of its 17 neighbours in 50 of 50 samples each; store rows
+  byte-identical to the source, 100 of 100): RxRx1 (2.0 KB/picture, was 1.0), NCT-CRC (11.2 KB, was 5.1), RxRx3
+  (14.9 KB, was 6.6). Shards keep the 128 px stores' boundaries, so refs are unchanged. Cell sheets rebuilt: 72
+  sheets and 15 continent pages with one of them as representative.
+- **Left at 128 px:** Prelinger (the 256 px blob holds 4 x 4 contact sheets of frames, not the single frames the map
+  shows); Galaxy Zoo 2 (256 px source covers only the 166,850 train rows of 208,563) and NIH ChestX-ray14 (55,305 of
+  100,908): not row for row; Quick, Draw! (no 256 px source; 28 px drawings). No 192 px sheets for the MONET maps:
+  the page reads one size list per map, so they would have to cover MONET's own 128 px pictures too.
+- **Checks:** `check-site.mjs` and `check-hexmap.mjs` no longer count failing requests to googletagmanager.com and
+  google-analytics.com, and print how many they ignored.
+- **Release:** `hunt/hexmap-20261129g/hexmap/`, 49,536 objects, 26.05 GB, USD 0.39 a month (f: 23.46 GB, USD 0.35):
+  49,269 copied server-side from f, 267 uploaded (4.72 GB); 151 of 151 outside checks byte-identical.
+
+## Release f (2026-11-29, published, current until g): the year filter, British Library thumbnails at 256 px
 
 - **Year facet** (`baked-8`, `bl1m` only): 24 bins (before 1680, 1680s .. 1890s, 1900 and later); 5,291 of 1,080,814
   pictures (0.49%) have no year (the source's "Unknown"); 20 of 20 random pictures match the source metadata.
