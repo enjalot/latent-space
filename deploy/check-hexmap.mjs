@@ -2,18 +2,15 @@
 // rung is reached, a book opens with pictures, a picture's information shows, the toggle switches bundles at the same view.
 //   node deploy/check-hexmap.mjs            the page from the build folder (DIST) at the GitHub Pages address, data from R2
 //   node deploy/check-hexmap.mjs --site     the page from the live site (after publish-pages.sh --push)
-// Env: DIST (built site, default /data2/hunt-lab/pages-dist), OUT (screenshots), PLAYWRIGHT_DIR (folder with
-// node_modules/playwright-core). Prints one line per check; exits 1 on a failed check, request or page error.
-import { createRequire } from 'node:module';
-import { readdirSync, existsSync, mkdirSync } from 'node:fs';
-const require = createRequire((process.env.PLAYWRIGHT_DIR || '/data2/hunt-lab/hexmap/tooling').replace(/\/?$/, '/'));
-const { chromium } = require('playwright-core');
-const cache = `${process.env.HOME}/.cache/ms-playwright`, dir = readdirSync(cache).filter(d => d.startsWith('chromium_headless_shell')).sort().pop();
+// Env: DIST (built site, default /data2/hunt-lab/pages-dist), OUT (screenshots), PLAYWRIGHT (folder with
+// node_modules/playwright-core; tools/playwright.cjs). Prints one line per check; exits 1 on a failed check, request or page error.
+import { existsSync, mkdirSync } from 'node:fs';
+import pw from '../tools/playwright.cjs';      // PLAYWRIGHT=<folder holding node_modules/playwright-core>
 const DIST = process.env.DIST || '/data2/hunt-lab/pages-dist', OUT = process.env.OUT || '/data2/hunt-lab/deploy/check', site = process.argv.includes('--site');
 const SITE = 'https://enjalot.github.io/latent-space/';
 const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', webp: 'image/webp', png: 'image/png', svg: 'image/svg+xml' };
 mkdirSync(OUT, { recursive: true });
-const browser = await chromium.launch({ executablePath: `${cache}/${dir}/chrome-headless-shell-linux64/chrome-headless-shell`, args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const browser = await pw.launch();
 const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
 const errors = [], failed = [], hosts = {}; let requests = 0; let monetThumbs = 0, release = 0;
 page.on('pageerror', e => errors.push(String(e.message).slice(0, 200)));
