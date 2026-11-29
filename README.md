@@ -8,7 +8,7 @@ Instead of rendering one undifferentiated point cloud or a rigid 3D voxel grid, 
 
 ## Published worlds
 
-Once GitHub Pages is enabled on `gh-pages`, the viewer runs directly in the browser with static data hosted on Cloudflare R2 (`https://assets.latent.download/hunt/20261127a/`):
+The viewer runs directly in the browser on GitHub Pages, with static data hosted on Cloudflare R2 (`https://assets.latent.download/hunt/20261127a/`):
 
 | World | Images | Rooms | What it shows | Direct hash |
 | --- | ---: | ---: | --- | --- |
@@ -16,7 +16,7 @@ Once GitHub Pages is enabled on `gh-pages`, the viewer runs directly in the brow
 | **MONET 104M** (`world-monet-104m-voronoi-flat`) | 103,649,675 | 1,790 | Full web-image corpus cut directly on its 2^20 placement centroids into 1,790 rooms and 292,994 interior leaves | `#world=world-monet-104m-voronoi-flat` |
 | **MONET 19.3M + 7 OOD domains** (`surgery-r6-e3dbal-flat`) | 20,277,544 | 1,891 | Local-surgery experiment: 7 arriving collections (engravings, Prelinger films, galaxies, histology, chest X-rays, RxRx1/RxRx3 microscopy) added without rebuilding existing rooms | `#world=surgery-r6-e3dbal-flat` |
 
-Live URL (when `gh-pages` is published): `https://enjalot.github.io/latent-space/`
+Live: `https://enjalot.github.io/latent-space/` (3D viewer) and `https://enjalot.github.io/latent-space/hexmap/` (2D hexagon map, MONET 103.6M plus 8 collections).
 
 ---
 
@@ -41,7 +41,7 @@ cd latent-space/visualizer/hexmap
 npx http-server -p 8080 .        # then set dataRoot in config.js to the folder holding your bundles
 ```
 
-There is no public hexmap release yet: point `config.js` at your own bundles (`config.example-r2.js` shows an object store). To build a bundle from your own embeddings, follow [`docs/hexmap-build.md`](docs/hexmap-build.md) (`python -m hexmap all --config <map>.toml`; examples in [`configs/`](configs/)); the format is [`docs/hexmap-format.md`](docs/hexmap-format.md).
+The public build at `/hexmap/` reads its bundles from R2 (see `deploy/README.md`); locally, point `config.js` at your own bundles (`config.example-r2.js` shows an object store). To build a bundle from your own embeddings, follow [`docs/hexmap-build.md`](docs/hexmap-build.md) (`python -m hexmap all --config <map>.toml`; examples in [`configs/`](configs/)); the format is [`docs/hexmap-format.md`](docs/hexmap-format.md).
 
 ---
 
@@ -74,23 +74,18 @@ There is no public hexmap release yet: point `config.js` at your own bundles (`c
 
 | Path | Description |
 | --- | --- |
-| [`visualizer/world3d/`](visualizer/world3d/) | The 3D viewer (Three.js, static ES modules), plus study animations (`story.html`, `shapes.html`, `breach.html`). Its building blocks (`stage.js`, `containers.js`, `interior.js`, `enter-transition.js`, `fly-controls.js`, `thumb-atlas.js`) and vendored Three.js 0.185.1 are in [`shared/`](visualizer/world3d/shared/). See [`visualizer/world3d/README.md`](visualizer/world3d/README.md). |
+| [`visualizer/world3d/`](visualizer/world3d/) | The 3D viewer (Three.js, static ES modules): only what the flyable page needs, plus `deploy.sh` and headless `tools/`. Its building blocks (`stage.js`, `containers.js`, `interior.js`, `enter-transition.js`, `fly-controls.js`, `thumb-atlas.js`) and vendored Three.js 0.185.1 are in [`shared/`](visualizer/world3d/shared/). See [`visualizer/world3d/README.md`](visualizer/world3d/README.md). |
 | [`visualizer/hexmap/`](visualizer/hexmap/) | The 2D hexagon map (WebGL2, static ES modules, no dependencies) with its own `config.js`, `deploy.sh` and smoke test. See [`visualizer/hexmap/README.md`](visualizer/hexmap/README.md). |
-| [`visualizer/text/`](visualizer/text/) | The 3D viewer adapted to text collections (OpenAlex titles, Wikipedia passages): signs, icons and titles instead of pictures. Reads the text worlds from the LAN data only. See [`visualizer/text/README.md`](visualizer/text/README.md). |
-| [`deploy/`](deploy/) | Public release tooling: R2 inventory/upload/verification (`r2.py`), 128 px thumbnail ref builder (`refs128.py`), Cloudflare cache rule helper, and GitHub Pages build/publish scripts. See [`deploy/README.md`](deploy/README.md). |
-| [`pipeline/cluster/`](pipeline/cluster/) | Python scripts for clustering sweeps, map-aligned Voronoi world builds, balanced interiors, and local-surgery worlds. See [`pipeline/cluster/README-surgery.md`](pipeline/cluster/README-surgery.md). |
-| [`pipeline/world3d/`](pipeline/world3d/) | The 3D viewer's sidecar builders (`build_*.py`: thumbnail refs, shapes, shells, faces, map hulls, picture tiles, per-picture info), run after a world is built. |
-| [`pipeline/hexmap/`](pipeline/hexmap/), [`pipeline/tests/`](pipeline/tests/), [`configs/`](configs/) | The 2D map's package (`python -m hexmap <step> --config map.toml`; dependencies in `pipeline/pyproject.toml`), its end-to-end test on synthetic data, and the two example configs (British Library 1.08M, MONET 104M + 8 additions). |
-| [`pipeline/textworld/`](pipeline/textworld/), [`pipeline/textnaming/`](pipeline/textnaming/), [`pipeline/textpack/`](pipeline/textpack/), [`pipeline/icons/`](pipeline/icons/) | Text worlds: hierarchy and shells, names, text tiles, icons. Notes in [`studies/text/`](studies/text/). |
-| [`pipeline/naming/`](pipeline/naming/) | Three-step contrastive room naming pipeline (`sample.py` -> `caption.py` -> `name.py`). See [`pipeline/naming/README.md`](pipeline/naming/README.md). |
-| [`pipeline/scale/`](pipeline/scale/) | Occupancy and frame-sensitivity benchmarks from 1M to 104M points (British Library, MONET, OpenAlex). |
-| [`pipeline/grid/`](pipeline/grid/), [`pipeline/render/`](pipeline/render/), [`pipeline/search/`](pipeline/search/) | Grid-track builders, thumbnail atlas packer, and optional local SigLIP 2 text-search server. |
+| [`pipeline/`](pipeline/) | Everything that builds data. [`cluster/`](pipeline/cluster/): clustering sweeps, map-aligned Voronoi world builds, balanced interiors, local-surgery worlds ([`README-surgery.md`](pipeline/cluster/README-surgery.md)). [`world3d/`](pipeline/world3d/): the 3D viewer's sidecars (`build_*.py`: thumbnail refs, shapes and shells, faces, map hulls, picture tiles, per-picture info). [`naming/`](pipeline/naming/): contrastive room naming (`sample.py` -> `caption.py` -> `name.py`). [`scale/`](pipeline/scale/): occupancy and frame-sensitivity benchmarks, 1M to 104M. [`render/`](pipeline/render/), [`search/`](pipeline/search/): thumbnail atlas packer, local SigLIP 2 text search. [`hexmap/`](pipeline/hexmap/) + [`tests/`](pipeline/tests/): the 2D map's package (`python -m hexmap <step> --config map.toml`, dependencies in `pipeline/pyproject.toml`). `textworld/`, `textnaming/`, `textpack/`, `icons/`: the text worlds. [`archive/`](pipeline/archive/): one-off campaign scripts kept as a record. |
+| [`configs/`](configs/) | Every machine-specific value lives here: `world3d.toml` (data root, sources, tools of the 3D pipelines, read by `pipeline/settings3d.py`), `text.toml` (the text pipelines, `pipeline/textsettings.py`), and the hexmap map configs `bl1m.toml`, `monet104.toml`. |
 | [`docs/`](docs/) | The hexmap format specification and the build-your-own guide. |
-| [`experiments/`](experiments/) | Kept for the record, not maintained: the GRID prototype that lost the comparison ([`experiments/grid/`](experiments/grid/)), the rendering study pages (`render-lab/`), the text-worlds study pages (`text-lab/`) and an Electron desktop bundle trial (`bundle/`). |
+| [`deploy/`](deploy/) | Public release tooling: R2 inventory/upload/verification (`r2.py`, `hexmap/r2.py`), 128 px thumbnail ref builder (`refs128.py`), Cloudflare cache rule helper, GitHub Pages build/publish scripts and browser checks. See [`deploy/README.md`](deploy/README.md). |
+| [`experiments/`](experiments/) | Kept for explaining or for the record, not maintained with the viewers: [`explainers/`](experiments/explainers/) (the story, shapes and breach pages, importing the viewer's modules), [`text3d/`](experiments/text3d/) (the 3D viewer adapted to text: OpenAlex titles, Wikipedia passages; LAN data only), [`grid/`](experiments/grid/) (the GRID prototype that lost the comparison), `render-lab/` (rendering study pages), `text-lab/` (text-worlds study pages) and `bundle/` (an Electron desktop trial). |
+| [`tools/`](tools/) | `playwright.cjs`: how every headless check finds Playwright (`PLAYWRIGHT=<folder holding node_modules/playwright-core>`). |
 | [`studies/`](studies/) | Recorded benchmark JSONs and research notes from the clustering, grid, scale, rendering, text and 2D map studies (e.g. [`studies/cluster/README.md`](studies/cluster/README.md), [`studies/scale/README.md`](studies/scale/README.md)). |
 | [`hub/`](hub/) | Local lab index page linking prototypes and galleries. |
 
-> **Research scripts note:** The viewers under `visualizer/` and the deployment tooling under `deploy/` are self-contained, and `pipeline/hexmap` reads every path from its config file. The other Python scripts under `pipeline/` are research pipelines recorded as run on a Linux workstation and reference local data directories (such as `/data2/hunt-lab`); expect to adjust paths if adapting them to your own embeddings.
+> **Machine paths:** the viewers under `visualizer/` are self-contained; the 3D pipelines read `configs/world3d.toml` (`python3 pipeline/settings3d.py show`; override with `WORLD3D_CONFIG=<file>`, `WORLD3D_<KEY>=...` or `--world3d-set key=value`), the text pipelines `configs/text.toml`, and `pipeline/hexmap` its map config. The research pipelines were run on one Linux workstation against its data; to adapt them, copy the config and change the values.
 
 ---
 

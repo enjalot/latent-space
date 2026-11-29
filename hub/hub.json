@@ -56,19 +56,19 @@
         {
           "name": "From the map to the clusters",
           "desc": "One animated sequence on the whole map: the same lit cubes fly from the map into their clusters, each cluster is shrink-wrapped (distance and opacity sliders), spaced apart, then pictures fade in on the wrap.",
-          "url": "cluster-proto/story.html",
+          "url": "explainers/story.html",
           "status": "ready"
         },
         {
           "name": "How a cluster gets its shape",
           "desc": "Eight clusters of different size and shape, side by side: each image moves from its place on the map to its place inside the cluster, the occupied cells become cubes, the shrinkwrap closes around them. Points, cubes or both.",
-          "url": "cluster-proto/shapes.html",
+          "url": "explainers/shapes.html",
           "status": "ready"
         },
         {
           "name": "A cluster from outside, and breached",
           "desc": "The same eight clusters: the shrink wrap with its 128 pictures at any distance and opacity (tight, one cube, balloon), then breach to see the leaves inside with room to spare.",
-          "url": "cluster-proto/breach.html",
+          "url": "explainers/breach.html",
           "status": "ready"
         }
       ]
