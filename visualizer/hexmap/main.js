@@ -3,7 +3,8 @@
  *  Unbaked bundles open in legacy.js (chosen by entry.js).
  *  #bundle=<name>&x=&y=&z=<log2 px per map unit>&show=<0|1|2>&off=<keys>&glow=<0|1|2>
  *  window.hexmap exposes state for scripted checks (shots.mjs). */
-import { openBundle, stats, totalBytes, DATA_ROOT, SQ3 } from './bundle.js';
+import { openBundle, stats, totalBytes, SQ3 } from './bundle.js';
+import config from './config.js';
 import { createRenderer } from './gl.js';
 import { createBlocks } from './blocks.js';
 import { createFar } from './far.js';
@@ -11,18 +12,6 @@ import { createNear } from './near.js';
 import { createPreview } from './preview.js';
 import { createBook } from './book.js';
 
-const LAYOUTS = { leaf: 'Small groups', place: 'Where things are', even: 'Even cells' };
-const VERSIONS = { base: 'Original', after: 'After the additions' };
-const WORLD_VERSIONS = { monet104: { base: 'MONET 103.6M', after: 'plus 9 collections' } };
-// maps: one per MONET world; each has layouts and an Original / After pair. Labels for the chooser come from the manifests.
-const WORLDS = { monet: { after: 'surgery-r6', fallback: 'MONET 19.3M + 7 collections' }, monet104: { after: 'surgery', fallback: 'MONET 103.6M + 9 collections' } };
-const parseName = n => {
-  const m = /^(monet|monet104)-(place|even|leaf)-(base|surgery-r6|surgery)$/.exec(n);
-  return m ? { world: m[1], layout: m[2], version: m[3] === 'base' ? 'base' : 'after' } : null;
-};
-const nameOf = (world, layout, version) => `${world}-${layout}-${version === 'base' ? 'base' : WORLDS[world].after}`;
-const shortTitle = (t, fb) => { const m = /^MONET ([\d.]+M)\b.*?(\d+) collections/.exec(t || ''); return m ? `MONET ${m[1]} + ${m[2]} collections` : fb; };
-const DEFAULTS = ['monet104-leaf-surgery', 'monet-leaf-surgery-r6', 'monet-place-surgery-r6', 'monet-place-base', 'monet-even-surgery-r6', 'monet-even-base', 'fixture', 'viewer-synth'];
 const OPEN_MAX = 91;           // a cell opens into its own pictures on the map up to this many; bigger ones open as a book
 
 const $ = id => document.getElementById(id);
@@ -450,7 +439,7 @@ function buildCredits() {
 }
 $('credits-btn').addEventListener('click', () => { const c = $('credits'); c.hidden = !c.hidden; $('credits-btn').textContent = c.hidden ? 'Sources and credits' : 'Hide sources'; });
 function buildControls() {
-  $('title').textContent = B.manifest.title || (parseName(B.name)?.world === 'monet' ? `MONET${parseName(B.name).version === 'base' ? '' : ' plus seven collections'}` : B.manifest.name);
+  $('title').textContent = B.manifest.title || B.manifest.name || B.name; document.title = $('title').textContent;
   $('g-show').hidden = !B.hasArrivals; buildCredits();
   const ul = $('colls'); ul.replaceChildren();
   for (const c of B.collections.filter(c => c.kind !== 'base')) {
@@ -478,24 +467,14 @@ function buildControls() {
   }
   sync();
 }
-const exists = async name => { try { const r = await fetch(`${DATA_ROOT}${name}/manifest.json`, { method: 'HEAD' }); r.body?.cancel().catch(() => {}); return r.ok; } catch { return false; } };
-async function buildSwitches() {
-  // every candidate bundle is checked at once (HEAD on its manifest); the three rows are then filled together
-  const me = parseName(B.name), nb = B;
-  for (const id of ['version', 'layout']) { $(`g-${id}`).hidden = true; $(id).replaceChildren(); }
-  if (!me) return;
-  const head = name => (name === B.name ? Promise.resolve(true) : exists(name));
-  const vl = WORLD_VERSIONS[me.world] || VERSIONS;
-  const versions = await Promise.all(Object.keys(VERSIONS).map(async v => { const n = nameOf(me.world, me.layout, v); return (await head(n)) ? [v, n, vl[v]] : null; }));
-  const layouts = await Promise.all(Object.keys(LAYOUTS).map(async l => { const n = nameOf(me.world, l, me.version); return (await head(n)) ? [l, n, LAYOUTS[l]] : null; }));
-  if (B !== nb) return;
-  for (const [id, opts, mode] of [['version', versions, 'version'], ['layout', layouts, 'layout']]) {     // one map in the interface: no world chooser
-    const list = opts.filter(Boolean), seg = $(id); $(`g-${id}`).hidden = list.length < 2;
-    for (const [, name, label] of list) {
-      const b = document.createElement('button'); b.textContent = label; b.classList.toggle('on', name === B.name);
-      b.onclick = () => { if (name !== B.name) return switchTo(name, mode === 'layout', mode === 'world').catch(e => { console.error('switch', e); toast('Could not open that map: ' + e.message); }); };
-      seg.append(b);
-    }
+/** the map toggle: the two bundles named in config.toggle, when the current bundle is one of them */
+function buildSwitches() {
+  const g = $('g-version'), seg = $('version'), pair = config.toggle || [];
+  seg.replaceChildren(); g.hidden = !pair.some(t => t.bundle === B.name) || pair.length < 2;
+  if (!g.hidden) for (const t of pair) {
+    const b = document.createElement('button'); b.textContent = t.label || t.bundle; b.classList.toggle('on', t.bundle === B.name);
+    b.onclick = () => { if (t.bundle !== B.name) return switchTo(t.bundle).catch(e => { console.error('switch', e); toast('Could not open that map: ' + e.message); }); };
+    seg.append(b);
   }
   M.switchesReady = true;
 }
@@ -514,7 +493,7 @@ $('famoutline').addEventListener('click', e => { const b = e.target.closest('but
 $('previews').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setPreviews(b.dataset.pv === '1'); });
 async function load(name) {
   const nb = await openBundle(name);
-  if (!nb.baked) { location.hash = `bundle=${name}`; location.reload(); return; }      // unbaked: the legacy page (entry.js)
+  if (!nb.baked) throw new Error('this map needs baking (pipeline: bake.py), the page reads baked bundles only');
   N?.dispose(); PV?.dispose(); G?.dispose(); FAR?.dispose(); book.close();
   B = nb; M.bundle = B.name; PV = null;
   const b = B.fits.land; O = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; R.setOrigin(O);
@@ -528,7 +507,7 @@ async function load(name) {
   G.onEvict = blk => { N.removeBlock(blk); PV?.removeBlock(blk); };
   if (state.previews) startPreviews();
   buildFamHulls();
-  buildControls(); M.switchesReady = false; buildSwitches().catch(e => console.error('switches', e)); buildLadder(); hudKey = ''; dirty = true;
+  buildControls(); M.switchesReady = false; buildSwitches(); buildLadder(); hudKey = ''; dirty = true;
 }
 let labelsBy = {}, famHulls = null;
 /** family outlines from the baked locate index: each 8x8-hexagon square gets its family, the grid is closed (dilate,
@@ -591,7 +570,6 @@ function traceFamHulls() {
   }
   M.famLoops = famHulls.length;
 }
-/** switch bundles; a layout switch keeps the cluster the view was centred on (coordinates differ), a version switch keeps x, y */
 /** hold the current picture (map + names) on top until the new bundle has drawn this view */
 const freeze = document.createElement('canvas'); freeze.id = 'freeze'; document.body.insertBefore(freeze, over.nextSibling);
 function holdPicture() {
@@ -600,15 +578,13 @@ function holdPicture() {
 }
 function releasePicture() { if (!M.frozen) return; M.frozen = false; hudHeld = false; hudKey = ''; freeze.className = 'fade'; setTimeout(() => { if (!M.frozen) freeze.className = ''; }, 260); }
 let hudHeld = false;
-async function switchTo(name, layout = false, world = false) {
-  const c = G.nearCell(cam.cx, cam.cy, 8), clId = c >= 0 ? B.cells.cluster[c] : (G.clusterAt(cam.cx, cam.cy) >= 0 ? G.clusterAt(cam.cx, cam.cy) : null), keep = { ...cam };
-  if (!layout && !world) { dirty = true; await new Promise(r => requestAnimationFrame(() => { frameNow(); holdPicture(); r(); })); }
+/** switch to the other bundle of the toggle: same frame, so the exact view is kept and the old picture is held */
+async function switchTo(name) {
+  const keep = { ...cam };
+  dirty = true; await new Promise(r => requestAnimationFrame(() => { frameNow(); holdPicture(); r(); }));
   try { await load(name); } catch (e) { releasePicture(); throw e; }
-  if (M.frozen) { const t0 = performance.now(); const wait = () => (M.idle() || performance.now() - t0 > 8000 ? releasePicture() : setTimeout(wait, 50)); setTimeout(wait, 80); }
-  if (world) Object.assign(cam, homeView());        // another world: the whole map
-  else if (layout && clId !== null && B.byId.get(clId)) { const t = fitBox(B.byId.get(clId).box, 1.4); Object.assign(cam, t); }
-  else Object.assign(cam, keep);
-  clampCam(); changed();
+  const t0 = performance.now(); const wait = () => (M.idle() || performance.now() - t0 > 8000 ? releasePicture() : setTimeout(wait, 50)); setTimeout(wait, 80);
+  Object.assign(cam, keep); clampCam(); changed();
 }
 M.switchTo = switchTo; M.flyTo = flyTo; M.fitBox = (b, p) => fitBox(b, p);
 M.setView = (x, y, z) => { anim = null; cam.cx = x; cam.cy = y; cam.k = 2 ** z; clampCam(); changed(); };
@@ -617,8 +593,7 @@ M.idle = () => !!N && !anim && !dirty && N.pending() === 0 && !(PV?.pending()) &
 M.totalBytes = totalBytes;
 
 (async () => {
-  const h = readHash(); let name = h.bundle || window.HEX_BUNDLE;
-  if (!name) for (const n of DEFAULTS) if (await exists(n)) { name = n; break; }
+  const h = readHash(), name = h.bundle || config.defaultBundle;
   try { await load(name); } catch (e) { $('loading').textContent = `This map could not be opened (${name}): ${e.message}`; console.error(e); return; }
   state.mode = +(h.show || 0) || 0; state.glow = h.glow !== undefined ? +h.glow : 1; if (h.pv === '1') setPreviews(true); state.famOutline = h.fo === '1'; if (h.off) for (const k of h.off.split(',')) state.off.add(k);
   buildControls();

@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
-# Deploy the hexmap page as static files: http://gsv.local:8800/hunt-lab/hexmap/
-# No build step. Each deploy copies the scripts into v/<stamp>/ and points index.html there, so a reload never mixes
-# cached old modules with new ones (phones especially). Old stamps beyond the last 3 are removed.
+# Copy the page to a folder served as static files.
+#   deploy.sh <out dir> [config file]      e.g.  deploy.sh ~/.agent/hunt-lab/hexmap
+# No build step. Scripts go into v/<stamp>/ and index.html points there, so a reload never mixes cached old modules
+# with new ones (phones especially); the last 3 stamps are kept. The config file (default ./config.js) is copied in as
+# config.js next to the scripts.
 set -euo pipefail
 cd "$(dirname "$0")"
-OUT=~/.agent/hunt-lab/hexmap
+OUT=${1:?usage: deploy.sh <out dir> [config file]}; CONF=${2:-config.js}
 mkdir -p "$OUT"
 STAMP=$(date +%Y%m%d%H%M%S)
 mkdir -p "$OUT/v/$STAMP"
-cp ./*.js "$OUT/v/$STAMP/"
-cp index.html "$OUT/index.html"
-cp style.css "$OUT/style.css"
-sed -i -E "s#src=\"./entry.js\"#src=\"./v/$STAMP/entry.js\"#; s#href=\"\./style\.css\"#href=\"./style.css?v=$STAMP\"#" "$OUT/index.html"
+for f in *.js; do case $f in config*.js) ;; *) cp "$f" "$OUT/v/$STAMP/";; esac; done
+cp "$CONF" "$OUT/v/$STAMP/config.js"
+cp index.html "$OUT/index.html"; cp style.css "$OUT/style.css"
+sed -i -E "s#src=\"\./main\.js\"#src=\"./v/$STAMP/main.js\"#; s#href=\"\./style\.css\"#href=\"./style.css?v=$STAMP\"#" "$OUT/index.html"
 ls -1d "$OUT"/v/*/ | sort | head -n -3 | xargs -r rm -r
 chmod -R a+rX "$OUT"
-echo "deployed $STAMP to $OUT  ->  http://gsv.local:8800/hunt-lab/hexmap/"
+echo "deployed $STAMP to $OUT"

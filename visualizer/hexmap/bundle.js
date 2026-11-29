@@ -3,7 +3,15 @@
  *  Loads at start: manifest, cells.bin (the whole far view), clusters, families. On demand: atlas sheets, a cell's
  *  members (members.idx / members.bin by range request), single thumbnails (offsets + blob by range request). */
 
-export const DATA_ROOT = '/hunt-lab/data/hexmap/';
+import config from './config.js';
+export const DATA_ROOT = config.dataRoot;
+/** a URL named by a manifest: config.rewrite prefixes first; a relative path is read from the bundle's own folder */
+/** a file named by a manifest: a URL string, or { shards: [{ url, bytes }] }; every URL resolved */
+export const resolveFile = (f, base) => (typeof f === 'string' ? resolveData(f, base) : { ...f, shards: f.shards.map(s => ({ ...s, url: resolveData(s.url, base) })) });
+export function resolveData(u, base) {
+  for (const [from, to] of config.rewrite || []) if (u.startsWith(from)) return to + u.slice(from.length);
+  return /^(\/|[a-z][a-z0-9+.-]*:)/i.test(u) ? u : base + u;
+}
 export const stats = { bytes: {}, requests: 0 };
 const count = (kind, n) => { stats.bytes[kind] = (stats.bytes[kind] || 0) + n; stats.requests++; };
 export const totalBytes = () => Object.values(stats.bytes).reduce((a, b) => a + b, 0);
@@ -21,7 +29,24 @@ async function fetchGuarded(url, opts, signal) {
     finally { clearTimeout(t); signal?.removeEventListener('abort', onAbort); }
   }
 }
-async function getBuf(url, kind, signal, range) {
+/** A file may be sharded: { shards: [{ url, bytes }, ...] } (each under 256 MB) stands for their concatenation.
+ *  A range read is split at shard boundaries and the pieces joined, so callers address the logical file. */
+async function getBuf(file, kind, signal, range) {
+  if (typeof file !== 'string') {
+    const sh = file.shards; if (!range) throw new Error('a sharded file is read by range');
+    const parts = []; let at = 0;
+    for (const s of sh) {
+      const a = Math.max(range[0], at), z = Math.min(range[1], at + s.bytes);
+      if (a < z) { const p = await getBuf1(s.url, kind, signal, [a - at, z - at]); if (!p) return null; parts.push(new Uint8Array(p)); }
+      at += s.bytes; if (at >= range[1]) break;
+    }
+    if (parts.length === 1) return parts[0].buffer;
+    const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }
+    return out.buffer;
+  }
+  return getBuf1(file, kind, signal, range);
+}
+async function getBuf1(url, kind, signal, range) {
   const { r: res, buf: body } = await fetchGuarded(url, { headers: range ? { Range: `bytes=${range[0]}-${range[1] - 1}` } : undefined }, signal);
   // an unread body keeps the connection busy (HTTP/1.1, 6 per host): a few 404s for missing far tiles stalled every later fetch
   if (res.status === 404) return null;
@@ -192,10 +217,12 @@ export async function openBundle(name) {
   };
   const off = async i => (await idxPage(Math.floor(i / PAGE)))[i % PAGE];
   /** pictures of cell i: { n, ref, coll, slot } */
+  // members.bin may be sharded (manifest.files.members = { shards }); members.idx stays one small file
+  const membersFile = resolveFile(manifest.files?.members || 'members.bin', base);
   B.memberStart = async i => (await off(i)) / 8;
   B.members = async (i, signal) => {
     const a = await off(i), b = await off(i + 1);
-    const buf = await getBuf(`${base}members.bin`, 'members', signal, [a, b]);
+    const buf = await getBuf(membersFile, 'members', signal, [a, b]);
     const m = buf.byteLength / 8, d = new DataView(buf), out = { n: m, ref: new Uint32Array(m), coll: new Uint8Array(m), slot: new Uint8Array(m) };
     for (let k = 0; k < m; k++) { out.ref[k] = d.getUint32(k * 8, true); out.coll[k] = d.getUint8(k * 8 + 4); out.slot[k] = d.getUint8(k * 8 + 5); }
     return out;
@@ -215,7 +242,7 @@ export async function openBundle(name) {
       const ix = await getBuf(base + (I.cells || 'baked/info/cells.bin'), 'info', undefined, [cell * 16, cell * 16 + 16]); if (!ix) return null;
       const d = new DataView(ix), file = d.getUint16(0, true), len = d.getUint32(4, true), at = u64(d, 1);
       if (!len || !I.files?.[file]) return [];
-      const gz = await getBuf(I.files[file], 'info', undefined, [at, at + len]); if (!gz) return null;
+      const gz = await getBuf(resolveFile(I.files[file], base), 'info', undefined, [at, at + len]); if (!gz) return null;
       const text = await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
       return text.split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } });
     })().catch(e => { cellInfo.delete(cell); throw e; });
@@ -242,12 +269,13 @@ export async function openBundle(name) {
     return i;
   };
   // thumbnails (as round 1)
-  const stores = new Map((manifest.thumb_stores?.stores || []).map(s => [s.id, s]));
+  const stores = new Map((manifest.thumb_stores?.stores || []).map(s => [s.id, { ...s, blob: resolveFile(s.blob, base), offsets: resolveFile(s.offsets, base) }]));
   const fill = (t, v) => t.replace(/\{(\w+)(?::0?(\d+)d)?\}/g, (_, k, w) => (w ? String(v[k]).padStart(+w, '0') : String(v[k])));
   B.refPlace = ref => {
     const s = stores.get(ref >>> 28); if (!s) return null;
     if (s.kind === 'sharded') { const v = { shard: (ref >>> 14) & 0x3FFF, row: ref & 0x3FFF }; return { blob: fill(s.blob, v), offsets: fill(s.offsets, v), row: v.row, px: s.px }; }
-    return { blob: fill(s.blob, {}), offsets: fill(s.offsets, {}), row: ref & 0x0FFFFFFF, px: s.px };
+    const f = x => (typeof x === 'string' ? fill(x, {}) : x);      // single-blob stores may be sharded files
+    return { blob: f(s.blob), offsets: f(s.offsets), row: ref & 0x0FFFFFFF, px: s.px };
   };
   B.fetchThumb = async (ref, signal) => {
     const p = B.refPlace(ref); if (!p) return null;
