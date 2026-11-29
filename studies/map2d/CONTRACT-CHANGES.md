@@ -319,3 +319,25 @@ Only the contents of `labels.json` change, plus one new file. Record fields are 
     Chaikin-smoothed, simplified.
   - Hulls of neighbouring families can overlap a little.
 - `startup.weak_name` now follows `clusters[k].name_weak` when present (the renamed clusters are not weak).
+
+## 2026-11-29 — pipeline: `info-1`, per-picture information (104M bundles)
+
+`baked/info/` plus `manifest.baked.info`, built by `pipeline/hexmap/info104.py`.
+
+**Index.** `baked/info/cells.bin` has 16 bytes per cell, in `cells.bin` order: `u16 file, u16 reserved, u32 length,
+u64 offset` (little-endian). `file` indexes `manifest.baked.info.files`, a list of URL paths.
+
+**Reading one picture: two range requests.**
+1. Read 16 bytes of `cells.bin` at `cell * 16`.
+2. Read `length` bytes at `offset` of `files[file]`. That is one gzip member: inflate it.
+
+The inflated text has one JSON object per line. Line i is member i of the cell, in `members.bin` order, so the whole
+book of a cell arrives in one fetch (a few KB).
+
+**Sharing between the bundles.** In `monet104-leaf-surgery`, every base cell whose members did not change points at
+the base bundle's files (`files_from_base` = how many leading entries of `files` belong to the base bundle). Only
+changed and new cells have their own files, so base records are shared, not copied.
+
+**Records.** Keys are short; empty or unknown values are left out. `manifest.baked.info.collections[key]` holds
+`{name, description, home, licence, credit, fields: [{key, label, link}], missing}`. The page needs no per-collection
+code: show each field with its label, as a link when `link` is true. `missing` states what the sources do not have.
