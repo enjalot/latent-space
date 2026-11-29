@@ -5,7 +5,7 @@ published. Data from the trial runs: `gsv:/data2/hunt-lab/hexmap/release-prep/` 
 `plan-104m.json`). Bundles: `generic-bl200k`, `generic-bl1m` under `gsv:/data2/hunt-lab/hexmap/` →
 `http://gsv.local:8800/hunt-lab/hexmap/#bundle=generic-bl1m`.
 
-## Release f (2026-11-29, verified, waiting to publish): the year filter, British Library thumbnails at 256 px
+## Release f (2026-11-29, published, current): the year filter, British Library thumbnails at 256 px
 
 - **Year facet** (`baked-8`, `bl1m` only): 24 bins (before 1680, 1680s .. 1890s, 1900 and later); 5,291 of 1,080,814
   pictures (0.49%) have no year (the source's "Unknown"); 20 of 20 random pictures match the source metadata.
@@ -17,8 +17,13 @@ published. Data from the trial runs: `gsv:/data2/hunt-lab/hexmap/release-prep/` 
 - `encode` now defaults to copy; a re-encode must be asked for (`docs/hexmap-build.md`).
 - **Release:** `hunt/hexmap-20261129f/hexmap/`, 49,536 objects, 23.46 GB, USD 0.35 a month (d: 20.18 GB, USD 0.30);
   151 of 151 outside checks byte-identical.
+- **Published:** `gh-pages` 559a32d from `main` 516ee27. Live `check-hexmap --site` 641 requests, 0 failed; on the
+  live British Library map the year range 1850s lit 81,512 pictures and an opened picture came from
+  `stores/shared/bl-256` at 256 px (86 store requests, 0 failed); `check-site --live` (world-v3-voronoi) drew and read
+  all its data, with two Google Analytics beacons aborted by the headless browser closing the page (not data).
+  Nothing reads `hexmap-20261129d` or `hexmap-20261129e` now; both stay until the owner says to delete them.
 
-## Release d (2026-11-29, published, current until f): names wrapped to fit their territory (baked-7)
+## Release d (2026-11-29, published; superseded by f): names wrapped to fit their territory (baked-7)
 
 - **Rule.** Per cluster name: wraps of 1 to 4 lines (spaces, after hyphens or slashes, never after a short function
   word), at 100% or 88%, anchor moved at most a quarter of the box's smaller side towards the deepest cell or on two
