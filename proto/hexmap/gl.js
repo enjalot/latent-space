@@ -107,7 +107,9 @@ const FAR_FS = `#version 300 es
 precision highp float; precision highp int;
 uniform sampler2D uTex, uAdd, uFlag; uniform int uMode, uHasAdd, uAddFmt; uniform uint uOn; uniform float uDim, uCountLit, uAlpha; in vec2 vUv; out vec4 o;
 void main(){
-  vec4 c = texture(uTex, vUv); if (c.a < .5) discard;
+  // keep the tile's own coverage: pixels half land / half water (narrow straits between territories) must not be drawn as
+  // solid land, or they read as a light fill between territories
+  vec4 c = texture(uTex, vUv); if (c.a < .02) discard;
   vec4 m = uHasAdd == 1 ? texelFetch(uAdd, ivec2(vUv * vec2(textureSize(uAdd, 0))), 0) : vec4(0., 0., 0., 1.);
   uint fl = uint(m.g * 255. + .5), coll = uint(m.b * 255. + .5); float lit = 1.;
   float hasCount = 1.;
@@ -134,7 +136,7 @@ void main(){
   vec3 col = c.rgb;
   if (uMode != 0 || lit < 1.) { float sel = clamp((lit - uDim) / (1. - uDim), 0., 1.), g = dot(col, vec3(.3, .59, .11)); col = mix(vec3(min(g, .8)) * uDim * 1.25, col, sel); }
   float cl = mix(1., mix(.42, 1., m.a), uCountLit * float(uHasAdd) * hasCount);
-  o = vec4(col * cl, uAlpha);
+  o = vec4(col * cl, uAlpha * smoothstep(.15, .85, c.a));
 }`;
 
 function program(gl, vs, fs) {

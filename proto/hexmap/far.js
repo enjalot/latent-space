@@ -48,9 +48,20 @@ export function createFar(B, R, O, opts = {}) {
     F.zt = zt; return want;
   };
   /** draw ready tiles in view, coarse first so finer ones cover them */
+  // a coarser tile is drawn only where the finest level is not ready yet: drawn under finer tiles, its blurred land showed
+  // through their water as a light halo / fill between territories
+  const covered = (t, v) => {
+    const zt = F.zt, n = 2 ** (zt - t.z), s = f.side / 2 ** zt;
+    for (let y = t.y * n; y < (t.y + 1) * n; y++) for (let x = t.x * n; x < (t.x + 1) * n; x++) {
+      const x0 = f.origin[0] + x * s, y0 = f.origin[1] + y * s; if (x0 > v.x1 || x0 + s < v.x0 || y0 > v.y1 || y0 + s < v.y0) continue;
+      const c = tiles.get(`${zt}/${x}_${y}`); if (!c || (c.state !== 'ready' && c.state !== 'none')) return false;
+    }
+    return true;
+  };
   F.draw = (v, o) => {
     const list = [...tiles.values()].filter(t => t.state === 'ready' && t.z <= F.zt).sort((a, b) => a.z - b.z);
-    for (const t of list) { const r = rect(t.z, t.x, t.y); if (r[0] > v.x1 || r[2] < v.x0 || r[1] > v.y1 || r[3] < v.y0) continue; t.used = frame; if (t.meta) R.farTile(t.tex, t.meta, r, { ...o, addFormat: f.meta3 ? 3 : 2 }, t.add); else R.farTile(t.tex, t.add, r, { ...o, addFormat: 1 }); }
+    for (const t of list) { const r = rect(t.z, t.x, t.y); if (r[0] > v.x1 || r[2] < v.x0 || r[1] > v.y1 || r[3] < v.y0) continue;
+      if (t.z < F.zt && covered(t, v)) continue; t.used = frame; if (t.meta) R.farTile(t.tex, t.meta, r, { ...o, addFormat: f.meta3 ? 3 : 2 }, t.add); else R.farTile(t.tex, t.add, r, { ...o, addFormat: 1 }); }
   };
   F.pending = () => inflight;
   F.dispose = () => { for (const t of tiles.values()) { t.ctrl?.abort(); R.dropTex(t.tex); R.dropTex(t.add); } R.dropLines(F.lines?.cluster); R.dropLines(F.lines?.family); };

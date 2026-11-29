@@ -3,17 +3,20 @@
  *  at a time, large. Back closes the large picture, then the book (each adds a history entry), as do Esc, × and a tap
  *  outside. Feel copied from proto/cluster/sheet.js. */
 
-export function createBook({ root, getB, describe, onStep, onClose }) {
+export function createBook({ root, getB, describe, onStep, onClose, getLit = () => null }) {
   let open = null, ours = 0, depth = 0;
   const STEP = 120;
   root.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">
-    <header><div class="where"><div class="b-path"></div><div class="b-count"></div></div>
+    <header><div class="where"><div class="b-path"></div><div class="b-count"></div><div class="b-adds"><span class="b-adds-t"></span><button class="b-only small">Only additions</button><button class="b-first small">First addition</button></div></div>
       <div class="b-nav"><button class="b-prev" aria-label="Previous cell">‹ cell</button><button class="b-next" aria-label="Next cell">cell ›</button>
       <button class="b-x icon" aria-label="Close">×</button></div></header>
     <div class="b-grid"></div></div>
     <div class="viewer" hidden><button class="v-x icon" aria-label="Back to the book">×</button><button class="v-prev icon nav" aria-label="Previous">‹</button>
       <figure><img alt=""><figcaption></figcaption></figure><button class="v-next icon nav" aria-label="Next">›</button></div>`;
-  const $ = s => root.querySelector(s), grid = $('.b-grid'), viewer = $('.viewer');
+  const $ = s => root.querySelector(s), grid = $('.b-grid'), viewer = $('.viewer'), sheet = $('.sheet');
+  let onlyAdds = false;
+  $('.b-only').onclick = () => { onlyAdds = !onlyAdds; $('.b-only').classList.toggle('on', onlyAdds); if (open) rebuild(); };
+  $('.b-first').onclick = () => { if (!open?.list) return; const i = open.list.findIndex(it => it.coll); if (i < 0) return; while (open.made <= i) more(); grid.children[i]?.scrollIntoView({ block: 'start' }); };
   $('.b-x').onclick = () => close(); $('.b-prev').onclick = () => onStep(-1); $('.b-next').onclick = () => onStep(1);
   root.addEventListener('click', e => { if (e.target === root) close(); });
   $('.v-x').onclick = () => closeViewer(); $('.v-prev').onclick = e => { e.stopPropagation(); step(-1); }; $('.v-next').onclick = e => { e.stopPropagation(); step(1); };
@@ -58,14 +61,35 @@ export function createBook({ root, getB, describe, onStep, onClose }) {
     try { m = await getB().members(cell); } catch (e) { grid.textContent = 'Could not load: ' + e.message; return; }
     if (g !== gen) return;
     const ord = Array.from({ length: m.n }, (_, k) => k).sort((a, b) => m.slot[a] - m.slot[b] || a - b);   // similar pictures together
-    open.list = ord.map(k => ({ ref: m.ref[k], coll: m.coll[k] })); open.made = 0;
-    more(); window.hexmap && (window.hexmap.bookShown = () => open?.made);
+    open.all = ord.map(k => ({ ref: m.ref[k], coll: m.coll[k] }));
+    // additions in this cell, by collection; are they one run in the book's order? (reported to the page)
+    const by = new Map(); let first = -1, last = -1;
+    open.all.forEach((it, i) => { if (!it.coll) return; by.set(it.coll, (by.get(it.coll) || 0) + 1); if (first < 0) first = i; last = i; });
+    const nAdd = [...by.values()].reduce((a, b) => a + b, 0);
+    open.adds = { n: nAdd, by, contiguous: nAdd === 0 || last - first + 1 === nAdd };
+    window.hexmap && (window.hexmap.bookAdds = { n: nAdd, total: m.n, contiguous: open.adds.contiguous, first });
+    rebuild(); window.hexmap && (window.hexmap.bookShown = () => open?.made);
+  }
+  /** additions line and dimming follow the map's mode (Light the additions or a collection switched off) */
+  function applyLit() {
+    const L = getLit(), on = !!L && (L.mode === 1 || L.off.size > 0) && open?.adds?.n > 0, B = getB();
+    sheet.classList.toggle('lit', on); $('.b-adds').hidden = !on;
+    if (!on) return;
+    const names = [...open.adds.by.entries()].sort((a, b) => b[1] - a[1]).map(([id, n]) => (open.adds.by.size > 1 ? `${B.collections.find(c => c.id === id)?.name} ${n.toLocaleString('en-US')}` : B.collections.find(c => c.id === id)?.name));
+    $('.b-adds-t').textContent = `${open.adds.n.toLocaleString('en-US')} of ${open.all.length.toLocaleString('en-US')} are additions: ${names.join(', ')}`;
+    for (const c of grid.children) c.classList.toggle('offc', !!L.off.size && L.off.has(B.collections.find(x => x.id === +c.dataset.coll)?.key));
+  }
+  function rebuild() {
+    const L = getLit(), lit = !!L && (L.mode === 1 || L.off.size > 0);
+    open.list = lit && onlyAdds ? open.all.filter(it => it.coll) : open.all; open.made = 0;
+    queue.length = 0; io.disconnect(); far.disconnect(); grid.replaceChildren(); grid.scrollTop = 0; gen++;
+    more(); applyLit();
   }
   function more() {
     if (!open?.list) return;
     const end = Math.min(open.list.length, open.made + STEP);
     for (let i = open.made; i < end; i++) {
-      const it = open.list[i], c = document.createElement('div'); c.className = 'card' + (it.coll ? ' added' : ''); c.dataset.ref = it.ref;
+      const it = open.list[i], c = document.createElement('div'); c.className = 'card' + (it.coll ? ' added' : ''); c.dataset.ref = it.ref; c.dataset.coll = it.coll;
       if (it.coll) c.style.setProperty('--c', getB().collections.find(x => x.id === it.coll)?.colour || '#888');
       c.append(document.createElement('img')); c.onclick = () => openViewer(i); grid.append(c); io.observe(c); far.observe(c);
     }
@@ -96,5 +120,5 @@ export function createBook({ root, getB, describe, onStep, onClose }) {
     if (back) { ours++; history.go(-back); }
     onClose?.(was);
   }
-  return { show, close: () => close(), openViewer: i => openViewer(i), get open() { return open; } };
+  return { refreshLit: () => { if (open?.all) { if (onlyAdds && !(getLit()?.mode === 1 || getLit()?.off.size)) rebuild(); else applyLit(); } }, show, close: () => close(), openViewer: i => openViewer(i), get open() { return open; } };
 }

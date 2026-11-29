@@ -13,6 +13,7 @@ import { createBook } from './book.js';
 
 const LAYOUTS = { leaf: 'Small groups', place: 'Where things are', even: 'Even cells' };
 const VERSIONS = { base: 'Original', after: 'After the additions' };
+const WORLD_VERSIONS = { monet104: { base: 'MONET 103.6M', after: 'plus 9 collections' } };
 // maps: one per MONET world; each has layouts and an Original / After pair. Labels for the chooser come from the manifests.
 const WORLDS = { monet: { after: 'surgery-r6', fallback: 'MONET 19.3M + 7 collections' }, monet104: { after: 'surgery', fallback: 'MONET 103.6M + 9 collections' } };
 const parseName = n => {
@@ -21,7 +22,7 @@ const parseName = n => {
 };
 const nameOf = (world, layout, version) => `${world}-${layout}-${version === 'base' ? 'base' : WORLDS[world].after}`;
 const shortTitle = (t, fb) => { const m = /^MONET ([\d.]+M)\b.*?(\d+) collections/.exec(t || ''); return m ? `MONET ${m[1]} + ${m[2]} collections` : fb; };
-const DEFAULTS = ['monet-leaf-surgery-r6', 'monet-place-surgery-r6', 'monet-place-base', 'monet-even-surgery-r6', 'monet-even-base', 'fixture', 'viewer-synth'];
+const DEFAULTS = ['monet104-leaf-surgery', 'monet-leaf-surgery-r6', 'monet-place-surgery-r6', 'monet-place-base', 'monet-even-surgery-r6', 'monet-even-base', 'fixture', 'viewer-synth'];
 const OPEN_MAX = 91;           // a cell opens into its own pictures on the map up to this many; bigger ones open as a book
 
 const $ = id => document.getElementById(id);
@@ -35,7 +36,7 @@ const R = createRenderer(canvas);
 let B = null, G = null, N = null, PV = null, FAR = null, O = [0, 0];      // G: the block manager (cell lookups)
 let W = innerWidth, H = innerHeight; const DPR = Math.min(devicePixelRatio || 1, 2);
 const cam = { cx: 0, cy: 0, k: 1 };
-const state = { mode: 0, off: new Set(), glow: 1, previews: false, ready: false, hover: null };
+const state = { mode: 0, off: new Set(), glow: 1, previews: false, famOutline: false, ready: false, hover: null };
 let dirty = true, anim = null;
 const M = window.hexmap = { cam, state, stats, cpu: [], frames: [], get B() { return B; }, get N() { return N; }, get G() { return G; }, get PV() { return PV; }, get FAR() { return FAR; } };
 
@@ -84,7 +85,7 @@ const rungW = r => (r.w === null ? SQ3 * homeView().k : Math.max(r.w, SQ3 * home
 let hashTimer = 0;
 function hashNow() {
   const p = new URLSearchParams(); p.set('bundle', B.name); p.set('x', cam.cx.toFixed(3)); p.set('y', cam.cy.toFixed(3)); p.set('z', Math.log2(cam.k).toFixed(3));
-  if (state.mode) p.set('show', state.mode); if (state.off.size) p.set('off', [...state.off].join(',')); if (state.glow !== 1) p.set('glow', state.glow); if (state.previews) p.set('pv', 1);
+  if (state.mode) p.set('show', state.mode); if (state.off.size) p.set('off', [...state.off].join(',')); if (state.glow !== 1) p.set('glow', state.glow); if (state.previews) p.set('pv', 1); if (state.famOutline) p.set('fo', 1);
   history.replaceState(history.state, '', '#' + p);
 }
 function changed() { dirty = true; if (B) { clearTimeout(hashTimer); hashTimer = setTimeout(hashNow, 250); } }
@@ -150,7 +151,7 @@ M.pick = pick;
 // ---- the book -------------------------------------------------------------------------------------------------------
 let bookCell = -1;
 const book = createBook({
-  root: $('book'), getB: () => B,
+  root: $('book'), getB: () => B, getLit: () => (B?.hasArrivals ? { mode: state.mode, off: state.off } : null),
   describe: i => {
     const C = B.cells, cl = B.byId.get(C.cluster[i]), f = cl && B.famById.get(cl.family), k = cl ? i - cl.cell_start : 0;
     const part = (text, cls, fn) => { const b = document.createElement('button'); b.className = cls; b.textContent = text; b.onclick = fn; return b; };
@@ -188,8 +189,9 @@ const LAND = [0.165, 0.172, 0.168];
 
 // ---- frame ----------------------------------------------------------------------------------------------------------------
 let lastFrame = performance.now();
-function frame(now) {
-  requestAnimationFrame(frame); stepAnim(now);
+function frameNow() { dirty = true; frame(performance.now(), true); }
+function frame(now, once) {
+  if (!once) requestAnimationFrame(frame); stepAnim(now);
   if (!B || !G) return;
   const dt = now - lastFrame; lastFrame = now;
   if (!dirty) return; dirty = false;
@@ -243,10 +245,11 @@ function frame(now) {
   const ca = Math.min(1, Math.max(0, (w - 1.2) / 2.5));
   // far: thin dark-ish region lines so the land's colour leads; families a little heavier and lighter
   const cw = w < 8 ? 0.7 : w < 30 ? 1.1 : 1.5, cc = w < 6 ? [0.05, 0.07, 0.08, 0.55 * ca] : [0.88, 0.85, 0.77, 0.8 * ca];
-  const famLineA = Math.min(1, Math.max(0, (w - 1.5) / 1.5)) * famA;     // none at the world rung: there the land colour leads
-  const fc = [0.86, 0.83, 0.74, 0.55 * famLineA];
-  if (FAR.lines && cellA < 1) { const fa = 1 - cellA; R.lines(FAR.lines.cluster, null, cw, [cc[0], cc[1], cc[2], cc[3] * fa]); R.lines(FAR.lines.family, null, 1.2, [fc[0], fc[1], fc[2], fc[3] * fa]); }
-  for (const b of blks) { R.lines(b.lineC, null, cw, [cc[0], cc[1], cc[2], cc[3] * cellA]); R.lines(b.lineF, null, 1.2, [fc[0], fc[1], fc[2], fc[3] * cellA]); }
+  // family outlines only when asked (switch), from the families rung through regions; thin and quiet
+  const famLineA = 0;      // the baked family borders wrap each territory: too busy to read as one area; outlines are hulls (overlay)
+  const fc = [0.9, 0.86, 0.74, 0.5 * famLineA];
+  if (FAR.lines && cellA < 1) { const fa = 1 - cellA; R.lines(FAR.lines.cluster, null, cw, [cc[0], cc[1], cc[2], cc[3] * fa]); R.lines(FAR.lines.family, null, 1, [fc[0], fc[1], fc[2], fc[3] * fa]); }
+  for (const b of blks) { R.lines(b.lineC, null, cw, [cc[0], cc[1], cc[2], cc[3] * cellA]); R.lines(b.lineF, null, 1, [fc[0], fc[1], fc[2], fc[3] * cellA]); }
   for (const p of N.pictureDraw(R, litOf)) if (p.n) R.images(p.tex, p.data, p.n);
   drawOverlay(v, w, vis);
   hud(v, w);
@@ -262,10 +265,20 @@ function drawOverlay(v, w, vis) {
   // short fades at the ends of a range; the phone set below 700 CSS px wide
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
   const busy = w >= 12, z = Math.log2(cam.k), set = W < 700 ? 'phone' : 'desktop', FADE = 0.25; let nNames = 0;
+  // no names at the world rung (owner): from three quarters of the way to the families rung
+  const famW = rungW(RUNGS[1]), wA = Math.min(1, Math.max(0, (w - famW * 0.75) / (famW * 0.25)));
+  // cluster names stay until the thumbnails show (hexagons 14 px, fading out to 18 px), whatever the baked z_max says
+  const thumbA = 1 - Math.min(1, Math.max(0, (w - 14) / 4));
+  const vx0 = sideBar() + 8, vx1 = W - (W > 900 ? 190 : 8), vy0 = 70, vy1 = H - (W <= 760 ? 70 : 30);
   for (const l of labelsBy[set] || []) {
-    if (z < l.z_min || z >= l.z_max) continue;
-    const a = Math.min(1, l.z_min < -50 ? 1 : (z - l.z_min) / FADE, (l.z_max - z) / FADE); if (a < 0.03) continue;
-    const x = sx(l.x), y = sy(l.y); if (x < -l.w || x > W + l.w || y < -40 || y > H + 40) continue;
+    const clu = l.kind === 'cluster';
+    if (z < l.z_min || (!clu && z >= l.z_max) || wA <= 0) continue;
+    const a = wA * Math.min(1, l.z_min < -50 ? 1 : (z - l.z_min) / FADE, clu ? thumbA : (l.z_max - z) / FADE); if (a < 0.03) continue;
+    let x = sx(l.x), y = sy(l.y);
+    if (clu && (x < vx0 || x > vx1 || y < vy0 || y > vy1)) {     // anchor off screen: slide into the visible part of the territory
+      const p = slideLabel(l, vx0, vy0, vx1, vy1); if (!p) continue; [x, y] = p;
+    }
+    if (x < -l.w || x > W + l.w || y < -40 || y > H + 40) continue;
     nNames++;
     const fam = l.kind === 'family', lh = fam ? 19 : 16, y0 = y - (l.lines.length - 1) * lh / 2;
     if (fam) {
@@ -280,6 +293,21 @@ function drawOverlay(v, w, vis) {
     l.lines.forEach((t, i) => { if (!busy) { ctx.lineWidth = 3.5; ctx.strokeStyle = `rgba(10,14,17,${0.85 * a})`; ctx.strokeText(t, x, y0 + i * lh); } ctx.fillStyle = fill; ctx.fillText(t, x, y0 + i * lh); });
   }
   M.namesShown = nNames;
+  // family outlines (switch): baked locate index closed and smoothed per family, from the families rung through regions
+  if (state.famOutline && famHulls) {
+    const fa = Math.min(1, Math.max(0, (w - famW * 0.75) / (famW * 0.25))) * (1 - Math.min(1, Math.max(0, (w - 12) / 6)));
+    if (fa > 0.02) {
+      ctx.lineJoin = 'round'; ctx.setLineDash([]);
+      for (const P of famHulls) {
+        ctx.beginPath();
+        for (let i = 0; i < P.length; i++) { const x = sx(P[i][0]), y = sy(P[i][1]); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+        ctx.closePath();
+        ctx.lineWidth = 3; ctx.strokeStyle = `rgba(8,11,14,${0.45 * fa})`; ctx.stroke();
+        ctx.lineWidth = 1.2; ctx.strokeStyle = `rgba(236,226,198,${0.55 * fa})`; ctx.stroke();
+      }
+      ctx.setLineDash([]);
+    }
+  }
   // the cell under the pointer (desktop) or the book's cell: a hexagon outline
   const mark = (i, colour, lw) => {
     const C = B.cells, cx = sx(C.x[i]), cy = sy(C.y[i]), r = cam.k;
@@ -299,11 +327,30 @@ function cellLine(c) {
   const n = B.cells.count[c];
   return `${fmt(n)} picture${n === 1 ? '' : 's'} · ${n <= OPEN_MAX ? 'click to open, or zoom in' : 'click to open the book'}`;
 }
+/** a screen point inside the visible part of label l's territory, box kept on screen and on its own land; null if none */
+function slideLabel(l, x0, y0, x1, y1) {
+  const c = B.byId.get(l.id); if (!c?.box) return null;
+  const bx0 = Math.max(x0 + l.w / 2, sx(c.box[0]) + l.w / 2), bx1 = Math.min(x1 - l.w / 2, sx(c.box[2]) - l.w / 2);
+  const by0 = Math.max(y0 + l.h / 2, sy(c.box[1]) + l.h / 2), by1 = Math.min(y1 - l.h / 2, sy(c.box[3]) - l.h / 2);
+  if (bx0 > bx1 || by0 > by1) return null;
+  const ax = sx(l.x), ay = sy(l.y), tx = Math.min(bx1, Math.max(bx0, ax)), ty = Math.min(by1, Math.max(by0, ay));
+  const onLand = (px, py) => { const mx = cam.cx + (px - W / 2) / cam.k, my = cam.cy + (py - H / 2) / cam.k, hw = l.w / 2 / cam.k * 0.8;
+    return [[0, 0], [-hw, 0], [hw, 0]].every(([dx]) => G.clusterAt(mx + dx, my) === l.id); };
+  // the clamped point, else the nearest point on a small grid over the visible box that is on its land
+  if (onLand(tx, ty)) return [tx, ty];
+  let best = null, bd = Infinity;
+  for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) {
+    const px = bx0 + (bx1 - bx0) * i / 8, py = by0 + (by1 - by0) * j / 8; if (!onLand(px, py)) continue;
+    const d = (px - tx) ** 2 + (py - ty) ** 2; if (d < bd) { bd = d; best = [px, py]; }
+  }
+  return best;
+}
 function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
 
 // ---- heads-up display: what the view is centred on, and the zoom ladder -------------------------------------------
 let hudKey = '';
 function hud(v, w) {
+  if (hudHeld) return;      // the old map's display stays while its picture is held
   const R2 = rungs();
   const c = G.nearCell(cam.cx, cam.cy, 5);
   let cl = c >= 0 ? B.byId.get(B.cells.cluster[c]) : null;
@@ -363,12 +410,13 @@ $('copy').addEventListener('click', () => {
   if (!ok) { const ta = document.createElement('textarea'); ta.value = url; document.body.append(ta); ta.select(); try { ok = document.execCommand('copy'); } catch {} ta.remove(); }
   toast(ok ? 'Link copied' : url);
 });
-$('show').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.mode = +b.dataset.mode; sync(); changed(); });
+$('show').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.mode = +b.dataset.mode; sync(); changed(); book.refreshLit(); });
 $('glow').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.glow = +b.dataset.glow; sync(); changed(); });
 function sync() {
   for (const b of $('show').querySelectorAll('button')) b.classList.toggle('on', +b.dataset.mode === state.mode);
   for (const b of $('glow').querySelectorAll('button')) b.classList.toggle('on', +b.dataset.glow === state.glow);
   for (const b of $('previews').querySelectorAll('button')) b.classList.toggle('on', (b.dataset.pv === '1') === state.previews);
+  for (const b of $('famoutline').querySelectorAll('button')) b.classList.toggle('on', (b.dataset.fo === '1') === state.famOutline);
 }
 const jumpAt = new Map();
 function buildControls() {
@@ -379,7 +427,7 @@ function buildControls() {
     const li = document.createElement('li');
     li.innerHTML = `<input type="checkbox" ${state.off.has(c.key) ? '' : 'checked'}><label><span class="dot" style="background:${c.colour}"></span><span class="nm"></span></label><span class="n">${fmt(c.n)}</span><button>Find</button>`;
     li.querySelector('.nm').textContent = c.name; li.title = `${c.name}: ${fmt(c.n)} pictures${c.kind === 'far' ? ', on an island' : ', beside the regions they resemble'}${c.licence ? ' · licence: ' + c.licence : ''}`;
-    const cb = li.querySelector('input'); cb.onchange = () => { if (cb.checked) state.off.delete(c.key); else state.off.add(c.key); changed(); };
+    const cb = li.querySelector('input'); cb.onchange = () => { if (cb.checked) state.off.delete(c.key); else state.off.add(c.key); changed(); book.refreshLit(); };
     li.querySelector('label').onclick = () => { cb.checked = !cb.checked; cb.onchange(); };
     li.querySelector('button').onclick = () => {
       hideHint();
@@ -400,22 +448,14 @@ const exists = async name => { try { const r = await fetch(`${DATA_ROOT}${name}/
 async function buildSwitches() {
   // every candidate bundle is checked at once (HEAD on its manifest); the three rows are then filled together
   const me = parseName(B.name), nb = B;
-  for (const id of ['world', 'version', 'layout']) { $(`g-${id}`).hidden = true; $(id).replaceChildren(); }
+  for (const id of ['version', 'layout']) { $(`g-${id}`).hidden = true; $(id).replaceChildren(); }
   if (!me) return;
   const head = name => (name === B.name ? Promise.resolve(true) : exists(name));
-  const worlds = await Promise.all(Object.keys(WORLDS).map(async wd => {
-    if (wd === me.world) return [wd, B.name, shortTitle(B.manifest.title, WORLDS[wd].fallback)];
-    for (const lay of Object.keys(LAYOUTS)) {
-      const name = nameOf(wd, lay, me.version), r = await fetch(`${DATA_ROOT}${name}/manifest.json`).catch(() => null);
-      if (r?.ok) { const m = await r.json().catch(() => ({})); return [wd, name, shortTitle(m.title, WORLDS[wd].fallback)]; }
-      r?.body?.cancel().catch(() => {});
-    }
-    return null;
-  }));
-  const versions = await Promise.all(Object.keys(VERSIONS).map(async v => { const n = nameOf(me.world, me.layout, v); return (await head(n)) ? [v, n, VERSIONS[v]] : null; }));
+  const vl = WORLD_VERSIONS[me.world] || VERSIONS;
+  const versions = await Promise.all(Object.keys(VERSIONS).map(async v => { const n = nameOf(me.world, me.layout, v); return (await head(n)) ? [v, n, vl[v]] : null; }));
   const layouts = await Promise.all(Object.keys(LAYOUTS).map(async l => { const n = nameOf(me.world, l, me.version); return (await head(n)) ? [l, n, LAYOUTS[l]] : null; }));
   if (B !== nb) return;
-  for (const [id, opts, mode] of [['world', worlds, 'world'], ['version', versions, 'version'], ['layout', layouts, 'layout']]) {
+  for (const [id, opts, mode] of [['version', versions, 'version'], ['layout', layouts, 'layout']]) {     // one map in the interface: no world chooser
     const list = opts.filter(Boolean), seg = $(id); $(`g-${id}`).hidden = list.length < 2;
     for (const [, name, label] of list) {
       const b = document.createElement('button'); b.textContent = label; b.classList.toggle('on', name === B.name);
@@ -436,6 +476,7 @@ function setPreviews(on) {
   state.previews = on; if (on) startPreviews(); else { PV?.dispose(); PV = null; }
   buildLadder(); hudKey = ''; sync(); changed();
 }
+$('famoutline').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { state.famOutline = b.dataset.fo === '1'; sync(); changed(); } });
 $('previews').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setPreviews(b.dataset.pv === '1'); });
 async function load(name) {
   const nb = await openBundle(name);
@@ -452,13 +493,74 @@ async function load(name) {
   G.onLoad = blk => { N.addBlock(blk); PV?.addBlock(blk); dirty = true; };
   G.onEvict = blk => { N.removeBlock(blk); PV?.removeBlock(blk); };
   if (state.previews) startPreviews();
+  buildFamHulls();
   buildControls(); M.switchesReady = false; buildSwitches().catch(e => console.error('switches', e)); buildLadder(); hudKey = ''; dirty = true;
 }
-let labelsBy = {};
+let labelsBy = {}, famHulls = null;
+/** family outlines from the baked locate index: each 8x8-hexagon square gets its family, the grid is closed (dilate,
+ *  then erode) so a family's scattered territories read as one area, boundary edges are chained into loops and
+ *  smoothed (Chaikin), in map units. Built once per bundle from data already loaded. */
+function buildFamHulls() {
+  famHulls = null; if (!B.locate || !B.blocks) return;
+  const loc = new Uint16Array(B.locate), BS = B.baked.block, LS = BS / 16;
+  let q0 = Infinity, r0 = Infinity, q1 = -Infinity, r1 = -Infinity;
+  for (const b of B.blocks) { q0 = Math.min(q0, b.bq); r0 = Math.min(r0, b.br); q1 = Math.max(q1, b.bq); r1 = Math.max(r1, b.br); }
+  const GW = (q1 - q0 + 1) * 16 + 4, GH = (r1 - r0 + 1) * 16 + 4, g = new Int16Array(GW * GH).fill(-1), Q0 = q0 * 16 - 2, R0 = r0 * 16 - 2;
+  for (const b of B.blocks) for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) {
+    const v = loc[b.loc + j * 16 + i]; if (v === 0xFFFF) continue; const c = B.byId.get(v); if (!c) continue;
+    g[(b.br * 16 + j - R0) * GW + (b.bq * 16 + i - Q0)] = c.family;
+  }
+  const pass = (src, grow) => {      // one step of dilation (grow) or erosion of every family
+    const out = new Int16Array(src);
+    for (let y = 1; y < GH - 1; y++) for (let x = 1; x < GW - 1; x++) {
+      const k = y * GW + x, v = src[k];
+      if (grow && v < 0) { let f = -1, n = 0; for (const d of [1, -1, GW, -GW]) { const u = src[k + d]; if (u >= 0) { if (f < 0) f = u; if (u === f) n++; } } if (n >= 2) out[k] = f; }
+      if (!grow && v >= 0) for (const d of [1, -1, GW, -GW]) if (src[k + d] !== v) { out[k] = -1; break; }
+    }
+    return out;
+  };
+  let h = g; for (let i = 0; i < 3; i++) h = pass(h, true); for (let i = 0; i < 2; i++) h = pass(h, false);
+  for (let k = 0; k < h.length; k++) if (g[k] >= 0) h[k] = g[k];      // never lose real land
+  // boundary edges (corner lattice of the coarse grid), directed so each family is on the left; chain into loops
+  const nexts = new Map(), key = (x, y) => x * 65536 + y;
+  const add = (ax, ay, bx, by, f) => { const k = key(ax, ay) * 64 + (f & 63); const a = nexts.get(k) || []; a.push([bx, by]); nexts.set(k, a); };
+  const fams = new Set();
+  for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
+    const f = h[y * GW + x]; if (f < 0) continue; fams.add(f);
+    const at = (xx, yy) => (xx < 0 || yy < 0 || xx >= GW || yy >= GH ? -1 : h[yy * GW + xx]);
+    if (at(x, y - 1) !== f) add(x, y, x + 1, y, f); if (at(x + 1, y) !== f) add(x + 1, y, x + 1, y + 1, f);
+    if (at(x, y + 1) !== f) add(x + 1, y + 1, x, y + 1, f); if (at(x - 1, y) !== f) add(x, y + 1, x, y, f);
+  }
+  famHulls = [];
+  const toMap = (x, y) => { const q = (x + Q0) * LS, r = (y + R0) * LS; return [SQ3 * (q + r / 2), 1.5 * r]; };
+  for (const [k0] of nexts) {
+    const f = k0 % 64; let k = k0; const loop = [];
+    while (nexts.get(k)?.length) {
+      const p = Math.floor(k / 64), px = Math.floor(p / 65536), py = p % 65536, n = nexts.get(k).pop();
+      loop.push([px, py]); k = key(n[0], n[1]) * 64 + f;
+      if (loop.length > 200000) break;
+    }
+    if (loop.length < 8) continue;
+    let P = loop.map(([x, y]) => toMap(x, y));
+    for (let it = 0; it < 3; it++) { const Q = []; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; Q.push([a[0] * .75 + b[0] * .25, a[1] * .75 + b[1] * .25], [a[0] * .25 + b[0] * .75, a[1] * .25 + b[1] * .75]); } P = Q; }
+    famHulls.push(P);
+  }
+  M.famLoops = famHulls.length;
+}
 /** switch bundles; a layout switch keeps the cluster the view was centred on (coordinates differ), a version switch keeps x, y */
+/** hold the current picture (map + names) on top until the new bundle has drawn this view */
+const freeze = document.createElement('canvas'); freeze.id = 'freeze'; document.body.insertBefore(freeze, over.nextSibling);
+function holdPicture() {
+  freeze.width = canvas.width; freeze.height = canvas.height; freeze.style.width = W + 'px'; freeze.style.height = H + 'px';
+  const f = freeze.getContext('2d'); f.drawImage(canvas, 0, 0); f.drawImage(over, 0, 0); freeze.className = 'on'; M.frozen = true; hudHeld = true;
+}
+function releasePicture() { if (!M.frozen) return; M.frozen = false; hudHeld = false; hudKey = ''; freeze.className = 'fade'; setTimeout(() => { if (!M.frozen) freeze.className = ''; }, 260); }
+let hudHeld = false;
 async function switchTo(name, layout = false, world = false) {
   const c = G.nearCell(cam.cx, cam.cy, 8), clId = c >= 0 ? B.cells.cluster[c] : (G.clusterAt(cam.cx, cam.cy) >= 0 ? G.clusterAt(cam.cx, cam.cy) : null), keep = { ...cam };
-  await load(name);
+  if (!layout && !world) { dirty = true; await new Promise(r => requestAnimationFrame(() => { frameNow(); holdPicture(); r(); })); }
+  try { await load(name); } catch (e) { releasePicture(); throw e; }
+  if (M.frozen) { const t0 = performance.now(); const wait = () => (M.idle() || performance.now() - t0 > 8000 ? releasePicture() : setTimeout(wait, 50)); setTimeout(wait, 80); }
   if (world) Object.assign(cam, homeView());        // another world: the whole map
   else if (layout && clId !== null && B.byId.get(clId)) { const t = fitBox(B.byId.get(clId).box, 1.4); Object.assign(cam, t); }
   else Object.assign(cam, keep);
@@ -474,7 +576,7 @@ M.totalBytes = totalBytes;
   const h = readHash(); let name = h.bundle || window.HEX_BUNDLE;
   if (!name) for (const n of DEFAULTS) if (await exists(n)) { name = n; break; }
   try { await load(name); } catch (e) { $('loading').textContent = `This map could not be opened (${name}): ${e.message}`; console.error(e); return; }
-  state.mode = +(h.show || 0) || 0; state.glow = h.glow !== undefined ? +h.glow : 1; if (h.pv === '1') setPreviews(true); if (h.off) for (const k of h.off.split(',')) state.off.add(k);
+  state.mode = +(h.show || 0) || 0; state.glow = h.glow !== undefined ? +h.glow : 1; if (h.pv === '1') setPreviews(true); state.famOutline = h.fo === '1'; if (h.off) for (const k of h.off.split(',')) state.off.add(k);
   buildControls();
   if (h.x && h.y && h.z) { cam.cx = +h.x; cam.cy = +h.y; cam.k = 2 ** +h.z; } else Object.assign(cam, homeView());
   clampCam(); dirty = true; requestAnimationFrame(frame);
