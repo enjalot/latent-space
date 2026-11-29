@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hexmap"
+version = "0.2.0"
+description = "2D hexagon maps of large embedding collections, built on the basemap recipe"
+requires-python = ">=3.10"
+# the recipe itself (latent-basemap, with --dim 2) is a separate checkout: [recipe] basemap in the map config
+dependencies = [
+  "numpy>=1.26", "scipy>=1.11", "scikit-learn>=1.4", "threadpoolctl", "pillow>=10", "contourpy>=1.2",
+  "pandas>=2", "pyarrow>=14",
+  "torch>=2.2",            # the recipe's exact top-k and truth (CPU wheels are enough)
+  "umap-learn>=0.5,<0.7",  # the recipe's UMAP top
+  "faiss-cpu>=1.16",       # the recipe's levels step (faiss.contrib.e_means)
+]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[tool.setuptools]
+packages = ["hexmap"]
+
+[tool.setuptools.package-data]
+hexmap = ["fonts/*.ttf", "fonts/LICENSE-DejaVu.txt"]

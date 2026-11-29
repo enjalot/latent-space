@@ -1,18 +1,5 @@
-"""hexmap-1: equal-count hexagon cells, cluster territories on one global grid, families. Shared by the drivers in build.py.
-
-Grid: pointy-top hexagons, circumradius 1, axial (q, r); centre x = sqrt(3) * (q + r/2), y = 1.5 * r.
-
-Layout of the base (cartogram):
-  1. each cluster k needs Q_k = ceil(n_k / 64) cells; its disc radius R_k = sqrt(Q_k * A_hex / pi) * 1.05
-  2. round 1 cluster centres are scaled so nearest neighbours' discs just touch, then discs are pushed apart until
-     every pair is separated by its water gap (GAP_IN inside a family, GAP_OUT between families)
-  3. territories grow on the grid from their disc centres, concurrently, nearest-first by distance / R_k; a hexagon is
-     taken only if no hexagon within 1 (same family) or 2 (other family) belongs to another cluster, so territories never
-     touch and families have two hexagons of water. A territory only grows from its own frontier, so it is one patch.
-  4. inside a territory, pictures go to hexagons by recursive co-bisection: split the hexagons in two along their
-     longer axis, split the pictures at the same axis in the same proportion, recurse. Counts per cell differ by at most
-     one inside a cluster, and the round 1 arrangement is kept.
-"""
+"""Hexagon grid: pointy-top hexagons of circumradius 1, axial (q, r); centre x = sqrt(3) * (q + r/2), y = 1.5 * r.
+Coarse levels, Morton order, neighbours, label points and territory checks. No I/O."""
 from __future__ import annotations
 
 import heapq, math, time
@@ -25,7 +12,6 @@ A_HEX = 1.5 * S3            # area of a hexagon of circumradius 1
 NB = np.array([(1, 0), (-1, 0), (0, 1), (0, -1), (1, -1), (-1, 1)], np.int64)
 RING2 = np.array([(dq, dr) for dq in range(-2, 3) for dr in range(-2, 3) if 0 < max(abs(dq), abs(dr), abs(dq + dr)) <= 2], np.int64)
 CELL_TARGET = 64
-GAP_IN, GAP_OUT = 2.2, 4.4  # disc separation (map units) inside / between families: a hexagon is sqrt(3) = 1.73 wide
 
 
 def log(*a):
@@ -59,119 +45,6 @@ def coarse(q, r, L):
 
 def hex_dist(q1, r1, q2, r2):
     dq = q1 - q2; dr = r1 - r2; return (np.abs(dq) + np.abs(dr) + np.abs(dq + dr)) // 2
-
-
-# ------------------------------------------------------------------ cartogram
-def quotas(n):
-    return np.maximum(1, np.ceil(np.asarray(n) / CELL_TARGET).astype(np.int64))
-
-
-def disc_radius(Q):
-    return np.sqrt(np.asarray(Q) * A_HEX / math.pi) * 1.05
-
-
-def separate(C, R, fam, fixed=None, iters=2000, tol=1e-3):
-    """Push discs apart until |ci - cj| >= Ri + Rj + gap(fi, fj). fixed discs do not move."""
-    P = np.asarray(C, np.float64).copy(); n = len(P); fixed = np.zeros(n, bool) if fixed is None else np.asarray(fixed, bool)
-    mob = (~fixed).astype(np.float64)
-    for it in range(iters):
-        tree = cKDTree(P); rmax = R.max() * 2 + GAP_OUT
-        pairs = tree.query_pairs(rmax, output_type='ndarray')
-        if len(pairs) == 0:
-            break
-        i, j = pairs[:, 0], pairs[:, 1]
-        need = R[i] + R[j] + np.where(fam[i] == fam[j], GAP_IN, GAP_OUT)
-        d = P[j] - P[i]; dist = np.linalg.norm(d, axis=1)
-        ov = need - dist; m = ov > tol
-        if not m.any():
-            break
-        i, j, d, dist, ov = i[m], j[m], d[m], dist[m], ov[m]
-        u = d / np.maximum(dist, 1e-9)[:, None]
-        wi, wj = mob[i], mob[j]; tot = np.maximum(wi + wj, 1e-9)
-        step = np.zeros_like(P)
-        np.add.at(step, i, -u * (ov * wi / tot * 0.5)[:, None]); np.add.at(step, j, u * (ov * wj / tot * 0.5)[:, None])
-        P += step
-    return P, it
-
-
-def initial_scale(C, R):
-    d, j = cKDTree(C).query(C, k=2); d, j = d[:, 1], j[:, 1]
-    return float(np.median((R + R[j]) / np.maximum(d, 1e-12)))
-
-
-# ------------------------------------------------------------------ territories on the grid
-class Grid:
-    def __init__(self, half):
-        self.h = int(half); n = 2 * self.h + 1
-        self.owner = np.full((n, n), -1, np.int32)        # [q + h, r + h]
-        self.fam = np.full((n, n), -1, np.int32)
-
-    def ok(self, q, r, k, f):
-        h = self.h; o = self.owner; F = self.fam
-        if o[q + h, r + h] != -1:
-            return False
-        for dq, dr in NB:
-            v = o[q + dq + h, r + dr + h]
-            if v != -1 and v != k:
-                return False
-        for dq, dr in RING2:
-            if F[q + dq + h, r + dr + h] not in (-1, f):
-                return False
-        return True
-
-    def take(self, q, r, k, f):
-        self.owner[q + self.h, r + self.h] = k; self.fam[q + self.h, r + self.h] = f
-
-
-def grow(grid: Grid, centres, Q, fam, ids):
-    """Grow the territories `ids` (indices into centres / Q / fam) concurrently. Returns {k: (qs, rs)} and stuck ids."""
-    R = disc_radius(Q); heap = []; got = {int(k): [] for k in ids}; seen = set()
-    for k in ids:
-        q0, r0 = hex_round(centres[k]); q0, r0 = int(q0), int(r0)
-        if not grid.ok(q0, r0, k, fam[k]):           # seed blocked: nearest free valid hexagon by a ring search
-            found = False
-            for rad in range(1, 400):
-                for dq in range(-rad, rad + 1):
-                    for dr in range(max(-rad, -dq - rad), min(rad, -dq + rad) + 1):
-                        if hex_dist(dq, dr, 0, 0) == rad and grid.ok(q0 + dq, r0 + dr, k, fam[k]):
-                            q0, r0, found = q0 + dq, r0 + dr, True; break
-                    if found:
-                        break
-                if found:
-                    break
-        heapq.heappush(heap, (0.0, int(k), q0, r0)); seen.add((int(k), q0, r0))
-    while heap:
-        p, k, q, r = heapq.heappop(heap)
-        if len(got[k]) >= Q[k] or not grid.ok(q, r, k, fam[k]):
-            continue
-        grid.take(q, r, k, fam[k]); got[k].append((q, r))
-        if len(got[k]) >= Q[k]:
-            continue
-        for dq, dr in NB:
-            qq, rr = q + dq, r + dr
-            if (k, qq, rr) in seen:
-                continue
-            seen.add((k, qq, rr))
-            d = np.hypot(*(hex_center(qq, rr) - centres[k])) / R[k]
-            heapq.heappush(heap, (float(d), k, int(qq), int(rr)))
-    stuck = [k for k in got if len(got[k]) < Q[k]]
-    return {k: (np.array([a for a, _ in v], np.int64), np.array([b for _, b in v], np.int64)) for k, v in got.items()}, stuck
-
-
-# ------------------------------------------------------------------ pictures into hexagons
-def cobisect(P, H):
-    """P (n, 2) picture positions, H (m, 2) hexagon centres -> cell index (0..m-1) per picture, counts differ by <= 1."""
-    out = np.empty(len(P), np.int64)
-
-    def rec(pi, hi):
-        if len(hi) == 1:
-            out[pi] = hi[0]; return
-        hs = H[hi]; ax = int(np.argmax(hs.max(0) - hs.min(0)))
-        ho = hi[np.argsort(hs[:, ax], kind='stable')]; m1 = len(hi) // 2
-        po = pi[np.argsort(P[pi, ax], kind='stable')]; n1 = int(round(len(pi) * m1 / len(hi)))
-        rec(po[:n1], ho[:m1]); rec(po[n1:], ho[m1:])
-    rec(np.arange(len(P)), np.arange(len(H)))
-    return out
 
 
 def morton_rank(P):

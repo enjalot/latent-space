@@ -1,6 +1,6 @@
 """Check a baked bundle from its baked files alone (plus clusters.json for ids), and a base/surgery pair.
 
-  $PY verify_baked.py <bundle> [--pair <surgery bundle>]   -> work/render/baked-<bundle>-*.png, studies/map2d/baked-verify-<bundle>.json
+  python -m hexmap verify --config map.toml   (calls verify_baked(bundle dir, render dir, pair_with=base bundle dir))
 
 1. far mosaic of the deepest level, borders.far over it, block borders over far tiles at two closer zooms
 2. labels at four zooms with their boxes (desktop set), and a scripted check over 400 zooms: no two labels shown at the
@@ -14,11 +14,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-HERE = Path(__file__).resolve().parent; sys.path.insert(0, str(HERE))
-import hexlib as H  # noqa: E402
-from bake import REC, Lookup, FONTS  # noqa: E402
-
-OUT = Path('/data2/hunt-lab/hexmap'); RENDER = OUT / 'work' / 'render'; STUDY = HERE.parents[1] / 'studies' / 'map2d'
+from . import hexlib as H
+from .bake import REC, Lookup, FONTS, FONT_DIR
 HDR = np.dtype([('n', '<u4'), ('id', '<u4'), ('flags', 'u1'), ('kind', 'u1'), ('res', '<u2')])
 
 
@@ -69,16 +66,16 @@ def overlaps(ls, z, margin):
     m = (dx < sx) & (dy < sy); np.fill_diagonal(m, False); return int(m.sum() // 2)
 
 
-def main():
-    ap = argparse.ArgumentParser(); ap.add_argument('bundle'); ap.add_argument('--pair'); a = ap.parse_args()
-    bd = OUT / a.bundle; man = json.loads((bd / 'manifest.json').read_text())['baked']; RENDER.mkdir(parents=True, exist_ok=True); rep = {}
+def verify_baked(bd: Path, render_dir: Path, pair_with: Path | None = None) -> dict:
+    """Checks of the baked files (pictures into render_dir); with pair_with, the base/update comparison."""
+    bd = Path(bd); name = bd.name; RENDER = Path(render_dir); man = json.loads((bd / 'manifest.json').read_text())['baked']; RENDER.mkdir(parents=True, exist_ok=True); rep = {}
     blocks = json.loads((bd / 'baked' / 'blocks.json').read_text())['blocks']
     lab = json.loads((bd / 'baked' / 'labels.json').read_text()); labels = lab['labels']
     tmax = man['far']['levels'] - 1
     # 1. far mosaic + far borders (whole map, scaled)
     im, ppu, org = far_image(bd, min(tmax, 2))
     draw_lines(im, ppu, org, polylines((bd / 'baked' / 'borders.far.bin').read_bytes()), lambda k: (255, 215, 120, 255) if k == 1 else (230, 230, 230, 200), 1)
-    bb = im.getbbox(); im = im.crop(bb) if bb else im; im.thumbnail((2400, 2400)); im.save(RENDER / f'baked-{a.bundle}-far.png')
+    bb = im.getbbox(); im = im.crop(bb) if bb else im; im.thumbnail((2400, 2400)); im.save(RENDER / f'baked-{name}-far.png')
     # 2. block borders at two closer zooms around the largest family's centre
     fits = json.loads((bd / 'baked' / 'fits.json').read_text()); fam = max(fits['families'], key=lambda f: (f['bbox'][2] - f['bbox'][0]))
     cx, cy = fam['centre']
@@ -97,11 +94,11 @@ def main():
             o, n = b['borders_cluster']; cl += polylines(cbuf[o:o + n]); o, n = b['borders_family']; fm += polylines(fbuf[o:o + n])
         draw_lines(im, ppu, org, fm, (255, 215, 120, 255), 3, win); draw_lines(im, ppu, org, cl, (240, 240, 240, 255), 1, win)
         c = ((win[0] - org[0]) * ppu, (win[1] - org[1]) * ppu, (win[2] - org[0]) * ppu, (win[3] - org[1]) * ppu)
-        im.crop(tuple(int(v) for v in c)).save(RENDER / f'baked-{a.bundle}-borders-{zname}.png')
+        im.crop(tuple(int(v) for v in c)).save(RENDER / f'baked-{name}-borders-{zname}.png')
     # 3. labels at four zooms, desktop window 1440 x 900 centred on that family
-    font_c = ImageFont.truetype(FONTS['cluster']['file'], FONTS['cluster']['px']); font_f = ImageFont.truetype(FONTS['family']['file'], FONTS['family']['px'])
+    font_c = ImageFont.truetype(str(FONT_DIR / FONTS['cluster']['file']), FONTS['cluster']['px']); font_f = ImageFont.truetype(str(FONT_DIR / FONTS['family']['file']), FONTS['family']['px'])
     zs_all = sorted(v for L in labels for s in ('desktop',) if L['z'][s] for v in L['z'][s] if v > -90)
-    zlist = [float(np.percentile(zs_all, p)) for p in (5, 35, 60, 85)]
+    zlist = [float(np.percentile(zs_all, p)) for p in (5, 35, 60, 85)] if zs_all else []     # a small map may show no names before thumbnails
     for i, z in enumerate(zlist):
         W, Hh_ = 1440, 900; ppu = 2 ** z; win = (cx - W / 2 / ppu, cy - Hh_ / 2 / ppu, cx + W / 2 / ppu, cy + Hh_ / 2 / ppu)
         t = int(np.clip(round(math.log2(ppu * 2 * man['far']['frame_half'] / 1024)), 0, tmax))
@@ -123,7 +120,7 @@ def main():
                         d.text((xx, yy), ch, font=ft, fill=(255, 255, 255), anchor='lm', stroke_width=2, stroke_fill=(0, 0, 0)); xx += ft.getlength(ch) + f['tracking'] * f['px']
                 else:
                     d.text((x, yy), tt, font=ft, fill=(255, 255, 255), anchor='mm', stroke_width=2, stroke_fill=(0, 0, 0))
-        im.save(RENDER / f'baked-{a.bundle}-labels-{i}.png'); rep[f'labels_view_{i}'] = dict(z=round(z, 3), shown_in_window=n_shown)
+        im.save(RENDER / f'baked-{name}-labels-{i}.png'); rep[f'labels_view_{i}'] = dict(z=round(z, 3), shown_in_window=n_shown)
     # scripted checks
     zmin_all = min(v for L in labels for s in ('desktop', 'phone') if L['z'][s] for v in L['z'][s] if v > -90)
     zmax_all = max(L['z'][s][1] for L in labels for s in ('desktop', 'phone') if L['z'][s])
@@ -149,9 +146,9 @@ def main():
     if zt is not None:
         rep['cluster_labels_ending_before_thumbnails'] = sum(1 for L in labels if L['kind'] == 'cluster' and L['z']['desktop'] and L['z']['desktop'][1] < zt - 1e-3)
         rep['label_stats'] = lab.get('stats')
-    if a.pair:
-        rep['pair'] = pair(bd, OUT / a.pair)
-    (STUDY / f'baked-verify-{a.bundle}.json').write_text(json.dumps(rep, indent=1)); print(json.dumps(rep))
+    if pair_with:
+        rep['pair'] = pair(bd, Path(pair_with))
+    return rep
 
 
 def pair(bd, sd):

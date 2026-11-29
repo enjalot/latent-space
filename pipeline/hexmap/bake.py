@@ -1,10 +1,9 @@
-"""Precomputed geometry and layout for any hexmap-1 bundle: adds <bundle>/baked/ and manifest.baked, changes nothing else.
+"""Precomputed geometry and layout for any hexmap bundle: adds <bundle>/baked/ and manifest.baked, changes nothing else.
 
-  PY=/data2/latent-basemap-research/ruler-20261109/env/oct/bin/python
-  $PY bake.py <bundle dir or name> [--workers 8]
+  python -m hexmap bake --config map.toml        (or: python -m hexmap.bake <bundle dir> [--workers 8])
 
 Reads only the bundle's own manifest.json, cells.bin, clusters.json, families.json. Memory is O(cells) arrays plus one
-1024 px tile per pyramid depth. Formats: studies/map2d/CONTRACT-CHANGES.md, "baked-1" (written alongside this file).
+1024 px tile per pyramid depth. Format: docs/hexmap-format.md ("Baked files").
 
 Conventions
 - zoom z: CSS px per map unit = 2^z (a hexagon of circumradius 1 is sqrt(3) * 2^z px wide on screen).
@@ -21,11 +20,11 @@ from pathlib import Path
 
 import numpy as np
 
-HERE = Path(__file__).resolve().parent; sys.path.insert(0, str(HERE))
-import hexlib as H  # noqa: E402
-from hexlib import log  # noqa: E402
+from . import hexlib as H
+from .hexlib import log
 
-OUT = Path('/data2/hunt-lab/hexmap')
+FONT_DIR = Path(os.environ.get('HEXMAP_FONTS') or Path(__file__).resolve().parent / 'fonts')   # DejaVu, bundled (LICENSE-DejaVu.txt)
+
 REC = np.dtype([('q', '<i2'), ('r', '<i2'), ('cluster', '<u2'), ('count', '<u2'), ('rep_ref', '<u4'), ('cr', 'u1'), ('cg', 'u1'), ('cb', 'u1'),
                 ('flags', 'u1'), ('arrival', 'u1'), ('coll', 'u1'), ('packing', 'u1'), ('res', 'u1')])
 BLOCK = 128; LOC = 8; TILE = 1024; VERSION = 'baked-4'
@@ -34,9 +33,9 @@ S3 = math.sqrt(3.0)
 NB_ANGLE = np.array([0, 180, 60, 240, 300, 120])
 VOFF = np.array([(1, 1), (0, 2), (-1, 1), (-1, -1), (0, -2), (1, -1)], np.int64)     # vertices at 30, 90, ..., 330 degrees
 EDGE_V = np.array([(((a - 30) % 360 - 30) // 60, ((a + 30) % 360 - 30) // 60) for a in NB_ANGLE], np.int64)
-FONTS = dict(cluster=dict(file='/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', px=13, line=16, pad=5, tracking=0.0, upper=False,
+FONTS = dict(cluster=dict(file='DejaVuSans-Bold.ttf', px=13, line=16, pad=5, tracking=0.0, upper=False,
                           css='600 13px system-ui, sans-serif; line-height 16px'),
-             family=dict(file='/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf', px=15, line=19, pad=8, tracking=0.2, upper=True,
+             family=dict(file='DejaVuSerif.ttf', px=15, line=19, pad=8, tracking=0.2, upper=True,
                          css='400 15px Georgia, serif; uppercase; letter-spacing 0.2em; line-height 19px'))
 SCREENS = dict(desktop=1440, phone=390)
 MARGIN = 4.0             # px kept free around every label box
@@ -294,6 +293,22 @@ def far_meta_pyramid(out, c, Hh, tmax, c995):
     return stats
 
 
+# far-meta3 quantisation (studies/map2d/hex-meta-options.json measured the options)
+def q_count(G, steps):
+    return (np.round(G / 255 * (steps - 1)) * (255 / (steps - 1))).round().astype(np.uint8)
+
+
+def half(a):
+    """2x2 -> 1: A = land share, G and B = mean over land, R = collection of the land pixel with the highest G."""
+    h = a.shape[0] // 2; q4 = a.reshape(h, 2, h, 2, 4).transpose(0, 2, 1, 3, 4).reshape(h, h, 4, 4).astype(np.float64)
+    land = q4[..., 3] > 0; nl = land.sum(-1)
+    g = np.where(nl > 0, (q4[..., 1] * land).sum(-1) / np.maximum(nl, 1), 0); b = np.where(nl > 0, (q4[..., 2] * land).sum(-1) / np.maximum(nl, 1), 0)
+    best = np.argmax(np.where(land, q4[..., 1], -1), -1); rid = np.take_along_axis(q4[..., 0], best[..., None], -1)[..., 0]
+    return np.clip(np.round(np.stack([np.where(nl > 0, rid, 0), g, b, q4[..., 3].mean(-1)], -1)), 0, 255).astype(np.uint8)
+
+
+
+
 META3 = dict(count_steps=16, arrival_steps=8, land_steps=4, half_res=True)
 
 
@@ -302,20 +317,18 @@ def far_meta3(out, tmax):
     16 log steps, arrival share to 8 steps, land share to 4 steps, collection id exact (the land pixel with the highest
     count of each 2x2 wins), lossless WebP. Made from the exact far-meta tiles."""
     from PIL import Image
-    from measure_meta import half, q_count
     jobs = []
     for t in range(tmax + 1):
         d = out / 'far-meta3' / str(t); d.mkdir(parents=True, exist_ok=True)
         jobs += [(str(f), str(d / f.name)) for f in sorted((out / 'far-meta' / str(t)).glob('*.webp'))]
     from multiprocessing import get_context
-    with get_context('fork').Pool(int(os.environ.get('BAKE_WORKERS', '12'))) as pool:
+    with get_context('fork').Pool(_WORKERS[0]) as pool:
         sizes = pool.map(_meta3_tile, jobs, chunksize=4)
     return dict(tiles=len(jobs), bytes=int(sum(sizes)))
 
 
 def _meta3_tile(job):
     from PIL import Image
-    from measure_meta import half, q_count
     src, dst = job; a = half(np.asarray(Image.open(src).convert('RGBA')))
     a[..., 1] = q_count(a[..., 1].astype(np.float64), META3['count_steps']); a[..., 2] = q_count(a[..., 2].astype(np.float64), META3['arrival_steps'])
     a[..., 3] = q_count(a[..., 3].astype(np.float64), META3['land_steps']); a[a[..., 3] == 0] = 0
@@ -349,7 +362,7 @@ def find_places(clusters, keys, top=30):
 # ------------------------------------------------------------------ labels
 def measure(text_lines, kind):
     from PIL import ImageFont
-    f = FONTS[kind]; font = ImageFont.truetype(f['file'], f['px'])
+    f = FONTS[kind]; font = ImageFont.truetype(str(FONT_DIR / f['file']), f['px'])
     w = 0.0
     for line in text_lines:
         t = line.upper() if f['upper'] else line
@@ -651,9 +664,13 @@ def family_outlines(c, fam_of_cluster, n_fam, margin=6.0, max_v=300, max_parts=3
     return out
 
 
+_WORKERS = [8]
+
+
 def bake(bdir: Path, workers=8):
+    _WORKERS[0] = int(workers)
     t0 = time.monotonic(); man = json.loads((bdir / 'manifest.json').read_text())
-    assert man['format'] == 'hexmap-1'
+    assert man['format'] in ('hexmap-1', 'hexmap-2'), man['format']
     c = np.fromfile(bdir / 'cells.bin', REC); clusters = json.loads((bdir / 'clusters.json').read_text()); families = json.loads((bdir / 'families.json').read_text())
     out = bdir / 'baked'; out.mkdir(exist_ok=True); timing = {}
     ids = np.array([cl['id'] for cl in clusters]); fids = np.array([f['id'] for f in families])
@@ -765,5 +782,5 @@ def bake(bdir: Path, workers=8):
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(); ap.add_argument('bundle'); ap.add_argument('--workers', type=int, default=8); a = ap.parse_args()
-    p = Path(a.bundle); p = p if p.is_dir() else OUT / a.bundle
+    p = Path(a.bundle); assert p.is_dir(), f'{p}: not a bundle folder'
     bake(p, a.workers)
