@@ -54,14 +54,16 @@ def verify(groups, data_root: Path, release: str, n_per_group=3):
     for g, items in groups.items():
         for k, p, size in items:
             parts = k.split('/'); kind = next((x for x in ('members', 'atlas', 'far-meta3', 'far-meta', 'far-add', 'far', 'info') if x in parts), None) or Path(k).suffix
-            kinds.setdefault((g.split(' ·')[0] if ' · ' in g else 'store', kind), []).append((k, p, size))
+            kinds.setdefault((g.split(' ·')[0] if ' · ' in g else g, kind), []).append((k, p, size))
     for (g, kind), items in sorted(kinds.items()):
         for k, p, size in rng.sample(items, min(n_per_group, len(items))):
             if size <= 2_000_000:
                 a, b = 0, size - 1; hdr = {}
             else:
                 a = rng.randrange(0, size - 65536); b = a + 65535; hdr = {'Range': f'bytes={a}-{b}'}
-            hdr.update({'Origin': 'https://enjalot.github.io', 'User-Agent': 'hunt-lab-deploy-check/1', 'Accept-Encoding': 'gzip, br'})
+            # ranges are asked as a browser asks (any encoding accepted: they must come back unencoded); whole files are compared
+            # byte for byte with identity (Cloudflare may brotli-compress whole JSON responses, which the browser undoes)
+            hdr.update({'Origin': 'https://enjalot.github.io', 'User-Agent': 'hunt-lab-deploy-check/1', 'Accept-Encoding': 'gzip, br' if 'Range' in hdr else 'identity'})
             try:
                 with urllib.request.urlopen(urllib.request.Request(R.PUBLIC + k, headers=hdr), timeout=60) as r:
                     body = r.read(); enc = r.headers.get('Content-Encoding'); st = r.status; cc = r.headers.get('Cache-Control'); cors = r.headers.get('Access-Control-Allow-Origin')
