@@ -186,6 +186,36 @@ absent and not asked again.
 - `manifest.baked.info.collections[key] = {name, description, home, licence, licence_status, credit, fields:
   [{key, label, link}], missing}`: show each field of a record with its label, as a link when `link` is true.
 
+## Text maps (`manifest.kind = "text"`, `manifest.baked.text`, `text-1`)
+
+A map of titled rows with no pictures (`[map] kind = "text"`; writer `pipeline/hexmap/text.py`). Everything above holds
+except:
+
+- **No pictures.** `thumb_stores.stores` is `[]`, `atlas.sizes` and `atlas.blocks` are `[]`, `lod` is `[]`, and no
+  `lod{L}.bin` or `atlas/` exists. A member's `ref` is its row number in the (single) collection; `rep_ref` is the row
+  nearest the middle of the cell. The page draws no thumbnails, sheets or previews and requests none.
+- **Colour is density.** A cell's `r, g, b` in `cells.bin` (and so the far pyramid) is its rows-per-cell on
+  `manifest.text.ramp`: `{scale: "log", count_p995, count_max, count_median, stops: [[position, "#rrggbb"], ...]}`,
+  position = `log(count) / log(count_p995)` clipped to 0..1, linear RGB between stops. The page shows the ramp as a
+  legend and draws cells with the stored colour at every zoom.
+- **Four depths of names.** Families and clusters as above (`labels.json`; cluster names end at `z_thumb`). Then:
+  - **Districts** `baked/districts.json` (`.gz`): `{version, z: [z_district, z_cell], font, margin_px, stats,
+    districts: [{id, name, text: [lines], anchor: [x, y], box: [w, h] CSS px, n, n_cells, z_min}]}`, ids `0..n-1` in
+    order. A district is the set of cells under one node of the coarsest centroid level (about 30 cells). Show a
+    district's name at its anchor when `z_min <= z < z_cell` (`z_min` null = never; names were thinned name against
+    name, most rows first). Reference font: DejaVu Sans Bold 11 px, line 13 px.
+  - **Cell text** `baked/celltext.gzm`: one gzip member per block of `blocks.json`; member `i` is the byte range
+    `baked/text.json` `celltext.blocks[i] = [offset, length]` (block ids in order). Inflated: UTF-8 JSON
+    `{t: [text], d: [district id], m: [0 | 1]}`, one entry per cell in the order of the block's records in
+    `cells.blk.bin`; `m` = 1 where a text model wrote the text (otherwise it was made from terms shared by the cell's
+    titles, or is the cut first title of a cell with nothing shared). From `z_cell` (hexagons 76 CSS px wide) the page
+    writes each cell's text on its hexagon with its count under it.
+- **Titles** are the per-picture records (`baked/info/`, unchanged): line `i` of a cell's member = the record of its
+  member `i` (`t` title and the collection's other `fields`). A hover reads the same range as the opened list.
+- `manifest.baked.text = {version, index: "baked/text.json", districts, z_district, z_cell, cells_by_model,
+  district_stats, bytes}`; `baked/text.json` (`.gz`) adds `celltext: {file, blocks, member}`. Both `.json` files are
+  in `present.gz`.
+
 ## Versions
 
 - `baked-7` (2026-11-29): cluster names' line breaks, size (`scale`) and a small anchor shift chosen to fit their

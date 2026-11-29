@@ -106,6 +106,45 @@ verify clean. Open it at `<page>#bundle=bl1m`.
 python -m hexmap all --config configs/bl1m.toml
 ```
 
+## Text maps (no pictures)
+
+`[map] kind = "text"` builds a map of titled rows: hexagons coloured by rows per cell, names at four depths
+(families, clusters, districts, cells) and the titles of a cell on demand. `python -m hexmap all` then runs
+`map, layout, celltext, names, bundle, bake, info, verify` (no `stores`). Example: `configs/openalex18m.toml`
+(18.3M OpenAlex works from existing levels, CPU only). Code: `pipeline/hexmap/text.py`; format: `docs/hexmap-format.md`,
+"Text maps".
+
+```toml
+[map]
+kind = "text"
+
+[text]
+# optional: district names carried from an earlier naming of the same rows ({groups: [{id, name}]} + a group id per row)
+district_names = {names = "names.json", rows = "rows.group.i32.npy", min_share = 0.5}
+api_families = [3, 17]           # `cellnames`: which cells a text model labels (also api_clusters = [...], api_cells = N fullest)
+api_min_rows = 3
+
+[naming]
+subject = "scholarly works"      # how the prompts describe the rows
+order = ["file", "api", "districts"]
+
+[naming.api]
+enabled = true
+model = "anthropic/claude-haiku-5.5"
+cap_usd = 5.0                    # every call is in the ledger; spending stops at the cap
+
+[[collections]]                  # one collection
+text = {titles = "titles.bin", offsets = "titles.off"}     # utf-8 titles + u64 offsets (rows + 1), in row order
+meta = {kind = "records", rec = "rows.rec", off = "rows.off"}   # the list a cell opens: one JSON record per row
+```
+
+| step | does |
+| --- | --- |
+| celltext | one phrase per cell from terms its titles share (no model: words and adjacent pairs, weighted by rarity across all titles; a cell with nothing shared shows its first title, cut); districts = each cell's node of the coarsest centroid level, named by `district_names` or their cells' commonest term |
+| names | clusters: a text model reads the district names inside and 14 random titles, then one pass per family makes sibling names distinct; families from their clusters' names |
+| cellnames | optional, after `celltext`: a text model labels the chosen cells (24 per call, 8 titles each); re-run `bake-text` to put them in a built bundle |
+| bake | as a picture map, then `baked/districts.json`, `baked/celltext.gzm`, `baked/text.json` |
+
 ## Sizes
 
 | rows | levels + rows search | where |

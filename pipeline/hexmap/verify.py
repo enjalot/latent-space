@@ -92,11 +92,13 @@ def info_check(cfg, target, bdir, n=20):
         cand = np.flatnonzero(mem['coll'] == ci)
         if not len(cand):
             res[c.key] = dict(checked=0); continue
-        pay = np.load(cfg.work / 'stores' / c.key / 'payload.u32.npy').astype(np.int64); o = np.argsort(pay); ps = pay[o]
+        text = cfg.map.get('kind') == 'text'                    # a text map's ref is the row itself
+        if not text:
+            pay = np.load(cfg.work / 'stores' / c.key / 'payload.u32.npy').astype(np.int64); o = np.argsort(pay); ps = pay[o]
         ok = 0; bad = []
         for mbr in rng.choice(cand, min(n, len(cand)), replace=False).tolist():
             got = read_back(bdir, man, int(cell[mbr]), int(mbr - idx[cell[mbr]]))
-            row = int(o[np.searchsorted(ps, int(mem['ref'][mbr]) & ((1 << 28) - 1))]); exp = json.loads(R.get([row])[0])
+            row = int(mem['ref'][mbr]) if text else int(o[np.searchsorted(ps, int(mem['ref'][mbr]) & ((1 << 28) - 1))]); exp = json.loads(R.get([row])[0])
             ok += got == exp
             if got != exp and len(bad) < 2:
                 bad.append(dict(member=mbr, got=got, expected=exp))

@@ -10,7 +10,7 @@ import time
 
 from . import config as C
 from .hexlib import log
-from .steps import ALL, STEPS
+from .steps import ALL, ALL_TEXT, STEPS
 
 
 def main(argv=None):
@@ -18,7 +18,7 @@ def main(argv=None):
     ap.add_argument('steps'); ap.add_argument('--config', required=True); ap.add_argument('--target', default='base', choices=['base', 'update'])
     ap.add_argument('--force', action='store_true', help='re-write the bundle even if it exists')
     a = ap.parse_args(argv); cfg = C.load(a.config); cfg.raw['_force'] = a.force
-    steps = list(ALL) if a.steps == 'all' else a.steps.split(',')
+    steps = list(ALL_TEXT if cfg.map.get('kind') == 'text' else ALL) if a.steps == 'all' else a.steps.split(',')
     for s in steps:
         if s not in STEPS:
             raise SystemExit(f'unknown step {s!r}; steps: {", ".join(STEPS)}')

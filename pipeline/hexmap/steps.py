@@ -24,9 +24,11 @@ import numpy as np
 from . import hexlib as H
 from . import layout as LY
 from . import recipe as RC
+from . import text as TX
 from .hexlib import log
 
 ALL = ('map', 'layout', 'stores', 'names', 'bundle', 'bake', 'info', 'verify')
+ALL_TEXT = ('map', 'layout', 'celltext', 'names', 'bundle', 'bake', 'info', 'verify')     # `[map] kind = "text"` (hexmap.text)
 
 
 def jdump(p, obj):
@@ -123,6 +125,8 @@ def step_layout(cfg, target):
 # ------------------------------------------------------------------ stores
 def step_stores(cfg, target):
     from .thumbs import write_store
+    if TX.is_text(cfg):
+        log('text map: no thumbnail stores'); return
     for c in colls(cfg, target):
         n = n_rows(cfg, c); write_store(cfg, c, n, threads=cfg.threads)
 
@@ -138,7 +142,11 @@ def assemble(cfg, target):
     m = cfg.work / 'map'; L = dict(np.load(cfg.target_work(target) / 'layout.npz')); B = L if target == 'base' else dict(np.load(cfg.target_work('base') / 'layout.npz'))
     cs = colls(cfg, target); refs = []; hass = []; counts = []
     for i, c in enumerate(cs):
-        r, h = T.refs(cfg, c, i); refs.append(r); hass.append(h); counts.append(len(r))
+        if TX.is_text(cfg):                                    # a text map's ref is the row number in its one collection
+            assert len(cs) == 1, 'text maps hold one collection'; k = n_rows(cfg, c); r, h = np.arange(k, dtype=np.uint32), np.ones(k, bool)
+        else:
+            r, h = T.refs(cfg, c, i)
+        refs.append(r); hass.append(h); counts.append(len(r))
     n = sum(counts); off = np.r_[0, np.cumsum(counts)]
     coll = np.repeat(np.arange(len(cs)), counts).astype(np.uint8); local = np.concatenate([np.arange(k) for k in counts]).astype(np.int64)
     ref = np.concatenate(refs); has = np.concatenate(hass)
@@ -182,6 +190,8 @@ def step_names(cfg, target):
     if (w / 'names.json').exists():
         log('names exist'); return
     A = assemble(cfg, target); L = A['L']; K = A['K']; cs = A['cs']
+    if TX.is_text(cfg):
+        TX.text_names(cfg, A, w); return
     cl_of_row = L['ccl'][A['row_cell']]; fam = L['fam']
     ident = np.empty(A['n'], np.int64)
     for i, c in enumerate(cs):
@@ -255,7 +265,8 @@ def step_bundle(cfg, target):
         cl_in.append(dict(name=nm['clusters'][k], state='base' if k < K_b else 'new', rep=reps[k], **e))
     cl_rec = WR.cluster_records(cl_in, ccl, cq, cr, cs_start, fam, M.sum(1), K, mix)
     fams = WR.family_records(fam, nm['families'], cl_rec, cq, cr, ccl, int(fam.max()) + 1)
-    stores = [manifest_store(cfg, jload(cfg.work / 'stores' / c.key / 'store.json'), i, out) for i, c in enumerate(cs)]
+    text = (dict(noun=cfg.sec('text')['noun']) if cfg.sec('text').get('noun') else True) if TX.is_text(cfg) else False
+    stores = [] if text else [manifest_store(cfg, jload(cfg.work / 'stores' / c.key / 'store.json'), i, out) for i, c in enumerate(cs)]
     rep_from = None
     if target == 'update':
         bb = cfg.bundle_dir('base'); br = np.fromfile(bb / 'cells.bin', WR.REC); nb = len(br)
@@ -267,12 +278,12 @@ def step_bundle(cfg, target):
                     cl_rec, fams, stores, scores=scores, built=dict(command=f'python -m hexmap bundle --target {target}', config=cfg.path.name, S=float(L['S']) if 'S' in L else None),
                     readme=cfg.sec('update' if target == 'update' else 'map').get('readme', ''), workers=cfg.threads,
                     base_rows=A['n_base'] if target == 'update' else None, rep_from=rep_from, title=title,
-                    members_shard_bytes=int(float(cfg.sec('layout')['members_shard_mib']) * 2 ** 20), extra=dict(names_note=names_note, **({'credits_contact': cfg.map['credits_contact']} if cfg.map.get('credits_contact') else {})))
+                    members_shard_bytes=int(float(cfg.sec('layout')['members_shard_mib']) * 2 ** 20), text=text, extra=dict(names_note=names_note, **({'credits_contact': cfg.map['credits_contact']} if cfg.map.get('credits_contact') else {})))
 
 
 def names_note_of(nm):
     c = nm['counts']; parts = []
-    words = dict(carry='carried over from an earlier build of this map', labels="made from the collection's own labels", api='written by a vision model from sample pictures',
+    words = dict(carry='carried over from an earlier build of this map', labels="made from the collection's own labels", api='written by a vision model from sample pictures', districts='taken from their largest district',
                  ollama='written by a local text model from labels', placeholder='placeholders')
     for k, v in sorted(c.items(), key=lambda x: -x[1]):
         parts.append(f'{v} {words.get(k, k)}')
@@ -283,6 +294,8 @@ def names_note_of(nm):
 def step_bake(cfg, target):
     from .bake import bake
     bake(cfg.bundle_dir(target), workers=min(cfg.threads, 12))
+    if TX.is_text(cfg):
+        TX.bake_text(cfg, cfg.bundle_dir(target), target)
 
 
 def step_index(cfg, target):
@@ -297,9 +310,13 @@ def step_info(cfg, target):
     recs = [records_for(cfg, c) for c in cs]
     inv = []
     for i, c in enumerate(cs):                     # payload (shard << 14 | row) -> collection row
+        if TX.is_text(cfg):
+            break
         p = np.load(cfg.work / 'stores' / c.key / 'payload.u32.npy').astype(np.int64); o = np.argsort(p); inv.append((p[o], o))
 
     def local_of_ref(refs, coll):
+        if not inv:                                # text map: the ref is the row
+            return refs.astype(np.int64)
         pay = (refs.astype(np.int64) & ((1 << 28) - 1)); out = np.empty(len(refs), np.int64)
         for ci in np.unique(coll):
             m = coll == ci; ps, o = inv[int(ci)]; j = np.searchsorted(ps, pay[m]); out[m] = o[j]
@@ -374,7 +391,7 @@ def step_check(cfg, target):
                 raise
             vstate = 'segment cache missing: `hexmap prep` rebuilds it'
             n = len(np.load(c.thumbs['rows'], mmap_mode='r')) if c.thumbs.get('rows') else None
-        t = len(open_thumbs(c.thumbs)); R = records_for(cfg, c); r = None
+        t = (n or 0) if TX.is_text(cfg) else len(open_thumbs(c.thumbs)); R = records_for(cfg, c); r = None
         if R is not None:
             r = (len(R.pos) if R.pos is not None else len(R.off) - 1) if R.kind == 'records' else len(next(iter(R.cols.values())))
         out[c.key] = dict(vectors=n, vectors_state=vstate, thumbs=t, records=r, ok=(n is None or t >= n) and (r in (None, n)))
@@ -395,4 +412,6 @@ def step_check(cfg, target):
 
 STEPS = dict(prep=lambda cfg, t: RC.prep(cfg), map=step_map, layout=step_layout, stores=step_stores, names=step_names, bundle=step_bundle,
              bake=step_bake, info=step_info, verify=step_verify, score=step_score,
+             celltext=lambda cfg, t: TX.step_celltext(cfg, t), cellnames=lambda cfg, t: TX.step_cellnames(cfg, t),
+             **{'bake-text': lambda cfg, t: TX.bake_text(cfg, cfg.bundle_dir(t), t)},
              **{'index': step_index, 'export-names': step_export_names, 'check': step_check, 'credits': lambda cfg, t: step_credits(cfg, t)})

@@ -89,10 +89,14 @@ def _key(env):
     return v
 
 
+_spent: dict = {}          # ledger path -> running total (read once per process, then added to: a long run makes many calls)
+
+
 def spent(ledger: Path):
-    if not ledger.exists():
-        return 0.0
-    return sum(json.loads(l).get('cost') or 0.0 for l in ledger.read_text().splitlines() if l.strip())
+    k = str(ledger)
+    if k not in _spent:
+        _spent[k] = sum(json.loads(l).get('cost') or 0.0 for l in ledger.read_text().splitlines() if l.strip()) if ledger.exists() else 0.0
+    return _spent[k]
 
 
 def api_call(a: dict, kind, gid, text, jpeg=None, max_tokens=600):
@@ -103,7 +107,7 @@ def api_call(a: dict, kind, gid, text, jpeg=None, max_tokens=600):
     content = [{'type': 'text', 'text': text}]
     if jpeg:
         content.append({'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,' + base64.standard_b64encode(jpeg).decode()}})
-    body = json.dumps(dict(model=a['model'], max_tokens=max_tokens, messages=[{'role': 'user', 'content': content}], usage={'include': True})).encode()
+    body = json.dumps(dict(model=a['model'], max_tokens=max_tokens, messages=[{'role': 'user', 'content': content}], usage={'include': True}, **(a.get('extra_body') or {}))).encode()
     req = urllib.request.Request(a.get('url', 'https://openrouter.ai/api/v1/chat/completions'), body,
                                  {'Content-Type': 'application/json', 'Authorization': f"Bearer {_key(a.get('key_env', 'OPENROUTER_KEY'))}"})
     t = time.monotonic()
@@ -116,6 +120,7 @@ def api_call(a: dict, kind, gid, text, jpeg=None, max_tokens=600):
     with _lock:
         ledger.parent.mkdir(parents=True, exist_ok=True)
         with open(ledger, 'a') as f:
+            spent(ledger); _spent[str(ledger)] += cost or 0.0
             f.write(json.dumps(dict(utc=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), kind=kind, id=gid, model=a['model'], tokens_in=u.get('prompt_tokens'),
                                     tokens_out=u.get('completion_tokens'), cost=cost, seconds=round(time.monotonic() - t, 2))) + '\n')
     return r['choices'][0]['message']['content'] or ''

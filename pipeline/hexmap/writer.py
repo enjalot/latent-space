@@ -226,7 +226,7 @@ def write_lods(out, rec, stores, workers, levels=LOD_LEVELS):
 
 # ------------------------------------------------------------------ the bundle
 def write_bundle(out: Path, name, cq, cr, ccl, order, starts, pos, ref, coll, has, collections, clusters, families, stores, scores, built, readme,
-                 n_coll=16, workers=8, base_rows=None, rep_from=None, title=None, members_shard_bytes=128 * 2 ** 20, extra=None):
+                 n_coll=16, workers=8, base_rows=None, rep_from=None, title=None, members_shard_bytes=128 * 2 ** 20, extra=None, text=False):
     """cells (cq, cr, ccl) sorted by cluster then (r, q); members order/starts (member_order); ref/coll/has per row.
     base_rows: rows < base_rows are base pictures (representative and packing come from them when a cell has any).
     rep_from: (n_cells_prefix, rep_ref, rgb, packing) copied for the first cells (update bundles keep base cells)."""
@@ -257,7 +257,10 @@ def write_bundle(out: Path, name, cq, cr, ccl, order, starts, pos, ref, coll, ha
     o = np.argsort(bk, kind='stable'); st = np.flatnonzero(np.r_[True, bk[o][1:] != bk[o][:-1]]); en = np.r_[st[1:], nc]
     jobs = [((int(bq[o[a]]), int(br[o[a]])), [(int(i), int(cq[i]), int(cr[i]), int(rep_ref[i])) for i in o[a:b]], out, stores) for a, b in zip(st, en)]
     rgb = np.zeros((nc, 3), np.uint8); t = time.monotonic()
-    shutil.rmtree(out / 'atlas', ignore_errors=True)
+    shutil.rmtree(out / 'atlas', ignore_errors=True); ramp = None
+    if text:                                                   # a text map: no sheets, colour = rows per cell (hexmap.text)
+        from .text import density, ramp_rgb
+        pos01, ramp = density(counts); rgb = ramp_rgb(pos01); jobs = []
     with get_context('fork').Pool(workers) as pool:
         for k, cols in enumerate(pool.imap_unordered(_block_job, jobs, chunksize=4)):
             for ci, c in cols:
@@ -287,17 +290,22 @@ def write_bundle(out: Path, name, cq, cr, ccl, order, starts, pos, ref, coll, ha
                thumb_stores={'ref': 'store = ref >>> 28, shard = (ref >>> 14) & 0x3FFF, row = ref & 0x3FFF; bytes = blob[off[row] .. off[row+1]), '
                                     'u64 offsets; URLs relative to the bundle folder unless absolute',
                              'stores': [{k: v for k, v in s.items() if not k.startswith('local_')} for s in stores]},
-               atlas=dict(block=BLOCK, sizes=list(ATLAS_PX), blocks=blocks), cells_per_picture_stats=dict(
+               atlas=dict(block=BLOCK, sizes=[] if text else list(ATLAS_PX), blocks=[] if text else blocks), cells_per_picture_stats=dict(
                    min=int(counts.min()), p05=float(np.percentile(counts, 5)), median=float(np.median(counts)), p95=float(np.percentile(counts, 95)), max=int(counts.max())),
                scores=scores, built=dict(**built, utc=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())))
     if title:
         man['title'] = title
     man.update(extra or {})
-    man['lod'] = write_lods(out, rec, stores, workers)
+    if text:
+        man['kind'] = 'text'; man['text'] = dict(ramp=ramp, ref='a member\'s ref is its row number in the collection', **(text if isinstance(text, dict) else {})); man['lod'] = []
+        for L in LOD_LEVELS:
+            (out / f'lod{L}.bin').unlink(missing_ok=True); (out / f'lod{L}.bin.gz').unlink(missing_ok=True)
+    else:
+        man['lod'] = write_lods(out, rec, stores, workers)
     (out / 'manifest.json').write_text(json.dumps(man, indent=1, default=float))
     (out / 'clusters.json').write_text(json.dumps(clusters, separators=(',', ':')))
     (out / 'families.json').write_text(json.dumps(families, separators=(',', ':')))
-    for f in ['manifest.json', 'clusters.json', 'families.json', 'cells.bin'] + [f'lod{L}.bin' for L in LOD_LEVELS]:
+    for f in ['manifest.json', 'clusters.json', 'families.json', 'cells.bin'] + ([] if text else [f'lod{L}.bin' for L in LOD_LEVELS]):
         (out / (f + '.gz')).write_bytes(gzip.compress((out / f).read_bytes(), 9))
     (out / 'README.md').write_text(f"# {name} ({FORMAT})\n\n{readme}\n\nFormat: docs/hexmap-format.md in latent-hunt-lab. Built by "
                                    f"`python -m hexmap`; command and settings in `manifest.built`.\n\n- {man['n_rows']:,} pictures in {nc:,} cells of "

@@ -1,0 +1,76 @@
+# OpenAlex works (18,273,675 of the 125M searchable works; DenseOn 768-d vectors of title + abstract), a text map:
+# no thumbnails, hexagons coloured by works per cell, names at four depths, titles per cell.
+#   python -m hexmap map,layout,names,celltext,bundle,bake,info,verify --config configs/openalex18m.toml
+# Nothing is fitted or searched: the centroid levels, every row's 15 nearest 2^20 centroids and the parent lists are
+# the ruler campaign's (CPU only).
+
+[map]
+name = "openalex18m"
+title = "OpenAlex 18.3M works"
+out = "/data2/hunt-lab/hexmap"
+work = "/data2/hunt-lab/hexmap/build/openalex18m"
+threads = 16
+device = "cpu"
+kind = "text"
+credits_contact = "Contact: https://github.com/enjalot"
+readme = "OpenAlex, 18,273,675 works (a sample of the 125M searchable works), leaf layout (one hexagon per 2^20 centroid with rows)."
+
+[recipe]
+basemap = "/home/enjalot/code/latent-basemap"
+mode = "from_levels"
+levels_from = "/data2/hunt-lab/hexmap/inputs/openalex18m"     # levels/{15,18,20}/centroids.npy (links to the ruler campaign's)
+levels = "15,18,20"
+top15 = "/data2/latent-basemap-research/ruler-20261109/i/q19/top15-k20.i32.npy"
+parents = "/data2/hunt-lab/hexmap/inputs/openalex18m/parents.npz"
+parent_keys = "par18_15,par20_18"
+top = "umap"
+center = false           # cone score 0.36; the existing OpenAlex maps and levels were built uncentred
+
+[layout]
+clusters = 1800
+families = 45
+
+[text]
+# district names carried from the text-worlds naming run (its fine nodes are these 2^15 nodes cut at its own boundaries)
+district_names = {names = "/data2/hunt-lab/text/naming/openalex/final/names.fine.json", rows = "/data2/hunt-lab/text/worlds/openalex/hierarchy/rows.fine.i32.npy", min_share = 0.5}
+# cell text by a text model only for these families (`python -m hexmap cellnames`); every other cell keeps its title terms
+noun = ["work", "works"]
+api_families = [0, 18]
+api_batch = 40             # a district (about 32 cells) is one call, so its cells are told apart from each other
+api_titles = 6
+
+[naming]
+note = "Region and family names were written by a text model (Claude Haiku) from district names and sample titles; district names come from an earlier naming run; cell text is made from terms the titles share, or by the text model where marked."
+subject = "scholarly works (papers, books and theses from the OpenAlex catalogue)"
+order = ["file", "api", "districts"]
+names_file = "/data2/hunt-lab/hexmap/inputs/openalex18m/names.json"
+
+[naming.api]
+enabled = true
+model = "anthropic/claude-haiku-5.5"
+key_env = "OPENROUTER_KEY"
+cap_usd = 5.0
+ledger = "/data2/hunt-lab/hexmap/inputs/openalex18m/naming-ledger.jsonl"
+parallel = 16
+extra_body = {reasoning = {enabled = false}}     # short names need no hidden reasoning (it tripled the output tokens)
+
+[[collections]]
+key = "openalex"
+name = "OpenAlex works"
+short = "OpenAlex"
+role = "base"
+colour = "#7aa6d8"
+description = "Scholarly works from the OpenAlex catalogue; vectors of title + abstract by lightonai/DenseOn, from maximerivest/openalex-denseon-embeddings."
+home = "https://openalex.org/"
+licence = "CC0 (OpenAlex data)"
+licence_url = "https://docs.openalex.org/additional-help/faq#how-is-openalex-licensed"
+licence_status = "clear"
+commercial_ok = true
+credit = "OpenAlex; embeddings by Maxime Rivest (maximerivest/openalex-denseon-embeddings)"
+send_to_api = true
+fields = [{key = "t", label = "Title", link = false}, {key = "y", label = "Year", link = false}, {key = "tp", label = "Topic", link = false},
+          {key = "ty", label = "Type", link = false}, {key = "d", label = "DOI", link = true}]
+# records and titles in row order (configs/prep/openalex_records.py)
+text = {titles = "/data2/hunt-lab/hexmap/inputs/openalex18m/records/titles.bin", offsets = "/data2/hunt-lab/hexmap/inputs/openalex18m/records/titles.off"}
+meta = {kind = "records", rec = "/data2/hunt-lab/hexmap/inputs/openalex18m/records/openalex.rec", off = "/data2/hunt-lab/hexmap/inputs/openalex18m/records/openalex.off"}
+vectors = {kind = "npy", files = ["/data/openalex-denseon/20261012T073823Z/candidate-pool/embeddings.f16.npy"], rows = "/data2/latent-basemap-research/ruler-20261109/i/q19/rows.i64.npy"}
