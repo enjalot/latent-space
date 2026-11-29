@@ -1,10 +1,12 @@
 // The prototype's spaced layout for a text world, computed once here instead of in the page.
-//   node layout.mjs <bundle>      (source ~/.nvm/nvm.sh first)
+//   node layout.mjs <bundle>      (source the nvm script first: `nvm` in configs/text.toml)
+// The worlds root is TEXT_WORLDS, else `worlds` in configs/text.toml (read through pipeline/textsettings.py).
 // Imports visualizer/world3d/spacing.js unchanged and builds the items exactly as visualizer/world3d/top.js itemOf does for
 // shape = wrap, sizing = population, size = 1, spread = 260, layout = spaced (start from the map places), then
 // spaceItems(mode cartogram, gap 1.3, expand 1). Writes top.json `tilesLayout` (the key top.js reads) and top.json.gz.
-import fs from 'node:fs'; import zlib from 'node:zlib'; import path from 'node:path'; import { fileURLToPath, pathToFileURL } from 'node:url';
-const here = path.dirname(fileURLToPath(import.meta.url)), ROOT = '/data2/hunt-lab/text/worlds', bundle = process.argv[2];
+import fs from 'node:fs'; import zlib from 'node:zlib'; import path from 'node:path'; import { fileURLToPath, pathToFileURL } from 'node:url'; import { execFileSync } from 'node:child_process';
+const here = path.dirname(fileURLToPath(import.meta.url)), bundle = process.argv[2];
+const ROOT = process.env.TEXT_WORLDS || execFileSync('python3', [path.join(here, '../textsettings.py'), 'get', 'worlds'], { encoding: 'utf8' }).trim();
 const { spaceItems } = await import(pathToFileURL(path.join(here, '../../visualizer/world3d/spacing.js')).href);
 const topPath = `${ROOT}/${bundle}/top.json`, top = JSON.parse(fs.readFileSync(topPath)), aux = `${ROOT}/proto-aux/`;
 const hulls = JSON.parse(fs.readFileSync(`${aux}map/${bundle}/hulls.json`)).hulls, j2 = JSON.parse(fs.readFileSync(`${aux}shapes/${bundle}/wrap2.json`)), w2 = new Uint8Array(fs.readFileSync(`${aux}shapes/${bundle}/wrap2.bin`));

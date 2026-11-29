@@ -13,7 +13,10 @@ from pathlib import Path
 
 import numpy as np
 
-ROOT = Path('/data2/hunt-lab/text/worlds')
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
+S = textsettings.load()
+
+ROOT = S.worlds
 
 
 class Store:

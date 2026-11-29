@@ -24,7 +24,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent; sys.path.insert(0, str(HERE))
 import hier  # noqa: E402
 
-EMB = Path('/data/embeddings/wikipedia-en-chunked-120-all-MiniLM-L6-v2/train'); CHK = Path('/data/chunks/wikipedia-en-chunked-120/train')
+EMB = hier.S.wiki_embeddings; CHK = hier.S.wiki_chunks
 D = hier.ROOT / 'wikipedia'; W = D / 'work'; OUT = D / 'hierarchy'; SEED = 20261127; NS = 4_000_000; NQ = 4096; K = 65536; EPOCHS = 2; FINE_ROWS = 250; FINE_MIN = 50; THREADS = 8
 
 
@@ -119,7 +119,7 @@ def layer():
         np.save(W / 'centroid3d.f32.npy', Wc.astype(np.float32)); log('umap', rec['umapSeconds'], 's')
     Wc = np.load(W / 'centroid3d.f32.npy').astype(np.float64)
     from scipy.spatial import cKDTree
-    sys.path.insert(0, '/home/enjalot/code/latent-basemap'); t = time.time(); _G.update(X=X, I=top, W=Wc, D=Dv, tree=cKDTree(np.unique(Wc, axis=0))); pos = np.empty((NS, 3))
+    sys.path.insert(0, str(hier.S.basemap)); t = time.time(); _G.update(X=X, I=top, W=Wc, D=Dv, tree=cKDTree(np.unique(Wc, axis=0))); pos = np.empty((NS, 3))
     with get_context('fork').Pool(THREADS) as pool:
         for s, v in pool.imap_unordered(_block, [(s, min(s + 32768, NS)) for s in range(0, NS, 32768)]):
             pos[s:s + len(v)] = v

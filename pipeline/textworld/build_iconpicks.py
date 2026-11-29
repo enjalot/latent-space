@@ -1,16 +1,19 @@
 """Icon picks sidecar: the icons track's final picks, cut down to what the page needs, so it never fetches the 10 MB
 picks file or an atlas manifest. An icon is addressed by its cell index in a bitmap atlas (cells in a square grid).
 
-  in   /data2/hunt-lab/text/icons/final/<dataset>/picks.{sub,fine}.json, atlas/<dataset>/{all,region/<top>}/manifest.json
-  out  /data2/hunt-lab/text/proto/iconpicks/<dataset>/sub.json           {cell, cols, icons: [index in all/bitmap32 per cluster id, -1 = fallback]}
-       /data2/hunt-lab/text/proto/iconpicks/<dataset>/region/<top>.json  {cell, cols, start, icons: [index in region/<top>/bitmap64 per fine id from start]}
-Picks marked `fallback` get -1 (the page shows a monogram). Run with the cluster venv python."""
-import json, os
+  in   <icons>/final/<dataset>/picks.{sub,fine}.json, atlas/<dataset>/{all,region/<top>}/manifest.json
+  out  <proto>/iconpicks/<dataset>/sub.json           {cell, cols, icons: [index in all/bitmap32 per cluster id, -1 = fallback]}
+       <proto>/iconpicks/<dataset>/region/<top>.json  {cell, cols, start, icons: [index in region/<top>/bitmap64 per fine id from start]}
+Picks marked `fallback` get -1 (the page shows a monogram). Run with the cluster venv python (`python` in configs/text.toml; <icons>, <proto>, <worlds> are keys there too)."""
+import json, os, sys
+from pathlib import Path
 import numpy as np
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
+S = textsettings.load()
 for ds in ('openalex', 'wikipedia'):
-    A = f'/data2/hunt-lab/text/icons/atlas/{ds}/'; F = f'/data2/hunt-lab/text/icons/final/{ds}/'; O = f'/data2/hunt-lab/text/proto/iconpicks/{ds}/'
+    A = f'{S.icons}/atlas/{ds}/'; F = f'{S.icons}/final/{ds}/'; O = f'{S.proto}/iconpicks/{ds}/'
     os.makedirs(O + 'region', exist_ok=True)
-    H = f'/data2/hunt-lab/text/worlds/{ds}/hierarchy/'
+    H = f'{S.worlds}/{ds}/hierarchy/'
     fine_parent = np.load(H + 'fine.parent.i32.npy'); sub_parent = np.load(H + 'sub.parent.i32.npy'); fine_top = sub_parent[fine_parent]
     man = json.load(open(A + 'all/manifest.json')); sub = json.load(open(F + 'picks.sub.json'))['picks']
     idx = lambda m, p: -1 if (p is None or p.get('fallback') or p['icon'] not in m['icons']) else m['icons'][p['icon']]['i']

@@ -1,19 +1,23 @@
 """Icon sidecar for the text-world prototype: the icons track's picks for the 4,516 OpenAlex topics, repacked into one
 small atlas in the render library's font-atlas format, so textlayer.js can draw them as glyphs in its icon batch.
 
-  in   /data2/hunt-lab/text/icons/atlas/all/{msdf.png, manifest.json}       (icons track: 1,538 icons, 4096 px, RGB msdf)
-       /data2/hunt-lab/text/icons/final/openalex-s5b/topic/picks.json       (icons track: one pick + alternates per topic id)
-  out  /data2/hunt-lab/text/proto/icons/openalex-{clusters,topics}.{png,json}   (+ README.md, build.json)
+  in   <icons>/atlas/all/{msdf.png, manifest.json}       (icons track: 1,538 icons, 4096 px, RGB msdf)
+       <icons>/final/openalex-s5b/topic/picks.json       (icons track: one pick + alternates per topic id)
+  out  <proto>/icons/openalex-{clusters,topics}.{png,json}   (+ README.md, build.json)
+<icons>, <proto>, <worlds>, <python>: keys of configs/text.toml (pipeline/textsettings.py).
 
 A topic whose pick is not in the atlas takes its first alternate that is; else it has no icon (the page falls back).
 The png is RGBA: RGB as baked, alpha = the median of the three (stands in for the true-distance channel the library's
-halo reads). Run: /data2/hunt-lab/cluster/venv/bin/python pipeline/textworld/build_icons.py"""
-import json, os
+halo reads). Run: <python> pipeline/textworld/build_icons.py"""
+import json, os, sys
+from pathlib import Path
 import numpy as np
 from PIL import Image
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
+S = textsettings.load()
 
-SRC = '/data2/hunt-lab/text/icons/'
-OUT = '/data2/hunt-lab/text/proto/icons/'
+SRC = f'{S.icons}/'
+OUT = f'{S.proto}/icons/'
 os.makedirs(OUT, exist_ok=True)
 man = json.load(open(SRC + 'atlas/all/manifest.json'))
 picks = json.load(open(SRC + 'final/openalex-s5b/topic/picks.json'))['picks']
@@ -61,12 +65,12 @@ def pack(name, topics, what):
     json.dump(j, open(OUT + name + '.json', 'w'), separators=(',', ':'))
     return {'icons': len(used), 'topics': len(j['topic']), 'size': [W, H], 'png': os.path.getsize(OUT + name + '.png'), 'json': os.path.getsize(OUT + name + '.json')}
 
-top = json.load(open('/data2/hunt-lab/text/worlds/world-openalex-v1/top.json'))
+top = json.load(open(f'{S.worlds}/world-openalex-v1/top.json'))
 outside = {c['topic'] for c in top['clusters']} | {c['topic'] for c in top['containers']}
 res = {'openalex-clusters': pack('openalex-clusters', outside, 'OpenAlex icons for the majority topics of the clusters and regions of world-openalex-v1 (icons track picks, repacked)'),
        'openalex-topics': pack('openalex-topics', set(topic_icon), 'OpenAlex topic icons, all topics (icons track picks, repacked)')}
 json.dump({'made_from': 'icons track atlas/all + final/openalex-s5b/topic/picks.json', 'topics_without_icon': missing, **res}, open(OUT + 'build.json', 'w'), indent=1)
-open(OUT + 'README.md', 'w').write(f"""# Icon sidecar of the text-world prototype (`gsv:/data2/hunt-lab/text/proto/icons/`)
+open(OUT + 'README.md', 'w').write(f"""# Icon sidecar of the text-world prototype (`{S.host}:{S.proto}/icons/`)
 
 Made by `pipeline/textworld/build_icons.py` (cluster venv python) from the icons track's
 `atlas/all` and `final/openalex-s5b/topic/picks.json`. Nothing new was picked or drawn here: this is a repack, keyed by

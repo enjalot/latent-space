@@ -1,15 +1,19 @@
-"""Shared writer / reader for the text-worlds naming hierarchy (schema in /data2/hunt-lab/text/worlds/<dataset>/hierarchy/README.md).
+"""Shared writer / reader for the text-worlds naming hierarchy (schema in <worlds>/<dataset>/hierarchy/README.md;
+<worlds> is `worlds` in configs/text.toml).
 
 Levels fine -> sub -> top. Ids at every level are renumbered so that children of one parent are contiguous:
 fine ids are sorted by (top, sub), sub ids by top. Rows are listed in `rows.order` sorted by fine id, so every node at
 every level is one contiguous run of `rows.order` (`<level>.start[k] : <level>.start[k+1]`).
 """
-import json
+import json, sys
 from pathlib import Path
 
 import numpy as np
 
-ROOT = Path('/data2/hunt-lab/text/worlds')
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
+S = textsettings.load()
+
+ROOT = S.worlds
 LEVELS = ('fine', 'sub', 'top')
 
 

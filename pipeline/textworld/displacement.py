@@ -3,8 +3,10 @@ A leaf wants the grid cell of its rows' mean position; when that cell is taken i
 import json, sys
 from pathlib import Path
 import numpy as np
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
+S = textsettings.load()
 
-W = Path('/data2/hunt-lab/text/worlds') / sys.argv[1]; top = json.loads((W / 'top.json').read_text()); own = []; disp = []; occ = []; rng = np.random.default_rng(0)
+W = S.worlds / sys.argv[1]; top = json.loads((W / 'top.json').read_text()); own = []; disp = []; occ = []; rng = np.random.default_rng(0)
 for c in [top['clusters'][i] for i in rng.choice(len(top['clusters']), min(300, len(top['clusters'])), replace=False)]:
     m = json.loads((W / c['interior']['meta']).read_text()); n = m['count']; g = m['grid']; xyz = np.frombuffer((W / c['interior']['bin']).read_bytes(), '<i2', n * 3, n * 4).reshape(-1, 3) / 32767; want = set()
     for l in m['leaves']:

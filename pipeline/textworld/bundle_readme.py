@@ -2,8 +2,10 @@
 import json, sys
 from pathlib import Path
 import numpy as np
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
+S = textsettings.load()
 
-ds, n, l = sys.argv[1:4]; W = Path('/data2/hunt-lab/text/worlds'); s = json.loads((W / n / 'sizes.json').read_text()); d = json.loads((W / n / 'displacement.json').read_text()); f = lambda x: f'{int(x):,}'
+ds, n, l = sys.argv[1:4]; W = S.worlds; s = json.loads((W / n / 'sizes.json').read_text()); d = json.loads((W / n / 'displacement.json').read_text()); f = lambda x: f'{int(x):,}'
 b = s['bytesBeforeFlight']; e = s['bytesPerEnteredContainer']; unit = 'works' if ds == 'openalex' else 'passages'; H = W / ds / 'hierarchy'
 tb = int(np.load(H / 'text' / ('titles' if ds == 'openalex' else 'passages') + '.offsets.u64.npy', mmap_mode='r')[-1]) if False else int(np.load(H / 'text' / (('titles' if ds == 'openalex' else 'passages') + '.offsets.u64.npy'), mmap_mode='r')[-1])
 per_row = tb / s['n']; med_rows = e['bin']['median'] / 10
@@ -15,7 +17,7 @@ Placeholder names (`proto-aux/names/{n}/names.json`, `clusters[i].label`, `label
 passages in the sub-container. Per passage, the article and chunk index are in the hierarchy (`rows.article`, `rows.chunk`)."""}[ds]
 (W / n / 'README.md').write_text(f"""# {n}: {ds} as a flat text world ({f(s['n'])} {unit}, about {l} per leaf)
 
-Format: `../WORLD-FORMAT.md`. Made by `pipeline/textworld/build_world.sh {ds} {n} {l}` (repo `gsv:~/code/latent-hunt-lab-text`)
+Format: `../WORLD-FORMAT.md`. Made by `pipeline/textworld/build_world.sh {ds} {n} {l}` (repo `{S.repo_label}`)
 from the naming hierarchy `../{ds}/hierarchy/` (README there). No pictures: see "What differs" in the format file.
 
 | | |

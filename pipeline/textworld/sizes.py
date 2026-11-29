@@ -2,8 +2,10 @@
 import json, sys
 from pathlib import Path
 import numpy as np
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
+S = textsettings.load()
 
-R = Path('/data2/hunt-lab/text/worlds'); b = sys.argv[1]; W = R / b; A = R / 'proto-aux'; sz = lambda p: p.stat().st_size if p.exists() else 0
+R = S.worlds; b = sys.argv[1]; W = R / b; A = R / 'proto-aux'; sz = lambda p: p.stat().st_size if p.exists() else 0
 top = json.loads((W / 'top.json').read_text()); build = json.loads((W / 'build.json').read_text())
 before = {'top.json.gz': sz(W / 'top.json.gz'), 'shapes.json.gz': sz(A / 'shapes' / b / 'shapes.json.gz'), 'shapes.bin.gz': sz(A / 'shapes' / b / 'shapes.bin.gz'), 'wrap2.json.gz': sz(A / 'shapes' / b / 'wrap2.json.gz'),
           'wrap2.bin.gz': sz(A / 'shapes' / b / 'wrap2.bin.gz'), 'hulls.json.gz': sz(A / 'map' / b / 'hulls.json.gz'), 'names.json.gz': sz(A / 'names' / b / 'names.json.gz')}

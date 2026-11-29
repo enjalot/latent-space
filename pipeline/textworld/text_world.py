@@ -23,7 +23,7 @@ HERE = Path(__file__).resolve().parent; sys.path.insert(0, str(HERE))
 import hier  # noqa: E402
 
 ROOT = hier.ROOT; GRIDS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 20, 24, 28, 32, 40, 48, 64]
-OAS = Path('/data2/latent-basemap-research/openalex-search-20261122')
+OAS = hier.S.openalex_search
 POS = dict(openalex=OAS / 's0/chain/layer-k20.f32.npy', wikipedia=ROOT / 'wikipedia/hierarchy/rows.pos.f32.npy')
 _G = {}
 

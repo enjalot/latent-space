@@ -16,8 +16,8 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).parent))
 import hier  # noqa: E402
 
-R = Path('/data2/latent-basemap-research'); OAS = R / 'openalex-search-20261122'; S5B = OAS / 's5b'; Q19 = R / 'ruler-20261109/i/q19'; QC = R / 'ruler-20261109/q25/openalex-chain'
-CENT20 = R / 'ruler-20261109/g/t2/openalex/emeans-k1048576-n6000000/centroids.npy'; META = Path('/data/openalex-denseon/20261012T073823Z/candidate-pool/metadata')
+S = hier.S; OAS = S.openalex_search; S5B = OAS / 's5b'; Q19 = S.ruler / 'i/q19'; QC = S.ruler / 'q25/openalex-chain'
+CENT20 = S.ruler / 'g/t2/openalex/emeans-k1048576-n6000000/centroids.npy'; META = S.openalex_pool / 'metadata'
 OUT = hier.ROOT / 'openalex' / 'hierarchy'; CUT = 'D-map-bal'; K20 = 1 << 20; MINF = 100
 
 
