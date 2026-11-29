@@ -70,7 +70,7 @@ info_samples = 20
 
 [update]
 name = "monet104-plus8"
-title = "MONET 103.6M plus 4.2M from 8 collections"
+title = "MONET 103.6M plus 2.4M from 8 collections"
 keep_intermediate = false
 readme = "monet104-base plus eight collections added one by one by the recipe's local surgery (no base row moves)."
 
