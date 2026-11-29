@@ -1,0 +1,40 @@
+# The British Library walk-through (docs/hexmap-build.md): 1,080,814 SigLIP 2 vectors + the BL thumbnail release, on gsv.
+#   python -m hexmap all --config configs/bl1m.toml
+[map]
+name = "bl1m"
+title = "British Library book images (1.08M)"
+out = "/data2/hunt-lab/hexmap"
+work = "/data2/hunt-lab/hexmap/build/bl1m"
+threads = 12
+device = "cpu"
+
+[recipe]
+basemap = "/home/enjalot/code/latent-basemap-2d"
+mode = "build"
+center = true            # SigLIP 2 vectors are a narrow cone (cone score 0.777); the recipe's center step removes it
+top = "umap"
+rows_per_cell = 64
+
+[layout]
+cells_per_cluster = 110
+
+[naming]
+order = ["placeholder"]
+note = "Region and family names are placeholders (no naming model was run)."
+
+[[collections]]
+key = "bl"
+name = "British Library book images"
+short = "British Library"
+role = "base"
+colour = "#e0a458"
+description = "Illustrations and pages from 19th-century books digitised by the British Library and released on Flickr."
+home = "https://www.flickr.com/photos/britishlibrary/"
+licence = "No known copyright restrictions (Public Domain Mark; CC0 on the Hugging Face copy), given without warranty"
+licence_status = "clear"
+commercial_ok = true
+credit = "British Library, via Flickr Commons"
+fields = [{key = "t", label = "book title", link = false}, {key = "y", label = "year", link = false}, {key = "k", label = "kind", link = false}]
+vectors = {kind = "npy", files = ["/data/latent-basemap/substrates/bl-siglip2-1m/substrate.f16.npy"]}
+thumbs = {kind = "subset-shards", root = "/data/latent-craft/releases/bl-20260907a/thumbs/bl", subsets = ["covers", "medium", "embellishments", "plates"], encode = "webp"}
+meta = {kind = "table", path = "/data2/hunt-lab/hexmap/release-prep/bl-meta.parquet", columns = {t = "title", y = "date", k = "image_type"}, label = "k"}
