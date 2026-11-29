@@ -1,6 +1,6 @@
-# Notes for `proto/shared` from the grid prototype
+# Notes for `visualizer/world3d/shared` from the grid prototype
 
-`proto/shared` is not edited from here. These are things found while building on it, each with the fix I would
+`visualizer/world3d/shared` is not edited from here. These are things found while building on it, each with the fix I would
 make. Items 1 and 2 are worked around locally in `shared-fixes.js` (it rewrites the shader source of the materials
 this prototype creates); the cluster prototype will hit both unless it does the same or the shared files change.
 

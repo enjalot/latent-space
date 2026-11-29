@@ -15,7 +15,7 @@ latent-craft, whose `docs/r2-operations.md` covers the bucket, tokens and cache 
 
 `export UV_CACHE_DIR=/data/cache/uv` first. Run long uploads under `systemd-run --user`.
 
-- **Where the page looks:** `proto/cluster/config.js` (`DATA`, `MONET_THUMBS`, `SEARCH`). The LAN values are in the
+- **Where the page looks:** `visualizer/world3d/config.js` (`DATA`, `MONET_THUMBS`, `SEARCH`). The LAN values are in the
   repo; `build-pages.sh` writes the public ones into the build. Search needs the SigLIP 2 service on gsv, so the public
   build hides it.
 - **Keys:** `hunt/<release>/` mirrors `/hunt-lab/data/` (`cluster/<world>/…`, `cluster/proto-aux/…`). MONET thumbnails are the

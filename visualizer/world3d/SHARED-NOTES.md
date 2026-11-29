@@ -1,6 +1,6 @@
-# Notes for `proto/shared` from the cluster prototype
+# Notes for `visualizer/world3d/shared` from the cluster prototype
 
-`proto/shared` is not edited from here. These are things found while building on it, each with the change I
+`visualizer/world3d/shared` is not edited from here. These are things found while building on it, each with the change I
 would make. Nothing below blocks the prototype; every item is wrapped locally.
 
 Verified early, as asked: `render-lab/minimal.html?track=cluster` through a scripted click → enter → Esc → exit in
@@ -11,7 +11,7 @@ speckle the grid prototype reported, since fixed in `8b351b0`.
 ## Fixed upstream while this was being built
 
 - Tile index as an interpolated varying, fresnel `pow`, stop/start double loop, exit landing inside a neighbour:
-  all fixed in `8b351b0`. This prototype first carried a copy of `proto/grid/shared-fixes.js`; it was removed after
+  all fixed in `8b351b0`. This prototype first carried a copy of `experiments/grid/shared-fixes.js`; it was removed after
   the fix and the flights re-run (no speckle, no errors). The facade described in item 1 forwards `containerAt`,
   so the neighbour-safe exit also works across the two layers of the EVoC world.
 

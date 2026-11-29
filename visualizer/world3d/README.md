@@ -1,10 +1,14 @@
-# proto/cluster — playable Track CLUSTER prototype
+# visualizer/world3d — the 3D viewer (began as the playable Track CLUSTER prototype)
+
+> Paths renamed on 2026-11-29: this folder was `proto/cluster/`, `shared/` was `proto/shared/` (now a real folder here),
+> and the data builders (`build_*.py`) moved to [`pipeline/world3d/`](../../pipeline/world3d/). The dated sections below
+> name the builders by file name only; run them from `pipeline/world3d/`.
 
 **Play:** http://gsv.local:8800/hunt-lab/cluster-proto/ (LAN). Sibling for comparison: `/hunt-lab/grid-proto/`.
 
 The top level is 150–326 clusters of the British Library set (N = 1,080,814) drawn as picture-covered cells, all
 there from the first frame. Aim at one, shrink through its membrane, and arrive in that cluster's own map; grow
-back out. Standalone static page on `proto/shared` (three.js vendored, no build step); it does not touch the game.
+back out. Standalone static page on `./shared` (three.js vendored, no build step); it does not touch the game.
 
 | file | owns |
 | --- | --- |
@@ -13,15 +17,16 @@ back out. Standalone static page on `proto/shared` (three.js vendored, no build 
 | `top.js` | the top level: shapes, far lanterns, near cell look, constellation lines, wilderness, picking, facades for the shared transition |
 | `cell.js` | a cluster's inside: pictures on its map, sharp cards, landmarks, kin windows, hover |
 | `hunt.js`, `sheet.js`, `knobs.js`, `style.css` | same mechanics and look as the grid prototype's files of the same name |
-| `build_aux.py` | sidecar data: thumbnail byte ranges per cluster (`gsv:/data2/hunt-lab/cluster/proto-aux/`, README there) and `targets.json` |
+| `../../pipeline/world3d/build_*.py` | sidecar data builders (`build_aux.py`: thumbnail byte ranges per cluster in `gsv:/data2/hunt-lab/cluster/proto-aux/`, README there, and this folder's `targets.json`) |
 | `shots.mjs` | scripted flights in headless Chromium (screenshots + measurements) |
-| `SHARED-NOTES.md` | what I would change in `proto/shared`, with the local wrap for each |
+| `shared/` | the three.js building blocks (stage, containers, interior, enter transition, fly controls, thumbnail atlas) and vendored three.js 0.185.1; API in `shared/README.md` |
+| `SHARED-NOTES.md` | what I would change in `shared/`, with the local wrap for each |
 
 ## Run / deploy
 
 ```
 ./deploy.sh        # rsync to ~/.agent/hunt-lab/cluster-proto/ (shared modules copied in; no build)
-/data2/hunt-lab/cluster/venv/bin/python build_aux.py     # only if a bundle or the grid's hunt targets change
+/data2/hunt-lab/cluster/venv/bin/python ../../pipeline/world3d/build_aux.py   # only if a bundle or the grid's hunt targets change
 source ~/.nvm/nvm.sh && node shots.mjs jobs.json          # job format in the file header
 ```
 
@@ -599,7 +604,7 @@ layout, `03` near look, `04` breach at t = 0 … 1 and exit, `05` interiors, `06
   with `smart_low_poly` and `face_limit` 5500 (came back at 8,558 triangles), then `mesh/decimate` `v3.0` to 5500.
   65 credits in all. Prompt, task ids and both files: `gsv:/data2/hunt-lab/ship/`. API: `https://openapi.tripo3d.ai/v3`
   (docs moved to developers.tripo3d.ai), key `TRIPO3D_API_KEY` in `gsv:~/code/.env`.
-- `ship.js` loads it with the vendored `GLTFLoader` (added to `proto/shared/vendor/three/addons`, three 0.185.1), nose
+- `ship.js` loads it with the vendored `GLTFLoader` (added to `visualizer/world3d/shared/vendor/three/addons`, three 0.185.1), nose
   to -z, 4.2 m long, drawn unlit with its texture lifted 1.9× (its paint is a mid grey and there is no environment for
   the metal to reflect). The built-in craft shows until it arrives, and stays if it fails. `deploy.sh` copies `assets/`
   into each versioned directory.

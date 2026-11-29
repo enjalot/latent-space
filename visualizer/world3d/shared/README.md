@@ -1,16 +1,16 @@
-# proto/shared — three.js building blocks for the two-level world
+# visualizer/world3d/shared — three.js building blocks for the two-level world
 
 Plain ES modules, three.js 0.185.1 vendored (`vendor/three/`), **no build step**. Pages are static HTML with an
 import map; open them straight from the LAN server. Owner: `render-study` agent. Keep the API small; if you need
 something changed, ask rather than fork.
 
-Working example: `proto/render-lab/minimal.html` →
+Working example: `experiments/render-lab/minimal.html` →
 http://gsv.local:8800/hunt-lab/render-gallery/render-lab/minimal.html (`?track=cube|cluster`, `?treatment=breach|peel|dive|tunnel`).
 Fly among ~150 containers, click one, the transition plays, the interior appears, Esc grows you back out.
 
 ## Using it from your prototype
 
-Deployed copy (always current after `proto/render-lab/deploy.sh`): `http://gsv.local:8800/hunt-lab/render-gallery/shared/`.
+Deployed copy (always current after `experiments/render-lab/deploy.sh`): `http://gsv.local:8800/hunt-lab/render-gallery/shared/`.
 In a page under `~/.agent/hunt-lab/<your-name>/`:
 
 ```html
@@ -23,7 +23,8 @@ import { createStage } from '/hunt-lab/render-gallery/shared/stage.js';
 </script>
 ```
 
-Inside this repo use relative paths (`../shared/…`) as `proto/render-lab/*.html` do. Vite also works (alias `three`
+Inside this repo use relative paths: `./shared/…` from the 3D viewer, `../shared/…` from `experiments/` (where
+`experiments/shared` links here), as `experiments/render-lab/*.html` do. Vite also works (alias `three`
 to the vendored file or install `three@0.185.1`); nothing here needs it.
 
 ## The whole flow in 30 lines

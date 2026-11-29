@@ -1,6 +1,6 @@
 # Latent Space
 
-An interactive 3D browser explorer for massive image embedding collections (from **1 million** to **104 million** images), together with the clustering, layout, naming, and incremental-update pipelines behind it.
+An interactive 3D browser explorer for massive image embedding collections (from **1 million** to **104 million** images), a 2D hexagon map of the same collections, and the clustering, layout, naming, and incremental-update pipelines behind both.
 
 Instead of rendering one undifferentiated point cloud or a rigid 3D voxel grid, Latent Space organises an embedding map into **two navigable levels**: balanced, named rooms shrink-wrapped around their own interior shapes at the top level, and flyable leaf galleries inside each room that stream sharp thumbnails on demand over HTTP byte ranges.
 
@@ -22,17 +22,26 @@ Live URL (when `gh-pages` is published): `https://enjalot.github.io/latent-space
 
 ## Run locally in 10 seconds
 
-The cluster viewer is plain ES modules with Three.js vendored (**no build step, no `npm install`**). By default, [`proto/cluster/config.js`](proto/cluster/config.js) streams world bundles and thumbnails directly from the public Cloudflare R2 release:
+The 3D viewer ([`visualizer/world3d/`](visualizer/world3d/)) is plain ES modules with Three.js vendored (**no build step, no `npm install`**). By default, [`visualizer/world3d/config.js`](visualizer/world3d/config.js) streams world bundles and thumbnails directly from the public Cloudflare R2 release:
 
 ```bash
 git clone https://github.com/enjalot/latent-space.git
-cd latent-space/proto/cluster
+cd latent-space/visualizer/world3d
 python3 -m http.server 8000
 ```
 
-Open `http://localhost:8000/` (British Library) or `http://localhost:8000/#world=world-monet-104m-voronoi-flat` (MONET 104M).
+Open `http://localhost:8000/` (British Library) or `http://localhost:8000/#world=world-monet-104m-voronoi-flat` (MONET 104M). On a host that also serves a copy of the data at `/hunt-lab/data/` (the LAN mirror), append `?local=1` to read it instead of R2.
 
-> **Note:** `proto/cluster/shared` is a symlink to `../shared`. On Windows without Git symlinks enabled, either enable symlinks (`git config core.symlinks true`) or copy `proto/shared/` into `proto/cluster/shared/`. For a local LAN data mirror, append `?local=1` to the URL.
+### The 2D hexagon map
+
+[`visualizer/hexmap/`](visualizer/hexmap/) is a pan-and-zoom map of a collection drawn as hexagons: flat colours far out, region and family names in between, one thumbnail per cell near in, and a book of every picture in a cell. It is static files too (WebGL2, no libraries, no build step) and reads a *baked* bundle by HTTP range requests, so serve it with a server that answers `Range` (plain `python -m http.server` does not):
+
+```bash
+cd latent-space/visualizer/hexmap
+npx http-server -p 8080 .        # then set dataRoot in config.js to the folder holding your bundles
+```
+
+There is no public hexmap release yet: point `config.js` at your own bundles (`config.example-r2.js` shows an object store). To build a bundle from your own embeddings, follow [`docs/hexmap-build.md`](docs/hexmap-build.md) (`python -m hexmap all --config <map>.toml`; examples in [`configs/`](configs/)); the format is [`docs/hexmap-format.md`](docs/hexmap-format.md).
 
 ---
 
@@ -65,18 +74,23 @@ Open `http://localhost:8000/` (British Library) or `http://localhost:8000/#world
 
 | Path | Description |
 | --- | --- |
-| [`proto/cluster/`](proto/cluster/) | Main playable 3D cluster viewer (Three.js, static ES modules), plus study animations (`story.html`, `shapes.html`, `breach.html`) and sidecar builders. See [`proto/cluster/README.md`](proto/cluster/README.md). |
-| [`proto/shared/`](proto/shared/) | Shared Three.js modules (`stage.js`, `containers.js`, `interior.js`, `enter-transition.js`, `fly-controls.js`, `thumb-atlas.js`) and vendored Three.js 0.185.1. See [`proto/shared/README.md`](proto/shared/README.md). |
-| [`proto/grid/`](proto/grid/) | Earlier Track GRID prototype (coarse spatial grid blocks with fresh UMAP interiors) built for side-by-side comparison. See [`proto/grid/README.md`](proto/grid/README.md). |
+| [`visualizer/world3d/`](visualizer/world3d/) | The 3D viewer (Three.js, static ES modules), plus study animations (`story.html`, `shapes.html`, `breach.html`). Its building blocks (`stage.js`, `containers.js`, `interior.js`, `enter-transition.js`, `fly-controls.js`, `thumb-atlas.js`) and vendored Three.js 0.185.1 are in [`shared/`](visualizer/world3d/shared/). See [`visualizer/world3d/README.md`](visualizer/world3d/README.md). |
+| [`visualizer/hexmap/`](visualizer/hexmap/) | The 2D hexagon map (WebGL2, static ES modules, no dependencies) with its own `config.js`, `deploy.sh` and smoke test. See [`visualizer/hexmap/README.md`](visualizer/hexmap/README.md). |
+| [`visualizer/text/`](visualizer/text/) | The 3D viewer adapted to text collections (OpenAlex titles, Wikipedia passages): signs, icons and titles instead of pictures. Reads the text worlds from the LAN data only. See [`visualizer/text/README.md`](visualizer/text/README.md). |
 | [`deploy/`](deploy/) | Public release tooling: R2 inventory/upload/verification (`r2.py`), 128 px thumbnail ref builder (`refs128.py`), Cloudflare cache rule helper, and GitHub Pages build/publish scripts. See [`deploy/README.md`](deploy/README.md). |
 | [`pipeline/cluster/`](pipeline/cluster/) | Python scripts for clustering sweeps, map-aligned Voronoi world builds, balanced interiors, and local-surgery worlds. See [`pipeline/cluster/README-surgery.md`](pipeline/cluster/README-surgery.md). |
+| [`pipeline/world3d/`](pipeline/world3d/) | The 3D viewer's sidecar builders (`build_*.py`: thumbnail refs, shapes, shells, faces, map hulls, picture tiles, per-picture info), run after a world is built. |
+| [`pipeline/hexmap/`](pipeline/hexmap/), [`pipeline/tests/`](pipeline/tests/), [`configs/`](configs/) | The 2D map's package (`python -m hexmap <step> --config map.toml`; dependencies in `pipeline/pyproject.toml`), its end-to-end test on synthetic data, and the two example configs (British Library 1.08M, MONET 104M + 8 additions). |
+| [`pipeline/textworld/`](pipeline/textworld/), [`pipeline/textnaming/`](pipeline/textnaming/), [`pipeline/textpack/`](pipeline/textpack/), [`pipeline/icons/`](pipeline/icons/) | Text worlds: hierarchy and shells, names, text tiles, icons. Notes in [`studies/text/`](studies/text/). |
 | [`pipeline/naming/`](pipeline/naming/) | Three-step contrastive room naming pipeline (`sample.py` -> `caption.py` -> `name.py`). See [`pipeline/naming/README.md`](pipeline/naming/README.md). |
 | [`pipeline/scale/`](pipeline/scale/) | Occupancy and frame-sensitivity benchmarks from 1M to 104M points (British Library, MONET, OpenAlex). |
 | [`pipeline/grid/`](pipeline/grid/), [`pipeline/render/`](pipeline/render/), [`pipeline/search/`](pipeline/search/) | Grid-track builders, thumbnail atlas packer, and optional local SigLIP 2 text-search server. |
-| [`studies/`](studies/) | Recorded benchmark JSONs and research notes from the clustering, grid, scale, and rendering studies (e.g. [`studies/cluster/README.md`](studies/cluster/README.md), [`studies/scale/README.md`](studies/scale/README.md)). |
+| [`docs/`](docs/) | The hexmap format specification and the build-your-own guide. |
+| [`experiments/`](experiments/) | Kept for the record, not maintained: the GRID prototype that lost the comparison ([`experiments/grid/`](experiments/grid/)), the rendering study pages (`render-lab/`), the text-worlds study pages (`text-lab/`) and an Electron desktop bundle trial (`bundle/`). |
+| [`studies/`](studies/) | Recorded benchmark JSONs and research notes from the clustering, grid, scale, rendering, text and 2D map studies (e.g. [`studies/cluster/README.md`](studies/cluster/README.md), [`studies/scale/README.md`](studies/scale/README.md)). |
 | [`hub/`](hub/) | Local lab index page linking prototypes and galleries. |
 
-> **Research scripts note:** The browser viewer under `proto/` and deployment tooling under `deploy/` are self-contained. The Python scripts under `pipeline/` are research pipelines recorded as run on a Linux workstation and reference local data directories (such as `/data2/hunt-lab`); expect to adjust paths if adapting them to your own embeddings.
+> **Research scripts note:** The viewers under `visualizer/` and the deployment tooling under `deploy/` are self-contained, and `pipeline/hexmap` reads every path from its config file. The other Python scripts under `pipeline/` are research pipelines recorded as run on a Linux workstation and reference local data directories (such as `/data2/hunt-lab`); expect to adjust paths if adapting them to your own embeddings.
 
 ---
 
@@ -100,5 +114,5 @@ deploy/publish-pages.sh --push
 ## License and data credits
 
 - **Code:** Released under the [MIT License](LICENSE).
-- **Vendored dependency:** Three.js (`proto/shared/vendor/three/`) is included under its own [MIT License](proto/shared/vendor/three/LICENSE).
+- **Vendored dependency:** Three.js (`visualizer/world3d/shared/vendor/three/`) is included under its own [MIT License](visualizer/world3d/shared/vendor/three/LICENSE).
 - **Datasets:** Image thumbnails and embeddings displayed in the demo worlds belong to their respective dataset sources and licences, including the British Library 19th-Century Book Illustrations (public domain), MONET web-image corpus, Prelinger Archives, Galaxy Zoo 2, RxRx1 / RxRx3, NCT-CRC-HE-100K, and NIH ChestX-ray14.

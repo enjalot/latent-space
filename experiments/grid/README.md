@@ -1,4 +1,7 @@
-# proto/grid — the playable Track GRID prototype
+# experiments/grid — the playable Track GRID prototype
+
+> Kept for the record, not maintained: the GRID design lost the side-by-side comparison to the cluster design, which became
+> `visualizer/world3d/`. Paths renamed on 2026-11-29 (this folder was `proto/grid/`).
 
 **Play:** http://gsv.local:8800/hunt-lab/grid-proto/ (LAN). British Library SigLIP2, N = 1,080,814.
 
@@ -7,15 +10,15 @@ thumbnails. Aim at one, click, and you shrink through its wall into that block's
 images, laid on a finer grid of leaf cells (about 12 images each). Click a leaf to spread its images out. Esc (or
 fly out through a wall) grows you back.
 
-It is a sibling of the cluster prototype: same shared modules (`proto/shared`: stage, containers, enter-transition,
+It is a sibling of the cluster prototype: same shared modules (`visualizer/world3d/shared`: stage, containers, enter-transition,
 interior, fly-controls), same controls, same enter/exit. What differs is what the top level *is*.
 
 ## Run / deploy
 
-No build step: static ES modules with an import map, three.js vendored in `proto/shared`.
+No build step: static ES modules with an import map, three.js vendored in `visualizer/world3d/shared`.
 
 ```
-proto/grid/deploy.sh        # rsync to gsv:~/.agent/hunt-lab/grid-proto/ (copies proto/shared in as ./shared)
+experiments/grid/deploy.sh        # rsync to gsv:~/.agent/hunt-lab/grid-proto/ (copies visualizer/world3d/shared in as ./shared)
 ```
 
 `./shared` in this directory is a symlink to `../shared`, so the same relative imports work in the repo and in
@@ -101,7 +104,7 @@ No score, no rounds, timer only for information. It exists to feel whether two-l
 | `sheet.js` | the opened leaf (DOM) |
 | `hunt.js` | hunt state, cues, ember |
 | `knobs.js` | knob schema, URL-hash state, panel |
-| `shared-fixes.js`, `SHARED-NOTES.md` | two shader workarounds for `proto/shared` and the notes for its owner |
+| `shared-fixes.js`, `SHARED-NOTES.md` | two shader workarounds for `visualizer/world3d/shared` and the notes for its owner |
 | `targets.json`, `pick_targets.py`, `map_targets.py` | hunt targets and how they were chosen / located in each world |
 | `shots.mjs`, `measure.mjs`, `measurements.json` | scripted flights, measurements |
 
