@@ -5,6 +5,17 @@ published. Data from the trial runs: `gsv:/data2/hunt-lab/hexmap/release-prep/` 
 `plan-104m.json`). Bundles: `generic-bl200k`, `generic-bl1m` under `gsv:/data2/hunt-lab/hexmap/` →
 `http://gsv.local:8800/hunt-lab/hexmap/#bundle=generic-bl1m`.
 
+## Release c (2026-11-29, latest): cluster labels placed by the baked-6 rule
+
+- **Labels.** Each cluster name sits at its territory's centre of mass (or its nearest own cell) from `z_regions`
+  (1.667, the Regions rung) until thumbnails (3.015); names may overhang their land; thinning is label against label,
+  bigger clusters first; families yield to cluster names. Coverage at the start / middle / end of the range (clusters,
+  pictures; desktop and phone identical): bl1m 55.7/69.5, 83.9/88.7, 96.6/97.4; monet104-base 94.0/96.2, 99.6/99.8,
+  100/100; monet104-plus8 90.0/95.5, 97.9/99.5, 99.5/99.9. 0 overlapping labels at 400 zooms per bundle.
+- **`far-add`** stays: the "additions" view (mode 1) still reads it.
+- **Release:** `hunt/hexmap-20261129c/hexmap/`, 49,478 objects: 49,420 copied server-side from release b, 58 uploaded
+  (labels, manifests, `.gz` copies). Release a deleted (48,643 objects, 17.83 GB, owner's word).
+
 ## Release b (2026-11-29, later): no 404s, the British Library map, MONET as the 3D default
 
 - **404s fixed.** `baked-5`: `manifest.baked.present` lists the far tiles that exist (4 pyramids, per level; 3.2 KB for

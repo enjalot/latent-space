@@ -36,12 +36,13 @@ The hexagon map (`visualizer/hexmap/`, bundles `monet104-base` and `monet104-plu
 | build | `deploy/build-pages.sh` puts it at `/hexmap/` with a public `config.js` (`HEX_RELEASE`), and a link each way | `pages-dist` |
 | check | `node deploy/check-hexmap.mjs` (build folder, live R2) or `--site` (the live site): every zoom rung, open water at 4 zooms, a book, a picture's information, the toggle, every map of the chooser, MONET thumbnails through the rewrite; fails on any 4xx/5xx | nothing |
 
-Release `hunt/hexmap-20261129b/hexmap/` (current): `monet104-base`, `monet104-plus8`, `bl1m` and their stores,
+Release `hunt/hexmap-20261129c/hexmap/` (current): the same three bundles re-baked with `baked-6` labels;
+49,478 objects, 49,420 copied server-side from `hexmap-20261129b` and 58 uploaded (the re-baked `labels.json`,
+manifests and their `.gz` copies). `hunt/hexmap-20261129b/` is superseded once the Pages build reading c is live
+(deleting needs the owner's word). Release b:
 49,478 objects, 20.18 GB (USD 0.30 a month). Made with `deploy/hexmap/r2.py release ... --from-release hexmap-20261129a`:
 48,639 unchanged objects copied inside the bucket (CopyObject, metadata kept; 340 s) and 839 uploaded (2.35 GB: the
-re-indexed manifests, the new `.gz` copies, the British Library bundle and store). `hunt/hexmap-20261129a/` (48,643
-objects, 17.83 GB) is **superseded**: no published page reads it, and it can be removed once nothing does (deleting
-needs the owner's word). Keys mirror `/hunt-lab/data/hexmap/`; MONET thumbnails come from the store already in the
+re-indexed manifests, the new `.gz` copies, the British Library bundle and store). `hunt/hexmap-20261129a/` (48,643 objects, 17.83 GB) was deleted on 2026-11-29 with the owner's word. Keys mirror `/hunt-lab/data/hexmap/`; MONET thumbnails come from the store already in the
 bucket through the page's `rewrite`; the existing `latent_hunt_static_assets` cache rule covers `/hunt/`.
 Build from committed state only: e.g.
 `git worktree add --detach /data2/hunt-lab/pages-src HEAD`, then run the scripts there.
