@@ -113,11 +113,13 @@ function setCrumb() {
   const par = world.top.parent;
   const things = world.kinds.mote ? `${fmt(world.kinds.cluster)} clusters, ${fmt(world.kinds.mote)} motes` : `${fmt(world.count)} ${par ? 'sub-containers' : world.top.levels === 3 ? 'containers' : 'clusters'}`;
   // the trail: Basemap › container › sub-container. Every part before the last is a way back out (tap it).
-  $('crumb-top-name').textContent = par ? 'Basemap' : `Basemap · ${things}`;
-  const mid = $('crumb-mid'); mid.hidden = !par; if (par) mid.textContent = `${par.label} · ${things}`;
+  // the counts sit in their own span (.n) so a narrow header can drop them before the names truncate (fitTrail)
+  const count = t => Object.assign(document.createElement('span'), { className: 'n', textContent: ` · ${t}` });
+  $('crumb-top-name').replaceChildren('Basemap', ...(par ? [] : [count(things)]));
+  const mid = $('crumb-mid'); mid.hidden = !par; if (par) mid.replaceChildren(par.label, count(things));
   knobs.row('wild')?.classList.toggle('off', !world.kinds.mote);
   document.body.classList.toggle('nested', !!par);          // level 2 of a three-level world: `grow back out` shows, as it does inside a cluster
-  syncFind?.();
+  syncFind?.(); fitTrail();
 }
 setCrumb();
 
@@ -585,7 +587,7 @@ knobs.onChange((key) => {
   if (key === 'draw') stage.setMood(stage.mood.value);
   if (key === 'stats') $('stats').hidden = !state.stats;
   if (key === 'peek') syncPeek();
-  if (key === 'hud') { document.body.classList.toggle('hud', state.hud); top.setAim(hover.global); refreshAim(); }
+  if (key === 'hud') { document.body.classList.toggle('hud', state.hud); fitTrail(); top.setAim(hover.global); refreshAim(); }
   if (key === 'ship') { ship.setVisible(state.ship); hover.dirty = true; cell?.setShipRange(state.ship ? ship.reach + 4 : 0); placeTag(); }
   if (key === 'bigLeaf') { cell?.setField(); hover.dirty = true; }
   if (key === 'speedIn' && isInside()) fly.speed = state.speedIn;
@@ -629,8 +631,21 @@ function refreshPlace() {
       ? `${fmt(world.top.n)} ${corpus()}images in their original map · ${top.hull && hs ? `each hull wraps the densest ${Math.round(hs.keep * 100)}% of a cluster` : 'each cluster drawn at its densest spot'}; aim at one to light up all of its images`
       : state.layout === 'spaced' ? base + ' · placed as in the original map, then spaced apart' : base;
   }
-  refreshAim();
+  refreshAim(); fitTrail();
 }
+/** Phone console bar: one row, buttons on the right, the trail in the rest. When the trail does not fit it gives way in
+ *  order: tighter spacing, the counts (.n), then the earlier parts shrink to their mark (still tappable to go back out), then the search
+ *  button keeps only its icon; only then does the last part truncate. Desktop is left as it is. */
+function fitTrail() {
+  const b = document.body, place = $('place'), crumbs = place.querySelector('.crumbs');
+  b.classList.remove('fit-0', 'fit-1', 'fit-2', 'fit-3'); b.classList.toggle('trail-deep', !$('crumb-mid').hidden || !$('crumb-block').hidden);
+  if (!matchMedia('(max-width: 700px)').matches || !b.classList.contains('hud')) { place.style.right = ''; return; }
+  const cut = () => [...crumbs.children].some(e => !e.hidden && e.scrollWidth > e.clientWidth + 1);
+  const room = () => { place.style.right = `${innerWidth - $('buttons').getBoundingClientRect().left + 4}px`; };
+  room();
+  for (const step of ['fit-0', 'fit-1', 'fit-2', 'fit-3']) { if (!cut()) break; b.classList.add(step); room(); }
+}
+addEventListener('resize', fitTrail);
 function refreshAim() {
   const aim = $('aim'); let text = '', cue = '';
   if (!transition && hover.global >= 0) {
