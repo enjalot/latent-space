@@ -28,6 +28,8 @@ export const MONET_REFS = 'refs128';
 export const SEARCH = null;
 export const DEFAULT_WORLD = '${DEFAULT_WORLD:-world-monet-104m-voronoi-flat}';
 export const HAS_EXPERIMENT = name => name.startsWith('surgery-');
+export const MAP2D_URL = './hexmap/';
+export const MAP2D = { 'world-monet-104m-voronoi-flat': 'monet104', 'world-v3-voronoi': 'bl1m' };
 JS
 STAMP=$(date -u +%Y%m%d%H%M%S); V="$OUT/v/$STAMP"; mkdir -p "$V"
 mv "$OUT"/*.js "$OUT/shared" "$V/"; cp -r "$OUT/assets" "$V/assets"
@@ -42,9 +44,9 @@ cat > "$HEX_CONF" <<JS
 export default {
   dataRoot: '$HEX_DATA',
   maps: [
-    { id: 'monet104', label: 'MONET 103.6M', bundle: 'monet104-plus8', world3d: 'world-monet-104m-voronoi-flat', world3dLabel: 'MONET 104M in 3D',
+    { id: 'monet104', label: 'MONET 103.6M', bundle: 'monet104-plus8', world3d: 'world-monet-104m-voronoi-flat',
       toggle: [{ bundle: 'monet104-base', label: 'MONET 103.6M' }, { bundle: 'monet104-plus8', label: 'plus 8 collections' }] },
-    { id: 'bl1m', label: 'British Library 1.08M', bundle: 'bl1m', world3d: 'world-v3-voronoi', world3dLabel: 'British Library in 3D' },
+    { id: 'bl1m', label: 'British Library 1.08M', bundle: 'bl1m', world3d: 'world-v3-voronoi' },
   ],
   defaultMap: 'monet104',
   world3dUrl: '../',
@@ -52,10 +54,6 @@ export default {
 };
 JS
 bash visualizer/hexmap/deploy.sh "$OUT/hexmap" "$HEX_CONF" >/dev/null; rm -f "$HEX_CONF"
-# the 3D page links to the 2D map of the world it shows (built pages only; the hexmap page has its own link, config.world3dUrl)
-LINK='style="position:fixed;right:10px;bottom:8px;z-index:50;font:12px system-ui,sans-serif;color:#cfd6df;background:rgba(10,14,20,.7);padding:3px 8px;border-radius:4px;text-decoration:none"'
-TO2D="<a id=\"to2d\" href=\"./hexmap/\" $LINK>2D hexagon map →</a><script>(()=>{const m={'world-v3-voronoi':['bl1m','British Library'],'world-monet-104m-voronoi-flat':['monet104','MONET 104M']},a=document.getElementById('to2d'),d='${DEFAULT_WORLD:-world-monet-104m-voronoi-flat}',u=()=>{const w=new URLSearchParams(location.hash.slice(1)).get('world')||d,x=m[w];a.hidden=!x;if(x){a.href='./hexmap/#map='+x[0];a.textContent='2D hexagon map: '+x[1]+' →';}};u();addEventListener('hashchange',u);})()</script>"
-TO2D="$TO2D" python3 -c "import os, sys; p = sys.argv[1]; s = open(p).read(); open(p, 'w').write(s.replace('</body>', os.environ['TO2D'] + '</body>', 1))" "$OUT/index.html"
 # Google Analytics (GA4, gated to the public enjalot.github.io host so local/LAN builds are never counted)
 GA_ID=${GA_ID:-G-W8EM95KSJZ}
 GA_SNIPPET="<script>if(location.hostname==='enjalot.github.io'){var s=document.createElement('script');s.async=true;s.src='https://www.googletagmanager.com/gtag/js?id=${GA_ID}';document.head.appendChild(s);window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${GA_ID}');}</script>"

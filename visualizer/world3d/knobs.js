@@ -2,7 +2,7 @@
  *  alike). State lives in the URL hash (only values that differ from the defaults), so a setting can be shared
  *  as a link. Does not own what a knob does: main.js subscribes. */
 import { BUNDLES } from './world.js';
-import { DEFAULT_WORLD } from './config.js';
+import { DEFAULT_WORLD, MAP2D_URL, MAP2D } from './config.js';
 
 export const SCHEMA = [
   { section: 'World' },
@@ -130,6 +130,10 @@ export function createKnobs({ panel, toggle, startOpen }) {
   all.onclick = () => { const on = panel.classList.toggle('all'); all.textContent = on ? 'fewer knobs' : 'all knobs'; };
   if (new URLSearchParams(location.search).has('knobs')) { panel.classList.add('all'); all.textContent = 'fewer knobs'; }
   reset.classList.add('adv'); foot.append(reset, copy, all); body.append(foot);
+  if (MAP2D_URL && MAP2D[state.world]) {                  /* the same data as a flat map; a world change reloads the page, so once is enough */
+    const to2d = Object.assign(document.createElement('a'), { className: 'to2d', href: `${MAP2D_URL}#map=${MAP2D[state.world]}`, textContent: '\u2192 2D version' });
+    body.append(to2d);
+  }
   panel.append(body);
   for (const it of ITEMS) sync(it.key);
   const setOpen = open => { panel.classList.toggle('open', open); toggle.setAttribute('aria-expanded', open); };

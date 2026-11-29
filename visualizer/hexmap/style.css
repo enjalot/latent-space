@@ -22,7 +22,8 @@ button.small { padding: 3px 8px; font-size: 13px; } button.icon { width: 34px; h
 #panel-btn .burger::before { position: absolute; top: -5px; } #panel-btn .burger::after { position: absolute; top: 5px; }
 #panel-btn[aria-expanded="true"] { background: rgba(240, 194, 90, .16); border-color: rgba(240, 194, 90, .55); }
 .maptitle { font-weight: 600; font-size: 14.5px; flex: none; max-width: 24vw; overflow: hidden; text-overflow: ellipsis; }
-#top .right { display: flex; gap: 6px; margin-left: auto; flex: none; }
+#top .right { display: flex; gap: 6px; margin-left: auto; flex: none; align-items: center; }
+#home .ico { display: none; }
 .trail { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 8px; overflow: hidden; padding-left: 12px; border-left: 1px solid var(--line); }
 .trail .part { min-width: 0; display: flex; align-items: baseline; gap: 8px; overflow: hidden; }
 /* the family part gives way first but keeps a few letters, so the trail is cut in its middle */
@@ -92,8 +93,18 @@ body.panel-closed #bar { transform: translateX(-102%); visibility: hidden; trans
 
 @media (max-width: 760px), (pointer: coarse) and (max-width: 900px) {
   :root { --top: 48px; }
-  #top { gap: 8px; padding: 0 8px; } .maptitle { display: none; } #copy { display: none; } #top .tb { padding: 4px 8px; }
-  .trail { padding-left: 0; border-left: 0; } .trail .n { display: none; }
+  /* one row; the map title takes the free room at the world and families rungs, the trail once inside a region;
+     counts go first, then the family part of the trail, then the Whole map label (icon stays); 40 px touch targets */
+  #top { gap: 6px; padding: 0 6px; } #top #copy { display: none; }
+  #top .tb { padding: 0; min-width: 40px; height: 40px; display: grid; place-items: center; }
+  #panel-btn { width: 40px; height: 40px; }
+  #home .lbl { display: none; } #top #home .ico { display: block; }
+  .maptitle { flex: 1 1 auto; max-width: none; min-width: 0; font-size: 15px; }
+  .trail { padding-left: 0; border-left: 0; flex: 1 1 auto; } .trail .n { display: none; }
+  body:not(.trail-wins) #top .trail { display: none; }
+  body.trail-wins #top .maptitle { display: none; }
+  /* no room for both parts on a phone: the region alone (the family is in the options and one tap up the trail) */
+  body.trail-wins .trail .part.fam, body.trail-wins .trail .sep { display: none; }
   #bar { width: 100vw; border-right: 0; }
   #ladder-box { width: 112px; right: 6px; top: auto; bottom: 10px; transform: none; padding: 8px 6px 8px 22px; }
   #ladder-track { left: 11px; bottom: 62px; } .rung { font-size: 12px; padding: 2px; }

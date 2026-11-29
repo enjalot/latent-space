@@ -108,9 +108,12 @@ const FAR_FS = `#version 300 es
 precision highp float; precision highp int;
 uniform sampler2D uTex, uAdd, uFlag; uniform int uMode, uHasAdd, uAddFmt; uniform uint uOn; uniform float uDim, uCountLit, uAlpha; in vec2 vUv; out vec4 o;
 void main(){
-  // keep the tile's own coverage: pixels half land / half water (narrow straits between territories) must not be drawn as
-  // solid land, or they read as a light fill between territories
-  vec4 c = texture(uTex, vUv); if (c.a < .02) discard;
+  // the colour tile is uploaded premultiplied, so filtering never mixes in the black of the water; the coast is the
+  // alpha = 0.5 line, antialiased over one device pixel: the same edge at every level and every magnification, so a
+  // level change or a zoom never widens, narrows or brightens a coast (the halo that flickered)
+  vec4 c = texture(uTex, vUv);
+  float cov = clamp((c.a - .5) / max(fwidth(c.a), 1e-3) + .5, 0., 1.); if (cov <= 0.) discard;
+  c.rgb /= max(c.a, 1e-3);
   vec4 m = uHasAdd == 1 ? texelFetch(uAdd, ivec2(vUv * vec2(textureSize(uAdd, 0))), 0) : vec4(0., 0., 0., 1.);
   uint fl = uint(m.g * 255. + .5), coll = uint(m.b * 255. + .5); float lit = 1.;
   float hasCount = 1.;
@@ -136,7 +139,7 @@ void main(){
   vec3 col = c.rgb;
   if (uMode != 0 || lit < 1.) { float sel = clamp((lit - uDim) / (1. - uDim), 0., 1.), g = dot(col, vec3(.3, .59, .11)); col = mix(vec3(min(g, .8)) * uDim * 1.25, col, sel); }
   float cl = mix(1., mix(.42, 1., m.a), uCountLit * float(uHasAdd) * hasCount);
-  o = vec4(col * cl, uAlpha * smoothstep(.15, .85, c.a));
+  o = vec4(col * cl, uAlpha * cov);
 }`;
 
 function program(gl, vs, fs) {
@@ -291,8 +294,9 @@ export function createRenderer(canvas) {
   const farVao = gl.createVertexArray(); gl.bindVertexArray(farVao); gl.bindBuffer(gl.ARRAY_BUFFER, unit);
   gl.enableVertexAttribArray(farP.a('a')); gl.vertexAttribPointer(farP.a('a'), 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
   R.tileTex = (bm, nearest) => {
-    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bm);
+    // colour tiles premultiplied (linear filtering and mipmaps then keep coasts clean); data tiles exact, nearest
+    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, !nearest);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bm); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     const f = nearest ? gl.NEAREST : gl.LINEAR;
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, nearest ? gl.NEAREST : gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, f);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);

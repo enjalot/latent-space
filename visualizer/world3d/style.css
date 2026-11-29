@@ -225,3 +225,6 @@ img { -webkit-user-drag: none; }
 #knobs .exp-lit, #knobs .exp-reset { border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--dim); font: inherit; font-size: 11.5px; padding: 3px 9px; cursor: pointer; white-space: nowrap; }
 #knobs .exp-lit[aria-pressed=true] { color: #1a1206; background: var(--amber); border-color: var(--amber); }
 #knobs .exp-reset { margin-top: 8px; }
+
+#knobs .to2d { display: block; margin: 14px 0 4px; padding: 10px 0; color: var(--amber); text-decoration: none; font-size: 13px; letter-spacing: .06em; border-top: 1px solid #ffffff1f; }
+#knobs .to2d:hover { text-decoration: underline; }

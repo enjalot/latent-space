@@ -23,7 +23,7 @@ const about = n => (n >= 1e6 ? `${(n / 1e6).toPrecision(n >= 1e7 ? 3 : 2)} milli
 const canvas = $('map'), over = $('overlay'), ctx = over.getContext('2d');
 const R = createRenderer(canvas);
 let B = null, G = null, N = null, PV = null, FAR = null, O = [0, 0];      // G: the block manager (cell lookups)
-let W = innerWidth, H = innerHeight; const DPR = Math.min(devicePixelRatio || 1, 2);
+let W = innerWidth, H = innerHeight; const DPR = Math.min(devicePixelRatio || 1, 3);      // full device resolution up to 3x (it was capped at 2: blurry on 3x phones)
 const cam = { cx: 0, cy: 0, k: 1 };
 const state = { mode: 0, off: new Set(), glow: 1, previews: false, famOutline: false, guide: false, panel: true, ready: false, hover: null };
 let dirty = true, anim = null;
@@ -201,9 +201,13 @@ function frame(now, once) {
   if (A < 0) { A = 0; t = 0; }
   const farFade = Math.min(1, Math.max(0, (Lf - (maxL + 0.4)) / 0.5));     // beyond the coarsest preview: flat colours
   // far range from tiles; cells by block from hexagons of ~2 px (fetch), cross-fading in over 2.5..3.5 px
-  const cellA = Math.min(1, Math.max(0, w - 2.5)), farOn = w < 3.6 || G.missing > 0;
+  // hand over from far tiles to real cells where the deepest far level would be magnified (below ~0.9 texels per device
+  // pixel): on 2x-3x screens that is earlier than the 2.5 px hexagons of a 1x screen. Cells are exact hexagons.
+  const wHand = Math.min(2.5, SQ3 * FAR.deepTexelsPerUnit / (0.9 * DPR)), wFull = wHand * 1.4;
+  const cellA = Math.min(1, Math.max(0, (w - wHand) / (wFull - wHand))), farOn = w < wFull + 0.1 || G.missing > 0;
   FAR.needFlags = state.mode === 1;     // far-add: the holds-arrivals flag
-  let want = FAR.update(v, farOn) + G.update(v, w >= 2) + N.update(v, w);      // far tiles only while they are drawn
+  v.dpr = DPR;
+  let want = FAR.update(v, farOn) + G.update(v, w >= wHand * 0.8) + N.update(v, w);      // far tiles only while they are drawn
   if (PV && A <= maxL + 1) want += PV.update((t > 0.02 ? [A, A + 1] : [A]).filter(L => L >= 1 && L <= maxL), vis.slice().sort((a, b) => ((a.box[0] + a.box[2]) / 2 - v.cx) ** 2 + ((a.box[1] + a.box[3]) / 2 - v.cy) ** 2 - (((b.box[0] + b.box[2]) / 2 - v.cx) ** 2 + ((b.box[1] + b.box[3]) / 2 - v.cy) ** 2)));
   M.lastWant = want;
   R.begin(cam);
@@ -236,7 +240,7 @@ function frame(now, once) {
     if (t > 0.001 && A + 1 <= maxL) drawLevel(A + 1, t);
     if (farFade > 0) each({ ...base, inset: 1, thumb: 0 }, farFade);
   }
-  M.level = { Lf: +Lf.toFixed(2), A, t: +t.toFixed(2), w: +w.toFixed(1) };
+  M.level = { Lf: +Lf.toFixed(2), A, t: +t.toFixed(2), w: +w.toFixed(1), cellA: +cellA.toFixed(2) };
   // borders: cluster edges fade in once hexagons are a couple of pixels; family edges always
   const ca = Math.min(1, Math.max(0, (w - 1.2) / 2.5));
   // far: thin dark-ish region lines so the land's colour leads; families a little heavier and lighter
@@ -249,6 +253,7 @@ function frame(now, once) {
   for (const p of N.pictureDraw(R, litOf)) if (p.n) R.images(p.tex, p.data, p.n);
   drawOverlay(v, w, vis);
   hud(v, w);
+  if (M.afterFrame) M.afterFrame(R.gl, canvas);      // checks: read the drawing buffer in the same task (tools/sweep.mjs)
   const cpu = performance.now() - t0; M.cpu.push(cpu); if (M.cpu.length > 600) M.cpu.shift(); M.frames.push(dt); if (M.frames.length > 600) M.frames.shift();
   if (N.pending() || PV?.pending() || FAR.pending() || G.pending() || anim) dirty = true;
 }
@@ -344,6 +349,7 @@ function hud(v, w) {
   const cellN = c >= 0 && w >= 30 ? B.cells.count[c] : 0;      // the cell aimed at, once cells are visible
   const key = `${f?.id}|${cl?.id}|${pos.toFixed(2)}|${cellN}|${zoomedOut}`;
   M.hud = { family: f?.name, cluster: cl?.name, pos: +pos.toFixed(2) };
+  document.body.classList.toggle('trail-wins', !!cl && w >= rungW(RUNGS[2]) * 0.9);      // phones: title at world/families, trail inside a region
   if (key === hudKey) return; hudKey = key;
   $('h-fam').textContent = f ? f.name : (zoomedOut ? 'The whole map' : 'Open sea'); $('h-fam').dataset.fit = f ? `f${f.id}` : 'home';
   $('h-fam-n').textContent = f ? `${many(f.n_clusters, 'region')} · ${about(f.n)} pictures` : zoomedOut ? `${fmt(B.clusters.length)} regions · ${about(B.manifest.n_rows)} pictures` : 'no region here · click for the whole map';
@@ -630,6 +636,8 @@ M.setView = (x, y, z) => { anim = null; cam.cx = x; cam.cy = y; cam.k = 2 ** z; 
 M.setHexW = (w, x = cam.cx, y = cam.cy) => M.setView(x, y, Math.log2(w / SQ3));
 M.idle = () => !!N && !anim && !dirty && N.pending() === 0 && !(PV?.pending()) && !FAR.pending() && !G.pending() && M.lastWant === 0;
 M.totalBytes = totalBytes;
+/** texels of the far tile level in use per device pixel (1 = sharp; below 1 the tile is magnified) */
+M.farTexelsPerDevicePx = () => { const f = B?.baked?.farGeom; if (!f || FAR?.zt === undefined) return null; return (f.tile_px * 2 ** FAR.zt / f.side) / (cam.k * DPR); };
 
 (async () => {
   const h = readHash(), name = h.bundle || (MAPS.find(m => m.id === h.map) || MAPS.find(m => m.id === config.defaultMap) || MAPS[0]).bundle;
