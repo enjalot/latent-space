@@ -282,6 +282,10 @@ function drawOverlay(v, w, vis) {
       const p = alt || slideLabel(l, vx0, vy0, vx1, vy1); if (!p) continue; [x, y] = p;
     }
     if (x < -l.w || x > W + l.w || y < -40 || y > H + 40) continue;
+    if (clu) {      // never overhang the screen edge: nudge inside, but only while the box stays on its own land
+      const nx = Math.min(W - 6 - l.w / 2, Math.max(6 + l.w / 2, x));
+      if (nx !== x) { const mx = cam.cx + (nx - W / 2) / cam.k, my = cam.cy + (y - H / 2) / cam.k; if (G.clusterAt(mx, my) === l.id) x = nx; else continue; }
+    }
     nNames++;
     const fam = l.kind === 'family', lh = fam ? 19 : 16, y0 = y - (l.lines.length - 1) * lh / 2;
     if (fam) {
@@ -422,17 +426,42 @@ function sync() {
   for (const b of $('famoutline').querySelectorAll('button')) b.classList.toggle('on', (b.dataset.fo === '1') === state.famOutline);
 }
 const jumpAt = new Map();
+/** description, licence, credit and home page of a collection, from manifest.info.collections (nothing per collection here) */
+function aboutNodes(c) {
+  const m = B.info?.collections?.[c.key] || {}, out = [], line = (txt, cls) => { const p = document.createElement('div'); if (cls) p.className = cls; p.textContent = txt; out.push(p); };
+  if (m.description) line(m.description);
+  const lic = m.licence || c.licence; if (lic || m.commercial_ok === false || c.commercial_ok === false) line(`Licence: ${lic || 'see source'}${(m.commercial_ok ?? c.commercial_ok) === false ? ' · non-commercial use only' : ''}`);
+  if (m.credit) line(m.credit);
+  if (m.home) { const a = document.createElement('a'); a.href = m.home; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = m.home.replace(/^https?:\/\//, '').replace(/\/$/, ''); out.push(a); }
+  if (!out.length) line('No details for this collection.');
+  return out;
+}
+function buildCredits() {
+  const box = $('credits'); box.replaceChildren();
+  for (const c of B.collections) {
+    const p = document.createElement('p'), b = document.createElement('b'); b.textContent = c.name; p.append(b);
+    for (const n of aboutNodes(c)) { p.append(document.createElement('br'), n.tagName === 'A' ? n : document.createTextNode(n.textContent)); }
+    box.append(p);
+  }
+  const n = document.querySelector('#names-note');
+  n.textContent = B.manifest.names_note || 'Region and family names were written by a language model from sample pictures of each area.';
+}
+$('credits-btn').addEventListener('click', () => { const c = $('credits'); c.hidden = !c.hidden; $('credits-btn').textContent = c.hidden ? 'Sources and credits' : 'Hide sources'; });
 function buildControls() {
   $('title').textContent = B.manifest.title || (parseName(B.name)?.world === 'monet' ? `MONET${parseName(B.name).version === 'base' ? '' : ' plus seven collections'}` : B.manifest.name);
-  $('g-show').hidden = !B.hasArrivals;
+  $('g-show').hidden = !B.hasArrivals; buildCredits();
   const ul = $('colls'); ul.replaceChildren();
   for (const c of B.collections.filter(c => c.kind !== 'base')) {
     const li = document.createElement('li');
-    li.innerHTML = `<input type="checkbox" ${state.off.has(c.key) ? '' : 'checked'}><label><span class="dot" style="background:${c.colour}"></span><span class="nm"></span></label><span class="n">${fmt(c.n)}</span><button>Find</button>`;
+    li.innerHTML = `<input type="checkbox" ${state.off.has(c.key) ? '' : 'checked'}><label><span class="dot" style="background:${c.colour}"></span><span class="nm"></span></label><span class="n">${fmt(c.n)}</span><button class="about" title="About this collection" aria-label="About ${c.name}">i</button><button class="find">Find</button>`;
     li.querySelector('.nm').textContent = c.name; li.title = `${c.name}: ${fmt(c.n)} pictures${c.kind === 'far' ? ', on an island' : ', beside the regions they resemble'}${c.licence ? ' · licence: ' + c.licence : ''}`;
     const cb = li.querySelector('input'); cb.onchange = () => { if (cb.checked) state.off.delete(c.key); else state.off.add(c.key); changed(); book.refreshLit(); };
     li.querySelector('label').onclick = () => { cb.checked = !cb.checked; cb.onchange(); };
-    li.querySelector('button').onclick = () => {
+    li.querySelector('.about').onclick = () => {
+      const open = li.querySelector('.about-box'); if (open) { open.remove(); return; }
+      const box = document.createElement('div'); box.className = 'about-box'; box.append(...aboutNodes(c)); li.append(box);
+    };
+    li.querySelector('.find').onclick = () => {
       hideHint();
       // baked-3: the top places by share from startup.json; otherwise from full records
       const top = B.find?.[c.key], frac = new Map((top || []).map(([id, f]) => [id, f]));

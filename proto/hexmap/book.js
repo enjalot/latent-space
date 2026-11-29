@@ -12,7 +12,7 @@ export function createBook({ root, getB, describe, onStep, onClose, getLit = () 
       <button class="b-x icon" aria-label="Close">×</button></div></header>
     <div class="b-grid"></div></div>
     <div class="viewer" hidden><button class="v-x icon" aria-label="Back to the book">×</button><button class="v-prev icon nav" aria-label="Previous">‹</button>
-      <figure><img alt=""><figcaption></figcaption></figure><button class="v-next icon nav" aria-label="Next">›</button></div>`;
+      <figure><img alt=""><figcaption></figcaption><div class="info"></div></figure><button class="v-next icon nav" aria-label="Next">›</button></div>`;
   const $ = s => root.querySelector(s), grid = $('.b-grid'), viewer = $('.viewer'), sheet = $('.sheet');
   let onlyAdds = false;
   $('.b-only').onclick = () => { onlyAdds = !onlyAdds; $('.b-only').classList.toggle('on', onlyAdds); if (open) rebuild(); };
@@ -61,7 +61,7 @@ export function createBook({ root, getB, describe, onStep, onClose, getLit = () 
     try { m = await getB().members(cell); } catch (e) { grid.textContent = 'Could not load: ' + e.message; return; }
     if (g !== gen) return;
     const ord = Array.from({ length: m.n }, (_, k) => k).sort((a, b) => m.slot[a] - m.slot[b] || a - b);   // similar pictures together
-    open.all = ord.map(k => ({ ref: m.ref[k], coll: m.coll[k] }));
+    open.all = ord.map(k => ({ ref: m.ref[k], coll: m.coll[k], k }));
     // additions in this cell, by collection; are they one run in the book's order? (reported to the page)
     const by = new Map(); let first = -1, last = -1;
     open.all.forEach((it, i) => { if (!it.coll) return; by.set(it.coll, (by.get(it.coll) || 0) + 1); if (first < 0) first = i; last = i; });
@@ -99,13 +99,38 @@ export function createBook({ root, getB, describe, onStep, onClose, getLit = () 
   grid.addEventListener('scroll', () => { if (open && open.made < (open.list?.length || 0) && grid.scrollTop + grid.clientHeight > grid.scrollHeight - 900) more(); }, { passive: true });
 
   let vAt = 0, vGen = 0;
+  /** the picture's information: collection (colour mark), then its fields labelled from manifest.info.fields */
+  const info = viewer.querySelector('.info');
+  info.addEventListener('click', e => { const v = e.target.closest('.v.long'); if (v) { v.classList.toggle('full'); e.stopPropagation(); } });
+  function showInfo(it, c, g) {
+    const B = getB(), F = B.info?.fields || {}, coll = c || B.collections[0];
+    const head = document.createElement('div'); head.className = 'src';
+    head.innerHTML = `<span class="dot"></span><span class="nm"></span>`; head.querySelector('.dot').style.background = coll?.colour || '#888'; head.querySelector('.nm').textContent = coll?.name || '';
+    const nc = B.info?.collections?.[coll?.key]; if (nc && nc.commercial_ok === false) { const t = document.createElement('span'); t.className = 'nc'; t.textContent = 'non-commercial'; head.append(t); }
+    info.replaceChildren(head); info.classList.add('loading'); window.hexmap && (window.hexmap.infoShown = null);
+    if (!B.info) { info.classList.remove('loading'); return; }
+    B.fetchInfo(open.cell, it.k).then(r => {
+      if (g !== vGen) return; info.classList.remove('loading'); const dl = document.createElement('dl'), shown = [];
+      for (const [key, f] of Object.entries(F)) {
+        const v = r?.[key]; if (v === undefined || v === null || v === '') continue;
+        const dt = document.createElement('dt'); dt.textContent = f.label || key;
+        const dd = document.createElement('dd'), text = String(v) + (f.unit ? ' ' + f.unit : '');
+        if (f.link) { const a = document.createElement('a'); a.href = String(v); a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = f.link_text || shortUrl(String(v)); dd.append(a); }
+        else { const sp = document.createElement('span'); sp.className = 'v' + (text.length > 70 ? ' long' : ''); sp.textContent = text; sp.title = text.length > 70 ? 'tap for the full text' : ''; dd.append(sp); }
+        dl.append(dt, dd); shown.push(key);
+      }
+      info.append(dl); window.hexmap && (window.hexmap.infoShown = shown);
+    }).catch(() => { if (g === vGen) info.classList.remove('loading'); });
+  }
+  const shortUrl = u => { try { const x = new URL(u); return x.hostname.replace(/^www\./, '') + (x.pathname.length > 1 ? x.pathname.slice(0, 28) + (x.pathname.length > 28 ? '…' : '') : ''); } catch { return u.slice(0, 40); } };
   function openViewer(i) {
     if (!open?.list) return;
     if (viewer.hidden) { viewer.hidden = false; history.pushState({ hex: 'viewer' }, '', location.hash); depth = 2; }
     vAt = i; const g = ++vGen, it = open.list[i], img = viewer.querySelector('img'); img.removeAttribute('src');
     const c = getB().collections.find(x => x.id === it.coll);
-    viewer.querySelector('figcaption').textContent = `${(i + 1).toLocaleString('en-US')} of ${open.list.length.toLocaleString('en-US')}${c ? ' · ' + c.name : ''}`;
+    viewer.querySelector('figcaption').textContent = `${(i + 1).toLocaleString('en-US')} of ${open.list.length.toLocaleString('en-US')}`;
     getB().fetchThumb(it.ref).then(b => { if (b && g === vGen) { img.src = URL.createObjectURL(b); } });
+    showInfo(it, c, g);
     window.hexmap && (window.hexmap.viewerAt = i);
   }
   const step = d => { if (!open?.list) return; const i = Math.max(0, Math.min(open.list.length - 1, vAt + d)); if (i >= open.made) more(); openViewer(i); };

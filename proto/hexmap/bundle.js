@@ -192,6 +192,7 @@ export async function openBundle(name) {
   };
   const off = async i => (await idxPage(Math.floor(i / PAGE)))[i % PAGE];
   /** pictures of cell i: { n, ref, coll, slot } */
+  B.memberStart = async i => (await off(i)) / 8;
   B.members = async (i, signal) => {
     const a = await off(i), b = await off(i + 1);
     const buf = await getBuf(`${base}members.bin`, 'members', signal, [a, b]);
@@ -200,6 +201,17 @@ export async function openBundle(name) {
     return out;
   };
   /** one cell's record from cells.bin by range (for the book stepping into a block that is not loaded) */
+  // per-picture information (manifest.info): record of picture k of cell i = member index (members.idx[i] / 8 + k);
+  // two range requests (16 bytes of the index, then the record), only when one picture is open
+  B.info = manifest.info || null;
+  B.fetchInfo = async (cell, k, signal) => {
+    const I = B.info; if (!I) return null;
+    const at = (await B.memberStart(cell)) + k;
+    const ix = await getBuf(base + (I.index || 'baked/info/info.idx'), 'info', signal, [at * 8, at * 8 + 16]); if (!ix) return null;
+    const d = new DataView(ix), a = u64(d, 0), b = u64(d, 1); if (!(b > a)) return null;
+    const rec = await getBuf(base + (I.record || 'baked/info/info.txt'), 'info', signal, [a, b]); if (!rec) return null;
+    try { return JSON.parse(new TextDecoder().decode(rec)); } catch { return null; }
+  };
   /** a cluster's full record (baked-2: one gzip member each in clusters.rec.gzm), merged into B.byId's object once */
   B.find = B0.find || null;
   const recs = new Map(), recAt = B0.recordAt, recFile = B0.recordFile;

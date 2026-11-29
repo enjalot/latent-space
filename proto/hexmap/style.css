@@ -104,3 +104,25 @@ button.small { padding: 3px 8px; font-size: 13px; } button.icon { width: 34px; h
 .sheet.lit .card.added::after { content: ""; position: absolute; top: 4px; left: 4px; width: 9px; height: 9px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1.5px rgba(0,0,0,.6); }
 .card.added { outline: none; } .sheet.lit .card.added { outline: 2px solid var(--c); outline-offset: -2px; }
 #book header { height: auto; min-height: 64px; }
+
+/* picture information: fixed height so stepping through pictures does not move anything */
+#book .viewer .info { width: min(80vw, 70vh, 440px); height: 132px; overflow: hidden; font-size: 12.5px; color: var(--text); }
+#book .viewer .info .src { display: flex; align-items: center; gap: 7px; font-weight: 600; margin-bottom: 5px; }
+#book .viewer .info .src .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+#book .viewer .info .src .nc { font-weight: 400; font-size: 11px; color: var(--accent); border: 1px solid rgba(240,194,90,.5); border-radius: 4px; padding: 0 5px; }
+#book .viewer .info.loading dl, #book .viewer .info.loading::after { opacity: .5; }
+#book .viewer .info.loading::after { content: "…"; color: var(--dim); }
+#book .viewer .info dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; margin: 0; }
+#book .viewer .info dt { color: var(--dim); } #book .viewer .info dd { margin: 0; min-width: 0; }
+#book .viewer .info .v { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#book .viewer .info .v.long { cursor: pointer; } #book .viewer .info .v.full { white-space: normal; }
+#book .viewer .info a { color: #e8d4a0; overflow-wrap: anywhere; }
+#book .viewer figure { max-height: 100vh; }
+/* about and credits */
+#colls li { grid-template-columns: 16px minmax(0, 1fr) 66px 22px 40px; }
+#colls li .about { font-size: 12px; padding: 0; width: 20px; height: 20px; border-radius: 50%; }
+#colls li .about-box { grid-column: 1 / -1; font-size: 12px; color: var(--dim); padding: 3px 0 6px 22px; white-space: normal; }
+#colls li .about-box a { color: #e8d4a0; }
+#credits { font-size: 12px; color: var(--dim); margin-top: 6px; } #credits[hidden] { display: none; }
+#credits p { margin: 4px 0; } #credits b { color: var(--text); font-weight: 600; } #credits a { color: #e8d4a0; }
+.nc-tag { color: var(--accent); }
