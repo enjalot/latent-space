@@ -5,6 +5,7 @@
   "from_levels"  centroid levels and every row's 15 nearest finest centroids already exist (`levels_from` = a recipe map
                  or build directory with levels/<name>/centroids.npy; `levels`, `top15`, `cos1`, `parents`,
                  `parent_keys` as the recipe's `init` takes them): init, top, chain, rows (no search), rooms.
+  "existing"     a finished recipe map directory (`map_dir`: top, chain and rows done): linked/copied, then scaled.
 `top` = "umap" (the recipe's UMAP of the coarsest level) or a (k, 2) .npy of positions made elsewhere.
 
 The result is a recipe map directory `<work>/map/` in 2D. After placement one scale factor is applied (world, top,
@@ -112,6 +113,16 @@ def build_map(cfg):
     if not native_2d(cfg):
         raise RuntimeError(f"{r['basemap']}: this recipe checkout has no --dim 2; use one that has (latent-basemap-2d)")
     base = cfg.base(); vec = vector_args(cfg, base); dev = cfg.map['device']; t0 = time.monotonic(); dim = str(int(r['dim']))
+    if not (m / 'layer.f32.npy').exists() and r['mode'] == 'existing':
+        # a finished recipe map (top, chain, rows done): link what is not rewritten, copy what the scale rewrites
+        import shutil
+        src = Path(r['map_dir']); m.mkdir(parents=True, exist_ok=True)
+        for f in ('levels', 'top15.i32.npy', 'cos1.f32.npy', 'parents.npz', 'center.npy', 'center.json'):
+            if (src / f).exists() and not (m / f).exists():
+                os.symlink((src / f).resolve(), m / f)
+        for f in ('recipe.json', 'top.npy', 'world.npz', 'layer.f32.npy'):
+            shutil.copyfile(src / f, m / f)
+        scale_map(cfg, m)
     if not (m / 'layer.f32.npy').exists():
         if r['mode'] == 'from_levels':
             args = ['init', '--map', m, '--from', r['levels_from'], '--dim', dim]
@@ -137,18 +148,29 @@ def build_map(cfg):
         with gpu(cfg, 'rows') if searching else nullcontext():
             run_recipe(cfg, 'chain', '--map', m, '--device', dev if searching else 'cpu')
             run_recipe(cfg, 'rows', '--map', m, '--vectors', *vec, '--device', dev if searching else 'cpu', '--threads', cfg.threads)
-        Wf = np.load(m / 'world.npz')['W']; mass = finest_mass(m, len(Wf)); s, k = room_scale(cfg, Wf, mass)
-        if r.get('scale'):                                      # a fixed factor (to rebuild an earlier map exactly)
-            log(f"scale: measured {s!r}, using the configured {r['scale']!r}"); s = float(r['scale'])
-        _scale_files(m, s)
-        (m / 'scale.json').write_text(json.dumps(dict(scale=s, rooms=k, room_radius=r['room_radius'], target_room_size=r['target_room_size'],
-                                                      rule='one factor after placement: median room radius = room_radius'), indent=1))
+        scale_map(cfg, m)
     with gpu(cfg, 'rooms'):
         if not (m / 'rooms.npz').exists():
             run_recipe(cfg, 'rooms', '--map', m, '--flat', '--device', dev, '--target-room-size', r['target_room_size'])
     rec = dict(mode=r['mode'], recipe=json.loads((m / 'recipe.json').read_text()), scale=json.loads((m / 'scale.json').read_text()),
                seconds=round(time.monotonic() - t0, 1))
     rec_p.write_text(json.dumps(rec, indent=1)); return rec
+
+
+def scale_map(cfg, m):
+    """`[recipe] scale`: "auto" (default) = the factor that makes the median radius of the recipe's flat rooms
+    (`target_room_size` rows each) equal `room_radius`; 0.2306 is the median room radius of the 3D 19.3M map the
+    recipe's frozen update settings were tuned on, so with it the settings' distances (island margin, clearance,
+    spacing) mean the same number of room radii on this map. A number = use that factor (to rebuild an earlier map
+    exactly); the measured factor is logged either way. Positions are multiplied in place (rows in float32)."""
+    r = cfg.sec('recipe'); Wf = np.load(m / 'world.npz')['W']; mass = finest_mass(m, len(Wf)); s, k = room_scale(cfg, Wf, mass); measured = s
+    if str(r.get('scale', 'auto')) != 'auto':
+        log(f"scale: measured {s!r}, using the configured {r['scale']!r}"); s = float(r['scale'])
+    else:
+        log(f'scale: {s!r} (median room radius rule)')
+    _scale_files(m, s)
+    (m / 'scale.json').write_text(json.dumps(dict(scale=s, measured=measured, rooms=k, room_radius=r['room_radius'], target_room_size=r['target_room_size'],
+                                                  rule='median radius of the flat rooms = room_radius (or the configured factor)'), indent=1))
 
 
 def _scale_files(m, s):

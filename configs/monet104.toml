@@ -18,7 +18,11 @@ basemap = "/home/enjalot/code/latent-basemap-2d"
 # the interpreter the current 104M bundles were placed with (numpy 2.4.4 / OpenBLAS 0.3.31): placement sums are
 # bit-reproducible only with the same BLAS kernels, and the rebuild is compared with those bundles
 python = "/data2/latent-basemap-research/ruler-20261109/env/oct/bin/python"
-mode = "from_levels"
+# "existing": the recipe's own 104M 2D map (init + top + chain + rows from the build's levels, no search), made and
+# checked byte for byte against the campaign by the recipe's acceptance run; mode = "from_levels" with the keys below
+# recomputes the same map (rows: ~44 min on 20 processes)
+mode = "existing"
+map_dir = "/data2/hunt-lab/hexmap/recipe2d-check/map104-2d"
 levels_from = "/data2/latent-basemap-research/ruler-20261109/n/monet-104m"
 levels = "15,18,20"
 top15 = "/data2/latent-basemap-research/ruler-20261109/n/monet-104m/top15-20.i32.npy"
@@ -29,6 +33,7 @@ parent_keys = "par18_15,par20_18"
 top = "/data2/hunt-lab/hexmap/world104/work/base/w15_raw.npy"
 target_room_size = 10000
 room_radius = 0.2306
+scale = "auto"            # median room radius rule (docs/hexmap-build.md); the campaign used 9.802085798362638
 
 [layout]
 clusters = 1790            # the 3D 104M world's count

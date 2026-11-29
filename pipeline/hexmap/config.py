@@ -15,7 +15,7 @@ from typing import Any
 DEFAULTS: dict[str, Any] = {
     'map': {'threads': 12, 'device': 'cpu', 'url_root': '', 'title': '', 'seed': 0},
     'recipe': {'mode': 'build', 'dim': 2, 'rows_per_cell': 64, 'top': 'umap', 'center': False, 'python': '',
-               'room_radius': 0.2306, 'target_room_size': 10000, 'settings': ''},
+               'room_radius': 0.2306, 'target_room_size': 10000, 'settings': '', 'scale': 'auto'},
     'layout': {'cells_per_cluster': 110, 'clusters': 0, 'families': 0, 'scale_ladder': [0.35, 0.5, 0.7, 1.0, 1.4, 2.0, 2.8],
                'ladder_clusters': 150, 'expand': 1.3, 'members_shard_mib': 128},
     'thumbs': {'px': 128, 'shard_mib': 64, 'shard_rows': 10000},
@@ -41,7 +41,7 @@ def _expand(v):
 PATH_KEYS = {'out', 'work', 'basemap', 'python', 'path', 'file', 'files', 'blob', 'offsets', 'rec', 'off', 'keys', 'rows', 'index',
              'source', 'model', 'shard', 'local', 'lengths', 'top15', 'cos1', 'top_positions', 'parents', 'carry_from',
              'ledger', 'settings', 'cache', 'adapter', 'fonts_dir', 'digests', 'release', 'root', 'levels_from', 'base_queries',
-             'compare_to', 'carry_from_update', 'top', 'stores_dir', 'source'}
+             'compare_to', 'carry_from_update', 'top', 'stores_dir', 'source', 'map_dir'}
 
 
 def _paths(v, base: Path, key=''):

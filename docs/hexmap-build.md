@@ -16,8 +16,11 @@ python -m venv env && env/bin/pip install -e latent-space/pipeline
 ```
 
 Dependencies are declared in `pipeline/pyproject.toml`: numpy, scipy, scikit-learn, threadpoolctl, pillow,
-contourpy, pandas, pyarrow, torch, umap-learn (<0.7: pin it for repeatable maps), faiss-cpu >= 1.16 (it ships
-`faiss.contrib.e_means`, which the recipe's `levels` step needs). The label fonts (DejaVu) are bundled.
+contourpy, pandas, pyarrow, torch, umap-learn 0.5.12, pynndescent 0.6.0 and numba 0.65.1 (the recipe's pins and the numba of the environment it was checked in: a seeded UMAP top
+repeats only with the same versions; with other versions give saved positions as `top`), faiss-cpu >= 1.16.
+**faiss-cpu 1.16.0 from PyPI ships `faiss.contrib.e_means`**: tested 2026-11-29 in a clean `uv venv` (faiss-cpu,
+numpy, torch CPU, scipy, scikit-learn only), where the recipe's `levels` step fitted 64 and 512 centroids, and in the
+British Library build (2,048 + 16,384 centroids over 1.08M rows). The label fonts (DejaVu) are bundled.
 
 ## One config file
 
