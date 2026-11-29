@@ -20,25 +20,19 @@
       ]
     },
     {
-      "title": "2D map (2026-11-28)",
-      "note": "The same recipe laid out on a plane instead of in 3D: pan and zoom, pictures refine as you go in, click a square to see what it holds.",
+      "title": "2D hexagon map (2026-11-29)",
+      "note": "The same recipe laid out on a plane: territories of hexagons on water, flat colours far out, names in between, one picture per hexagon near in, and a book of every picture in a cell.",
       "items": [
         {
-          "name": "Hexagon map, MONET 103.6M plus 4.2M added",
-          "desc": "The full corpus as 1.05M hexagon cells in 1,790 territories, with nine collections added afterwards (British Library, Places365, Quick, Draw! and six more). Geometry and names are precomputed; first view is about 1 MB.",
-          "url": "hexmap/#bundle=monet104-leaf-surgery",
-          "status": "ready"
-        },
-        {
-          "name": "Hexagon map, three layouts",
-          "desc": "The same 20.3M images as territories of hexagons on water: flat colours far out, previews, then one picture per hexagon, then the book. Switch between cells at true map positions, even cells, and one cell per small group.",
+          "name": "MONET 103.6M, with a switch to plus 8 collections",
+          "desc": "1.05M hexagon cells in 1,790 regions. The switch adds 2.4M pictures from eight other collections in place, without moving anything that was there.",
           "url": "hexmap/",
           "status": "ready"
         },
         {
-          "name": "MONET 19.3M plus seven collections added later",
-          "desc": "20.3M images, 2,014 regions. Switch between the original map and the map after the additions, light up what arrived, jump to each collection. Near neighbours are kept as well as in 3D (87.1 against 87.8 at 400); far ones less well (61.1 against 70.9 at 2,000).",
-          "url": "map2d/",
+          "name": "British Library 1.08M",
+          "desc": "16,384 cells in 149 regions, built from the vectors by the generic pipeline alone.",
+          "url": "hexmap/#map=bl1m",
           "status": "ready"
         }
       ]
