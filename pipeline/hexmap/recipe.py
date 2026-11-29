@@ -88,6 +88,7 @@ def room_scale(cfg, Wf, mass):
     from basemap.recipe.rooms import cut_rooms_kmeans, room_stats
     r = cfg.sec('recipe'); k = max(4, int(round(int(mass.sum()) / int(r['target_room_size']))))
     lab, _ = cut_rooms_kmeans(pad3(Wf), mass, k, seed=0); _, _, rrad = room_stats(pad3(Wf), mass, lab, k)
+    np.save(cfg.work / 'room-labels.i32.npy', lab.astype(np.int32))    # reused by `rooms --labels` (k-means is scale-free)
     return float(float(r['room_radius']) / np.median(rrad)), k
 
 
@@ -151,7 +152,8 @@ def build_map(cfg):
         scale_map(cfg, m)
     with gpu(cfg, 'rooms'):
         if not (m / 'rooms.npz').exists():
-            run_recipe(cfg, 'rooms', '--map', m, '--flat', '--device', dev, '--target-room-size', r['target_room_size'])
+            lab = cfg.work / 'room-labels.i32.npy'               # the cut the scale was measured on: no second k-means
+            run_recipe(cfg, 'rooms', '--map', m, '--flat', '--device', dev, '--target-room-size', r['target_room_size'], *(['--labels', lab] if lab.exists() else []))
     rec = dict(mode=r['mode'], recipe=json.loads((m / 'recipe.json').read_text()), scale=json.loads((m / 'scale.json').read_text()),
                seconds=round(time.monotonic() - t0, 1))
     rec_p.write_text(json.dumps(rec, indent=1)); return rec
