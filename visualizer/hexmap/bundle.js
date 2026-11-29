@@ -85,7 +85,7 @@ export async function openBundle(name) {
   B0.recordAt = null; B0.recordFile = null; B0.find = null;
   const base = `${DATA_ROOT}${name}/`;
   const manifest = await getJSON(base + 'manifest.json', 'manifest');
-  if (manifest.format !== 'hexmap-1') throw new Error(`${name}: format ${manifest.format}, not hexmap-1`);
+  if (!['hexmap-2', 'hexmap-1'].includes(manifest.format)) throw new Error(`${name}: format ${manifest.format}, not hexmap-2`);
   const bd = manifest.bounds; if (bd && !Array.isArray(bd)) manifest.bounds = [bd.xmin, bd.ymin, bd.xmax, bd.ymax];   // the pipeline writes an object
   const bk = manifest.baked;
   let C, clusters, families, fits = null, labels = null, blocks = null, locate = null;
@@ -241,7 +241,9 @@ export async function openBundle(name) {
     const p = B.refPlace(ref); if (!p) return null;
     const o = await getBuf(p.offsets, 'thumbs', signal, [p.row * 8, p.row * 8 + 16]);
     const d = new DataView(o), a = u64(d, 0), b = u64(d, 1); if (!(b > a)) return null;
-    return new Blob([await getBuf(p.blob, 'thumbs', signal, [a, b])], { type: 'image/webp' });
+    const img = await getBuf(p.blob, 'thumbs', signal, [a, b]); if (!img) return null;
+    (stats.thumbLog ??= []).push([ref, img.byteLength]); if (stats.thumbLog.length > 400) stats.thumbLog.shift();
+    return new Blob([img], { type: 'image/webp' });
   };
   return B;
 }

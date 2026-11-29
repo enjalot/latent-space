@@ -5,11 +5,12 @@ export default {
   /** folder holding one sub-folder per bundle (URL, ending in '/') */
   dataRoot: '/hunt-lab/data/hexmap/',
   /** bundle opened when the URL hash names none */
-  defaultBundle: 'monet104-leaf-surgery',
-  /** the two-way map toggle: bundles sharing one frame (same view kept when switching); [] hides the toggle */
+  defaultBundle: 'monet104-plus8',
+  /** the two-way map toggle: bundles sharing one frame (same view kept when switching); [] hides the toggle.
+   *  A label may be omitted: it is then taken from the bundles' manifest titles. */
   toggle: [
-    { bundle: 'monet104-leaf-base', label: 'MONET 103.6M' },
-    { bundle: 'monet104-leaf-surgery', label: 'plus 9 collections' },
+    { bundle: 'monet104-base' },
+    { bundle: 'monet104-plus8' },
   ],
   /** [from, to] prefixes applied to every URL a manifest names (thumbnail stores, info files); first match wins */
   rewrite: [],

@@ -3,7 +3,7 @@
  *  the baked label table. Where data lives and which maps to offer: config.js.
  *  Hash: #bundle=<name>&x=&y=&z=<log2 px per map unit>&show=<0|1|2>&off=<keys>&glow=<0|1|2>&pv=1&fo=1
  *  window.hexmap exposes state for scripted checks (tools/shots.mjs, test/smoke.mjs). */
-import { openBundle, stats, totalBytes, SQ3 } from './bundle.js';
+import { openBundle, stats, totalBytes, SQ3, DATA_ROOT } from './bundle.js';
 import config from './config.js';
 import { createRenderer } from './gl.js';
 import { createBlocks } from './blocks.js';
@@ -419,7 +419,7 @@ function sync() {
 const jumpAt = new Map();
 /** description, licence, credit and home page of a collection, from manifest.info.collections (nothing per collection here) */
 function aboutNodes(c) {
-  const m = B.info?.collections?.[c.key] || {}, out = [], line = (txt, cls) => { const p = document.createElement('div'); if (cls) p.className = cls; p.textContent = txt; out.push(p); };
+  const m = { ...(B.info?.collections?.[c.key] || {}), ...Object.fromEntries(['description', 'home', 'licence', 'credit'].filter(k => c[k]).map(k => [k, c[k]])) }, out = [], line = (txt, cls) => { const p = document.createElement('div'); if (cls) p.className = cls; p.textContent = txt; out.push(p); };
   if (m.description) line(m.description);
   const lic = m.licence || c.licence; if (lic) line(`Licence: ${lic}${c.commercial_ok === false ? ' · non-commercial use only' : ''}`);
   if (m.credit) line(m.credit);
@@ -435,7 +435,7 @@ function buildCredits() {
     box.append(p);
   }
   const n = document.querySelector('#names-note');
-  n.textContent = 'Region and family names were written by a language model from sample pictures of each area; areas from the non-commercial collections are named from their own labels.';
+  n.textContent = B.manifest.names_note || ''; n.hidden = !n.textContent;      // how this bundle's names were made
 }
 $('credits-btn').addEventListener('click', () => { const c = $('credits'); c.hidden = !c.hidden; $('credits-btn').textContent = c.hidden ? 'Sources and credits' : 'Hide sources'; });
 function buildControls() {
@@ -468,14 +468,29 @@ function buildControls() {
   sync();
 }
 /** the map toggle: the two bundles named in config.toggle, when the current bundle is one of them */
-function buildSwitches() {
-  const g = $('g-version'), seg = $('version'), pair = config.toggle || [];
+const titles = new Map();
+const titleOf = name => {
+  if (!titles.has(name)) titles.set(name, fetch(`${DATA_ROOT}${name}/manifest.json`).then(r => (r.ok ? r.json() : {})).then(j => j.title || name).catch(() => name));
+  return titles.get(name);
+};
+/** the map toggle: the two bundles named in config.toggle, when the current bundle is one of them. A missing label is
+ *  the bundle's manifest title, shortened to what it adds when it extends the other side's title. */
+async function buildSwitches() {
+  const g = $('g-version'), seg = $('version'), pair = config.toggle || [], nb = B;
   seg.replaceChildren(); g.hidden = !pair.some(t => t.bundle === B.name) || pair.length < 2;
-  if (!g.hidden) for (const t of pair) {
-    const b = document.createElement('button'); b.textContent = t.label || t.bundle; b.classList.toggle('on', t.bundle === B.name);
+  if (g.hidden) { M.switchesReady = true; return; }
+  const T = await Promise.all(pair.map(t => (t.label ? t.label : titleOf(t.bundle))));
+  if (B !== nb) return;
+  const labels = pair.map((t, i) => {
+    if (t.label) return t.label;
+    const other = pair.length === 2 && !pair[1 - i].label ? T[1 - i] : null;
+    return other && T[i].startsWith(other) && T[i].length > other.length ? T[i].slice(other.length).trim() : T[i];
+  });
+  pair.forEach((t, i) => {
+    const b = document.createElement('button'); b.textContent = labels[i]; b.classList.toggle('on', t.bundle === B.name);
     b.onclick = () => { if (t.bundle !== B.name) return switchTo(t.bundle).catch(e => { console.error('switch', e); toast('Could not open that map: ' + e.message); }); };
     seg.append(b);
-  }
+  });
   M.switchesReady = true;
 }
 
@@ -507,7 +522,7 @@ async function load(name) {
   G.onEvict = blk => { N.removeBlock(blk); PV?.removeBlock(blk); };
   if (state.previews) startPreviews();
   buildFamHulls();
-  buildControls(); M.switchesReady = false; buildSwitches(); buildLadder(); hudKey = ''; dirty = true;
+  buildControls(); M.switchesReady = false; buildSwitches().catch(e => console.error('switches', e)); buildLadder(); hudKey = ''; dirty = true;
 }
 let labelsBy = {}, famHulls = null;
 /** family outlines from the baked locate index: each 8x8-hexagon square gets its family, the grid is closed (dilate,

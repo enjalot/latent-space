@@ -7,8 +7,8 @@ export default {
   dataRoot: `${ASSETS}/${RELEASE}/hexmap/`,
   defaultBundle: 'my-map-after',
   toggle: [
-    { bundle: 'my-map-base', label: 'Original' },
-    { bundle: 'my-map-after', label: 'After the additions' },
+    { bundle: 'my-map-base' },                     // labels from the manifests' titles
+    { bundle: 'my-map-after', label: 'After the additions' },   // or given here
   ],
   // manifests built on the workstation name stores by its LAN paths; map them onto the object store
   rewrite: [
