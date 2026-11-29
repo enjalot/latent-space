@@ -77,15 +77,60 @@ def verify(groups, data_root: Path, release: str, n_per_group=3):
     print(f'{done - bad}/{done} passed'); return bad == 0
 
 
+def md5(p):
+    h = hashlib.md5()
+    with open(p, 'rb') as f:
+        for c in iter(lambda: f.read(1 << 22), b''):
+            h.update(c)
+    return h.hexdigest()
+
+
+def release(groups, release, source, publish, workers):
+    """A new release from an older one: an object whose bytes are unchanged (same size and MD5 as the source release's
+    ETag; every object here is below the multipart threshold, so ETag = MD5) is copied inside the bucket (CopyObject,
+    metadata copied: content type and Cache-Control stay); the rest is uploaded. Never overwrites."""
+    from concurrent.futures import ThreadPoolExecutor
+    s3, bucket = R.client(); items = [i for g in groups.values() for i in g]
+    have = R.existing(s3, bucket, f'hunt/{release}/')
+    src = {}
+    for page in s3.get_paginator('list_objects_v2').paginate(Bucket=bucket, Prefix=f'hunt/{source}/'):
+        for o in page.get('Contents', []):
+            src[o['Key'][len(f'hunt/{source}/'):]] = (o['Size'], o['ETag'].strip('"'))
+    todo = [i for i in items if i[0] not in have]; copy, up = [], []
+    with ThreadPoolExecutor(16) as ex:
+        sums = list(ex.map(lambda i: md5(i[1]) if src.get(i[0][len(f'hunt/{release}/'):], (None,))[0] == i[2] else None, todo))
+    for i, m in zip(todo, sums):
+        (copy if m and src[i[0][len(f'hunt/{release}/'):]][1] == m else up).append(i)
+    print(f'{len(items) - len(todo):,} already there; {len(copy):,} to copy from hunt/{source}/ ({sum(i[2] for i in copy) / R.GB:.2f} GB), '
+          f'{len(up):,} to upload ({sum(i[2] for i in up) / R.GB:.2f} GB)')
+    if not publish:
+        print('dry run; add --publish'); return
+    done = [0]
+    def cp(i):
+        k = i[0]; s3.copy_object(Bucket=bucket, Key=k, CopySource={'Bucket': bucket, 'Key': f'hunt/{source}/' + k[len(f'hunt/{release}/'):]}, MetadataDirective='COPY')
+        done[0] += 1
+        if done[0] % 2000 == 0:
+            print(f'  copied {done[0]:,}/{len(copy):,}', flush=True)
+    t = time.monotonic()
+    with ThreadPoolExecutor(workers) as ex:
+        list(ex.map(cp, copy))
+    print(f'copied {len(copy):,} objects in {time.monotonic() - t:.0f} s', flush=True)
+    R.upload({'changed': up}, release, True, workers)
+    for k, _, _ in random.Random(2).sample(copy, min(5, len(copy))):          # copies keep their headers
+        h = s3.head_object(Bucket=bucket, Key=k); print('copied object', k.split('/', 3)[-1], h['ContentType'], h.get('CacheControl'))
+
+
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('cmd', choices=['plan', 'upload', 'verify']); ap.add_argument('bundles', nargs='+')
+    ap.add_argument('cmd', choices=['plan', 'upload', 'verify', 'release']); ap.add_argument('bundles', nargs='+')
     ap.add_argument('--data-root', required=True); ap.add_argument('--release', required=True); ap.add_argument('--publish', action='store_true')
-    ap.add_argument('--workers', type=int, default=16)
+    ap.add_argument('--workers', type=int, default=16); ap.add_argument('--from-release', help='release to copy unchanged objects from (release command)')
     a = ap.parse_args(); G = inventory(Path(a.data_root), a.release, a.bundles)
     if a.cmd == 'plan':
         R.plan(G)
     elif a.cmd == 'upload':
         R.plan(G); print(); t = time.monotonic(); R.upload(G, a.release, a.publish, a.workers); print(f'{time.monotonic() - t:.0f} s')
+    elif a.cmd == 'release':
+        R.plan(G); print(); release(G, a.release, a.from_release, a.publish, a.workers)
     else:
         sys.exit(0 if verify(G, Path(a.data_root), a.release) else 1)
