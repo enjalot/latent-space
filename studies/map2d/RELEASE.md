@@ -184,7 +184,7 @@ was:
   6. five sidecar builders in `visualizer/world3d/` (`build_aux`, `build_faces`, `build_shapes`, `build_map`, `build_hull`), whose default bundle lists are BL names
 - **Naming:** `pipeline/naming` (sample → caption → name) needs a vision model API key (`OPENROUTER_KEY`, `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`, from the environment or `~/code/.env`). Its `DATASETS` dict knows only `bl`, `monet`, `monet104`.
 - **Formats:** there is no format document; they live in docstrings (`interior.py:5-11`, `monet_world.py:12-21`) and in READMEs written into each bundle on gsv.
-- **Data roots:** the page hard-codes them (`visualizer/world3d/world.js:9,10,25`; `config.js` exists only on `master` from the deploy branch). Thumbnail URLs are built for two layouts only (BL subsets or MONET shards, `world.js:142`).
+- **Data roots:** the page hard-codes them (`visualizer/world3d/world.js:9,10,25`; `config.js` exists only on `main` from the deploy branch). Thumbnail URLs are built for two layouts only (BL subsets or MONET shards, `world.js:142`).
 - **How far a stranger would get:** they could run the recipe and get 3D positions, then would have to write the equivalent of `pipeline/generic` for nine scripts with no spec to write against. The 3D sizing rules (rooms, interiors, shells) are richer than the 2D leaf layout, so that is several days of work, not an afternoon.
 
 ## 2. What is new, for open-sourcing
@@ -227,7 +227,7 @@ browser fetches exceeds 256 MiB, and `python -m hexmap verify` checks it.
   dependencies are installed from PyPI and are not shipped.
 - **Fonts:** none shipped. `bake.py` measures labels with the system DejaVu fonts (Bitstream Vera licence; not
   redistributed). The page draws with `system-ui` and Georgia.
-- **This repository:** `master` has `LICENSE` (MIT, "Copyright (c) 2026 Ian Johnson"). `latent-basemap` says "no licence
+- **This repository:** `main` has `LICENSE` (MIT, "Copyright (c) 2026 Ian Johnson"). `latent-basemap` says "no licence
   has been chosen yet" (its README). A stranger needs both, so the recipe's licence is a decision before the 2D path can
   be called open source.
 
@@ -235,7 +235,7 @@ browser fetches exceeds 256 MiB, and `python -m hexmap verify` checks it.
 
 - **Keys:** none in these folders. `rename104.py` calls `pipeline/naming/llm.py`, which reads `OPENROUTER_KEY` (and the
   OpenAI and Anthropic keys) from the environment or `~/code/.env`. That file is outside the repository, and `.env` is
-  in `master`'s `.gitignore`. The naming ledger (`/data2/hunt-lab/hexmap/work/naming104/ledger.jsonl`) is not in git;
+  in `main`'s `.gitignore`. The naming ledger (`/data2/hunt-lab/hexmap/work/naming104/ledger.jsonl`) is not in git;
   it records costs, not keys.
 - **Home paths:**
   - `w104.py` (`BASEMAP = /home/enjalot/code/latent-basemap`)
