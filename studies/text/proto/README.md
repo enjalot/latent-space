@@ -39,7 +39,7 @@ The console is clean in every scripted flight (0 errors, 0 warnings, 0 failed re
 **Stage 2 (text).**
 
 - *All in-world text goes through one file*, `textlayer.js` (`addSign`, `addIcon`, `addBand`, `addFaceName`,
-  `addCellTitle`, `show`, `update`), implemented on the render track's library (`visualizer/text/textlib`, IBM Plex
+  `addCellTitle`, `show`, `update`), implemented on the render track's library (`experiments/text3d/textlib`, IBM Plex
   Sans Condensed semibold atlas): one draw for all glyphs, one for plates.
 - *Outside a cluster*, three distance levels (`labels.js`), measured in cluster radii:
   far = **region labels only** (the 139 / 143 containers, capitals, drawn over everything);

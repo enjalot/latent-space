@@ -22,3 +22,7 @@ Thumbs.db
 *.log
 *.pyc
 *.egg-info/
+# data links made by experiments/text-lab/render/link-data.sh (setup step, not in git)
+experiments/text-lab/render/atlas
+experiments/text-lab/render/data
+experiments/text-lab/render/fonts

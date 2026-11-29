@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Deploy the text-worlds prototype to its OWN folder on the LAN server: http://gsv.local:8800/hunt-lab/text-proto/
 # Writes only ~/.agent/hunt-lab/text-proto/. Never the live picture prototype (cluster-proto).
-# No build step. Linked folders (the 3D viewer's shared modules and ship model, from ../world3d) are copied in, so the deployed page is a self-contained snapshot.
+# No build step. Linked folders (the 3D viewer's shared modules and ship model, from visualizer/world3d) are copied in, so the deployed page is a self-contained snapshot.
 set -euo pipefail
 cd "$(dirname "$0")"
 OUT=~/.agent/hunt-lab/text-proto

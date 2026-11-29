@@ -1,1 +1,1 @@
-../../../visualizer/text/texttiles.js
+../../text3d/texttiles.js

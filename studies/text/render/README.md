@@ -34,7 +34,7 @@ here, whether three-text's Slug path runs under the classic `WebGLRenderer`, the
 
 **Recommended stack.** Pre-baked `mtsdf` atlas per typeface (msdf-atlas-gen, 40 px per em, range 8, PNG, no mipmaps, no
 block compression) + one instanced draw for all strings + a hand-written shader with msdfgen's edge rule and four taps a
-pixel + levels of detail in the vertex shader. That is `visualizer/text/textlib/`. Slug is the upgrade for the few
+pixel + levels of detail in the vertex shader. That is `experiments/text3d/textlib/`. Slug is the upgrade for the few
 signs you fly right up to, once a three.js port is past alpha; troika's run-time fields are the practical way to cover
 the 0.3% of titles in scripts the atlas lacks.
 

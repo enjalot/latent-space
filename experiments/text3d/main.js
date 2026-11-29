@@ -542,7 +542,7 @@ setInterval(() => {
 }, 150);
 requestAnimationFrame(() => requestAnimationFrame(() => { mark('first frame'); progress.set(0.55, 'clusters'); net.top = bytesNow(); net.topData = net.data; net.marks.top = net.topData; $('loading').classList.add('gone'); }));
 
-// ---- handles for scripted flights / measurements (visualizer/world3d/shots.mjs) ---------------------------------------------
+// ---- handles for scripted flights / measurements (visualizer/world3d/tools/shots.mjs) ---------------------------------------------
 window.proto = {
   stage, state, knobs, get world() { return world; }, net, fly, sheet, card, source, get top() { return top; }, approachCluster, get transition() { return transition; }, get cell() { return cell; }, get fps() { return fps; }, get hover() { return hover; },
 

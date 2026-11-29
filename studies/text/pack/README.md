@@ -9,7 +9,7 @@
 | | |
 | --- | --- |
 | builder | `pipeline/textpack/build.py` (+ `bundle.py`: worlds-track bundle -> cells; `common.py`: readers, title shortening, encoders) |
-| loader | `visualizer/text/texttiles.js`, no dependencies: `open`, `container`, `previews`, `titles`, `record`, `locate`, with a cache and request / byte counters |
+| loader | `experiments/text3d/texttiles.js`, no dependencies: `open`, `container`, `previews`, `titles`, `record`, `locate`, with a cache and request / byte counters |
 | built worlds | `tiles/world-openalex-v1` (18,273,675 works, 243,667 cells, 36 s to build), `tiles/world-wikipedia-v1` (4,000,000 passages, 53,414 cells, 13 s), the passage store for all 41,969,857 Wikipedia passages (`tiles/wikipedia-passages`, 8.76 GB), and two comparison cuts (`openalex-interim`, `wikipedia-standin`) |
 | measurements | `measure_openalex.py`, `measure_wikipedia.py`, `pictures.py`, `bench_export.py` + `experiments/text-lab/pack/bench.js` (headless Chromium), `totals.py` |
 | page | `experiments/text-lab/pack/{index.html,page.js,report.js,page.css}`, deployed by `deploy.sh` to `~/.agent/hunt-lab/text-lab/pack/` |
