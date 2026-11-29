@@ -15,7 +15,7 @@ import { createShip } from './ship.js';
 
 const $ = id => document.getElementById(id);
 const fmt = n => Number(n).toLocaleString('en-US');
-const WORLD = new URLSearchParams(location.hash.slice(1)).get('world') || 'world-v2-cleiden65k';
+const WORLD = new URLSearchParams(location.hash.slice(1)).get('world') || 'world-v3-voronoi';
 const ss = (a, b, x) => { const v = Math.min(1, Math.max(0, (x - a) / (b - a))); return v * v * (3 - 2 * v); };
 const get = (path, kind = 'arrayBuffer') => fetch(AUX_ROOT + path).then(r => { if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`); return r[kind](); });
 const tex = url => new THREE.TextureLoader().loadAsync(url).then(t => { t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; return t; });

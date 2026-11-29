@@ -1,6 +1,6 @@
-/** How a cluster gets its shape, shown on several clusters side by side (British Library, Leiden over 65,536 centroids).
+/** How a cluster gets its shape, shown on several clusters side by side (British Library, map-aligned Voronoi cut).
  *  Every image has two places: where it sits in the original map, and where it sits in its cluster's own interior
- *  (the refined per-cluster layout the prototype flies through). The sequence:
+ *  (the 200-epoch seeded UMAP per-cluster layout the prototype flies through on British Library). The sequence:
  *    0 on the map   1 each image moves to its interior place   2 the interior grid: one cube per occupied cell (a leaf)
  *    3 the shrink wrap: the surface of the cluster's closed shape, a whole number of cubes off them   4 sized so volume follows the image count
  *  Data: the bundle's clusters/<id>.{json,bin} (interior places, leaves), proto-aux/members (map places, build_members.py),
@@ -13,17 +13,17 @@ import { hullOf, growShape, wrapSurface, DIRS } from './membrane.js';
 const $ = id => document.getElementById(id);
 const fmt = n => Number(n).toLocaleString('en-US');
 const q = new URLSearchParams(location.hash.slice(1));
-const WORLD = q.get('world') || 'world-v2-cleiden65k';
+const WORLD = q.get('world') || 'world-v3-voronoi';
 const CONTEXT = 90000;                 // points of the whole map drawn behind each cluster at the start (a uniform sample)
 const SPAN = 1.2;                      // at the start, 90% of a cluster's images sit within this radius (the interior cube is 1)
 const ss = (a, b, x) => { const v = Math.min(1, Math.max(0, (x - a) / (b - a))); return v * v * (3 - 2 * v); };
 const bin = async url => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`); return r.arrayBuffer(); };
 
 const STAGES = [
-  { name: 'on the map', say: 'Each panel is zoomed to one cluster in the original map. Bright marks are its images, grey is everything else nearby. Most clusters are a tight knot with a long tail.' },
-  { name: 'into its own space', say: 'Every image moves from its place on the map to its place inside the cluster. The inside starts from the map positions and is then re-laid out using only this cluster’s images, so the knot opens up.' },
-  { name: 'cells', say: 'The inside is cut into a grid sized so a cell holds about 74 images. Each cell that holds images becomes a cube, bigger and paler when it holds more. These cubes are the leaves you find inside.' },
-  { name: 'shrinkwrap', say: 'The shape you see from outside is a shrink wrap around those cubes: dents are filled, separate pieces are tied together, and the surface sits a whole number of cubes off them, all in flat squares.' },
+  { name: 'on the map', say: 'Each panel is zoomed to one Voronoi cluster in the original 3D map. Bright marks are its images, grey is everything else nearby; map-aligned cutting keeps each cluster a compact 3D region.' },
+  { name: 'into its own space', say: 'Every image moves from its place on the map to its place inside the cluster. On British Library, the inside starts from the map positions and runs a 200-epoch per-cluster UMAP so dense pockets open up cleanly.' },
+  { name: 'cells', say: 'The inside is cut into a grid sized so a cell holds about 74 images. Each occupied cell becomes a cube, bigger and paler when it holds more. These cubes are the leaves you fly among inside.' },
+  { name: 'shrinkwrap', say: 'The shape you see from outside is a tight shrink-wrap around those cubes: dents are filled, separate pieces are bridged into one closed shell, and the surface is drawn in flat squares.' },
   { name: 'sized by images', say: 'Each shell is scaled so its volume follows its image count. The panels now share one scale, so a small cluster is drawn small.' },
 ];
 let s = 0, playing = true, hold = 0;

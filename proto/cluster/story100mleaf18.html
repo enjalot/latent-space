@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Latent Hunt — MONET 104M (leaf-18 misalignment snapshot)</title>
+<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./story.css">
+<script type="importmap">{"imports":{
+  "three":"./shared/vendor/three/three.module.min.js",
+  "three/addons/":"./shared/vendor/three/addons/",
+  "shared/":"./shared/"}}</script>
+</head>
+<body data-world="world-monet-104m-voronoi-flat" data-snapshot="world-monet-104m-leaf18-snap">
+<header id="topbar">
+  <div class="brand">
+    <div class="title">✦ MONET 104M · leaf-18 cut snapshot (misaligned example)</div>
+    <div class="meta-row"><span id="place-detail"></span><span id="aim"></span></div>
+  </div>
+  <div class="actions">
+    <button id="play" type="button" class="pill" aria-pressed="false" title="Play through all six stages (Space)">play</button>
+    <button id="frame" type="button" class="pill" title="Frame the current layout (key R)">reframe</button>
+    <button id="pictures" type="button" class="pill" aria-pressed="false" title="Toggle pictures on the shrink-wrap (key T)">pictures</button>
+    <button id="hide-ui" type="button" class="pill" title="Hide header &amp; footer for fullscreen recording (key H)">hide UI</button>
+    <span class="sep" aria-hidden="true"></span>
+    <a class="pill" href="./story.html" title="British Library Voronoi cut (138 clusters)">BL 1M</a>
+    <a class="pill" href="./storymonet.html" title="MONET 19.3M Voronoi flat (1,805 clusters)">MONET 19M</a>
+    <a class="pill" href="./story100m.html" title="MONET 103.6M Voronoi flat">MONET 104M</a>
+    <a class="pill active" href="./story100mleaf18.html" title="Frozen 104M leaf-18 misalignment snapshot">104M (leaf-18)</a>
+    <a id="proto-link" class="pill" href="./">prototype</a>
+  </div>
+</header>
+<main id="viewport"><canvas id="c"></canvas></main>
+<footer id="bottombar">
+  <div id="caption" role="status"></div>
+  <div id="steps" role="radiogroup" aria-label="Stage"></div>
+</footer>
+<div id="loading">gathering the frozen 104M (leaf-18) snapshot…</div>
+<script type="module" src="./storymonet.js"></script>
+</body>
+</html>
