@@ -5,7 +5,7 @@ published. Data from the trial runs: `gsv:/data2/hunt-lab/hexmap/release-prep/` 
 `plan-104m.json`). Bundles: `generic-bl200k`, `generic-bl1m` under `gsv:/data2/hunt-lab/hexmap/` →
 `http://gsv.local:8800/hunt-lab/hexmap/#bundle=generic-bl1m`.
 
-## Release g (2026-11-29, verified, waiting to publish): the other added collections at 256 px where a source exists
+## Release g (2026-11-29, published, current): the other added collections at 256 px where a source exists
 
 - **Upgraded** (256 px WebP from the 3D surgery world's round-6 blobs, copied byte for byte, `inputs/monet104/thumbs256`;
   row i matched by content: the same row is the best of its 17 neighbours in 50 of 50 samples each; store rows
@@ -20,8 +20,12 @@ published. Data from the trial runs: `gsv:/data2/hunt-lab/hexmap/release-prep/` 
   google-analytics.com, and print how many they ignored.
 - **Release:** `hunt/hexmap-20261129g/hexmap/`, 49,536 objects, 26.05 GB, USD 0.39 a month (f: 23.46 GB, USD 0.35):
   49,269 copied server-side from f, 267 uploaded (4.72 GB); 151 of 151 outside checks byte-identical.
+- **Published:** `gh-pages` 72277ad from `main` 4f43354; live `check-hexmap --site` 641 requests, 0 failed (0 analytics
+  ignored); an opened NCT-CRC picture came from `stores/monet104-base/nct_crc-256` at 256 px (drawn 512 px wide).
+- **Deleted** (owner's word, after the live check; guarded delete, counts matched, prefixes empty): `hexmap-20261129d`
+  (49,478 objects), `e` (49,480), `f` (49,536). Left: `hunt/20261127a/` (3D) and `hunt/hexmap-20261129g/`.
 
-## Release f (2026-11-29, published, current until g): the year filter, British Library thumbnails at 256 px
+## Release f (2026-11-29, published; superseded by g, deleted): the year filter, British Library thumbnails at 256 px
 
 - **Year facet** (`baked-8`, `bl1m` only): 24 bins (before 1680, 1680s .. 1890s, 1900 and later); 5,291 of 1,080,814
   pictures (0.49%) have no year (the source's "Unknown"); 20 of 20 random pictures match the source metadata.
@@ -39,7 +43,7 @@ published. Data from the trial runs: `gsv:/data2/hunt-lab/hexmap/release-prep/` 
   all its data, with two Google Analytics beacons aborted by the headless browser closing the page (not data).
   Nothing reads `hexmap-20261129d` or `hexmap-20261129e` now; both stay until the owner says to delete them.
 
-## Release d (2026-11-29, published; superseded by f): names wrapped to fit their territory (baked-7)
+## Release d (2026-11-29, published; superseded, deleted): names wrapped to fit their territory (baked-7)
 
 - **Rule.** Per cluster name: wraps of 1 to 4 lines (spaces, after hyphens or slashes, never after a short function
   word), at 100% or 88%, anchor moved at most a quarter of the box's smaller side towards the deepest cell or on two

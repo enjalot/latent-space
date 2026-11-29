@@ -36,9 +36,11 @@ The hexagon map (`visualizer/hexmap/`, bundles `monet104-base` and `monet104-plu
 | build | `deploy/build-pages.sh` puts it at `/hexmap/` with a public `config.js` (`HEX_RELEASE`), and a link each way | `pages-dist` |
 | check | `node deploy/check-hexmap.mjs` (build folder, live R2) or `--site` (the live site): every zoom rung, open water at 4 zooms, a book, a picture's information, the toggle, every map of the chooser, MONET thumbnails through the rewrite; fails on any 4xx/5xx | nothing |
 
-Release `hunt/hexmap-20261129g/hexmap/` (prepared 2026-11-29, verified, not yet published): as f, with RxRx1,
+Release `hunt/hexmap-20261129g/hexmap/` (current, published 2026-11-29, `gh-pages` 72277ad): as f, with RxRx1,
 NCT-CRC and RxRx3 at 256 px (`stores/monet104-base/<key>-256/`, copied from their sources; their 128 px stores are no
-longer listed), 49,536 objects, 26.05 GB (USD 0.39 a month); 49,269 copied from f, 267 uploaded (4.72 GB).
+longer listed), 49,536 objects, 26.05 GB (USD 0.39 a month); 49,269 copied from f, 267 uploaded (4.72 GB). It is the only hexmap release on R2:
+`hexmap-20261129d` (49,478 objects), `e` (49,480) and `f` (49,536) were deleted after g's live check passed, with the
+owner's word (`r2.py delete --expect N`), as were `a`, `b` and `c` earlier. The notes below on f are history.
 
 Release `hunt/hexmap-20261129f/hexmap/` (current, published 2026-11-29, `gh-pages` 559a32d): `monet104-base`,
 `monet104-plus8`, `bl1m` (baked-8: the year facet) and their stores, 49,536 objects, 23.46 GB (USD 0.35 a month). The
