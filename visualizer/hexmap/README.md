@@ -66,8 +66,15 @@ HEXMAP_DATA=<data folder> PLAYWRIGHT=<folder with node_modules/playwright-core> 
 reads what the real writer writes. The test serves the page and the bundles on 127.0.0.1, opens them headless
 (Chromium, software WebGL), and checks that every zoom rung is reached, a book opens, a picture's information shows,
 the toggle opens the other bundle at the same view, the header and panel controls work, the zoom guide is off by
-default, and an old `show=2` link falls back to Everything. `tools/shots.mjs` runs scripted
-screenshot jobs the same way.
+default, and an old `show=2` link falls back to Everything. It also sweeps the zoom through the families range at
+device scale 2 with far tiles arriving late, and fails if any frame changes much more than its neighbours (mean
+luminance difference over the centre, scale-compensated; limit 8 and 3x the median + 3). The synthetic map is too flat
+to show a flicker, so add real bundles with `HEXMAP_SWEEP=monet104-plus8,bl1m` (folders under `HEXMAP_DATA`).
+`tools/sweep.mjs <url> [dpr] [w0] [w1] [steps] [far delay ms]` runs the same sweep on a served page.
+`tools/shots.mjs` runs scripted screenshot jobs the same way.
+
+The page draws at up to 3 device pixels per CSS pixel. Far tiles are picked in device pixels, and the view hands over
+to exact cells once the deepest far level would be magnified (earlier on high-density screens).
 
 ## Files
 

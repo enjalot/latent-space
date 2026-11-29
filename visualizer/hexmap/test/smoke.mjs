@@ -1,6 +1,6 @@
 // Smoke test: load a synthetic baked bundle headless and check the page reaches each zoom rung, opens a book and
 // shows a picture's information.
-//   HEXMAP_DATA=<folder holding test-synth/> PLAYWRIGHT=<folder with node_modules/playwright-core> npm test
+//   HEXMAP_DATA=<folder holding test-synth/> PLAYWRIGHT=<folder with node_modules/playwright-core> [HEXMAP_SWEEP=<real bundles>] npm test
 // Make the bundles with tools/make_test_map.py <folder> <latent-basemap checkout> (the pipeline's own CLI). A static server with range requests is started on
 // 127.0.0.1 (random port) for the page and the data; config.js is replaced by one pointing at it.
 import { createServer } from 'node:http';
@@ -10,7 +10,8 @@ import { fileURLToPath } from 'node:url';
 
 const PAGE = fileURLToPath(new URL('..', import.meta.url)), DATA = process.env.HEXMAP_DATA, BUNDLE = process.env.HEXMAP_BUNDLE || 'test-plus2', OTHER = process.env.HEXMAP_OTHER || 'test-base';
 if (!DATA || !existsSync(join(DATA, BUNDLE, 'manifest.json'))) { console.error(`no bundle at ${DATA}/${BUNDLE}: run tools/make_test_map.py first`); process.exit(2); }
-import pw from '../../../tools/playwright.cjs'; const { chromium } = pw;      // PLAYWRIGHT=<folder with node_modules/playwright-core>
+import pw from '../../../tools/playwright.cjs'; const { chromium } = pw;
+import { sweep } from '../tools/sweep.mjs';      // PLAYWRIGHT=<folder with node_modules/playwright-core>
 
 const TYPES = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp' };
 const CONFIG = `export default { dataRoot: '/data/', defaultBundle: '${BUNDLE}', toggle: [{ bundle: '${OTHER}' }, { bundle: '${BUNDLE}' }], rewrite: [] };`;
@@ -85,6 +86,22 @@ try {
   check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
   check(bad.length === 0, `no 4xx/5xx responses (water panned at 4 zooms)${bad.length ? ': ' + bad.slice(0, 4).join(' | ') : ''}`);
 } catch (e) { check(false, 'unexpected: ' + e.message); }
+// Zoom-sweep stability at device scale 2 with far tiles arriving late: no frame may jump (level switches, glow around
+// coasts). Mean luminance change between scale-compensated frames over the centre crop (tools/sweep.mjs). The synthetic
+// bundle is flat; HEXMAP_SWEEP=<bundle>,<bundle> (folders under HEXMAP_DATA) also sweeps real maps, which is where the
+// old level-switch flicker measured 11-13 against 2-5 now.
+for (const name of [BUNDLE, ...(process.env.HEXMAP_SWEEP || '').split(',').filter(Boolean)]) try {
+  const hi = await browser.newPage({ viewport: { width: 600, height: 600 }, deviceScaleFactor: 2 });
+  hi.on('pageerror', e => errors.push(String(e)));
+  await hi.route('**/baked/far/**', r => setTimeout(() => r.continue().catch(() => {}), 150));
+  await hi.goto(base + 'index.html#bundle=' + name, { waitUntil: 'load' });
+  await hi.waitForFunction('window.hexmap && hexmap.state.ready', null, { timeout: 60000 });
+  const sw = await sweep(hi, { w0: 1.0, w1: 5, steps: 40 });
+  const means = sw.map(s => s.mean).sort((a, b) => a - b), med = means[means.length >> 1], max = means[means.length - 1];
+  check(max < 8 && max < 3 * med + 3, `${name}: zoom sweep at DPR 2 is steady (median ${med.toFixed(2)}, max ${max.toFixed(2)}; limit 8 and 3x median + 3)`);
+  await hi.close();
+} catch (e) { check(false, `${name}: zoom sweep: ${e.message}`); }
+check(errors.length === 0, `no page errors after the sweep${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
 await browser.close(); server.close();
 console.log(failed ? `${failed} check(s) failed` : 'all checks passed');
 process.exit(failed ? 1 : 0);

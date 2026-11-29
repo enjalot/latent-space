@@ -8,7 +8,7 @@ import { polylineSegments } from './polyline.js';
 export function createFar(B, R, O, opts = {}) {
   const f = B.baked.farGeom, base = B.base + 'baked/', cap = opts.tileCap ?? 64;
   // only tiles with land exist: baked-5 lists them (manifest.baked.present); for older bundles a 404 is remembered so it is never asked again
-  const tiles = new Map(); let frame = 0, inflight = 0;
+  const tiles = new Map(); let frame = 0, inflight = 0; const FADE_MS = 220;      // a newly arrived finer tile fades in once, over this
   const F = { stats: { tiles: 0 }, onChange: () => {}, lines: null };
   fetchMaybeGz(base + 'borders.far.bin', 'far').then(buf => {
     if (!buf) return; const p = polylineSegments(buf, O);
@@ -23,7 +23,7 @@ export function createFar(B, R, O, opts = {}) {
     const get = d => (has(d, z, x, y) ? fetchBitmap(`${base}${d}/${z}/${x}_${y}.webp`, 'far', t.ctrl.signal) : Promise.resolve(null));
     // baked-2: far-meta carries collection, count and share; far-add is only needed for its new-cluster flag ("Only new regions")
     Promise.all([get('far'), !f.meta || F.needFlags ? get('far-add').catch(() => null) : null, f.meta ? get(f.meta3 ? 'far-meta3' : 'far-meta').catch(() => null) : null])
-      .then(([a, b, c]) => { if (!a) { t.state = 'none'; return; } t.tex = R.tileTex(a, false); t.add = b ? R.tileTex(b, true) : null; t.meta = c ? R.tileTex(c, true) : null; a.close?.(); b?.close?.(); c?.close?.(); t.state = 'ready'; F.stats.tiles++; })
+      .then(([a, b, c]) => { if (!a) { t.state = 'none'; return; } t.tex = R.tileTex(a, false); t.add = b ? R.tileTex(b, true) : null; t.meta = c ? R.tileTex(c, true) : null; a.close?.(); b?.close?.(); c?.close?.(); t.state = 'ready'; t.readyAt = performance.now(); F.stats.tiles++; })
       .catch(e => { if (e.name === 'AbortError') tiles.delete(k); else t.state = 'none'; })
       .finally(() => { inflight--; F.onChange(); });
   }
@@ -31,10 +31,13 @@ export function createFar(B, R, O, opts = {}) {
     t.addLoading = true; if (!has('far-add', t.z, t.x, t.y)) return; inflight++;
     fetchBitmap(`${base}far-add/${t.z}/${t.x}_${t.y}.webp`, 'far').then(b => { if (b) { t.add = R.tileTex(b, true); b.close?.(); } }).catch(() => {}).finally(() => { inflight--; F.onChange(); });
   }
-  /** fetch for view v (map rect + k); returns how many wanted tiles are missing */
+  /** fetch for view v (map rect, k CSS px per map unit, dpr); returns how many wanted tiles are missing */
+  F.deepTexelsPerUnit = f.tile_px * 2 ** f.levels[f.levels.length - 1] / f.side;
   F.update = (v, wantAny) => {
-    frame++; if (!wantAny) return 0;
-    const zt = Math.max(0, Math.min(f.levels[f.levels.length - 1], Math.ceil(Math.log2(v.k * f.side / f.tile_px) - 0.2)));
+    frame++; if (!wantAny) { F.fading = false; return 0; }      // not drawn: nothing is fading (else idle() waits forever)
+    // level chosen in device pixels (v.dpr): a tile texel is at most ~1.15 device pixels, so high-density screens get the
+    // finer level instead of a magnified, blurred coarser one
+    const zt = Math.max(0, Math.min(f.levels[f.levels.length - 1], Math.ceil(Math.log2(v.k * (v.dpr || 1) * f.side / f.tile_px) - 0.2)));
     let want = 0; const keep = new Set();
     for (let z = 0; z <= zt; z++) {
       const s = f.side / 2 ** z, ax = Math.floor((v.x0 - f.origin[0]) / s), bx = Math.floor((v.x1 - f.origin[0]) / s), ay = Math.floor((v.y0 - f.origin[1]) / s), by = Math.floor((v.y1 - f.origin[1]) / s);
@@ -54,20 +57,31 @@ export function createFar(B, R, O, opts = {}) {
   /** draw ready tiles in view, coarse first so finer ones cover them */
   // a coarser tile is drawn only where the finest level is not ready yet: drawn under finer tiles, its blurred land showed
   // through their water as a light halo / fill between territories
-  const covered = (t, v) => {
-    const zt = F.zt, n = 2 ** (zt - t.z), s = f.side / 2 ** zt;
-    for (let y = t.y * n; y < (t.y + 1) * n; y++) for (let x = t.x * n; x < (t.x + 1) * n; x++) {
-      const x0 = f.origin[0] + x * s, y0 = f.origin[1] + y * s; if (x0 > v.x1 || x0 + s < v.x0 || y0 > v.y1 || y0 + s < v.y0) continue;
-      const c = tiles.get(`${zt}/${x}_${y}`); if (!c || (c.state !== 'ready' && c.state !== 'none')) return false;
-    }
+  // a tile counts as shown when it is ready and has finished fading in, or when the bundle lists it as water; an area
+  // is covered when its own tile is shown or all four quarters are covered at the next level (down to the target level)
+  const shown = (z, x, y) => { const t = tiles.get(`${z}/${x}_${y}`); return !!t && (t.state === 'none' || (t.state === 'ready' && performance.now() - t.readyAt >= FADE_MS)); };
+  const coveredBelow = (z, x, y, v) => {
+    if (z > F.zt) return false;
+    const s = f.side / 2 ** z, x0 = f.origin[0] + x * s, y0 = f.origin[1] + y * s;
+    if (x0 > v.x1 || x0 + s < v.x0 || y0 > v.y1 || y0 + s < v.y0) return true;      // out of view: nothing to cover
+    if (shown(z, x, y)) return true;
+    if (z === F.zt) return false;
+    for (let q = 0; q < 4; q++) if (!coveredBelow(z + 1, 2 * x + (q & 1), 2 * y + (q >> 1), v)) return false;
     return true;
   };
+  /** a coarser tile is drawn only where finer tiles do not yet cover its area (all coarser levels under a missing finer
+   *  one showed through as a light fill between territories, flickering in as levels changed) */
+  const covered = (t, v) => { for (let q = 0; q < 4; q++) if (!coveredBelow(t.z + 1, 2 * t.x + (q & 1), 2 * t.y + (q >> 1), v)) return false; return true; };
   F.draw = (v, o) => {
+    F.fading = false;
     const list = [...tiles.values()].filter(t => t.state === 'ready' && t.z <= F.zt).sort((a, b) => a.z - b.z);
     for (const t of list) { const r = rect(t.z, t.x, t.y); if (r[0] > v.x1 || r[2] < v.x0 || r[1] > v.y1 || r[3] < v.y0) continue;
-      if (t.z < F.zt && covered(t, v)) continue; t.used = frame; if (t.meta) R.farTile(t.tex, t.meta, r, { ...o, addFormat: f.meta3 ? 3 : 2 }, t.add); else R.farTile(t.tex, t.add, r, { ...o, addFormat: 1 }); }
+      if (t.z < F.zt && covered(t, v)) continue; t.used = frame;
+      const fa = t.z === F.zt && t.z > 0 ? Math.min(1, (performance.now() - t.readyAt) / FADE_MS) : 1; if (fa < 1) F.fading = true;   // monotonic: from arrival, never restarted
+      const ot = { ...o, alpha: (o.alpha ?? 1) * fa };
+      if (t.meta) R.farTile(t.tex, t.meta, r, { ...ot, addFormat: f.meta3 ? 3 : 2 }, t.add); else R.farTile(t.tex, t.add, r, { ...ot, addFormat: 1 }); }
   };
-  F.pending = () => inflight;
+  F.pending = () => inflight + (F.fading ? 1 : 0);
   F.dispose = () => { for (const t of tiles.values()) { t.ctrl?.abort(); R.dropTex(t.tex); R.dropTex(t.add); } R.dropLines(F.lines?.cluster); R.dropLines(F.lines?.family); };
   return F;
 }
