@@ -38,9 +38,18 @@ never mixes cached modules, and the given config as `config.js`.
 
 ## URL hash
 
-`#bundle=<name>&x=<map x>&y=<map y>&z=<log2 px per map unit>&show=<0 everything | 1 light the additions | 2 only new
-regions>&off=<collection keys, comma separated>&glow=<0 none | 1 pictures per cell | 2 packing>&pv=1 (previews)&fo=1
-(family outlines)`. "Copy link to this view" writes it.
+`#map=<id>&bundle=<name>&x=<map x>&y=<map y>&z=<log2 px per map unit>&show=<0 everything | 1 light the additions>
+&off=<collection keys, comma separated>&glow=<0 none | 1 pictures per cell | 2 packing>&pv=1 (previews)&fo=1 (family
+outlines)&zg=1 (zoom guide)`. "Copy link" in the header writes it. An old `show=2` opens as `show=0`.
+
+## Page layout
+
+One header bar across the top (as the 3D page): a button that collapses or expands the options panel, the map's
+title, the `family › region` trail with counts (each part fits it on screen; on a phone it is cut short in the middle),
+and Whole map / Copy link. The options panel is open by default on wide screens and closed on phones; the choice is
+kept in local storage, and fitting and name placement use the screen area it leaves free. The zoom guide is off by
+default ("Zoom guide" in the options); without it, the trail says at cell zoom what a tap on the cell does.
+"→ 3D version" at the bottom of the options links the same data on the 3D site when `world3dUrl` is set.
 
 ## Browsers
 
@@ -56,7 +65,8 @@ HEXMAP_DATA=<data folder> PLAYWRIGHT=<folder with node_modules/playwright-core> 
 `make_test_map.py` runs the pipeline's own CLI (`python -m hexmap ... --config`) on synthetic vectors, so the test
 reads what the real writer writes. The test serves the page and the bundles on 127.0.0.1, opens them headless
 (Chromium, software WebGL), and checks that every zoom rung is reached, a book opens, a picture's information shows,
-and the toggle opens the other bundle at the same view. `tools/shots.mjs` runs scripted
+the toggle opens the other bundle at the same view, the header and panel controls work, the zoom guide is off by
+default, and an old `show=2` link falls back to Everything. `tools/shots.mjs` runs scripted
 screenshot jobs the same way.
 
 ## Files

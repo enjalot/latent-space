@@ -43,6 +43,14 @@ try {
   await page.goto(base + 'index.html', { waitUntil: 'load' });
   await page.waitForFunction('window.hexmap && hexmap.state.ready', null, { timeout: 60000 }); await idle();
   check(await page.evaluate(() => hexmap.bundle) === BUNDLE, `opens ${BUNDLE}`);
+  check(await page.evaluate(() => document.getElementById('ladder-box').hidden), 'zoom guide hidden by default');
+  check(await page.evaluate(() => document.querySelectorAll('#show button').length) === 2, 'two show buttons (Everything, Light the additions)');
+  check(await page.evaluate(() => document.getElementById('top').offsetHeight) <= 56, 'one-row header');
+  const panelOpen = () => page.evaluate(() => !document.body.classList.contains('panel-closed'));
+  const p0 = await panelOpen(); await page.evaluate(() => document.getElementById('panel-btn').click());
+  check((await panelOpen()) !== p0, 'header button collapses / expands the options'); await page.evaluate(() => document.getElementById('panel-btn').click());
+  await page.evaluate(() => document.querySelectorAll('#zoomguide button')[1].click()); await page.waitForTimeout(500);
+  check(await page.evaluate(() => !document.getElementById('ladder-box').hidden && location.hash.includes('zg=1')), 'Zoom guide switch shows the ladder (kept in the hash)');
   const rungs = await page.evaluate(() => [...document.querySelectorAll('#ladder .rung')].map(b => b.textContent.trim()));
   check(rungs.length >= 4, `zoom ladder has ${rungs.length} rungs: ${rungs.join(', ')}`);
   for (let i = 0; i < rungs.length; i++) {
@@ -71,6 +79,9 @@ try {
   await page.waitForFunction(o => hexmap.bundle === o, OTHER, { timeout: 30000 }).catch(() => {}); await page.waitForTimeout(500);
   const after = await page.evaluate(() => ({ b: hexmap.bundle, ...hexmap.cam }));
   check(after.b === OTHER && Math.abs(after.cx - before.cx) < 1e-6 && Math.abs(after.k - before.k) < 1e-9, `toggle opens ${OTHER} at the same view`);
+  await page.evaluate(() => { location.hash = location.hash.replace(/show=\d/, '') + '&show=2'; });
+  await page.reload({ waitUntil: 'load' }); await page.waitForFunction('window.hexmap && hexmap.state.ready', null, { timeout: 60000 });
+  check(await page.evaluate(() => hexmap.state.mode) === 0, 'an old show=2 link falls back to Everything');
   check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
   check(bad.length === 0, `no 4xx/5xx responses (water panned at 4 zooms)${bad.length ? ': ' + bad.slice(0, 4).join(' | ') : ''}`);
 } catch (e) { check(false, 'unexpected: ' + e.message); }
