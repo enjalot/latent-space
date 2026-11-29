@@ -1,14 +1,16 @@
-"""Turn a worlds-track bundle (/data2/hunt-lab/text/worlds/world-<name>/) into the hierarchy layout the builder reads,
+"""Turn a worlds-track bundle (<worlds>/world-<name>/) into the hierarchy layout the builder reads,
 with the bundle's LEAVES as cells: hier/<name>/ gets rows.order (rows in leaf order), fine.* = leaves, sub.*, top.*,
 fine.sample.i32.npy (K x 4 row ids nearest each leaf's centre, -1 padded: the preview lines) and fine.hfine.i32.npy
 (the naming hierarchy's fine node of each leaf: where a cell's name comes from).
 
-    python pipeline/textpack/bundle.py world-openalex-v1
+    python pipeline/textpack/bundle.py world-openalex-v1          (writes <pack>/hier/<name>/; <worlds>, <pack>: configs/text.toml)
 """
 import json, sys
 from pathlib import Path
 import numpy as np
-W = Path('/data2/hunt-lab/text/worlds'); name = sys.argv[1]; world = W / name; out = Path('/data2/hunt-lab/text/pack/hier') / name; out.mkdir(parents=True, exist_ok=True)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
+S = textsettings.load()
+W = S.worlds; name = sys.argv[1]; world = W / name; out = S.pack / 'hier' / name; out.mkdir(parents=True, exist_ok=True)
 top = json.loads((world / 'top.json').read_text()); H = W / top['dataset'] / 'hierarchy'; ks = top['k']; sparent = np.load(H / 'sub.parent.i32.npy'); assert len(sparent) == ks
 order = []; fsize = []; fparent = []; sample = []; hfine = []
 for s in range(ks):

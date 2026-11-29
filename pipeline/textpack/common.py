@@ -3,13 +3,15 @@
 Hierarchy layout is the worlds track's (pipeline/textworld/hier.py): levels fine -> sub -> top, `rows.order` sorted so
 every node at every level is one contiguous run. A "cell" here is a `fine` node.
 """
-import html, json, re, struct, zlib
+import html, json, re, struct, sys, zlib
 from pathlib import Path
 import numpy as np
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
+S = textsettings.load()
 
-PACK = Path('/data2/hunt-lab/text/pack')
-OA_TREE = '/data2/latent-basemap-research/openalex-search-20261122/'
-OA24 = '/data2/hunt-lab/scale/openalex-24m/'
+PACK = S.pack                                  # every machine path: configs/text.toml (pipeline/textsettings.py)
+OA_TREE = f'{S.openalex_search}/'
+OA24 = f'{S.openalex24}/'
 
 
 class Hier:

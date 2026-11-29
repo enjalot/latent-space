@@ -6,7 +6,9 @@ world's build totals to results/build-<world>.json) for the page and the notes.
 import json, sys
 from pathlib import Path
 import numpy as np
-T = Path('/data2/hunt-lab/text/pack/tiles'); RES = Path(__file__).resolve().parents[2] / 'studies/text/pack/results'
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
+S = textsettings.load()
+T = S.pack / 'tiles'; RES = Path(__file__).resolve().parents[2] / 'studies/text/pack/results'
 def fb(b): return f'{b:.0f} B' if b < 1000 else f'{b / 1e3:.1f} KB' if b < 1e6 else f'{b / 1e6:.1f} MB' if b < 1e9 else f'{b / 1e9:.2f} GB'
 def load(w):
     p = T / w / 'build.json'
@@ -67,7 +69,7 @@ handoff = [
     dict(track='Naming and icons', text="Hand the builder one JSON: {top, sub, fine: [names], top_icon, sub_icon, fine_icon: [ids]} indexed by hierarchy id (--names). Names go into the manifest (containers, sub-containers) and the cell tables (cells); until then cells carry their majority topic and containers their majority subfields. A cell name costs about its length in bytes before compression, so there is no pressure to shorten names for transfer."),
 ]
 not_done = [
-    'Nothing was run on a real phone or on a CDN bucket of our own: the R2 and CloudFront behaviour is from requests to the existing public buckets, and decode times are from headless Chromium with software rendering on gsv.',
+    'Nothing was run on a real phone or on a CDN bucket of our own: the R2 and CloudFront behaviour is from requests to the existing public buckets, and decode times are from headless Chromium with software rendering on ' + S.host + '.',
     'No WebGL text was drawn here: GPU sizes for text are computed (16 bytes per glyph instance, the render track\'s atlas dimensions), and picture sizes are from tiles rendered with Pillow, not from the game.',
     'The token-id encoding and brotli blocks (each about a fifth off the titles tier) were measured but not built into the format.',
     'Preview lines are the bundle\'s rows nearest each leaf centre, shortened; whether those are the most telling titles was not judged.',

@@ -20,7 +20,7 @@ gz = lambda b: len(deflate_raw(b, 9)); br = lambda b: len(brotli.compress(b, qua
 st = [json.loads((PACK / f'src/wikipedia/{i:02d}/stats.json').read_text()) for i in range(41)]
 R['corpus'] = dict(passages=sum(s['rows'] for s in st), articles=sum(s['articles'] for s in st), segment_bytes=sum(s['seg_bytes'] for s in st), passage_bytes=sum(s['passage_bytes'] for s in st),
                    title_bytes=sum(s['title_bytes'] for s in st), tokens=sum(s['tokens'] for s in st), recovery_seconds_cpu=sum(s['seconds'] for s in st),
-                   dump='gsv:/data/chunks/_wiki_download/20231101.en (41 parquet files, 11 GB, already on disk; nothing downloaded)')
+                   dump=f'{S.host}:{S.wiki_dump} (41 parquet files, 11 GB, already on disk; nothing downloaded)')
 ppa = np.concatenate([np.diff(np.asarray(s['astart'])) for s in W.sh]); tl = np.concatenate([np.diff(np.asarray(s['title'].o)) for s in W.sh])
 R['articles'] = dict(n=len(ppa), passages_per_article=dict(mean=float(ppa.mean()), p50=int(np.median(ppa)), p90=int(np.percentile(ppa, 90)), p99=int(np.percentile(ppa, 99)), max=int(ppa.max()), one_passage=float((ppa == 1).mean()),
                                                            passages_in_articles_over_20=float(ppa[ppa > 20].sum() / ppa.sum())),
@@ -29,7 +29,7 @@ R['articles'] = dict(n=len(ppa), passages_per_article=dict(mean=float(ppa.mean()
 log('corpus', R['corpus'], R['articles'])
 
 # ---------------------------------------------------------------- W1 what the lower-cased chunk text costs (first 200,000 rows of shard 0)
-M = 200_000; ch = pq.ParquetFile('/data/chunks/wikipedia-en-chunked-120/train/data-00000-of-00041.parquet').read_row_group(0, columns=['chunk_text']).slice(0, M)['chunk_text'].to_pylist()
+M = 200_000; ch = pq.ParquetFile(f'{S.wiki_chunks}/data-00000-of-00041.parquet').read_row_group(0, columns=['chunk_text']).slice(0, M)['chunk_text'].to_pylist()
 orig = [W.passage(i) for i in range(M)]
 art = re.compile(r" (- |' |\( | \)|, | \.|\" )")
 def detok(s):

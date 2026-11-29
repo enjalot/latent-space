@@ -1,8 +1,8 @@
 """Wikipedia passages with their ORIGINAL case, accents and punctuation, recovered locally.
 
-The 120-token chunks in /data/chunks/wikipedia-en-chunked-120 are `tokenizer.decode()` output (lower case, accents
+The 120-token chunks (`wiki_chunks` in configs/text.toml) are `tokenizer.decode()` output (lower case, accents
 stripped, spaces around punctuation). The dump they were cut from is still on disk
-(/data/chunks/_wiki_download/20231101.en, 11 GB), and the cut is deterministic (bert-base-uncased, windows of 120
+(`wiki_dump`, 11 GB), and the cut is deterministic (bert-base-uncased, windows of 120
 tokens, stride 108, [CLS]/[SEP] counted), so re-tokenising with character offsets gives each passage's exact span
 in the article text. Row order and count are checked against the chunk parquets (id, chunk_index).
 
@@ -20,10 +20,12 @@ import glob, json, os, sys, time
 from pathlib import Path
 from urllib.parse import quote
 import numpy as np, pyarrow.parquet as pq
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
+S = textsettings.load()
 
-RAW = '/data/chunks/_wiki_download/20231101.en/train-%05d-of-00041.parquet'
-CH = '/data/chunks/wikipedia-en-chunked-120/train/data-%05d-of-00041.parquet'
-OUT = Path('/data2/hunt-lab/text/pack/src/wikipedia')
+RAW = f'{S.wiki_dump}/train-%05d-of-00041.parquet'
+CH = f'{S.wiki_chunks}/data-%05d-of-00041.parquet'
+OUT = S.pack / 'src/wikipedia'
 W, STRIDE, OV = 120, 108, 12
 
 
@@ -33,7 +35,7 @@ def shard(i):
     d = OUT / f'{i:02d}'
     if (d / 'stats.json').exists(): return json.loads((d / 'stats.json').read_text())
     d.mkdir(parents=True, exist_ok=True); t0 = time.time()
-    tok = Tokenizer.from_file(glob.glob('/data/hf/hub/models--sentence-transformers--all-MiniLM-L6-v2/snapshots/*/tokenizer.json')[0]); tok.no_truncation(); tok.no_padding()
+    tok = Tokenizer.from_file(glob.glob(f'{S.hf_home}/hub/models--sentence-transformers--all-MiniLM-L6-v2/snapshots/*/tokenizer.json')[0]); tok.no_truncation(); tok.no_padding()
     src = pq.read_table(RAW % i).to_pydict(); na = len(src['id'])
     segs = []; tails = []; art = []; astart = [0]; urlok = np.ones(na, np.uint8); urlx = {}
     pass_bytes = 0; ntok = 0; u16 = lambda s: len(s.encode('utf-16-le')) // 2

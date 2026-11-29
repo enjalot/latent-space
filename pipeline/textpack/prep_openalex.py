@@ -1,7 +1,7 @@
 """OpenAlex inputs for the pack track.
 
 1. src/openalex/: DOI and work-type columns in candidate-pool store-row order (titles / labels / years already exist
-   in that order under /data2/hunt-lab/scale/openalex-24m/).
+   in that order under <openalex24>/, a key of configs/text.toml).
 2. hier/openalex-interim/: a stand-in hierarchy in the worlds track's file layout (pipeline/textworld/hier.py) so the
    builder has one reader. top = s5b L-skel-cos containers (152), sub = its level-2 k-means (2,003), fine ("cell") =
    runs of the s4 nested order inside one sub-container, closed at about 128 works (a cell is a leaf of 50 to 350).
@@ -10,16 +10,18 @@
 import glob, json, sys, time
 from pathlib import Path
 import numpy as np, pyarrow as pa, pyarrow.parquet as pq, pyarrow.compute as pc
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
+S = textsettings.load()
 
-B = '/data2/latent-basemap-research/openalex-search-20261122/'
-OUT = Path('/data2/hunt-lab/text/pack')
+B = f'{S.openalex_search}/'
+OUT = S.pack
 N24 = 24_260_000
 t0 = time.time()
 
 
 def doi():
     d = OUT / 'src/openalex'; d.mkdir(parents=True, exist_ok=True)
-    fs = sorted(glob.glob('/data/openalex-denseon/20261012T073823Z/candidate-pool/metadata/*.parquet'))
+    fs = sorted(glob.glob(f'{S.openalex_pool}/metadata/*.parquet'))
     t = pa.concat_tables([pq.read_table(f, columns=['store_row', 'doi', 'type']) for f in fs])
     sr = t['store_row'].to_numpy(); order = np.argsort(sr, kind='stable'); assert (sr[order] == np.arange(N24)).all()
     dois = pc.fill_null(t['doi'].combine_chunks().cast(pa.large_string()), '').take(pa.array(order))

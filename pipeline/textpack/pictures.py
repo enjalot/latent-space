@@ -1,6 +1,6 @@
 """Text as text against text as pictures: bake real preview lines into image tiles (the image worlds' way) and weigh
 them against the same lines shipped as strings and drawn from a shared glyph atlas (the render track's).
-Writes studies/text/pack/results/pictures.json and two sample pages under /data2/hunt-lab/text/pack/exp/pictures/.
+Writes studies/text/pack/results/pictures.json and two sample pages under <pack>/exp/pictures/ (<pack>, <render>, <basisu>: configs/text.toml).
 """
 import glob, gzip, io, json, subprocess, sys, tempfile
 from pathlib import Path
@@ -12,17 +12,17 @@ import build as bld
 RES = Path(__file__).resolve().parents[2] / 'studies/text/pack/results'; OUT = PACK / 'exp/pictures'; OUT.mkdir(parents=True, exist_ok=True)
 h = Hier(PACK / 'hier/openalex-interim'); w = bld.OpenAlexWorld(h); cells = list(h.top_cells(75))[:300]; infos = [w.cell(c) for c in cells]
 lines = [l for i in infos for l in [i['name']] + i['preview']]; full = [t for i in infos[:8] for t in i['titles']]
-font_path = (glob.glob('/data2/hunt-lab/text/render/fonts/inter/**/Inter-Regular.ttf', recursive=True) + glob.glob('/data2/hunt-lab/text/render/fonts/inter/**/Inter*Regular*.ttf', recursive=True) + ['/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'])[0]
+font_path = (glob.glob(f'{S.render}/fonts/inter/**/Inter-Regular.ttf', recursive=True) + glob.glob(f'{S.render}/fonts/inter/**/Inter*Regular*.ttf', recursive=True) + ['/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'])[0]
 R = dict(font=font_path, room=dict(cells=len(infos), lines=len(lines), chars=sum(map(len, lines)), mean_chars=float(np.mean(list(map(len, lines))))), sizes={})
 def sizes(img, tag):
     d = {}
     b = io.BytesIO(); img.save(b, 'PNG', optimize=True); d['png'] = b.tell()
     b = io.BytesIO(); img.save(b, 'WEBP', lossless=True, method=6); d['webp_lossless'] = b.tell()
     b = io.BytesIO(); img.save(b, 'WEBP', quality=75, method=6); d['webp_q75'] = b.tell()
-    with tempfile.TemporaryDirectory(dir='/data2/hunt-lab/text/pack/exp') as td:
+    with tempfile.TemporaryDirectory(dir=PACK / 'exp') as td:
         p = f'{td}/a.png'; img.convert('RGB').save(p)
         for name, args in (('ktx2_etc1s', ['-q', '128']), ('ktx2_uastc_zstd', ['-uastc', '-uastc_level', '2'])):
-            subprocess.run([str(Path.home() / '.local/bin/basisu'), '-ktx2', *args, '-output_file', f'{td}/{name}.ktx2', p], capture_output=True); f = Path(f'{td}/{name}.ktx2'); d[name] = f.stat().st_size if f.exists() else None
+            subprocess.run([str(S.basisu), '-ktx2', *args, '-output_file', f'{td}/{name}.ktx2', p], capture_output=True); f = Path(f'{td}/{name}.ktx2'); d[name] = f.stat().st_size if f.exists() else None
     img.save(OUT / f'{tag}.png'); return d
 for px in (13, 16, 24):
     font = ImageFont.truetype(font_path, px); lh = int(round(px * 1.3)); wmax = int(np.percentile([font.getlength(l) for l in lines], 99)) + 4; colw = min(wmax, 1024); meanw = float(np.mean([font.getlength(l) for l in lines]))
@@ -42,7 +42,7 @@ subs = {}
 for c, i in zip(cells, infos): subs.setdefault(int(h.fparent[c]), []).append(i)
 pv = sum(len(deflate_raw(bld.preview_payload(v))) for v in subs.values()) + len(deflate_raw('\n'.join(i['name'] for i in infos).encode()))
 A = {}
-for f in sorted(glob.glob('/data2/hunt-lab/text/render/atlas/*.json')):
+for f in sorted(glob.glob(f'{S.render}/atlas/*.json')):
     try:
         j = json.load(open(f)); p = Path(f); A[p.stem] = dict(type=j.get('type'), w=j.get('w'), h=j.get('h'), glyphs=len(j.get('glyphs', [])) // 10, json=p.stat().st_size, json_gz=len(gzip.compress(p.read_bytes(), 9)),
                                                               png=p.with_suffix('.png').stat().st_size if p.with_suffix('.png').exists() else None, webp=p.with_suffix('.webp').stat().st_size if p.with_suffix('.webp').exists() else None,

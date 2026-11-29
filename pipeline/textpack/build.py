@@ -4,7 +4,7 @@
     python pipeline/textpack/build.py --dataset wikipedia --hierarchy <dir> --out <dir> --all
     python pipeline/textpack/build.py --dataset wikipedia --passages --out <dir>      # the passage store (once, no hierarchy needed)
 
-<hierarchy dir> is the worlds track layout (fine -> sub -> top, see /data2/hunt-lab/text/worlds/HIERARCHY-SCHEMA.md).
+<hierarchy dir> is the worlds track layout (fine -> sub -> top, see HIERARCHY-SCHEMA.md in the worlds root, `worlds` in configs/text.toml).
 --names: optional {"top": [...], "sub": [...], "fine": [...], "top_icon": [...], "sub_icon": [...], "fine_icon": [...]}
 (any subset; missing levels fall back to label-made names). CPU only; one process per container, 8 at a time.
 """

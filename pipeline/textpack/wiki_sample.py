@@ -5,12 +5,14 @@ vectors, exact scan) stand in for one sub-container; k-means inside (k=64) gives
 Sampling 2M random passages instead would give cells 21x too sparse and hide how often one article repeats in a cell.
 Output exp/wiki-sample/: rows.i64.npy (48, 8192) global passage rows, cell.i16.npy (48, 8192), meta.json.
 """
-import glob, json, time
+import glob, json, sys, time
 from pathlib import Path
 import numpy as np, faiss
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
+S = textsettings.load()
 faiss.omp_set_num_threads(4)
-OUT = Path('/data2/hunt-lab/text/pack/exp/wiki-sample'); OUT.mkdir(parents=True, exist_ok=True)
-fs = sorted(glob.glob('/data/embeddings/wikipedia-en-chunked-120-all-MiniLM-L6-v2/train/*.npy')); mm = [np.load(f, mmap_mode='r') for f in fs]
+OUT = S.pack / 'exp/wiki-sample'; OUT.mkdir(parents=True, exist_ok=True)
+fs = sorted(glob.glob(f'{S.wiki_embeddings}/*.npy')); mm = [np.load(f, mmap_mode='r') for f in fs]
 sizes = np.array([m.shape[0] for m in mm]); base = np.r_[0, np.cumsum(sizes)]; N = int(base[-1]); print(N, mm[0].shape, mm[0].dtype, flush=True)
 rng = np.random.default_rng(20261127); S, K, KC = 48, 8192, 64
 def take(rows):
