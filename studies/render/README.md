@@ -1,7 +1,7 @@
 # Render studies — how the big things look, and how you get inside
 
 Gallery: http://gsv.local:8800/hunt-lab/render-gallery/ (every card opens a live demo).
-Code: `proto/shared/` (modules, API in its README), `proto/render-lab/` (study pages, benchmark, gallery builder),
+Code: `visualizer/world3d/shared/` (modules, API in its README), `experiments/render-lab/` (study pages, benchmark, gallery builder),
 `pipeline/render/` (atlas builder, BL test content). Data: `gsv:/data2/hunt-lab/render/` (README there).
 
 Test content, all BL (N = 1,080,814): **165 grid blocks** (160³ voxels coarsened to 8³, blocks under 10 points
@@ -11,7 +11,7 @@ fresh 3-D UMAP and a 64 px thumbnail atlas (mean 340 KB WebP).
 
 ## How the numbers were measured
 
-`proto/render-lab/measure.mjs`: headless Chromium (chrome-headless-shell 1234), **SwiftShader software GL on the
+`experiments/render-lab/measure.mjs`: headless Chromium (chrome-headless-shell 1234), **SwiftShader software GL on the
 desktop CPU**, 1280×720, DPR 1, median of 40 frames of `render + glFinish`, all containers in view. 2,000 containers
 = the same world repeated on a lattice and viewed from further away. **This is not a phone and not a GPU.** The
 table is one pass on 2026-11-11 18:50–18:59 UTC with other agents' jobs running (load average 13–30 on 32 cores),
@@ -124,7 +124,7 @@ to read the world; better to spend those bytes on the interior you are about to 
 
 ## Going inside
 
-All treatments share one mechanism (`proto/shared/enter-transition.js`): the player stays put and `worldRoot`
+All treatments share one mechanism (`visualizer/world3d/shared/enter-transition.js`): the player stays put and `worldRoot`
 scales up 6× and slides so the target grows from object to landscape to sky; fog is in player units, so the
 neighbours become fading giants. The interior is real geometry inside the shell, so a hole in the wall shows it
 through ordinary depth testing.
@@ -162,9 +162,9 @@ through ordinary depth testing.
 - Transitions were judged from scrubbed frames and loops in headless Chromium, not felt at 60 fps on a device.
 - The game’s wand, HUD and kernel are not involved; these are standalone prototypes.
 
-## Fixes after the prototypes started using `proto/shared` (2026-11-11)
+## Fixes after the prototypes started using `visualizer/world3d/shared` (2026-11-11)
 
-Reported by the grid prototype (`proto/grid/SHARED-NOTES.md`), fixed in the shared modules, public API unchanged:
+Reported by the grid prototype (`experiments/grid/SHARED-NOTES.md`), fixed in the shared modules, public API unchanged:
 
 - **Tile index and other per-instance constants were interpolated varyings.** Blocks whose tile index is a multiple
   of the atlas column count sampled the neighbouring tile in speckles (19 of 375 in grid `world-v1`; every 16th

@@ -1,7 +1,7 @@
 # Icons track: what stands for a cluster of text (2026-11-27)
 
 Gallery: `http://gsv.local:8800/hunt-lab/text-lab/icons/` (static, `gsv:~/.agent/hunt-lab/text-lab/icons/`).
-Code: `pipeline/icons/`, page source `proto/text-lab/icons/`. Data: `gsv:/data2/hunt-lab/text/icons/` (README there).
+Code: `pipeline/icons/`, page source `experiments/text-lab/icons/`. Data: `gsv:/data2/hunt-lab/text/icons/` (README there).
 Score tables: `scores.md` / `scores.json` in this folder. CPU only. Language-model spend: **$3.41 of the $4 cap**
 (7,865 calls, Haiku through OpenRouter; ledger `gsv:/data2/hunt-lab/text/icons/llm/cost.json`).
 

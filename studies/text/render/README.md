@@ -1,5 +1,8 @@
 # Text worlds: the RENDER track (2026-11-27)
 
+> Paths renamed on 2026-11-29: repository paths below were updated to the new layout (`visualizer/`, `experiments/`);
+> paths inside the `latent-hunt-lab-text` worktree are as they were when this was written.
+
 Goal: names and titles in the three.js flying world that are high quality and legible, with mock-ups of what it could
 look like and a module the prototype can adopt.
 
@@ -31,7 +34,7 @@ here, whether three-text's Slug path runs under the classic `WebGLRenderer`, the
 
 **Recommended stack.** Pre-baked `mtsdf` atlas per typeface (msdf-atlas-gen, 40 px per em, range 8, PNG, no mipmaps, no
 block compression) + one instanced draw for all strings + a hand-written shader with msdfgen's edge rule and four taps a
-pixel + levels of detail in the vertex shader. That is `proto/text-lab/render/lib/`. Slug is the upgrade for the few
+pixel + levels of detail in the vertex shader. That is `visualizer/text/textlib/`. Slug is the upgrade for the few
 signs you fly right up to, once a three.js port is past alpha; troika's run-time fields are the practical way to cover
 the 0.3% of titles in scripts the atlas lacks.
 
@@ -203,7 +206,7 @@ longest 4 squares.
 - Names are the old label-made signs (`s5b`), not the naming track's (nothing under `naming/openalex/final/` when this
   was finished). Icons are 40 placeholder symbols from Noto Sans Symbols 2; the icons track had no README or atlas yet.
 - Shells are British Library clusters used as shapes; no OpenAlex or Wikipedia world existed yet.
-- Not wired into the prototype (`proto/cluster/`); fog, the breach transition and picking are untouched.
+- Not wired into the prototype (`visualizer/world3d/`); fog, the breach transition and picking are untouched.
 - Slug and troika were surveyed, not run.
 - No structural-similarity comparison against a supersampled reference.
 

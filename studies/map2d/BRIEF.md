@@ -1,5 +1,8 @@
 # map2d — a 2D version of the basemap recipe on MONET 19.3M + the round 6 surgery arrivals
 
+> Paths renamed on 2026-11-29: `proto/` became `visualizer/` (3D viewer `world3d/`, 2D map `hexmap/`, text viewer
+> `text/`) and `experiments/`. Paths below are as they were when this was written; see the root `README.md`.
+
 Shared brief for the two agents on this work (`pipeline` and `viewer`). Read `AGENTS.md` at the repo root first; its
 machine rules (nothing on `/`, `UV_CACHE_DIR=/data/cache/uv`, `systemd-run --user` for anything over 5 minutes, commit
 only your own paths, never push) all apply. Where this file and `AGENTS.md` disagree, this file wins: the GPU is free

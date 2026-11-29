@@ -1,7 +1,7 @@
 # Pack track: how a text world stores and sends its text
 
 2026-11-27, gsv, CPU only, no language-model calls. Page with the tables, charts and a live demo on real tiles:
-`http://gsv.local:8800/hunt-lab/text-lab/pack/`. Format: `proto/text-lab/pack/README.md`. Data and commands:
+`http://gsv.local:8800/hunt-lab/text-lab/pack/`. Format: `experiments/text-lab/pack/README.md`. Data and commands:
 `gsv:/data2/hunt-lab/text/pack/README.md`. Every number below is in `results/*.json` (the page reads the same files).
 
 ## What exists
@@ -9,10 +9,10 @@
 | | |
 | --- | --- |
 | builder | `pipeline/textpack/build.py` (+ `bundle.py`: worlds-track bundle -> cells; `common.py`: readers, title shortening, encoders) |
-| loader | `proto/text-lab/pack/texttiles.js`, no dependencies: `open`, `container`, `previews`, `titles`, `record`, `locate`, with a cache and request / byte counters |
+| loader | `visualizer/text/texttiles.js`, no dependencies: `open`, `container`, `previews`, `titles`, `record`, `locate`, with a cache and request / byte counters |
 | built worlds | `tiles/world-openalex-v1` (18,273,675 works, 243,667 cells, 36 s to build), `tiles/world-wikipedia-v1` (4,000,000 passages, 53,414 cells, 13 s), the passage store for all 41,969,857 Wikipedia passages (`tiles/wikipedia-passages`, 8.76 GB), and two comparison cuts (`openalex-interim`, `wikipedia-standin`) |
-| measurements | `measure_openalex.py`, `measure_wikipedia.py`, `pictures.py`, `bench_export.py` + `proto/text-lab/pack/bench.js` (headless Chromium), `totals.py` |
-| page | `proto/text-lab/pack/{index.html,page.js,report.js,page.css}`, deployed by `deploy.sh` to `~/.agent/hunt-lab/text-lab/pack/` |
+| measurements | `measure_openalex.py`, `measure_wikipedia.py`, `pictures.py`, `bench_export.py` + `experiments/text-lab/pack/bench.js` (headless Chromium), `totals.py` |
+| page | `experiments/text-lab/pack/{index.html,page.js,report.js,page.css}`, deployed by `deploy.sh` to `~/.agent/hunt-lab/text-lab/pack/` |
 
 ## The format in one paragraph
 

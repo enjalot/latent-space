@@ -1,5 +1,8 @@
 # hexmap — round 2 of the 2D map: hexagonal cells, territories, a map that reads like a board game
 
+> Paths renamed on 2026-11-29: `proto/` became `visualizer/` (3D viewer `world3d/`, 2D map `hexmap/`, text viewer
+> `text/`) and `experiments/`. Paths below are as they were when this was written; see the root `README.md`.
+
 Follows `BRIEF.md` (round 1: quadtree tiles at true map positions). Its rules on where things go, the machine, and
 what never to touch still apply, with one change: **do not write anything in `~/code/latent-basemap`.** Another agent
 is tidying that repository (it is on `main` now, and round 1's placement code was moved to

@@ -149,7 +149,7 @@ They were not run beyond 1.08M.
 
 ### And for 3D
 
-The 3D page (`proto/cluster/`) and its builders (`pipeline/cluster/`) are further from a stranger than the 2D path
+The 3D page (`visualizer/world3d/`) and its builders (`pipeline/cluster/`) are further from a stranger than the 2D path
 was:
 - **No builder reads the recipe's map directory.**
   - The BL worlds read `common.py`'s constants: `ROOT`, the BL substrate, `RELEASE`, `COORDS3D = /data2/hunt-lab/scale/bl-1m/coords3d.f32.npy`, `N = 1_080_814`.
@@ -160,10 +160,10 @@ was:
   3. `layout.py`
   4. `interior.py` (per-cluster interiors and leaves, atlases)
   5. `bundle.py` (`top.json`, mosaics)
-  6. five sidecar builders in `proto/cluster/` (`build_aux`, `build_faces`, `build_shapes`, `build_map`, `build_hull`), whose default bundle lists are BL names
+  6. five sidecar builders in `visualizer/world3d/` (`build_aux`, `build_faces`, `build_shapes`, `build_map`, `build_hull`), whose default bundle lists are BL names
 - **Naming:** `pipeline/naming` (sample → caption → name) needs a vision model API key (`OPENROUTER_KEY`, `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`, from the environment or `~/code/.env`). Its `DATASETS` dict knows only `bl`, `monet`, `monet104`.
 - **Formats:** there is no format document; they live in docstrings (`interior.py:5-11`, `monet_world.py:12-21`) and in READMEs written into each bundle on gsv.
-- **Data roots:** the page hard-codes them (`proto/cluster/world.js:9,10,25`; `config.js` exists only on `master` from the deploy branch). Thumbnail URLs are built for two layouts only (BL subsets or MONET shards, `world.js:142`).
+- **Data roots:** the page hard-codes them (`visualizer/world3d/world.js:9,10,25`; `config.js` exists only on `master` from the deploy branch). Thumbnail URLs are built for two layouts only (BL subsets or MONET shards, `world.js:142`).
 - **How far a stranger would get:** they could run the recipe and get 3D positions, then would have to write the equivalent of `pipeline/generic` for nine scripts with no spec to write against. The 3D sizing rules (rooms, interiors, shells) are richer than the 2D leaf layout, so that is several days of work, not an afternoon.
 
 ## 2. What is new, for open-sourcing

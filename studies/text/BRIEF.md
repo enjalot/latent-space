@@ -1,5 +1,8 @@
 # Text worlds: shared brief (started 2026-11-27)
 
+> Paths renamed on 2026-11-29: `proto/` became `visualizer/` (3D viewer `world3d/`, 2D map `hexmap/`, text viewer
+> `text/`) and `experiments/`. Paths below are as they were when this was written; see the root `README.md`.
+
 Read `AGENTS.md` at the repo root first (disk, uv cache, units, screenshots, git rules all apply),
 then this file. Work only in this worktree: `gsv:~/code/latent-hunt-lab-text` (branch `text-20261127`).
 The main tree `~/code/latent-hunt-lab` has another session's uncommitted files: do not touch it,

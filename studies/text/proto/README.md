@@ -1,11 +1,14 @@
 # Text worlds: the PROTO track (2026-11-27)
 
+> Paths renamed on 2026-11-29: repository paths below were updated to the new layout (`visualizer/`, `experiments/`);
+> paths inside the `latent-hunt-lab-text` worktree are as they were when this was written.
+
 A flyable text world: a copy of the cluster prototype that loads the two text worlds, with every picture replaced by
 colour and text, and the owner's text options on the settings panel so they can be compared by flying.
 
 - Page: http://gsv.local:8800/hunt-lab/text-proto/ (served copy `gsv:~/.agent/hunt-lab/text-proto/`)
 - Code: `gsv:~/code/latent-hunt-lab-text/proto/text-proto/` (`deploy.sh` writes only the served copy above; the live
-  picture prototype `cluster-proto` and `proto/cluster/`, `proto/shared/` were not touched)
+  picture prototype `cluster-proto` and `visualizer/world3d/`, `visualizer/world3d/shared/` were not touched)
 - Sidecar data and screenshots: `gsv:/data2/hunt-lab/text/proto/` (README there)
 - Everything was looked at in headless Chromium with **software GL (SwiftShader), 1280 x 720, device pixel ratio 1**.
   Not a GPU, not a phone. Nobody has flown it by hand yet.
@@ -36,7 +39,7 @@ The console is clean in every scripted flight (0 errors, 0 warnings, 0 failed re
 **Stage 2 (text).**
 
 - *All in-world text goes through one file*, `textlayer.js` (`addSign`, `addIcon`, `addBand`, `addFaceName`,
-  `addCellTitle`, `show`, `update`), implemented on the render track's library (`proto/text-lab/render/lib`, IBM Plex
+  `addCellTitle`, `show`, `update`), implemented on the render track's library (`visualizer/text/textlib`, IBM Plex
   Sans Condensed semibold atlas): one draw for all glyphs, one for plates.
 - *Outside a cluster*, three distance levels (`labels.js`), measured in cluster radii:
   far = **region labels only** (the 139 / 143 containers, capitals, drawn over everything);

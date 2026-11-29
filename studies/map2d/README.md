@@ -1,5 +1,8 @@
 # map2d — findings
 
+> Paths renamed on 2026-11-29: `proto/` became `visualizer/` (3D viewer `world3d/`, 2D map `hexmap/`, text viewer
+> `text/`) and `experiments/`. Paths below are as they were when this was written; see the root `README.md`.
+
 ## Viewer
 
 Code `proto/map2d/` (plain ES modules + WebGL2, no library, no build). Deploy `proto/map2d/deploy.sh` →

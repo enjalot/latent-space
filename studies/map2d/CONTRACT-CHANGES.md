@@ -1,5 +1,8 @@
 # map2d-1 contract changes (append only, dated)
 
+> Paths renamed on 2026-11-29: `proto/` became `visualizer/` (3D viewer `world3d/`, 2D map `hexmap/`, text viewer
+> `text/`) and `experiments/`. Paths below are as they were when this was written; see the root `README.md`.
+
 ## 2026-11-28 — pipeline: as built in fixture-2m (additions only, no field removed or moved)
 
 1. **`leaves.start.u64` added** (u64 per leaf): `morton_d << 2*(max_depth - d)`, strictly increasing, same order as

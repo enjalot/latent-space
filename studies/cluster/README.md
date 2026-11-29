@@ -367,8 +367,8 @@ a median purity of 1.3–1.7% (share of the images inside it that are its own), 
 three or more such hulls, for e-means 150, balanced Leiden 171 and Leiden over centroids 153 alike. Half of a
 cluster's members sit within 0.021 of its densest spot (map width 1) and 90% within 0.10: a tight knot and a long
 tail. The prototype therefore draws the hull of the densest 30% of each cluster (purity 53–76%, half of all images
-in no hull). Table, sidecar format and what was built: `proto/cluster/README.md`, section dated 2026-11-17;
-`proto/cluster/build_map.py`. A non-convex shape (the cluster's majority voxels of the 160³ grid) was not built;
+in no hull). Table, sidecar format and what was built: `visualizer/world3d/README.md`, section dated 2026-11-17;
+`pipeline/world3d/build_map.py`. A non-convex shape (the cluster's majority voxels of the 160³ grid) was not built;
 the prototype's fine-grid layer coloured by cluster shows what it would look like.
 
 ## Leiden grain sweep and the 65,536-centroid world (2026-11-18)
