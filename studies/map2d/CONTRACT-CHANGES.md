@@ -351,8 +351,8 @@ For the viewer (layout as the visualizer's `resolveFile` already reads it):
    pieces; their concatenation is the old `members.bin`). `members.idx` is unchanged (u64 byte offsets into the
    logical file). There is no `members.bin` in a `hexmap-2` bundle.
 2. **Every thumbnail store is `kind: "sharded"`** (no `single` blobs): refs are `store << 28 | shard << 14 | row`,
-   shards of at most 16,384 rows and 64 MiB. Stores written by the pipeline sit in `<data root>/stores/<key>/` and are
-   named relative to the bundle (`../stores/bl/{shard:04d}.blob`); existing stores keep their absolute URL
+   shards of at most 16,384 rows and 64 MiB. Stores written by the pipeline sit in `<data root>/stores/<map name>/<key>/` and are
+   named relative to the bundle (`../stores/<map name>/<key>/{shard:04d}.blob`); existing stores keep their absolute URL
    (`/hunt-lab/data/monet-thumbs128/...`), for `config.rewrite`.
 3. **URLs in a manifest are relative to the bundle folder unless absolute**: stores, member shards, and
    `baked.info.files` (an update bundle names its base's info files as `../<base bundle>/baked/info/f<k>.gzm`).

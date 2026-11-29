@@ -28,7 +28,7 @@ sharded (below).
 ## URLs inside a manifest
 
 Every URL a manifest names (thumbnail stores, member shards, per-picture files) is either **relative**, resolved against
-the bundle's own folder (`members/0000.bin`, `../stores/bl/{shard:04d}.blob`, `../monet104-base/baked/info/f0.gzm`),
+the bundle's own folder (`members/0000.bin`, `../stores/<map>/bl/{shard:04d}.blob`, `../monet104-base/baked/info/f0.gzm`),
 or **absolute** (a path such as `/hunt-lab/data/monet-thumbs128/{shard:04d}.blob`, or a full `https://` URL).
 A host maps absolute prefixes to its own locations (the visualizer's `config.js` `rewrite`). `{shard:04d}` is
 replaced by the shard number, zero-padded to at least 4 digits.
@@ -99,7 +99,7 @@ count-weighted dominant; packing mean. Sheet: record `i` is slot `i % 256` of pa
 16,384. Every store is `kind: "sharded"`: `blob` and `offsets` are URL templates with `{shard:04d}`; the offsets file
 holds u64 byte offsets (rows + 1). A picture = two range requests: 16 bytes of the offsets file at `row * 8`, then the
 blob range `[off[row], off[row+1])` (empty = no thumbnail). WebP, longest side `px` (128). Stores live outside the
-bundles (`<data root>/stores/<key>/`, or an existing store elsewhere) and are shared by every bundle of the map.
+bundles (`<data root>/stores/<map name>/<key>/`, or an existing store elsewhere) and are shared by every bundle of the map.
 
 ## Baked files (`baked/`, `manifest.baked`, version `baked-4`)
 

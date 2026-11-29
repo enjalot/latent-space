@@ -1,7 +1,7 @@
 """Thumbnail stores: sharded blobs with u64 offsets, addressed by 32-bit refs (format: docs/hexmap-format.md, "Stores").
 
 ref = store << 28 | shard << 14 | row        store = collection index in the config (0..15); shard, row < 16,384
-files: <stores>/<key>/{shard:04d}.blob and {shard:04d}.offsets.u64 (u64, rows + 1)
+files: <out>/stores/<map name>/<key>/{shard:04d}.blob and {shard:04d}.offsets.u64 (u64, rows + 1)
 
 A collection whose thumbnails already are such a store (`kind = "store"`) is used as it is. Every other source is
 written into a new store: bytes copied (`encode = "copy"`) or re-encoded to WebP (`encode = "webp"`, longest side px),
@@ -25,7 +25,7 @@ STORE_SHIFT = 28
 
 
 def store_dir(cfg, key) -> Path:
-    return Path(cfg.sec('thumbs').get('stores_dir') or (cfg.out / 'stores')) / key
+    return Path(cfg.sec('thumbs').get('stores_dir') or (cfg.out / 'stores' / cfg.map['name'])) / key     # one folder per map
 
 
 _T: dict = {}
