@@ -5,6 +5,27 @@ published. Data from the trial runs: `gsv:/data2/hunt-lab/hexmap/release-prep/` 
 `plan-104m.json`). Bundles: `generic-bl200k`, `generic-bl1m` under `gsv:/data2/hunt-lab/hexmap/` →
 `http://gsv.local:8800/hunt-lab/hexmap/#bundle=generic-bl1m`.
 
+## Published (2026-11-29, owner's go-ahead)
+
+- **Site:** https://enjalot.github.io/latent-space/hexmap/ (default `monet104-plus8`, toggle to `monet104-base`), linked
+  from and to the 3D map at https://enjalot.github.io/latent-space/. Pages build of `gh-pages` 8b705ac.
+- **Data:** R2 `hunt/hexmap-20261129a/hexmap/`: 48,643 objects, 17.83 GB, USD 0.27 a month at USD 0.015/GB-month;
+  uploaded in about 5.5 minutes (`deploy/hexmap/r2.py upload --publish --workers 48`). Every object carries
+  `public, max-age=31536000, immutable`; `.gz` and `.gzm` have no Content-Encoding. MONET thumbnails: the existing
+  store `monet/thumbs/full-128-20260908a/shards/` through the page's `rewrite`. Cache rule: the existing
+  `latent_hunt_static_assets` (`/hunt/`); nothing changed in Cloudflare.
+- **Verified from outside:** 118 of 118 GETs and range requests (every file kind in both bundles: blocks, cells, member
+  shards, info pieces, far tiles, atlas sheets, gzip members; three files of each of the eight stores) byte-identical
+  to the local files, 206 for ranges, CORS `*`, no encoding on ranges (whole JSON files may arrive brotli-compressed by
+  Cloudflare, which browsers undo). Live headless check of `/hexmap/`: every zoom rung, a book, a picture's information,
+  the toggle at the same view, 131 MONET thumbnail requests through the rewrite, no page errors, no failed requests.
+  The 3D map's live check (British Library) passed too.
+- **Known:** the page asks for far tiles over pure water, which bake does not write (the manifest gives only a tile
+  count): about 10 404s per session; harmless, fixed by listing present tiles in a later release.
+- **Credits:** every collection carries its source's licence, link, attribution and a non-commercial flag; the
+  takedown/contact line is https://github.com/enjalot.
+- Not checked: a real phone, Safari, a GPU browser (all checks are headless Chromium with software GL).
+
 ## 0. Rebuild through the generic pipeline (2026-11-29, after the owner's decision)
 
 `python -m hexmap` with `configs/monet104.toml` only (no campaign code), recipe from `latent-basemap-2d` (`--dim 2`).
@@ -327,7 +348,7 @@ said "public domain" for Prelinger; `configs/monet104.toml` now carries the word
 7. Build the page with `visualizer/hexmap/deploy.sh <out> config.r2.js` and check it against R2 in a browser. Reads
    public URLs only.
 8. **Owner:** publish the page beside the 3D one (`gh-pages`). Push.
-9. **Owner:** merge `map2d-20261128` into `master` and make `enjalot/latent-space` public. Push, visibility change.
+9. **Owner:** merge `map2d-20261128` into `main` and make `enjalot/latent-space` public. Push, visibility change.
 10. Done 2026-11-29: the replaced bundles and scratch are deleted (75 GiB freed). What a rebuild needs is in
     `gsv:/data2/hunt-lab/hexmap/inputs/monet104/` (20 GB: the recipe's 104M 2D map, the UMAP top, the eight additions'
     vectors, per-picture record buffers, the names files); thumbnails of the additions are read from

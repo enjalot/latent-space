@@ -1,6 +1,10 @@
 # deploy: public static site + R2 data
 
-The prototype is a static page (no build step) that reads a lot of data by HTTP range. Publicly, the page goes on
+Live (2026-11-29): https://enjalot.github.io/latent-space/ (3D map, British Library by default) and
+https://enjalot.github.io/latent-space/hexmap/ (hexagon map, MONET 103.6M plus 8 collections). The site is public;
+the repository is private.
+
+The 3D page is a static page (no build step) that reads a lot of data by HTTP range. Publicly, the page goes on
 GitHub Pages and the data on Cloudflare R2 (bucket `latent-craft`, `https://assets.latent.download/`, shared with
 latent-craft, whose `docs/r2-operations.md` covers the bucket, tokens and cache rules).
 
@@ -12,6 +16,22 @@ latent-craft, whose `docs/r2-operations.md` covers the bucket, tokens and cache 
 | 4. build the site | `RELEASE=20261127a deploy/build-pages.sh` | `gsv:/data2/hunt-lab/pages-dist` |
 | 5. check the site in a browser | `node deploy/check-site.mjs --live` (without `--live`: R2 answered from the LAN copy) | nothing |
 | 6. publish the site | `deploy/publish-pages.sh --push` | `gh-pages` branch |
+
+The hexagon map (`visualizer/hexmap/`, bundles `monet104-base` and `monet104-plus8`, `docs/hexmap-format.md`):
+
+| step | command | touches |
+| --- | --- | --- |
+| plan | `uv run --with boto3 deploy/hexmap/r2.py plan monet104-base monet104-plus8 --data-root /data2/hunt-lab/hexmap --release hexmap-20261129a` | nothing |
+| upload | same with `upload --publish` (resumable, never overwrites, immutable Cache-Control, `.gz`/`.gzm` stored as bytes) | R2 `hunt/hexmap-20261129a/` |
+| verify | same with `verify`: GETs and range requests from outside on every file kind and every store, bytes compared with the local files | reads public URLs |
+| build | `deploy/build-pages.sh` puts it at `/hexmap/` with a public `config.js` (`HEX_RELEASE`), and a link each way | `pages-dist` |
+| check | `node deploy/check-hexmap.mjs` (build folder, live R2) or `--site` (the live site): every zoom rung, a book, a picture's information, the toggle, MONET thumbnails through the rewrite | nothing |
+
+Release `hunt/hexmap-20261129a/hexmap/`: 48,643 objects, 17.83 GB (USD 0.27 a month), uploaded in about 5.5 minutes
+with 48 workers; keys mirror `/hunt-lab/data/hexmap/` (`<bundle>/…`, `stores/monet104-base/<key>/…`). MONET thumbnails
+come from the store already in the bucket through the page's `rewrite`. The existing `latent_hunt_static_assets`
+cache rule (all of `/hunt/`) covers it; no Cloudflare change was needed. Build from committed state only: e.g.
+`git worktree add --detach /data2/hunt-lab/pages-src HEAD`, then run the scripts there.
 
 `export UV_CACHE_DIR=/data/cache/uv` first. Run long uploads under `systemd-run --user`.
 
