@@ -1,34 +1,36 @@
 """Sidecar for the shape gallery page (shapes.html): where each of a cluster's images sits in the ORIGINAL map, in the
 same order as the bundle's interior file, so a page can move every image from its map place to its interior place.
 
-  /data2/hunt-lab/cluster/proto-aux/members/<bundle>/<id>.i16.bin   count x 3 int16, map position in scene units
+  <cluster>/proto-aux/members/<bundle>/<id>.i16.bin   count x 3 int16, map position in scene units
         ((p * 2 - 1) * 32767, the frame of proto-aux/map/points.i16.bin), rows in the order of clusters/<id>.bin
-  /data2/hunt-lab/cluster/proto-aux/members/<bundle>/gallery.json   per cluster, in top.json order:
+  <cluster>/proto-aux/members/<bundle>/gallery.json   per cluster, in top.json order:
         { id, count, grid, leaves, pieces, fill, long, flat, spread, core }  and  picks: [{ index, why }]
         pieces = 26-connected groups of occupied interior cells; fill = occupied cells / grid^3;
         long, flat = ratios of the interior point cloud's principal standard deviations (1st/2nd, 2nd/3rd);
         spread, core = distance from the cluster's median map place holding 90% / 50% of its images (map width = 1)
 
-  /data2/hunt-lab/cluster/proto-aux/map/<bundle>/grid-dest.u8.bin   for the story page: per occupied voxel of the game's
+  <cluster>/proto-aux/map/<bundle>/grid-dest.u8.bin   for the story page: per occupied voxel of the game's
         160^3 map grid (order of proto-aux/map/grid.bin), the interior cell (u8 x, y, z) of its majority cluster where
         most of that voxel's images of that cluster sit; 255,255,255 where the voxel has no majority cluster in the bundle
-  /data2/hunt-lab/cluster/proto-aux/map/<bundle>/voxel-source.u16.bin   for the story page: per voxel of every cluster's shape
+  <cluster>/proto-aux/map/<bundle>/voxel-source.u16.bin   for the story page: per voxel of every cluster's shape
         (order of proto-aux/shapes/<bundle>/shapes.bin), the index in grid.bin of the map voxel most of its images come from
-  /data2/hunt-lab/cluster/proto-aux/map/<bundle>/grid-parts.bin     the same in full: one 10-byte record per group of at least
+  <cluster>/proto-aux/map/<bundle>/grid-parts.bin     the same in full: one 10-byte record per group of at least
         3 images sharing a map voxel, a cluster and an interior cell: u16 voxel (index into grid.bin), u16 cluster index,
         u8 x, y, z interior cell, u8 0, u16 image count
 
-Does not touch the world bundles. Usage: /data2/hunt-lab/cluster/venv/bin/python build_members.py [bundle ...]
+Does not touch the world bundles. Usage: <python> build_members.py [bundle ...]
 """
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[2] / "pipeline"))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import sys, json
 from pathlib import Path
 import numpy as np
 from scipy import ndimage as ndi
 
-ROOT = Path('/data2/hunt-lab/cluster'); OUT = ROOT / 'proto-aux' / 'members'
+ROOT = CFG.cluster; OUT = ROOT / 'proto-aux' / 'members'
 BUNDLES = sys.argv[1:] or ['world-v2-cleiden65k']
-P = np.load('/data2/hunt-lab/scale/bl-1m/coords3d.f32.npy').astype(np.float64)      # [0,1]^3, substrate row order
-V = np.load('/data2/hunt-lab/scale/bl-1m/voxel160.u8.npy'); KEY = V[:, 0].astype(np.int64) * 25600 + V[:, 1].astype(np.int64) * 160 + V[:, 2]
+P = np.load(f'{CFG.scale}/bl-1m/coords3d.f32.npy').astype(np.float64)      # [0,1]^3, substrate row order
+V = np.load(f'{CFG.scale}/bl-1m/voxel160.u8.npy'); KEY = V[:, 0].astype(np.int64) * 25600 + V[:, 1].astype(np.int64) * 160 + V[:, 2]
 VOX, VINV = np.unique(KEY, return_inverse=True)                                   # the order of proto-aux/map/grid.bin
 for bundle in BUNDLES:
     top = json.loads((ROOT / bundle / 'top.json').read_text()); out = OUT / bundle; out.mkdir(parents=True, exist_ok=True)

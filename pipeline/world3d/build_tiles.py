@@ -3,7 +3,7 @@ near rings of pictures for a flat world, per delivery tier, as KTX2.
 
   python build_tiles.py <tier> [--world world-monet-v1-leaf16-flat] [--out world-monet-v1-leaf16-tiles] [--workers 8]
 
-Writes /data2/hunt-lab/cluster/proto-aux/tiles/<out>/<tier>/:
+Writes <cluster>/proto-aux/tiles/<out>/<tier>/:
   manifest.json       { tier, format, slot[cluster index] -> atlas block, far{...}, mid{..., pages[]}, near{...} }
   colour.png          the colour ring: one texel per mid picture (its mean colour), same layout as the mid atlas; what a
                       distant cluster's faces show until its pictures are near enough to matter
@@ -16,13 +16,15 @@ Pictures per cluster: its 64 mosaic pictures first, then its leaves' pictures (l
 Thumbnails: the 256 px MONET store (pool rows), centre-cropped, Lanczos. KTX2 by basisu (Basis Universal 2.50):
 ETC1S q 255 for anything downloaded; UASTC for the desktop bundle's mid atlas (local files).
 """
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import argparse, io, json, math, os, subprocess, sys, tempfile, time
 from multiprocessing import get_context
 from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent; sys.path.insert(0, str(HERE.parent.parent / 'pipeline' / 'cluster'))
-ROOT = Path('/data2/hunt-lab/cluster'); AUX = ROOT / 'proto-aux'
+ROOT = CFG.cluster; AUX = ROOT / 'proto-aux'
 TIERS = {
     #          far px, mid cells, mid px, rows per page, near cells, near px, mid codec, near codec
     # mid cells == near cells, always: a face shows picture (its number mod cells^2) of whichever ring is drawn, so the
@@ -39,7 +41,7 @@ def log(*a):
 
 
 def basisu(png, out, codec, threads=1):
-    args = ['nice', '-n', '10', '/home/enjalot/.local/bin/basisu', str(png), '-mipmap', '-output_file', str(out)] + (['-no_multithreading'] if threads == 1 else ['-max_threads', str(threads)])
+    args = ['nice', '-n', '10', str(CFG.basisu), str(png), '-mipmap', '-output_file', str(out)] + (['-no_multithreading'] if threads == 1 else ['-max_threads', str(threads)])
     args += ['-etc1s', '-q', '255', '-comp_level', '2'] if codec == 'etc1s' else ['-uastc', '-uastc_level', '1', '-uastc_rdo_l', '1.0']
     r = subprocess.run(args, capture_output=True, text=True)
     if r.returncode != 0 or not Path(out).exists():
@@ -65,7 +67,7 @@ def thumbs_for(world):
         if top.get('thumbs') == 'monet':
             import monet_world as mw
             if top.get('dataset') == 'monet-104m':             # global rows, the full store: monet_world104 swaps the reader in
-                sys.path.insert(0, '/home/enjalot/code/latent-basemap'); import monet_world104  # noqa: F401
+                sys.path.insert(0, str(CFG.basemap)); import monet_world104  # noqa: F401
             _T[world] = mw.thumbs().image
         else:
             import common as C
@@ -175,7 +177,7 @@ def work(job):
     nb = block([img(r) for r in rows[:t['near'] ** 2]], t['near'], t['nearpx'])
     nd = Path(outdir) / 'near'; nd.mkdir(parents=True, exist_ok=True); out = nd / f'{slot}.ktx2'
     if not out.exists():
-        with tempfile.TemporaryDirectory(dir='/data2/hunt-lab/cluster/work/tiles') as td:
+        with tempfile.TemporaryDirectory(dir=f'{CFG.cluster}/work/tiles') as td:
             png = Path(td) / f'{slot}.png'; nb.save(png); basisu(png, out, t['nearc'])
     return ci, slot, far, mid, out.stat().st_size
 
@@ -201,7 +203,7 @@ def build(tier, world, outname, workers):
             colour[(s // cols) * t['mid']:(s // cols + 1) * t['mid'], (s % cols) * t['mid']:(s % cols + 1) * t['mid']] = colours_of(mid, t['mid'], t['midpx'])
             if k % 200 == 0:
                 log(tier, 'clusters', k, '/', n, round(time.monotonic() - t0), 's')
-    with tempfile.TemporaryDirectory(dir='/data2/hunt-lab/cluster/work/tiles') as td:
+    with tempfile.TemporaryDirectory(dir=f'{CFG.cluster}/work/tiles') as td:
         farimg.save(Path(td) / 'far.png'); basisu(Path(td) / 'far.png', out / 'far.ktx2', 'etc1s')
         # mid pages: strips of `rows` block rows; copied mip levels are those where every strip offset stays 4-px aligned
         sh = t['rows'] * bpx; levels = 0

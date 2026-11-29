@@ -12,7 +12,7 @@ shape() and cubify() are imported so the shape numbers are the exact same constr
   python regroup_c18.py exp3          the three Lance global frames on the 302K fine centroids
   python regroup_c18.py exp4          spatial split of labels-l2, then a regroup to ~150
   python regroup_c18.py ari <name>    2-seed stability of a recipe
-Outputs: /data2/hunt-lab/cluster/work/e3/ (scores.json, <cut>.npy row labels as int32, nodes18.npz, micro16k.npz).
+Outputs: <cluster>/work/e3/ (scores.json, <cut>.npy row labels as int32, nodes18.npz, micro16k.npz).
 
 Rules fixed before any E3 score was seen (also in the E3 page):
   micro-cells   16,384 (M16K), mass-weighted 3D k-means on live 2^18 positions, sklearn KMeans n_init=1, seed 0
@@ -25,6 +25,8 @@ Rules fixed before any E3 score was seen (also in the E3 page):
   direct 2^18   the top 2 Leiden recipes (L-map / L-skel-cos / L-blend variants) at ~150 by that ranking
   winner        the top recipe at ~150 by that ranking, excluding the D (Voronoi) control family
 """
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import json, os, sys, time
 from pathlib import Path
 
@@ -34,8 +36,8 @@ from scipy.spatial import cKDTree
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from regroup import shape  # noqa: E402  (E1/E2's exact shape construction)
 
-M = Path('/data2/latent-basemap-research/ruler-20261109/m/hunt-monet'); LANCE = Path('/data2/latent-basemap-research/lance-maps-20261119')
-OUT = Path('/data2/hunt-lab/cluster/work/e3'); OUT.mkdir(parents=True, exist_ok=True); E = Path('/data2/hunt-lab/cluster/work/e')
+M = CFG.ruler_m; LANCE = CFG.lance_maps
+OUT = CFG.cluster / 'work/e3'; OUT.mkdir(parents=True, exist_ok=True); E = CFG.cluster / 'work/e'
 THREADS = int(os.environ.get('E3_THREADS', '12')); SPACING = 0.065
 FRAMES = {'umap-s0': 'ivfpq_e32k.umap-s0.N1x', 'net': 'ivfpq_e32k.net.N1x', 'q25': 'ivfpq_e32k.q25.N1x'}
 FINE = LANCE / 'p2' / 'monet' / 'ivfpq_e32k.umap-s0.s0'
@@ -76,7 +78,7 @@ def frame_coords(fr):
     """A Lance map's per-row raw 3D positions to [0,1]^3 by the lab's frame rule (m1.py's compute_frame / to_unit)."""
     if fr == 'm1':
         return G('P')
-    sys.path.insert(0, '/home/enjalot/code/latent-hunt-lab/pipeline/scale'); from common import compute_frame, to_unit  # noqa
+    sys.path.insert(0, f'{settings3d.REPO}/pipeline/scale'); from common import compute_frame, to_unit  # noqa
     R = np.load(LANCE / 'maps' / 'monet' / FRAMES[fr] / 'layer.f32.npy'); return to_unit(R, compute_frame(R)).astype(np.float64)
 
 

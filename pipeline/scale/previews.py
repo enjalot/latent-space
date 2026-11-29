@@ -1,4 +1,4 @@
-"""Log-density projections (xy, xz, yz) of each substrate -> /data2/hunt-lab/scale/previews/<name>.png"""
+"""Log-density projections (xy, xz, yz) of each substrate -> <scale>/previews/<name>.png"""
 import numpy as np
 from PIL import Image
 from common import *

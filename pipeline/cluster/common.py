@@ -1,8 +1,10 @@
 """Shared readers + metrics for the cluster track (BL 1.08M SigLIP2).
 
-Paths are read-only except WORK (/data2/hunt-lab/cluster). CPU only.
-Run everything with /data2/hunt-lab/cluster/venv/bin/python (see README).
+Paths are read-only except WORK (<cluster>). CPU only.
+Run everything with <python> (see README).
 """
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import os
 os.environ.setdefault('OMP_NUM_THREADS', '12')
 os.environ.setdefault('NUMBA_NUM_THREADS', '12')
@@ -11,17 +13,17 @@ import json
 from pathlib import Path
 import numpy as np
 
-ROOT = Path('/data2/hunt-lab/cluster')
+ROOT = CFG.cluster
 WORK = ROOT / 'work'
 FIG = ROOT / 'figures'
-LAB = Path('/home/enjalot/code/latent-hunt-lab')
+LAB = settings3d.REPO
 STUDY = LAB / 'studies/cluster'
-GALLERY = Path('/home/enjalot/.agent/hunt-lab/cluster-gallery')
-SOURCE = Path('/data/latent-basemap/substrates/bl-siglip2-1m/substrate.f16.npy')
-RELEASE = Path('/data/latent-craft/releases/bl-20260907a')
+GALLERY = CFG.site / 'cluster-gallery'
+SOURCE = CFG.bl_substrate
+RELEASE = CFG.bl_release
 PACK = RELEASE / 'chunks/bl-siglip2-160-stream-20260907a'
-COORDS3D = Path('/data2/hunt-lab/scale/bl-1m/coords3d.f32.npy')  # N x 3 in [0,1]^3 (scale agent)
-TEXT_MODEL = Path('/data/latent-craft/experiments/bl-search-20260907b/text-model')
+COORDS3D = CFG.scale / 'bl-1m/coords3d.f32.npy'  # N x 3 in [0,1]^3 (scale agent)
+TEXT_MODEL = CFG.bl_text_model
 SUBSETS = ['covers', 'medium', 'embellishments', 'plates']
 N = 1_080_814
 SEED = 20261111

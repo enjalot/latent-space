@@ -2,7 +2,8 @@
 # Study 1/3 arms on BL 1.08M. Usage: run_study1.sh kmeans|evoc|leiden
 set -uo pipefail
 cd "$(dirname "$0")"
-PY=/data2/hunt-lab/cluster/venv/bin/python
+eval "$(python3 ../settings3d.py env)"      # WORLD3D_* from configs/world3d.toml; WORLD3D_<KEY> in the environment wins
+PY=$WORLD3D_PYTHON
 case "${1:-kmeans}" in
 kmeans)
   for k in 50 100 150 200 300; do

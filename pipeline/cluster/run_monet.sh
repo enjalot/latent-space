@@ -1,8 +1,9 @@
 #!/bin/bash
 # MONET worlds (plan-hunt-monet-world-20261117, lab steps 3-7), once the ruler compute's outputs exist.
 set -uo pipefail
-cd /home/enjalot/code/latent-hunt-lab; export HF_HUB_OFFLINE=1
-PY=/data2/hunt-lab/cluster/venv/bin/python; M=/data2/latent-basemap-research/ruler-20261109/m/hunt-monet
+cd "$(dirname "$0")/../.."; export HF_HUB_OFFLINE=1
+eval "$(python3 pipeline/settings3d.py env)"      # WORLD3D_* from configs/world3d.toml; WORLD3D_<KEY> in the environment wins
+PY=$WORLD3D_PYTHON; M=$WORLD3D_RULER_M
 step() { echo "=== $(date -u +%H:%M:%S) $*"; "$@" || { echo "FAILED $*"; return 1; }; }
 until [ -e $M/labels-emeans150.i32.npy ]; do sleep 30; done
 step $PY pipeline/cluster/monet_world.py v0 --workers 12

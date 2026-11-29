@@ -1,11 +1,13 @@
 """MONET substrates from the existing 104M DINO-12M-head 3D projection. No layout is computed."""
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import sys, time
 import numpy as np
 from common import *
 from pca import fit_pca, l2
 
-SRC = '/data/latent-basemap/sandbox/fullcorpus-dino-12m-pca768-3d/coords.f32.npy'
-POOL = '/data2/monet/pool-20m/'
+SRC = f'{CFG.monet_sandbox}/coords.f32.npy'
+POOL = f'{CFG.monet_pool}/'
 NPOOL = 19_344_847
 t0 = time.time()
 def log(*a): print(f'[{time.time()-t0:7.1f}s]', *a, flush=True)
@@ -17,19 +19,19 @@ log('frame', frame)
 unit = to_unit(raw, frame)
 clipped = float(((unit <= 0) | (unit >= 1)).any(1).mean())
 log('clipped frac', clipped)
-THUMB = ("thumb for (shard, local_row): /data2/monet/pool-20m-thumbs256/shards/{shard:04d}.offsets.u64 [local_row:local_row+2] "
+THUMB = (f"thumb for (shard, local_row): {CFG.monet_shards}/{{shard:04d}}.offsets.u64 [local_row:local_row+2] "
          "-> byte span in {shard:04d}.blob (256px webp; zero-length = failed decode). Reader: lsvoxel.monet_thumbs.MonetThumbStore "
-         "(~/code/latent-scope-3d/pipeline/src). HTTP: http://gsv.local:5300 data server route /thumbs/monet/<shard*65536+local_row>.webp if that server is up.")
+         f"(~/code/latent-scope-3d/pipeline/src). HTTP: {CFG.lan}:5300 data server route /thumbs/monet/<shard*65536+local_row>.webp if that server is up.")
 base = {'layout_source': SRC, 'layout': 'parametric-UMAP MLP head trained on 12M random rows (DINOv2 ViT-g/14 1536 -> PCA768), all 104M projected; frame shared across all monet-* substrates',
         'frame_fitted_on': 'all 103,816,750 rows', 'clipped_frac_104m': clipped, 'thumbs': THUMB}
 
 # --- 104M
 save('monet-104m', 'coords3d.f32.npy', unit)
 write_json(OUT / 'monet-104m/frame.json', frame)
-write_json(OUT / 'monet-104m/meta.json', {**base, 'n': N, 'rows': 'identity into the 104M row order: [0,19344847) = /data2/monet/pool-20m, rest = /data2/monet/pool-complement-88m (row - 19344847); rows.npy not stored',
-    'embeddings': {'pool': POOL + '{clip512.f32,dino1536.f16}.npy', 'complement': '/data2/monet/pool-complement-88m/{clip512.f32,dino1536.f16}.npy'},
+write_json(OUT / 'monet-104m/meta.json', {**base, 'n': N, 'rows': f'identity into the 104M row order: [0,19344847) = {CFG.monet_pool}, rest = {CFG.monet_complement} (row - 19344847); rows.npy not stored',
+    'embeddings': {'pool': POOL + '{clip512.f32,dino1536.f16}.npy', 'complement': f'{CFG.monet_complement}/{{clip512.f32,dino1536.f16}}.npy'},
     'labels': '{pool-20m,pool-complement-88m}/{source,aesthetic,prov_shard_idx,prov_local_row}.npy',
-    'voxel_pack_512': '/data/latent-scope-3d/chunks/monet-dino-basemap-full-12m-pca768-20260910a-512-web-20260910a'})
+    'voxel_pack_512': f'{CFG.scope3d_data}/chunks/monet-dino-basemap-full-12m-pca768-20260910a-512-web-20260910a'})
 log('104m saved')
 
 # --- 19M pool
@@ -40,13 +42,13 @@ write_json(OUT / 'monet-19m/meta.json', {**base, 'n': NPOOL, 'rows': 'identity (
     'labels': POOL + '{source.npy (<U22), aesthetic.npy (f32), prov_shard_idx.npy, prov_local_row.npy (i32)}'})
 
 # --- 12M training draw
-fp = np.load('/data2/monet/random-dino-12m/full_pos.npy')
+fp = np.load(f'{CFG.monet_random12m}/full_pos.npy')
 save('monet-12m', 'coords3d.f32.npy', unit[fp])
 save('monet-12m', 'full_pos.npy', fp)
 write_json(OUT / 'monet-12m/frame.json', frame)
 write_json(OUT / 'monet-12m/meta.json', {**base, 'n': len(fp), 'what': 'the 12M random rows the layout head was trained on (3.71M pool + 8.29M complement)',
-    'rows': 'identity into /data2/monet/random-dino-12m/pca768-substrate.f16.npy (12Mx768 f16 unit norm); full_pos.npy = position in the 104M row order',
-    'embeddings': '/data2/monet/random-dino-12m/pca768-substrate.f16.npy'})
+    'rows': f'identity into {CFG.monet_random12m}/pca768-substrate.f16.npy (12Mx768 f16 unit norm); full_pos.npy = position in the 104M row order',
+    'embeddings': f'{CFG.monet_random12m}/pca768-substrate.f16.npy'})
 log('19m/12m saved')
 
 # --- 2M pool sample
@@ -81,7 +83,7 @@ for s in range(0, len(rows), 100_000):
 save('monet-2m', 'pca128.f16.npy', z)
 np.savez(OUT / 'monet-2m/pca128-model.npz', mean=mean, components=comps)
 write_json(OUT / 'monet-2m/meta.json', {**base, 'n': len(rows), 'sample': 'uniform random 2,000,000 of the 19,344,847 pool rows, numpy default_rng(42), sorted',
-    'rows': 'rows.npy (int64) = row in /data2/monet/pool-20m/* (== row in the 104M order)',
+    'rows': f'rows.npy (int64) = row in {CFG.monet_pool}/* (== row in the 104M order)',
     'embeddings': POOL + 'dino1536.f16.npy[rows] (also clip512.f32.npy[rows])',
     'pca128': {'file': 'pca128.f16.npy', 'shape': [len(rows), 128], 'recipe': 'DINO 1536 f16 -> L2 normalise -> subtract mean -> PCA 128 (fit on 300K sample) -> L2 renormalise -> f16. cosine = dot.',
                'explained_variance_of_centred': evr, 'mean_norm_of_unit_vectors_before_centring': mean_norm_before, 'model': 'pca128-model.npz'},

@@ -9,12 +9,14 @@ the shape sidecars and the names are joined from the sub-worlds'. The one new th
 the whole map (the sub-worlds only know their place inside their container): the median map position of its images,
 from the ruler compute's labels-l2 and the chained map.
 """
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import json, math, os, sys, time
 from pathlib import Path
 import numpy as np
 from PIL import Image
 
-M = Path('/data2/latent-basemap-research/ruler-20261109/m/hunt-monet'); ROOT = Path('/data2/hunt-lab/cluster'); AUX = ROOT / 'proto-aux'
+M = CFG.ruler_m; ROOT = CFG.cluster; AUX = ROOT / 'proto-aux'
 src = sys.argv[1]; dst = src + '-flat'; S = ROOT / src; D = ROOT / dst
 top = json.loads((S / 'top.json').read_text()); t0 = time.time()
 

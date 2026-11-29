@@ -1,10 +1,12 @@
 """E3 trade-off plots: true-15 vs median box fill, and top-0.1% vs one-piece share, for every level-1 cut on the M1 map in
-/data2/hunt-lab/cluster/work/e3/scores.json (today, b98 and E2's c16 map-only cut as baselines). PIL only.
+<cluster>/work/e3/scores.json (today, b98 and E2's c16 map-only cut as baselines). PIL only.
   python regroup_c18_curve.py <out.png>"""
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import json, sys
 from PIL import Image, ImageDraw, ImageFont
 
-S = json.load(open('/data2/hunt-lab/cluster/work/e3/scores.json'))
+S = json.load(open(f'{CFG.cluster}/work/e3/scores.json'))
 L1 = {k: v for k, v in S.items() if v.get('frame', 'm1') == 'm1' and v.get('level', 1) == 1 and v['k'] < 600 and not k.startswith('e3x') and v['gini'] < 0.9}
 NUM = {k: i + 1 for i, k in enumerate(sorted(L1, key=lambda k: (-L1[k]['one_piece_share'])))}
 try:

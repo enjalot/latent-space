@@ -1,9 +1,11 @@
 """How much does the frame percentile matter? Occupancy at G=16/32 for tighter frames (clipped points pile on faces)."""
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import json
 import numpy as np
 from common import *
 res = {}
-for s, src in [('bl-1m', '/data/latent-scope-3d/umap/bl/umap-001/coords3d.npy'), ('monet-2m', None), ('openalex-2m', str(OUT / 'openalex-2m/raw3d.f32.npy'))]:
+for s, src in [('bl-1m', f'{CFG.scope3d_data}/umap/bl/umap-001/coords3d.npy'), ('monet-2m', None), ('openalex-2m', str(OUT / 'openalex-2m/raw3d.f32.npy'))]:
     if src is None:  # un-normalise the shared-frame coords (clipping there touched 1.3e-6 of rows)
         raw = np.load(OUT / 'monet-2m/coords3d.f32.npy').astype(np.float64)
     else:
@@ -17,4 +19,4 @@ for s, src in [('bl-1m', '/data/latent-scope-3d/umap/bl/umap-001/coords3d.npy'),
             o = occupancy_from_ids(cell_ids(u, G), G)
             row[f'G{G}'] = {k: o[k] for k in ('occupied', 'occupied_frac', 'cells_ge10', 'median', 'max', 'gini_occupied')}
         res[s].append(row); print(s, row, flush=True)
-write_json('/home/enjalot/code/latent-hunt-lab/studies/scale/frame_sensitivity.json', res)
+write_json(f'{settings3d.REPO}/studies/scale/frame_sensitivity.json', res)

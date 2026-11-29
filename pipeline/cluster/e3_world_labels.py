@@ -20,6 +20,8 @@ Rules, fixed before the run (also in research/campaigns/hunt-tiles-20261122/e3-w
   pictures  per leaf, its 8 members nearest the leaf's mean PCA-768 vector (the exact sum of its 2^18 nodes' unit vectors),
             rows with a thumbnail first; a leaf with no thumbnailed member has no picture
 """
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import hashlib, json, os, sys, time
 from pathlib import Path
 import numpy as np
@@ -27,7 +29,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import regroup_c18 as R  # noqa: E402
 
-M = R.M; OUT = Path('/data2/hunt-lab/cluster/work/e3w'); OUT.mkdir(parents=True, exist_ok=True)
+M = R.M; OUT = CFG.cluster / 'work/e3w'; OUT.mkdir(parents=True, exist_ok=True)
 CUTS = {'skel': 'c18-L-skel-cos-p1q0-150-m16k', 'dbal': 'c18-D-map-bal-150-m16k'}
 WORLDS = {'skel': 'world-monet-v1-e3skel', 'dbal': 'world-monet-v1-e3dbal'}
 LEAF_MEAN = 255.0; MIN_RATIO = 0.3
@@ -41,7 +43,7 @@ def thumbs():
     p = OUT / 'has_thumb.npy'
     if p.exists():
         return np.load(p)
-    POOL = Path('/data2/monet/pool-20m'); SH = Path('/data2/monet/pool-20m-thumbs256/shards'); rows = np.load(M / 'rows.npy')
+    POOL = CFG.monet_pool; SH = CFG.monet_shards; rows = np.load(M / 'rows.npy')
     sh = np.asarray(np.load(POOL / 'prov_shard_idx.npy', mmap_mode='r')[rows]).astype(np.int64); lr = np.asarray(np.load(POOL / 'prov_local_row.npy', mmap_mode='r')[rows]).astype(np.int64)
     has = np.zeros(len(rows), bool)
     for s in np.unique(sh):

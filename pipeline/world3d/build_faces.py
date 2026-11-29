@@ -1,17 +1,19 @@
 """Sidecar: one atlas of voxel-face pictures per bundle, so a cluster shows the same 64 images far and near.
 
-  /data2/hunt-lab/cluster/proto-aux/faces/<bundle>/faces.webp   grid of cells, cell i = cluster i (top.json order):
+  <cluster>/proto-aux/faces/<bundle>/faces.webp   grid of cells, cell i = cluster i (top.json order):
         the cluster's own 8x8 mosaic (mosaic/<id>.webp, 512 px, 64 images) scaled down to cellPx
-  /data2/hunt-lab/cluster/proto-aux/faces/<bundle>/faces.json   { cellPx, cols, tiles: 8, width, height, bytes }
+  <cluster>/proto-aux/faces/<bundle>/faces.json   { cellPx, cols, tiles: 8, width, height, bytes }
 
 Near a cluster the prototype swaps in the 512 px mosaic itself: the same images in the same places, twice as sharp.
-Usage: /data2/hunt-lab/cluster/venv/bin/python build_faces.py
+Usage: <python> build_faces.py
 """
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import sys, json, math
 from pathlib import Path
 from PIL import Image
 
-ROOT = Path('/data2/hunt-lab/cluster'); OUT = ROOT / 'proto-aux' / 'faces'
+ROOT = CFG.cluster; OUT = ROOT / 'proto-aux' / 'faces'
 BUNDLES = sys.argv[1:] or ['world-v1', 'world-v1-leiden', 'world-v1-alt', 'world-v1-cleiden', 'world-v1-cleiden-umap', 'world-v1-cleiden-blend', 'world-v1-cleiden-refine', 'world-v2-cleiden65k']   # name bundles on the command line to build only those
 for bundle in BUNDLES:
     top = json.loads((ROOT / bundle / 'top.json').read_text()); cs = top['clusters']

@@ -1,9 +1,11 @@
 """E1 / E2 curve (hunt tiles plan): neighbours kept (true-15) against median box fill, one point per cut in
-/data2/hunt-lab/cluster/work/e/scores.json. PIL only (no matplotlib in the venv).  python regroup_curve.py <out.png>"""
+<cluster>/work/e/scores.json. PIL only (no matplotlib in the venv).  python regroup_curve.py <out.png>"""
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import json, sys
 from PIL import Image, ImageDraw, ImageFont
 
-S = json.load(open('/data2/hunt-lab/cluster/work/e/scores.json'))
+S = json.load(open(f'{CFG.cluster}/work/e/scores.json'))
 W, H, L, R, T, B = 1300, 760, 90, 30, 50, 100
 x0, x1, y0, y1 = 1.4, 4.7, 80.5, 91.5
 im = Image.new('RGB', (W, H), 'white'); d = ImageDraw.Draw(im)

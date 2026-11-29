@@ -1,11 +1,13 @@
 """Step 1 of naming: pick the images that stand for each group and make a contact sheet. See README.md."""
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import argparse, json, sys
 from pathlib import Path
 import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'cluster'))
 import common as C
 
-OUT = Path('/data2/hunt-lab/naming')
+OUT = CFG.naming
 NEAR, FAR, CELL = 8, 4, int(__import__('os').environ.get('NAMING_CELL', '256'))   # NAMING_CELL: smaller sheets for large runs (fewer image tokens)
 
 
@@ -17,9 +19,9 @@ def monet():
     """The MONET pool as the ruler compute sees it: image i is row i of hunt-monet/rows.npy (19,334,153 images),
     vectors are its PCA-768 file (same order), thumbnails come from the pool by rows[i]."""
     import io
-    sys.path.insert(0, '/home/enjalot/code/latent-scope-3d/pipeline/src')
+    sys.path.insert(0, str(CFG.scope3d))
     from lsvoxel.monet_thumbs import MonetThumbStore
-    M = Path('/data2/latent-basemap-research/ruler-20261109/m/hunt-monet'); POOL = Path('/data2/monet/pool-20m')
+    M = CFG.ruler_m; POOL = CFG.monet_pool
     rows = np.load(M / 'rows.npy'); z = np.load(M / 'pca768.f16.npy', mmap_mode='r')
     store = MonetThumbStore(); sh = np.load(POOL / 'prov_shard_idx.npy', mmap_mode='r'); lr = np.load(POOL / 'prov_local_row.npy', mmap_mode='r')
 
@@ -39,7 +41,7 @@ def monet104():
     holding the last quarter of them (segment C, 25.7M rows) was removed after the build, so `limit` says where the
     vectors stop: a group's median and its example images are taken from its members below that position."""
     import io
-    sys.path.insert(0, '/home/enjalot/code/latent-scope-3d/pipeline/src'); sys.path.insert(0, '/home/enjalot/code/latent-basemap')
+    sys.path.insert(0, str(CFG.scope3d)); sys.path.insert(0, str(CFG.basemap))
     from lsvoxel.monet_thumbs import MonetThumbStore
     from experiments.ruler_20261109 import n1
 

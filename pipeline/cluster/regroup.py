@@ -16,8 +16,10 @@ Scores (one per cut, the same for every arm):
              build_shapes' gap cells and build_hull's closed shape (closing radius g / 3): pieces = parts of the closed
              shape before bridging, wrap = closed-shape cells / own cells. Calibrated on today's 145: fill 2.2%, aspect
              1.23, 143 of 145 in more than one piece, wrap 4.22 (the plan's 2%, 1.23, 143, 4.2).
-Outputs: /data2/hunt-lab/cluster/work/e/  (cuts, scores.json). CPU only.
+Outputs: <cluster>/work/e/  (cuts, scores.json). CPU only.
 """
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import json, sys, time
 from pathlib import Path
 
@@ -26,7 +28,7 @@ from scipy import ndimage as ndi
 from scipy.spatial import cKDTree
 from scipy.spatial.distance import cdist
 
-M = Path('/data2/latent-basemap-research/ruler-20261109/m/hunt-monet'); OUT = Path('/data2/hunt-lab/cluster/work/e'); OUT.mkdir(parents=True, exist_ok=True)
+M = CFG.ruler_m; OUT = CFG.cluster / 'work/e'; OUT.mkdir(parents=True, exist_ok=True)
 S26 = np.ones((3, 3, 3), bool); G16 = 16; SEED = 20261122
 
 

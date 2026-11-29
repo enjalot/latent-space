@@ -1,6 +1,6 @@
 """Study 5 + bundle interiors: a fresh 3D UMAP per cluster, leaf grid, landmarks, atlases.
 
-  python interior.py <labels-name> --world /data2/hunt-lab/cluster/world-v1 [--workers 10] [--no-atlas]
+  python interior.py <labels-name> --world <cluster>/world-v1 [--workers 10] [--no-atlas]
 
 Per cluster c it writes
   <world>/clusters/<c>.bin    u32 rows[n] | i16 xyz[n*3] (x,y,z interleaved; value/32767 in [-1,1])

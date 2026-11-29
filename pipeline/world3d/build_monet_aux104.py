@@ -1,19 +1,21 @@
 """Sidecars for the 104M MONET worlds (world-monet-104m-leaf18, -leaf20 and their sub-worlds): build_monet_aux.py's formats,
 with two inputs changed: thumbnail refs use the global key (pool then complement provenance; shard ids 0..10,879 of the
-full 256px store, already served at /hunt-lab/data/monet-thumbs256/), and map points come from the 104M build
+full 256px store, already served at <lan_data>monet-thumbs256/), and map points come from the 104M build
 (n/monet-104m: map/coords3d, labels-l1, labels-l2, storage order).
 
-Usage: /data2/hunt-lab/cluster/venv/bin/python build_monet_aux104.py world-monet-104m-leaf18 [world-monet-104m-leaf20]
+Usage: <python> build_monet_aux104.py world-monet-104m-leaf18 [world-monet-104m-leaf20]
 """
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import json, os, sys
 from multiprocessing import get_context
 from pathlib import Path
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent)); sys.path.insert(0, '/home/enjalot/code/latent-basemap')
+sys.path.insert(0, str(Path(__file__).resolve().parent)); sys.path.insert(0, str(CFG.basemap))
 import build_monet_aux as A  # noqa: E402
 
-N = Path('/data2/latent-basemap-research/ruler-20261109/n/monet-104m')
+N = CFG.ruler_n
 A.M = N
 _P = {}
 

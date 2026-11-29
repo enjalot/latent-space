@@ -7,7 +7,7 @@
   python monet_flat104.py aux               refs, shapes, placeholder hulls and names, then build_hull.py's shells
 
 The recipe of the 19.3M world (e3_world_labels.py `dbal`, then monet_flat.py), on the ruler's 104M build
-(gsv:/data2/latent-basemap-research/ruler-20261109/n/monet-104m/, read only), with these differences:
+(<ruler_n>/, read only), with these differences:
 - nodes are the 2^20 centroids (each row's nearest, top15-20[:, 0]): the level this map placed rows around, as 2^18 was
   for the 19.3M map; their map position is the mean of their rows' positions;
 - the three-level world is not built: level 1 (mass-weighted 3D k-means, 150, map-aware balance) only shapes level 2
@@ -20,6 +20,8 @@ The recipe of the 19.3M world (e3_world_labels.py `dbal`, then monet_flat.py), o
 - a cluster's 16 surface pictures and its neighbours come from CLIP-512 (4,000 sampled members), not PCA-768;
 - rows are GLOBAL MONET rows and thumbnails are refs into the full 256 px store, as world-monet-104m-leaf18.
 """
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import os
 os.environ.setdefault('OMP_NUM_THREADS', '1'); os.environ.setdefault('E3_THREADS', '24')
 import json, math, subprocess, sys, time
@@ -28,9 +30,9 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE)); sys.path.insert(0, str(HERE.parents[1] / 'pipeline' / 'world3d')); sys.path.insert(0, '/home/enjalot/code/latent-basemap')
+sys.path.insert(0, str(HERE)); sys.path.insert(0, str(HERE.parents[1] / 'pipeline' / 'world3d')); sys.path.insert(0, str(CFG.basemap))
 
-N = Path('/data2/latent-basemap-research/ruler-20261109/n/monet-104m'); ROOT = Path('/data2/hunt-lab/cluster'); AUX = ROOT / 'proto-aux'
+N = CFG.ruler_n; ROOT = CFG.cluster; AUX = ROOT / 'proto-aux'
 OUT = ROOT / 'work' / 'e3w104'; OUT.mkdir(parents=True, exist_ok=True)
 NAME = 'world-monet-104m-voronoi-flat'; W = ROOT / NAME
 LEAVES = int(os.environ.get('LEAVES104', '293000')); MIN_RATIO = 0.3; SUBS = int(os.environ.get('SUBS104', '2049'))   # 2049 as the 19.3M recipe gives 1,577 here after the merge; 2,400 gives about 1,800
@@ -215,7 +217,7 @@ def build(workers):
     stats = dict(world=NAME, clusters=n, images=int(total), leaves=int(sum(r['leaves'] for r in res.values())), atlasBytes=int(sum(r['atlasBytes'] for r in res.values())), atlasTiles=int(sum(r['atlasTiles'] for r in res.values())),
                  leafMedian=float(np.median([r['leafMedian'] for r in res.values()])), mosaicBytes=int(sum(v[5] for v in tops.values())), topAtlas=[tsz, tb], faces=[fsz, fb], seconds=round(time.monotonic() - t))
     (OUT / 'build.json').write_text(json.dumps(stats, indent=1))
-    (W / 'README.md').write_text(f"# {NAME}\n\nMade by `latent-hunt-lab/pipeline/cluster/monet_flat104.py` (see its header for the recipe) from the ruler build in\n`gsv:/data2/latent-basemap-research/ruler-20261109/n/monet-104m/`. Two levels: {n} clusters, {stats['leaves']:,} leaves (median {stats['leafMedian']:.0f} images).\nRows in `clusters/<id>.bin` are global MONET rows; thumbnails are refs into the full 256 px store (`proto-aux/{NAME}/refs/<id>.bin`).\nLabels (storage order): `gsv:/data2/hunt-lab/cluster/work/e3w104/`.\n")
+    (W / 'README.md').write_text(f"# {NAME}\n\nMade by `latent-hunt-lab/pipeline/cluster/monet_flat104.py` (see its header for the recipe) from the ruler build in\n`{CFG.host}:{CFG.ruler_n}/`. Two levels: {n} clusters, {stats['leaves']:,} leaves (median {stats['leafMedian']:.0f} images).\nRows in `clusters/<id>.bin` are global MONET rows; thumbnails are refs into the full 256 px store (`proto-aux/{NAME}/refs/<id>.bin`).\nLabels (storage order): `{CFG.host}:{CFG.cluster}/work/e3w104/`.\n")
     log('build done', json.dumps(stats))
 
 

@@ -6,10 +6,12 @@ commercial use (non-commercial collections are never sent to an external naming 
 local_metadata_name), and the parquet holding its image paths and label column.
 Moved here from r4_d4_seq_hunt_world.py, which still exports both names.
 """
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 from pathlib import Path
 import numpy as np
 
-SURGERY_DATA = Path('/data2/latent-basemap-research/local-surgery-20261123')
+SURGERY_DATA = CFG.surgery
 
 # Shard IDs 65529..65535 map 1-to-1 to the 7 arriving datasets so every blob stays << 4 GiB (uint32 off)
 DS_CONFIG = {

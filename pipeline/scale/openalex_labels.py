@@ -1,8 +1,10 @@
 """Assemble per-row labels + titles for the whole OpenAlex candidate pool (24.26M), in store-row order."""
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import glob, time, json
 import numpy as np, pyarrow as pa, pyarrow.parquet as pq, pyarrow.compute as pc
 from common import *
-B = '/data/openalex-denseon/20261012T073823Z/candidate-pool/'
+B = f'{CFG.openalex}/candidate-pool/'
 N = 24_260_000
 t0 = time.time()
 fs = sorted(glob.glob(B + 'metadata/*.parquet'))

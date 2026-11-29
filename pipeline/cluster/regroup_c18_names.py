@@ -5,15 +5,17 @@ any name was read:
                                                 world-monet-v1-leaf16-flat names), Haiku 5.5 via OpenRouter, batches of 60
   python regroup_c18_names.py audit <cut> ...   per container: category shares from its images' labels-l2; a join is >= 2
                                                 categories each >= 15% with at least one pair not in ADJACENT
-Cuts are row-label files: /data2/hunt-lab/cluster/work/e3/<cut>.npy (or work/e/<cut>.npy over sub-containers).
+Cuts are row-label files: <cluster>/work/e3/<cut>.npy (or work/e/<cut>.npy over sub-containers).
 """
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import json, re, sys, time
 from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'naming'))
-M = Path('/data2/latent-basemap-research/ruler-20261109/m/hunt-monet'); OUT = Path('/data2/hunt-lab/cluster/work/e3'); E = Path('/data2/hunt-lab/cluster/work/e')
-FLAT = Path('/data2/hunt-lab/cluster'); CATS = ['people and portraits', 'animals', 'nature and landscape', 'architecture and interiors', 'vehicles', 'food and drink',
+M = CFG.ruler_m; OUT = CFG.cluster / 'work/e3'; E = CFG.cluster / 'work/e'
+FLAT = CFG.cluster; CATS = ['people and portraits', 'animals', 'nature and landscape', 'architecture and interiors', 'vehicles', 'food and drink',
                                                 'products and objects', 'fashion and apparel', 'art, illustration, graphics, text and maps', 'events, crowds and sports', 'technology and screens']
 ADJACENT = {frozenset(p) for p in [(3, 6), (0, 7), (0, 9), (2, 3), (5, 6), (6, 10)]}
 SHARE = 0.15

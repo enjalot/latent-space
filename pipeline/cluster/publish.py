@@ -2,7 +2,7 @@
 
   python publish.py
 
-Served at http://gsv.local:8800/hunt-lab/data/cluster/figures/json/.
+Served on the LAN at <lan_data>cluster/figures/json/.
 """
 import shutil
 from common import *

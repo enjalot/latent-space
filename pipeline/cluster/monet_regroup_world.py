@@ -1,7 +1,7 @@
 """A three-level MONET world from a regrouping of the flat world's 2,049 sub-containers (hunt tiles plan, E1 / E2 step 4).
 
   python monet_regroup_world.py <cut name> <world name>
-      cut: /data2/hunt-lab/cluster/work/e/<cut>.npy (container per sub-container id, regroup.py)
+      cut: <cluster>/work/e/<cut>.npy (container per sub-container id, regroup.py)
       e.g. python monet_regroup_world.py e2-D-map-150 world-monet-v1-leaf16-e2map150
 
 Nothing below the containers is recomputed: sub-container entries, interiors, interior atlases, mosaics, thumbnail refs,
@@ -11,6 +11,8 @@ shapes and names come from world-monet-v1-leaf16-flat (which links into world-mo
   sub/<c>/    a world of the container's sub-containers, each placed at the mean of its images in the container's own cube
 Names for the containers come from the naming pipeline when its run exists (publish step), else the largest member's name.
 """
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import json, math, os, sys, time
 from pathlib import Path
 import numpy as np
@@ -18,8 +20,8 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import monet_world as mw  # noqa: E402
 
-ROOT = Path('/data2/hunt-lab/cluster'); AUX = ROOT / 'proto-aux'; FLAT = 'world-monet-v1-leaf16-flat'
-M = Path('/data2/latent-basemap-research/ruler-20261109/m/hunt-monet')
+ROOT = CFG.cluster; AUX = ROOT / 'proto-aux'; FLAT = 'world-monet-v1-leaf16-flat'
+M = CFG.ruler_m
 
 
 def link(target, at):
@@ -129,7 +131,7 @@ def atlas(W, cl, cell):
 def publish_names(dst, run):
     """Names from a naming run (pipeline/naming, groups = this world's containers) into proto-aux/names/<dst>/names.json, the
     containers' labels in top.json, and each sub-world's parent label (its sub-containers keep the flat world's names)."""
-    j = json.loads((Path('/data2/hunt-lab/naming') / run / 'names.json').read_text()); g = {x['id']: x for x in j['groups']}
+    j = json.loads((CFG.naming / run / 'names.json').read_text()); g = {x['id']: x for x in j['groups']}
     D = ROOT / dst; top = json.loads((D / 'top.json').read_text())
     for c in top['clusters']:
         n = g.get(c['id'], {}).get('name')

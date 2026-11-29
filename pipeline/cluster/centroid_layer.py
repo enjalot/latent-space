@@ -14,6 +14,8 @@ Lookup is exact top-15 in the 128-d vectors; the Gram uses the full 1,152-d cent
 Writes WORK/layer/k<k>/{centroids128.npy, assign.i32.npy, top15.i32.npy, cvec.f32.npy} and
 WORK/layer/k<k>/<arm>.{centroid3d.npy, coords3d.f32.npy, json}.
 """
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import argparse
 import sys
 import time
@@ -90,7 +92,7 @@ def main():
         import umap
         W = umap.UMAP(n_components=3, n_neighbors=15, min_dist=0.1, metric='cosine', random_state=7, n_jobs=a.threads).fit_transform(C)
     else:
-        src = COORDS3D if a.arm == 'mean-old' else Path('/data2/hunt-lab/grid/layouts/c_md03.f32.npy')
+        src = COORDS3D if a.arm == 'mean-old' else CFG.grid / 'layouts/c_md03.f32.npy'
         co = np.load(src).astype(np.float64)
         W = np.stack([np.bincount(assign, weights=co[:, j], minlength=kc) for j in range(3)], 1) / mass[:, None]
     W = W.astype(np.float64)

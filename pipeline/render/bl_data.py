@@ -1,12 +1,14 @@
 """Read-only BL readers (copied from the game's scripts/build-corpus.py): voxel coords + thumbnail bytes."""
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 from pathlib import Path
 import io, json
 import numpy as np
 from PIL import Image
 
-RELEASE = Path('/data/latent-craft/releases/bl-20260907a')
+RELEASE = CFG.bl_release
 PACK = RELEASE / 'chunks/bl-siglip2-160-stream-20260907a'
-SOURCE = Path('/data/latent-basemap/substrates/bl-siglip2-1m/substrate.f16.npy')
+SOURCE = CFG.bl_substrate
 SUBSETS = ['covers', 'medium', 'embellishments', 'plates']
 N_ROWS = 1080814
 

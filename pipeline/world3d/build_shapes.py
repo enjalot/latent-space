@@ -1,8 +1,8 @@
 """Sidecar for the cluster prototype's voxel shapes ("metacubes"): the outside of a cluster is the set of cells
 its interior occupies, so the shape evokes what is inside and the leaves fill it exactly once you are in.
 
-  /data2/hunt-lab/cluster/proto-aux/shapes/<bundle>/shapes.json   { clusters: [{ g, n, off }] } in top.json order
-  /data2/hunt-lab/cluster/proto-aux/shapes/<bundle>/shapes.bin    4 bytes per voxel: u8 x, y, z (cell of the cluster's
+  <cluster>/proto-aux/shapes/<bundle>/shapes.json   { clusters: [{ g, n, off }] } in top.json order
+  <cluster>/proto-aux/shapes/<bundle>/shapes.bin    4 bytes per voxel: u8 x, y, z (cell of the cluster's
         g^3 interior grid) and u8 full: 1..255 = the leaf's image count scaled to the cluster's 95th-percentile leaf,
         0 = a gap filled in (an empty cell with at least 14 of its 26 neighbours occupied)
 
@@ -11,14 +11,16 @@ its interior occupies, so the shape evokes what is inside and the leaves fill it
         piece), holes filled, grown by two cells of air, and the shell is the one-cell skin around that. Cells are in a
         grid of G = g + 2*pad with the leaves offset by pad; full = the fullest leaf within 3 cells (0 = none near).
 
-Usage: /data2/hunt-lab/cluster/venv/bin/python build_shapes.py
+Usage: <python> build_shapes.py
 """
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import sys, json
 from pathlib import Path
 import numpy as np
 from scipy import ndimage as ndi
 
-ROOT = Path('/data2/hunt-lab/cluster'); OUT = ROOT / 'proto-aux' / 'shapes'
+ROOT = CFG.cluster; OUT = ROOT / 'proto-aux' / 'shapes'
 BUNDLES = sys.argv[1:] or ['world-v1', 'world-v1-leiden', 'world-v1-alt', 'world-v1-cleiden', 'world-v1-cleiden-umap', 'world-v1-cleiden-blend', 'world-v1-cleiden-refine', 'world-v2-cleiden65k']   # name bundles on the command line to build only those
 for bundle in BUNDLES:
     top = json.loads((ROOT / bundle / 'top.json').read_text()); out = OUT / bundle; out.mkdir(parents=True, exist_ok=True)

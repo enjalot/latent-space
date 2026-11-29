@@ -7,9 +7,11 @@ encoder + the FAISS SQ8 index of the BL release). CPU only.
   GET /api/thumb?row=<row>&s=128                 -> JPEG
   GET /api/status
 
-Run: /data2/hunt-lab/cluster/venv/bin/python server.py [--port 8812]     (unit: hunt-lab-search.service)
-Artifacts (read only): gsv:/data/latent-craft/releases/bl-search-20260907b/{text-model, faiss-sq8.index, service.json}.
+Run: <python> server.py [--port 8812]     (unit: hunt-lab-search.service)
+Artifacts (read only): <bl_search>/{text-model, faiss-sq8.index, service.json}.
 """
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import argparse, io, json, sys, threading, time
 from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -18,7 +20,7 @@ from urllib.parse import parse_qs, urlsplit
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'cluster'))
-ROOT = Path('/data/latent-craft/releases/bl-search-20260907b'); WORLDS = Path('/data2/hunt-lab/cluster'); N = 1080814
+ROOT = CFG.bl_search; WORLDS = CFG.cluster; N = 1080814
 
 
 class Search:

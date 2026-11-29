@@ -8,17 +8,19 @@ order of the cluster's interior file (clusters/<id>.bin); <cluster id>.idx is n 
 The page fetches 8 bytes of the index and then one record, both by HTTP range, so opening a picture costs under 1 KB.
 proto-aux/info/<world>/manifest.json marks the world as having information.
 
-British Library fields (gsv:/data/latent-craft/metadata/bl-20260907a-v1/metadata.sqlite; a world row is its row_id):
+British Library fields (<bl_metadata>; a world row is its row_id):
   book (the library's record number), y year, t title, au author, pub publisher, pl place, vol volume, p page, f Flickr URL
 MONET fields (pool-20m and pool-complement-88m light columns; pool-20m-urls and pool-complement-urls, by shard and local row):
   s source collection, u original URL, w / h original size, a aesthetic score
 """
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import json, os, sys, time
 from multiprocessing import get_context
 from pathlib import Path
 import numpy as np
 
-ROOT = Path('/data2/hunt-lab/cluster'); AUX = ROOT / 'proto-aux'
+ROOT = CFG.cluster; AUX = ROOT / 'proto-aux'
 
 
 def log(*a):
@@ -44,7 +46,7 @@ def enc(d):
 
 def bl(world):
     import sqlite3
-    t = time.monotonic(); db = sqlite3.connect('file:/data/latent-craft/metadata/bl-20260907a-v1/metadata.sqlite?mode=ro', uri=True)
+    t = time.monotonic(); db = sqlite3.connect(f'file:{CFG.bl_metadata}?mode=ro', uri=True)
     books = {b[0]: b[1:] for b in db.execute('select id, title, author, publisher, place from books')}
     img = {r[0]: r[1:] for r in db.execute('select row_id, book, year, volume, page, flickr from images')}; total = 0; n = 0
     for cid, rows in clusters_of(world):
@@ -58,8 +60,8 @@ def bl(world):
 
 
 # ---------------------------------------------------------------- MONET 103.6M
-NPOOL = 19344847; POOL = Path('/data2/monet/pool-20m'); COMP = Path('/data2/monet/pool-complement-88m')
-URLS = (Path('/data2/monet/pool-20m-urls/shards'), Path('/data2/monet/pool-complement-urls/shards')); NPOOL_SHARDS = 2015
+NPOOL = 19344847; POOL = CFG.monet_pool; COMP = CFG.monet_complement
+URLS = (CFG.monet_urls, CFG.monet_complement_urls); NPOOL_SHARDS = 2015
 _M = {}
 
 
@@ -90,9 +92,9 @@ def _shard(job):
 
 
 def monet104(world, workers=24):
-    sys.path.insert(0, '/home/enjalot/code/latent-basemap')
+    sys.path.insert(0, str(CFG.basemap))
     from experiments.ruler_20261109 import n1
-    t = time.monotonic(); N = Path('/data2/latent-basemap-research/ruler-20261109/n/monet-104m'); tmp = ROOT / 'work' / 'info104'; tmp.mkdir(parents=True, exist_ok=True)
+    t = time.monotonic(); N = CFG.ruler_n; tmp = ROOT / 'work' / 'info104'; tmp.mkdir(parents=True, exist_ok=True)
     rows = np.load(N / 'rows.npy'); sh, lr = n1.global_prov(); s = np.asarray(sh[rows]).astype(np.int64); l = np.asarray(lr[rows]).astype(np.int64); del sh, lr
     o = np.argsort(s, kind='stable'); ss = s[o]; b = np.r_[0, np.flatnonzero(np.diff(ss)) + 1, len(ss)]; n = len(rows)
     jobs = [(int(ss[b[i]]), rows[o[b[i]:b[i + 1]]], l[o[b[i]:b[i + 1]]], tmp) for i in range(len(b) - 1)]; seg = {int(ss[b[i]]): (b[i], b[i + 1]) for i in range(len(b) - 1)}

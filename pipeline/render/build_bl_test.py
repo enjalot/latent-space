@@ -1,11 +1,13 @@
 """Cut render-study test content out of BL (N=1,080,814): ~165 grid cubes + 150 k-means clusters,
 thumbnail samples under three policies, mosaic atlases, and a small interior (fresh 3D UMAP +
-thumbnail atlas) per container. CPU only. Output: /data2/hunt-lab/render/bl-test (see its README).
+thumbnail atlas) per container. CPU only. Output: <render>/bl-test (see its README).
 
-  export UV_CACHE_DIR=/data/cache/uv   # / is nearly full: keep the uv cache off it
+  export UV_CACHE_DIR=<uv_cache>   # / is nearly full: keep the uv cache off it
   OMP_NUM_THREADS=12 uv run --with numpy --with pillow --with faiss-cpu --with umap-learn --with scikit-learn \
       python pipeline/render/build_bl_test.py [stage ...]     stages: pca clusters containers samples interiors atlases
 """
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import os
 os.environ.setdefault('OMP_NUM_THREADS', '12')
 os.environ.setdefault('NUMBA_NUM_THREADS', '2')
@@ -17,8 +19,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 from bl_data import SOURCE, N_ROWS, voxel_xyz, ThumbReader
 from thumb_atlas import build_atlas
 
-OUT = Path('/data2/hunt-lab/render/bl-test')
-WORK = Path('/data2/hunt-lab/render/work')
+OUT = CFG.render / 'bl-test'
+WORK = CFG.render / 'work'
 GRID = 8            # 160^3 voxels -> 8^3 blocks of 20 voxels (40 m at the game's 2 m cells)
 MIN_POINTS = 10
 K = 150

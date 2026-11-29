@@ -1,9 +1,11 @@
 """Normalise OpenAlex 3D projections into substrates. usage: finish_openalex.py 2m|24m"""
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import sys, json, time
 import numpy as np
 from common import *
 from pca import fit_pca, l2
-B = '/data/openalex-denseon/20261012T073823Z/'
+B = f'{CFG.openalex}/'
 which = sys.argv[1]
 EMB = B + 'candidate-pool/embeddings.f16.npy'
 base = {'layout': 'CPU inference of the existing 3D parametric-UMAP head trained on 12M uniform pool rows (' + B + 'training/uniform-12000000/native-3d/model.pt); no new fit. '

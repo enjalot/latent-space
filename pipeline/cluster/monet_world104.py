@@ -6,13 +6,15 @@
   python monet_world104.py travel                 C8's travel_median / spread / home into every container record
 
 monet_world.py's v1 recipe, unchanged, on the ruler's 104M build
-(gsv:/data2/latent-basemap-research/ruler-20261109/n/monet-104m/, read only). Differences from the 19.3M worlds:
+(<ruler_n>/, read only). Differences from the 19.3M worlds:
 - rows in clusters/<id>.bin are GLOBAL MONET rows (pool-20m [0, 19,344,847), then pool-complement-88m), not pool rows;
 - thumbnails come from the full 256px store through the global key (prov_shard_idx / prov_local_row of pool then
   complement; shard ids are global, 0..10,879); a row with a zero-length span is never a leaf picture;
 - vectors are the build's PCA-768 (n1.Pop, storage order) and CLIP-512 from pool or complement by global row;
 - no twins with the 19.3M worlds (different rows); twins between leaf18 and leaf20 are the same container ids.
 """
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import os
 os.environ.setdefault('OMP_NUM_THREADS', '1')
 import argparse, json, mmap, sys, time
@@ -20,10 +22,10 @@ from multiprocessing import get_context
 from pathlib import Path
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent)); sys.path.insert(0, '/home/enjalot/code/latent-basemap')
+sys.path.insert(0, str(Path(__file__).resolve().parent)); sys.path.insert(0, str(CFG.basemap))
 import monet_world as mw  # noqa: E402
 
-N = Path('/data2/latent-basemap-research/ruler-20261109/n/monet-104m')
+N = CFG.ruler_n
 NPOOL = 19344847
 mw.M = N
 mw.PER_LEAF = int(os.environ.get('MONET104_PER_LEAF', '4'))  # pictures per leaf (the plan's cap if the CPU or bundle budget needs it)
@@ -50,7 +52,7 @@ class Vecs:
 class Clip:
     """CLIP-512 by global row (sorted arrays)."""
     def __init__(self):
-        self.a = np.load(mw.POOL / 'clip512.f32.npy', mmap_mode='r'); self.b = np.load('/data2/monet/pool-complement-88m/clip512.f32.npy', mmap_mode='r'); _random(self.a, self.b)
+        self.a = np.load(mw.POOL / 'clip512.f32.npy', mmap_mode='r'); self.b = np.load(f'{CFG.monet_complement}/clip512.f32.npy', mmap_mode='r'); _random(self.a, self.b)
 
     def __getitem__(self, r):
         r = np.asarray(r); m = r < NPOOL; out = np.empty((len(r), 512), np.float32)
@@ -184,7 +186,7 @@ def readme(W, b):
     (W / 'README.md').write_text(f"""# {W.name}: all 103.6M MONET world images for the cluster prototype
 
 Made by `latent-hunt-lab/pipeline/cluster/monet_world104.py` (the v1 recipe of `monet_world.py`) from the ruler build in
-`gsv:/data2/latent-basemap-research/ruler-20261109/n/monet-104m/` (plan `latent-labs/guides/plan-monet-100m-world-20261119.md`).
+`{CFG.host}:{CFG.ruler_n}/` (plan `latent-labs/guides/plan-monet-100m-world-20261119.md`).
 Same format as `../world-monet-v1-leaf18/README.md` (levels 3: containers > sub-containers > centroid leaves), except:
 
 - `top.json` `dataset: "monet-104m"`: rows in `clusters/<id>.bin` are **global MONET rows** (pool-20m rows [0, 19,344,847),

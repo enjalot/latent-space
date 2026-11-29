@@ -3,6 +3,8 @@ world_points taught the E3 labels (it knows only labels-l1 / labels-l2), then bu
 
   python e3_world_aux.py <skel|dbal> [--workers 7]
 """
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import json, os, sys, subprocess, time
 from multiprocessing import get_context
 from pathlib import Path
@@ -11,7 +13,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent; sys.path.insert(0, str(HERE.parents[1] / 'pipeline' / 'world3d'))
 import build_monet_aux as ba  # noqa: E402
 
-E3W = Path('/data2/hunt-lab/cluster/work/e3w'); WORLDS = {'skel': 'world-monet-v1-e3skel', 'dbal': 'world-monet-v1-e3dbal'}
+E3W = CFG.cluster / 'work/e3w'; WORLDS = {'skel': 'world-monet-v1-e3skel', 'dbal': 'world-monet-v1-e3dbal'}
 w = sys.argv[1]; WORKERS = int(sys.argv[sys.argv.index('--workers') + 1]) if '--workers' in sys.argv else 7
 NAME = WORLDS[w]; L1 = np.load(E3W / w / 'l1.i32.npy').astype(np.int64); L2 = np.load(E3W / w / 'l2.i32.npy').astype(np.int64)
 

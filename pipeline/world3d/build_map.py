@@ -1,12 +1,12 @@
 """Sidecar for the cluster prototype's map layers and hull shapes (does not touch the world bundles).
 
-  /data2/hunt-lab/cluster/proto-aux/map/points.i16.bin      N x 3 int16, the existing BL 3D UMAP in scene units
+  <cluster>/proto-aux/map/points.i16.bin      N x 3 int16, the existing BL 3D UMAP in scene units
         ((p * 2 - 1) * 32767), rows in one fixed random order so any prefix is a uniform sample
-  /data2/hunt-lab/cluster/proto-aux/map/grid.bin            occupied 160^3 voxels (the game's grid):
+  <cluster>/proto-aux/map/grid.bin            occupied 160^3 voxels (the game's grid):
         u8 xyz[m*3], then u16 count[m] (clipped at 65535)
-  /data2/hunt-lab/cluster/proto-aux/map/<bundle>/labels.u16.bin   cluster index (position in top.json) per point, same order
-  /data2/hunt-lab/cluster/proto-aux/map/<bundle>/grid.u16.bin     majority cluster index per voxel
-  /data2/hunt-lab/cluster/proto-aux/map/<bundle>/hulls.json       per cluster, in top.json order:
+  <cluster>/proto-aux/map/<bundle>/labels.u16.bin   cluster index (position in top.json) per point, same order
+  <cluster>/proto-aux/map/<bundle>/grid.u16.bin     majority cluster index per voxel
+  <cluster>/proto-aux/map/<bundle>/hulls.json       per cluster, in top.json order:
         { c: centre (scene units), r: circumradius, inr: inscribed radius / r, v: unit-space vertices (flat),
           f: triangle indices (flat), purity, coverage }  and  stats for the whole bundle
 
@@ -14,19 +14,21 @@ A hull is the convex hull of a cluster's CORE: the `KEEP` share of its members n
 map (densest voxel of a smoothed 40^3 histogram), reduced to the support points along 96 directions.
 The full membership is not convex in the map: hulls of all members overlap almost everywhere (stats.full).
 
-Usage: /data2/hunt-lab/cluster/venv/bin/python build_map.py
+Usage: <python> build_map.py
 """
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import sys, json, os
 from pathlib import Path
 import numpy as np
 from scipy import ndimage
 from scipy.spatial import ConvexHull
 
-ROOT = Path('/data2/hunt-lab/cluster'); OUT = ROOT / 'proto-aux' / 'map'
+ROOT = CFG.cluster; OUT = ROOT / 'proto-aux' / 'map'
 BUNDLES = sys.argv[1:] or ['world-v1', 'world-v1-leiden', 'world-v1-alt', 'world-v1-cleiden', 'world-v1-cleiden-umap', 'world-v1-cleiden-blend', 'world-v1-cleiden-refine', 'world-v2-cleiden65k']   # name bundles on the command line to build only those
 KEEP, DIRS = 0.3, 96
-P = np.load('/data2/hunt-lab/scale/bl-1m/coords3d.f32.npy').astype(np.float64)      # [0,1]^3
-V = np.load('/data2/hunt-lab/scale/bl-1m/voxel160.u8.npy')
+P = np.load(f'{CFG.scale}/bl-1m/coords3d.f32.npy').astype(np.float64)      # [0,1]^3
+V = np.load(f'{CFG.scale}/bl-1m/voxel160.u8.npy')
 N = len(P)
 OUT.mkdir(parents=True, exist_ok=True)
 perm = np.random.default_rng(20261117).permutation(N)

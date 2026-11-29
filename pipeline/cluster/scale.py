@@ -2,12 +2,14 @@
 
   python scale.py monet-2m|openalex-2m [--evoc]
 
-Input: /data2/hunt-lab/scale/<ds>/pca128.f16.npy (already L2 -> centre -> PCA128 -> L2).
+Input: <scale>/<ds>/pca128.f16.npy (already L2 -> centre -> PCA128 -> L2).
 Runs e-means (2 epochs) and Lloyd (25 it.) at k = 50/150/300, the two-level arm, optional EVoC,
 with wall + CPU seconds; neighbour preservation (exact 15-NN in the PCA-128 space, 20K queries);
 OpenAlex: purity / AMI against field (27) / subfield (246) / topic (4,517).
 Writes studies/cluster/scale-<ds>.json and labels under WORK/scale/<ds>/.
 """
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import argparse
 import time
 import numpy as np
@@ -15,7 +17,7 @@ import faiss
 from common import *
 from methods import run_emeans, run_lloyd
 
-SCALE = Path('/data2/hunt-lab/scale')
+SCALE = CFG.scale
 
 
 def purity_ami(lab, truth, rng):

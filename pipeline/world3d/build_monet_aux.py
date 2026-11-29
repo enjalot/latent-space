@@ -4,15 +4,17 @@ are unchanged and their logic is copied here, so the files have the formats the 
 
   proto-aux/<world>/refs/<id>.bin          MONET layout, 8 bytes per image, in clusters/<id>.bin order:
                                            u32 off[n] | u16 len[n] | u16 shard[n]   -> bytes [off, off+len) of
-                                           /hunt-lab/data/monet-thumbs256/<shard:04d>.blob (256 px WebP)
+                                           <lan_data>monet-thumbs256/<shard:04d>.blob (256 px WebP)
   proto-aux/shapes/<world>/                shapes.json, shapes.bin, wrap.bin   (build_shapes.py's formats)
   proto-aux/faces/<world>/                 faces.webp, faces.json              (build_faces.py's formats)
   proto-aux/map/<world>/                   hulls.json, labels.u16.bin, grid.u16.bin, points.i16.bin, grid.bin (build_map.py's
                                            formats; points and grid are per world here, and the points are a uniform sample)
 <world> is a top-level bundle or a sub-world ("world-monet-v1-leaf16/sub/12").
 
-Usage: /data2/hunt-lab/cluster/venv/bin/python build_monet_aux.py <world> [<world> ...]
+Usage: <python> build_monet_aux.py <world> [<world> ...]
 """
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import json, math, os, sys, time
 from multiprocessing import get_context
 from pathlib import Path
@@ -20,11 +22,11 @@ import numpy as np
 from scipy import ndimage as ndi
 from scipy.spatial import ConvexHull
 
-ROOT = Path('/data2/hunt-lab/cluster'); AUX = ROOT / 'proto-aux'
-M = Path('/data2/latent-basemap-research/ruler-20261109/m/hunt-monet')
-POOL = Path('/data2/monet/pool-20m'); SHARDS = Path('/data2/monet/pool-20m-thumbs256/shards')
-HEAD = Path('/data2/hunt-lab/scale/monet-19m/coords3d.f32.npy')
-THUMB_LINK = Path('/data2/hunt-lab/monet-thumbs256')       # = ~/.agent/hunt-lab/data/monet-thumbs256, served at /hunt-lab/data/monet-thumbs256/
+ROOT = CFG.cluster; AUX = ROOT / 'proto-aux'
+M = CFG.ruler_m
+POOL = CFG.monet_pool; SHARDS = CFG.monet_shards
+HEAD = CFG.scale / 'monet-19m/coords3d.f32.npy'
+THUMB_LINK = CFG.monet_thumbs_link       # served at <lan_data>monet-thumbs256/
 KEEP, DIRS = 0.3, 96
 MAP_POINTS = 1_000_000
 

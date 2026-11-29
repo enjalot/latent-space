@@ -16,15 +16,17 @@ radius 1), and sealed holes are filled. It is not a convex hull: a bent cluster 
                                         the glass wall once you are inside
   proto-aux/shapes/<bundle>/wrap2.json  { room: 2, clusters: [{ g, n, t: { G, pad, n, off }, r: { G, pad, n, off } }] }
 
-Usage: /data2/hunt-lab/cluster/venv/bin/python build_hull.py [bundle ...]
+Usage: <python> build_hull.py [bundle ...]
 """
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import sys, json
 from pathlib import Path
 import numpy as np
 from scipy import ndimage as ndi
 from scipy.spatial.distance import cdist
 
-ROOT = Path('/data2/hunt-lab/cluster'); OUT = ROOT / 'proto-aux' / 'shapes'
+ROOT = CFG.cluster; OUT = ROOT / 'proto-aux' / 'shapes'
 S26 = np.ones((3, 3, 3), bool)
 ROOM = 2          # how many cubes off the closed shape the prototype's inside wall sits
 

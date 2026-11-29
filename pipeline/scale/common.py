@@ -1,9 +1,11 @@
 """Shared helpers for the hunt-lab scale substrates (CPU only)."""
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import json, os
 from pathlib import Path
 import numpy as np
 
-OUT = Path('/data2/hunt-lab/scale')
+OUT = CFG.scale
 GRIDS = [8, 10, 12, 16, 20, 24, 32, 40, 64, 80, 160]
 
 

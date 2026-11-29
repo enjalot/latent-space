@@ -12,6 +12,8 @@ Strategies (16 thumbnails each):
 Writes FIG/sheets/<name>/<c>-<strategy>.webp (4x4) and studies/cluster/sheets-<name>.json
 (rows per strategy, coverage per strategy, zero-shot labels, per-cluster stats).
 """
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import argparse
 import numpy as np
 from common import *
@@ -131,7 +133,7 @@ def main():
         if c % 25 == 0:
             print('sheet', c, '/', k, flush=True)
     dump(STUDY / f'sheets-{a.name}.json', {'labels': a.name, 'k': k, 'cell': a.cell,
-                                            'imageBase': f'/hunt-lab/data/cluster/figures/sheets/{a.name}/', 'clusters': clusters})
+                                            'imageBase': f'{CFG.lan_data}/cluster/figures/sheets/{a.name}/', 'clusters': clusters})
 
 
 if __name__ == '__main__':

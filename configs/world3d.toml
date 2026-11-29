@@ -1,0 +1,61 @@
+# Machine settings of the 3D pipelines (pipeline/cluster, world3d, naming, scale, render, search, and the explainers'
+# builders), as on the workstation gsv. Every machine path, host name and tool location those scripts use lives in this
+# file and nowhere in their code.
+#
+# Read by pipeline/settings3d.py. On another machine copy this file, change the values, and point at it with
+#   WORLD3D_CONFIG=/path/to/mine.toml          (or --world3d-config /path/to/mine.toml on any script's command line)
+# One value can be overridden without a file: environment WORLD3D_<KEY> (WORLD3D_DATA=/srv/hunt) or
+# --world3d-set data=/srv/hunt. Keys are one flat namespace (section names are for reading only). "${key}" is another
+# key of this file, "${VAR}" an environment variable, a leading "~" the home folder. Print what a config resolves to:
+#   python3 pipeline/settings3d.py show            (add --check to see which paths exist)
+# Shell drivers take the same values with:  eval "$(python3 pipeline/settings3d.py env)"
+
+[machine]
+host = "gsv"                                         # machine name written in front of paths in generated READMEs / JSON
+lan = "http://gsv.local"                             # the LAN host (written into metadata only; nothing is fetched)
+lan_data = "/hunt-lab/data"                         # URL path where the LAN server serves the data root (written into page data)
+
+[paths]                                              # what the pipelines write
+data = "/data2/hunt-lab"                             # data root, served read-only on the LAN at /hunt-lab/data/
+cluster = "${data}/cluster"                          # world bundles (world-*/), sidecars (proto-aux/), work/, venv/
+naming = "${data}/naming"                            # naming runs and labels
+scale = "${data}/scale"                              # 3D coordinates per corpus (<ds>/coords3d.f32.npy, ...)
+render = "${data}/render"                            # render-track test bundles
+grid = "${data}/grid"                                # GRID track outputs (layouts/ read by cluster/centroid_layer.py)
+monet_thumbs_link = "${data}/monet-thumbs256"        # symlink to the MONET 256 px store, served at /hunt-lab/data/monet-thumbs256/
+site = "~/.agent/hunt-lab"                           # LAN-served static pages (cluster-gallery/)
+
+[sources]                                            # read-only inputs made elsewhere
+research = "/data2/latent-basemap-research"
+ruler = "${research}/ruler-20261109"                 # ruler campaign builds
+ruler_m = "${ruler}/m/hunt-monet"                    # MONET 19.3M placement (labels, rows, centroids)
+ruler_n = "${ruler}/n/monet-104m"                    # MONET 103.6M build
+surgery = "${research}/local-surgery-20261123"       # local-surgery campaign state
+lance_maps = "${research}/lance-maps-20261119"
+monet = "/data2/monet"
+monet_pool = "${monet}/pool-20m"                     # 19.3M pool: clip512, provenance
+monet_complement = "${monet}/pool-complement-88m"    # the other 84.3M rows of the 104M order
+monet_shards = "${monet}/pool-20m-thumbs256/shards"  # 256 px WebP store
+monet_urls = "${monet}/pool-20m-urls/shards"
+monet_complement_urls = "${monet}/pool-complement-urls/shards"
+monet_random12m = "${monet}/random-dino-12m"
+craft = "/data/latent-craft"
+bl_release = "${craft}/releases/bl-20260907a"        # British Library release: chunks, thumbnails
+bl_search = "${craft}/releases/bl-search-20260907b"  # SigLIP 2 text model, FAISS index
+bl_text_model = "${craft}/experiments/bl-search-20260907b/text-model"
+bl_metadata = "${craft}/metadata/bl-20260907a-v1/metadata.sqlite"
+monet_dino_release = "${craft}/releases/monet-dino12m-20260910a"
+bl_substrate = "/data/latent-basemap/substrates/bl-siglip2-1m/substrate.f16.npy"
+monet_sandbox = "/data/latent-basemap/sandbox/fullcorpus-dino-12m-pca768-3d"
+scope3d_data = "/data/latent-scope-3d"               # latent-scope-3d data (umap/, points/, chunks/)
+openalex = "/data/openalex-denseon/20261012T073823Z" # OpenAlex DenseOn embedding run
+hf_hub = "/data/hf/hub"                              # HuggingFace hub cache (CLIP tokenizer / model)
+
+[tools]
+python = "${cluster}/venv/bin/python"                # interpreter the shell drivers run
+basemap = "~/code/latent-basemap"                    # latent-basemap checkout (recipe and ruler code)
+scope3d = "~/code/latent-scope-3d/pipeline/src"      # lsvoxel (MONET thumbnail store reader)
+basisu = "~/.local/bin/basisu"                       # KTX2 encoder (world3d/build_tiles.py)
+
+[caches]
+uv_cache = "/data/cache/uv"                          # UV_CACHE_DIR

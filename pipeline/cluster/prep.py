@@ -1,6 +1,6 @@
 """Step 0: de-cone, PCA, evaluation neighbours, approximate full kNN graph.
 
-Outputs (all under /data2/hunt-lab/cluster/work):
+Outputs (all under <cluster>/work):
   xc.f16.npy       N x 1152 f16  unit(unit(raw) - mean)
   z128.f32.npy     N x 128  f32  unit(PCA128(xc))   (first d columns renormalised = PCA-d)
   prep.json        cone norm, PCA explained variance, kNN recall of PCA-d vs full

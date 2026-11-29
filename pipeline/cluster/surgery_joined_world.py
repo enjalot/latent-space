@@ -18,14 +18,16 @@ thumbnail blob, thumbs-65528.blob, for the joined images. Everything else is a s
 Rows of joined images are arrival indices (0..943,390), as in the new rooms; they are told from MONET pool rows by their
 refs (shard 65528).
 """
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import io, json, os, sys, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import numpy as np
 
-S = Path('/data2/latent-basemap-research/local-surgery-20261123'); D = S / 'r5' / 'forward_end_state'; T = S / 't0_monet19m'
-ROOT = Path('/data2/hunt-lab/cluster'); AUX = ROOT / 'proto-aux'; SRC = 'surgery-r5-seq-e3dbal-flat'; DST = 'surgery-r5-joined-e3dbal-flat'
-E3 = ROOT / 'work' / 'e3w' / 'dbal'; M = Path('/data2/latent-basemap-research/ruler-20261109/m/hunt-monet'); SHARD = 65528
+S = CFG.surgery; D = S / 'r5' / 'forward_end_state'; T = S / 't0_monet19m'
+ROOT = CFG.cluster; AUX = ROOT / 'proto-aux'; SRC = 'surgery-r5-seq-e3dbal-flat'; DST = 'surgery-r5-joined-e3dbal-flat'
+E3 = ROOT / 'work' / 'e3w' / 'dbal'; M = CFG.ruler_m; SHARD = 65528
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 
@@ -127,7 +129,7 @@ def main(workers):
     top['n'] = int(sum(c['count'] for c in top['clusters'])); top['method'] = top.get('method', '') + f' · with the {len(J):,} arrivals that joined existing rooms placed in them'
     top['joinedFrom'] = SRC; s = json.dumps(top, separators=(',', ':')); (W / 'top.json').write_text(s); (W / 'top.json.gz').write_bytes(gzip.compress(s.encode(), 6))
     (ROOT / 'work' / 'surgery-joined').mkdir(parents=True, exist_ok=True); (ROOT / 'work' / 'surgery-joined' / 'gained.json').write_text(json.dumps(gained))
-    (W / 'README.md').write_text(f"# {DST}\n\nMade by `latent-hunt-lab/pipeline/cluster/surgery_joined_world.py` from `../{SRC}` (another session's world, untouched) and the campaign state in\n`gsv:{D}`. Adds the {len(J):,} arriving images that the update placed in existing rooms to {len(gained):,} of the 1,805 original clusters\n(appended to the leaf their fine centroid belongs to). New thumbnails: `thumbs-{SHARD}.blob`. Everything else is a symlink into `../{SRC}`.\n")
+    (W / 'README.md').write_text(f"# {DST}\n\nMade by `latent-hunt-lab/pipeline/cluster/surgery_joined_world.py` from `../{SRC}` (another session's world, untouched) and the campaign state in\n`{CFG.host}:{D}`. Adds the {len(J):,} arriving images that the update placed in existing rooms to {len(gained):,} of the 1,805 original clusters\n(appended to the leaf their fine centroid belongs to). New thumbnails: `thumbs-{SHARD}.blob`. Everything else is a symlink into `../{SRC}`.\n")
     log('done', dict(images=top['n'], clustersGained=len(gained), nearestLeafFallbackClusters=unplaced, seconds=round(time.monotonic() - t)))
 
 

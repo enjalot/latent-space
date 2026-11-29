@@ -14,6 +14,8 @@ Handlings compared on the same layer:
                   images each, at most --max-motes) that live between the clusters and can still be opened
 Writes studies/cluster/noise-<name>.json, labels for each handling, and contact sheets.
 """
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import argparse
 import numpy as np
 from common import *
@@ -178,7 +180,7 @@ def main():
         mote_info.append({'id': int(m), 'count': int(mote_sizes[m]), 'cohesion': round(float(mc[m]), 3)})
     desc['moteSheets'] = mote_info
     dump(STUDY / f'noise-{a.name}.json', {'labels': a.name, 'n': N, 'describe': desc, 'handlings': results,
-                                           'imageBase': f'/hunt-lab/data/cluster/figures/noise/{a.name}/', 'sheets': list(picks)})
+                                           'imageBase': f'{CFG.lan_data}/cluster/figures/noise/{a.name}/', 'sheets': list(picks)})
 
 
 if __name__ == '__main__':

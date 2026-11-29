@@ -1,21 +1,23 @@
 """Sidecar data for the cluster prototype (does not touch the world bundles).
 
-  /data2/hunt-lab/cluster/proto-aux/<bundle>/refs/<id>.bin   per cluster, in the order of clusters/<id>.bin:
+  <cluster>/proto-aux/<bundle>/refs/<id>.bin   per cluster, in the order of clusters/<id>.bin:
         u32 off[n]  u16 len[n]  u8 shard[n]  u8 subset[n]     (little-endian, 8 bytes per image)
         -> the image's 256 px WebP is bytes [off, off+len) of thumbs/bl/<SUBSETS[subset]>/<shard:05d>.blob
   visualizer/world3d/targets.json   the grid prototype's 12 hunt rows located in every cluster bundle
         { bundle: [{ row, cluster, leaf, index, onTile, leafCount, subset, shard, off, len }] }   index = position in clusters/<cluster>.bin
 
-Usage: /data2/hunt-lab/cluster/venv/bin/python build_aux.py
+Usage: <python> build_aux.py
 """
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import json, os, sys
 from pathlib import Path
 import numpy as np
 
-RELEASE = Path('/data/latent-craft/releases/bl-20260907a')
+RELEASE = CFG.bl_release
 PACK = RELEASE / 'chunks/bl-siglip2-160-stream-20260907a'
 SUBSETS = ['covers', 'medium', 'embellishments', 'plates']
-ROOT = Path('/data2/hunt-lab/cluster'); AUX = ROOT / 'proto-aux'
+ROOT = CFG.cluster; AUX = ROOT / 'proto-aux'
 HERE = Path(__file__).resolve().parent; REPO = HERE.parents[1]
 VIEWER = REPO / 'visualizer' / 'world3d'      # targets.json is read by the page, so it is written beside it
 BUNDLES = sys.argv[1:] or ['world-v1', 'world-v1-leiden', 'world-v1-alt', 'world-v1-cleiden', 'world-v1-cleiden-umap', 'world-v1-cleiden-blend', 'world-v1-cleiden-refine', 'world-v2-cleiden65k']   # name bundles on the command line to build only those
@@ -57,15 +59,15 @@ for bundle in BUNDLES:
 (VIEWER / 'targets.json').write_text(json.dumps(targets, indent=1))
 link = AUX / 'thumbs'
 if not link.exists(): os.symlink(RELEASE / 'thumbs', link)
-(AUX / 'README.md').write_text("""# proto-aux — sidecar data for the cluster prototype
+(AUX / 'README.md').write_text(f"""# proto-aux — sidecar data for the cluster prototype
 
-Made by `pipeline/world3d/build_aux.py` (cluster-proto agent). Served at `/hunt-lab/data/cluster/proto-aux/`.
+Made by `pipeline/world3d/build_aux.py` (cluster-proto agent). Served at `{CFG.lan_data}/cluster/proto-aux/`.
 Nothing here changes the world bundles (`../world-v1*`); it only lets a browser fetch one full 256 px BL thumbnail by HTTP range.
 
 | path | what |
 | --- | --- |
 | `<bundle>/refs/<id>.bin` | per cluster, same order as the bundle's `clusters/<id>.bin`: `u32 off[n]`, `u16 len[n]`, `u8 shard[n]`, `u8 subset[n]` (little-endian, 8 bytes per image) |
-| `thumbs` | symlink to the BL release thumbnails (`/data/latent-craft/releases/bl-20260907a/thumbs`) |
+| `thumbs` | symlink to the BL release thumbnails (`{CFG.bl_release}/thumbs`) |
 
 Image i of a cluster is bytes `[off, off+len)` of `thumbs/bl/<subset name>/<shard as 5 digits>.blob`, subset names in order
 `covers, medium, embellishments, plates`. Total 8.6 MB per bundle (1,080,814 x 8 bytes).

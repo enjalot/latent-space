@@ -9,7 +9,7 @@
 2. Names: a 600-phrase vocabulary (the first study's 172 plus more subjects), SigLIP2 text tower. A core's score for
    a phrase is (mean centred image vector . text), standardised across cores so generic phrases do not win
    everywhere. Name = best phrase; cores that would share a name get their second phrase appended.
-3. Per bundle: which cores each cluster holds -> /data2/hunt-lab/cluster/proto-aux/names/<bundle>/names.json
+3. Per bundle: which cores each cluster holds -> <cluster>/proto-aux/names/<bundle>/names.json
 """
 import json, time
 import numpy as np

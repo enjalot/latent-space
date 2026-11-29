@@ -3,7 +3,7 @@
 Reads a flat MONET world (default: world-monet-v1-e3dbal-flat) and its existing
 proto-aux shapes/wrap2 sidecars without modifying any existing bundle or sidecar
 files, and writes a dedicated story sidecar under:
-  /data2/hunt-lab/cluster/proto-aux/story/<world>/
+  <cluster>/proto-aux/story/<world>/
 
 Outputs:
   meta.json             grid G, counts, cluster stats, sweep comparison
@@ -16,16 +16,18 @@ Outputs:
                         exact outward faces of each cluster's filled tight wrap2 shell
 
 Usage:
-  nice -n 15 /data2/hunt-lab/cluster/venv/bin/python build_story_monet.py [--world world-monet-v1-e3dbal-flat] [--grid 112]
+  nice -n 15 <python> build_story_monet.py [--world world-monet-v1-e3dbal-flat] [--grid 112]
 """
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[2] / "pipeline"))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import argparse, json, time
 from pathlib import Path
 import numpy as np
 from scipy import ndimage as ndi
 
-ROOT = Path('/data2/hunt-lab/cluster')
+ROOT = CFG.cluster
 AUX = ROOT / 'proto-aux'
-M_DIR = Path('/data2/latent-basemap-research/ruler-20261109/m/hunt-monet')
+M_DIR = CFG.ruler_m
 DIRS = [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)]
 
 
@@ -180,7 +182,7 @@ def main():
     ap.add_argument('--grid', type=int, default=256)
     ap.add_argument('--coords', default=str(M_DIR / 'map' / 'coords3d.f32.npy'))
     ap.add_argument('--rows', default=str(M_DIR / 'rows.npy'), help='Path to rows.npy or "identity" if row ids are 0..N-1')
-    ap.add_argument('--leaf', default='/data2/hunt-lab/cluster/work/e3w/dbal/leaf.i32.npy')
+    ap.add_argument('--leaf', default=f'{CFG.cluster}/work/e3w/dbal/leaf.i32.npy')
     ap.add_argument('--cluster-size', type=float, default=0.38)
     ap.add_argument('--dataset-label', default='MONET')
     ap.add_argument('--leaf-label', default='e-means centroid leaves (from 2¹⁸ centroids)')

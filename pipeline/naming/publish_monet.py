@@ -8,10 +8,12 @@
   python publish_monet.py              the 19.3M worlds
   python publish_monet.py monet104     the 103.6M worlds (runs monet104-l1, monet104-l2)
 """
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import json, sys
 from pathlib import Path
 
-NAMING = Path('/data2/hunt-lab/naming'); ROOT = Path('/data2/hunt-lab/cluster'); AUX = ROOT / 'proto-aux' / 'names'
+NAMING = CFG.naming; ROOT = CFG.cluster; AUX = ROOT / 'proto-aux' / 'names'
 
 
 def run(name):

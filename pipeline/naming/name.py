@@ -1,10 +1,12 @@
 """Step 3 of naming: a language model names each group from its description and its neighbours' descriptions,
 then exact duplicates are renamed against each other. Writes names.json. See README.md."""
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import argparse, json, re
 from pathlib import Path
 from llm import complete, DEFAULT_MODEL
 
-OUT = Path('/data2/hunt-lab/naming')
+OUT = CFG.naming
 
 
 def brief(c):

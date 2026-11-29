@@ -1,8 +1,10 @@
 """Grid occupancy statistics for every substrate -> studies/scale/occupancy.json + table."""
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import json, sys
 import numpy as np
 from common import *
-STUDY = '/home/enjalot/code/latent-hunt-lab/studies/scale/'
+STUDY = f'{settings3d.REPO}/studies/scale/'
 sets = [s for s in ['bl-1m', 'monet-2m', 'monet-12m', 'monet-19m', 'monet-104m', 'openalex-2m', 'openalex-24m'] if (OUT / s / 'coords3d.f32.npy').exists()]
 res = {'grids': GRIDS, 'frame_rule': 'robust_percentile_cubify 0.1-99.9 pct, 2% pad, clipped; cubic G^3 over that cube', 'thresh': 10, 'datasets': {}}
 variants = [(s, 'coords3d.f32.npy') for s in sets] + [(s + ' (tight frame)', 'coords3d_tight.f32.npy') for s in sets if (OUT / s / 'coords3d_tight.f32.npy').exists()]
@@ -24,7 +26,7 @@ if 'bl-1m' in sets:
         mine = next(r for r in res['datasets']['bl-1m']['rows'] if r['G'] == G)
         chk[f'bl_{G}_intdiv_occupied'] = [o['occupied'], mine['occupied']]
 if 'monet-104m' in sets:
-    a = json.load(open('/data/latent-craft/releases/monet-dino12m-20260910a/audit.json'))
+    a = json.load(open(f'{CFG.monet_dino_release}/audit.json'))
     mine = next(r for r in res['datasets']['monet-104m']['rows'] if r['G'] == 512)
     chk['monet104m_512'] = {'release_audit': {'occupied_voxels': a['occupied_voxels'], 'max_voxel_count': a['max_voxel_count']},
                             'recomputed_here': {'occupied': mine['occupied'], 'max': mine['max']}}

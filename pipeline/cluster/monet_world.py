@@ -5,8 +5,8 @@
   python monet_world.py v1 16   [--workers 12]      world-monet-v1-leaf16: chained map, Leiden ~150 > ~2,048 > 2^16 leaves
   python monet_world.py v1 18   [--workers 12]      world-monet-v1-leaf18: the same containers, 2^18 leaves
 
-Inputs: the ruler compute (gsv:/data2/latent-basemap-research/ruler-20261109/m/hunt-monet/, read only) and the pool
-(/data2/monet/pool-20m: clip512, prov_shard_idx / prov_local_row, thumbnails through lsvoxel.monet_thumbs).
+Inputs: the ruler compute (<ruler_m>/, read only) and the pool
+(<monet_pool>: clip512, prov_shard_idx / prov_local_row, thumbnails through lsvoxel.monet_thumbs).
 Rows in a bundle's clusters/<id>.bin are POOL rows (positions in the 19,344,847-row pool), as BL bundles hold BL rows.
 
 Bundle format: as world-v1 (README in the bundle), plus
@@ -18,6 +18,8 @@ Bundle format: as world-v1 (README in the bundle), plus
 A v1 leaf is a centroid leaf (C6): its pictures are its 4 members nearest its mean vector; it is drawn at the grid cell
 of its mean position in the sub-container's own cube (moved to the nearest free cell when two would share one).
 """
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import os
 os.environ.setdefault('OMP_NUM_THREADS', '1')
 import argparse, io, json, sys, time
@@ -25,10 +27,10 @@ from multiprocessing import get_context
 from pathlib import Path
 import numpy as np
 
-M = Path('/data2/latent-basemap-research/ruler-20261109/m/hunt-monet')
-POOL = Path('/data2/monet/pool-20m')
-HEAD = Path('/data2/hunt-lab/scale/monet-19m/coords3d.f32.npy')
-ROOT = Path('/data2/hunt-lab/cluster')
+M = CFG.ruler_m
+POOL = CFG.monet_pool
+HEAD = CFG.scale / 'monet-19m/coords3d.f32.npy'
+ROOT = CFG.cluster
 WORK = ROOT / 'proto-aux' / 'monet-work'   # vocab and build records (the lab steps write only world-monet-* and proto-aux)
 SEED = 20261118
 TILE, PAGE = 64, 32
@@ -37,7 +39,7 @@ GRIDS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 20, 24, 28, 32, 40, 48, 64]
 PER_LEAF = 4
 V0_CAP = 700
 
-sys.path.insert(0, '/home/enjalot/code/latent-scope-3d/pipeline/src')
+sys.path.insert(0, str(CFG.scope3d))
 
 
 def log(*a):
@@ -178,8 +180,8 @@ def vocab():
     import torch
     from transformers import CLIPModel, CLIPTokenizer
     voc = [v.strip() for line in VOCAB.split('\n') for v in line.split('|') if v.strip()]
-    name = 'openai/clip-vit-base-patch32'; tok = CLIPTokenizer.from_pretrained(name, cache_dir='/data/hf/hub', local_files_only=True)
-    model = CLIPModel.from_pretrained(name, cache_dir='/data/hf/hub', local_files_only=True).eval(); torch.set_num_threads(8)
+    name = 'openai/clip-vit-base-patch32'; tok = CLIPTokenizer.from_pretrained(name, cache_dir=str(CFG.hf_hub), local_files_only=True)
+    model = CLIPModel.from_pretrained(name, cache_dir=str(CFG.hf_hub), local_files_only=True).eval(); torch.set_num_threads(8)
     with torch.inference_mode():
         o = model.text_model(**tok([f'a photo of {v}' for v in voc], padding=True, return_tensors='pt')); t = model.text_projection(o.pooler_output)
     t = torch.nn.functional.normalize(t, dim=-1).numpy().astype(np.float32); assert t.shape[1] == 512
@@ -406,11 +408,11 @@ def readme(W, kind):
     (W / 'README.md').write_text(f"""# {W.name}: a MONET world for the cluster prototype
 
 Made by `latent-hunt-lab/pipeline/cluster/monet_world.py` from the ruler compute in
-`gsv:/data2/latent-basemap-research/ruler-20261109/m/hunt-monet/` (plan `latent-labs/guides/plan-hunt-monet-world-20261117.md`).
+`{CFG.host}:{CFG.ruler_m}/` (plan `latent-labs/guides/plan-hunt-monet-world-20261117.md`).
 Same format as `../world-v1/README.md`, with these additions:
 
 - `top.json` `thumbs: "monet"`: the rows in `clusters/<id>.bin` are positions in the 19,344,847-image MONET pool
-  (`/data2/monet/pool-20m`), not BL rows. Thumbnails: `proto-aux/<bundle>/refs/<id>.bin` (MONET layout, see proto-aux README).
+  (`{CFG.monet_pool}`), not BL rows. Thumbnails: `proto-aux/<bundle>/refs/<id>.bin` (MONET layout, see proto-aux README).
 - `top.json` `levels`: {'2 (containers hold leaves, as world-v1)' if kind == 'v0' else '3. Every top-level cluster is a container with `subworld: "<bundle>/sub/<id>"`: a whole world bundle whose clusters are its sub-containers and whose interiors are leaves. A container itself is never opened as a cell; `clusters/<id>.json` only carries the grid its shell is built from (`shapeOnly`)'}.
 - `clusters[i].twins`: for each other MONET world, the cluster sharing most of this one's images (the world switch keeps your place by it).
 - Interior leaves: {'a uniform grid on the head map, at the finest size that keeps a cluster within 700 occupied leaves, 4 pictures per leaf' if kind == 'v0' else 'centroid leaves (C6 of the plan), each at the grid cell of its mean position in its sub-container cube; `leaf` is the leaf id in `m/hunt-monet/leaves-<b>.json`; 4 pictures per leaf, its members nearest its mean vector'}.

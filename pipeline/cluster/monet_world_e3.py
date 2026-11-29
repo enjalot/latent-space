@@ -8,6 +8,8 @@ top level's slow reads in workers; MADV_RANDOM on the memmapped vectors).
 Leaves are merged 2^18 centroids inside each sub-container (about leaf16 size), 4 pictures each from the leaf's 8 members
 nearest its mean vector (thumbnailed rows only). Names here are the CLIP placeholders; the Haiku names are published later.
 """
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import os
 os.environ.setdefault('OMP_NUM_THREADS', '1')
 import argparse, json, mmap, sys, time
@@ -18,7 +20,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import monet_world as mw  # noqa: E402
 
-E3W = Path('/data2/hunt-lab/cluster/work/e3w'); WORLDS = {'skel': 'world-monet-v1-e3skel', 'dbal': 'world-monet-v1-e3dbal'}
+E3W = CFG.cluster / 'work/e3w'; WORLDS = {'skel': 'world-monet-v1-e3skel', 'dbal': 'world-monet-v1-e3dbal'}
 TITLE = {'skel': 'E3 level 1: Leiden on 16K micro-cells over a cosine-weighted 3D skeleton of the 2^18 centroids (147 containers)',
          'dbal': 'E3 level 1: mass-weighted 3D k-means on the 2^18 centroids with map-aware balance (138 containers)'}
 _inputs = mw.inputs
@@ -122,7 +124,7 @@ driven by `e3_world_labels.py`), owner decision at the E3 gate, 2026-11-22. Same
 (levels 3: containers > sub-containers > leaves). Differences:
 
 - **Level 1**: `{info['cut']}` from E3, exactly the scored array
-  (`gsv:/data2/hunt-lab/cluster/work/e3/{info['cut']}.npy`, sha256 `{info['cut_sha256']}`), {info['containers']} containers.
+  (`{CFG.host}:{CFG.cluster}/work/e3/{info['cut']}.npy`, sha256 `{info['cut_sha256']}`), {info['containers']} containers.
 - **Level 2**: inside each container, its 2^18 centroids by mass-weighted 3D k-means on map position (n_init 2, seed 0),
   max(2, round(2049 x share)) parts, then sub-containers under 0.3 x the mean size ({info['sub_dwarf_threshold']:,} images) merged
   into their most-touching neighbour in the same container ({info['sub_merged']} merged): {info['sub_containers']} sub-containers,
@@ -131,7 +133,7 @@ driven by `e3_world_labels.py`), owner decision at the E3 gate, 2026-11-22. Same
   {info['leaves']:,} leaves, median {info['leaf_sizes']['median']:.0f} images; 4 pictures each from its 8 members nearest
   the leaf's mean vector, thumbnailed rows only ({info.get('leaves_without_picture', '?')} leaves without a picture).
 - **Twins**: world-monet-v1-leaf16 and the other E3 world (the cluster sharing most images).
-- Labels: `gsv:/data2/hunt-lab/cluster/work/e3w/{w}/` (l1 / l2 / leaf row labels in rows.npy order).
+- Labels: `{CFG.host}:{CFG.cluster}/work/e3w/{w}/` (l1 / l2 / leaf row labels in rows.npy order).
 - Build: {stats['seconds']} s wall.
 """)
 
@@ -139,7 +141,7 @@ driven by `e3_world_labels.py`), owner decision at the E3 gate, 2026-11-22. Same
 def publish(w):
     """Haiku names (naming runs e3w-<w>-l1 / -l2) into proto-aux/names/<world>[/sub/<c>]/names.json, as publish_monet.py;
     a sub-world's names carry its container's name as parent, and the sub-world's parent label is set to it."""
-    NAMING = Path('/data2/hunt-lab/naming'); AUX = mw.ROOT / 'proto-aux' / 'names'; name = WORLDS[w]; W = mw.ROOT / name
+    NAMING = CFG.naming; AUX = mw.ROOT / 'proto-aux' / 'names'; name = WORLDS[w]; W = mw.ROOT / name
     def run(r):
         j = json.loads((NAMING / r / 'names.json').read_text()); return {g['id']: g for g in j['groups']}, j.get('models')
     def write(world, top, names, models, parent=None):

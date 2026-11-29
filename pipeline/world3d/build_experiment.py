@@ -11,10 +11,12 @@ Writes proto-aux/experiment/<world>/experiment.json:
 The page (visualizer/world3d/experiment.js) shows one row per group in the settings panel when this file exists, and nothing
 when it does not. Any other experiment can write the same file by hand or with its own script: the groups are just lists.
 """
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import argparse, json
 from pathlib import Path
 
-ROOT = Path('/data2/hunt-lab/cluster'); AUX = ROOT / 'proto-aux'
+ROOT = CFG.cluster; AUX = ROOT / 'proto-aux'
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(); ap.add_argument('world'); ap.add_argument('--base', required=True); ap.add_argument('--title', default=''); ap.add_argument('--note', default=''); a = ap.parse_args()

@@ -36,6 +36,8 @@ Rows of arriving images are arrival indices (0-based over the collections in arr
 rows by their thumbnail shard (65529..65535, one blob per collection in the world's folder).
 """
 from __future__ import annotations
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 
 import argparse, gzip, io, json, math, os, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
@@ -45,11 +47,11 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, '/home/enjalot/code/latent-basemap'); sys.path.insert(0, str(HERE)); sys.path.insert(0, str(HERE.parents[1] / 'pipeline' / 'world3d'))
+sys.path.insert(0, str(CFG.basemap)); sys.path.insert(0, str(HERE)); sys.path.insert(0, str(HERE.parents[1] / 'pipeline' / 'world3d'))
 from surgery_datasets import DS_CONFIG, SURGERY_DATA, local_metadata_name  # noqa: E402
 
-ROOT = Path('/data2/hunt-lab/cluster'); AUX = ROOT / 'proto-aux'; T0 = SURGERY_DATA / 't0_monet19m'; E3 = ROOT / 'work' / 'e3w' / 'dbal'
-M = Path('/data2/latent-basemap-research/ruler-20261109/m/hunt-monet')
+ROOT = CFG.cluster; AUX = ROOT / 'proto-aux'; T0 = SURGERY_DATA / 't0_monet19m'; E3 = ROOT / 'work' / 'e3w' / 'dbal'
+M = CFG.ruler_m
 PCA = {ds: Path(str(cfg['meta']).replace('meta.parquet', 'pca768.f16.npy')) for ds, cfg in DS_CONFIG.items()}      # the frozen PCA-768 vectors sit beside each collection's table
 BLEND = 0.5            # interior.py's equal-mass blend for new rooms (round 5)
 _CTX: dict = {}
@@ -344,7 +346,7 @@ def top(R: Run):
     hulls = json.loads((AUX / 'map' / R.base / 'hulls.json').read_text())['hulls'] + [dict(c=[round(float(v), 5) for v in pz['scene'][i]], r=round(max(float(pz['radius'][i]) * 0.5, 1e-3), 5), inr=0.5, v=[1, 0, 0, -1, 0, 0, 0, 1, 0, 0, 0, 1],
                                                                                          f=[0, 2, 3, 1, 3, 2, 0, 1, 2, 0, 3, 1], purity=0, coverage=0.3) for i in range(len(new))]
     d = AUX / 'map' / R.dst; d.mkdir(parents=True, exist_ok=True); (d / 'hulls.json').write_text(json.dumps(dict(stats=dict(keep=0.3, note='placeholders: position and core radius only'), hulls=hulls), separators=(',', ':')))
-    (W / 'README.md').write_text(f"# {R.dst}\n\nMade by `latent-hunt-lab/pipeline/cluster/surgery_world.py` from `../{R.base}` and the local-surgery run in `gsv:{R.state}`.\n{doc['method']}.\nThumbnails of arriving images: `thumbs-<shard>.blob` (one per collection). Build record: `gsv:{R.work}`.\n")
+    (W / 'README.md').write_text(f"# {R.dst}\n\nMade by `latent-hunt-lab/pipeline/cluster/surgery_world.py` from `../{R.base}` and the local-surgery run in `{CFG.host}:{R.state}`.\n{doc['method']}.\nThumbnails of arriving images: `thumbs-<shard>.blob` (one per collection). Build record: `{CFG.host}:{R.work}`.\n")
     log('top', dict(clusters=n, images=doc['n'], joined=joined_n, names={k: sum(1 for v in nm.values() if v['source'].split(':')[0] == k or (k == 'reused' and ':' in v['source'])) for k in ('labels', 'numbered', 'reused')}, seconds=round(time.monotonic() - t)))
 
 

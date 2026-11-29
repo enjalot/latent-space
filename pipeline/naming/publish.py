@@ -1,4 +1,4 @@
-"""Put a naming run where the cluster prototype reads it: /data2/hunt-lab/cluster/proto-aux/names/<bundle>/names.json
+"""Put a naming run where the cluster prototype reads it: <cluster>/proto-aux/names/<bundle>/names.json
 
   python publish.py            # every BL bundle: its clusters' names, plus the EVoC cores (named the same way) inside each cluster
 
@@ -6,15 +6,17 @@
   cores: [{ name, description, images, pos }] }
 "named" is the share of the cluster's images that sit in any core; cores are the stable dense places (names.py).
 """
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import json, sys
 from pathlib import Path
 import numpy as np
 
-NAMING = Path('/data2/hunt-lab/naming'); ROOT = Path('/data2/hunt-lab/cluster'); AUX = ROOT / 'proto-aux' / 'names'
+NAMING = CFG.naming; ROOT = CFG.cluster; AUX = ROOT / 'proto-aux' / 'names'
 RUN = {'world-v3-voronoi': 'bl-world-v3-voronoi', 'world-v1': 'bl-world-v1', 'world-v1-leiden': 'bl-world-v1-leiden', 'world-v1-alt': 'bl-world-v1-alt',
        'world-v2-cleiden65k': 'bl-world-v2-cleiden65k', 'world-v1-cleiden': 'bl-cleiden', 'world-v1-cleiden-umap': 'bl-cleiden', 'world-v1-cleiden-blend': 'bl-cleiden', 'world-v1-cleiden-refine': 'bl-cleiden'}
 cores_run = json.loads((NAMING / 'bl-cores' / 'names.json').read_text()); core_name = {g['id']: g for g in cores_run['groups']}
-study = json.loads(Path('/home/enjalot/code/latent-hunt-lab/studies/cluster/names.json').read_text())      # cores: images, map position
+study = json.loads(Path(f'{settings3d.REPO}/studies/cluster/names.json').read_text())      # cores: images, map position
 core_of = np.load(ROOT / 'work' / 'names' / 'core_of_image.i32.npy')
 for bundle, run in RUN.items():
     if sys.argv[1:] and bundle not in sys.argv[1:]: continue

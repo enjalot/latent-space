@@ -12,12 +12,14 @@ The first version is kept beside it as faces.v1.{webp,json}.
   python build_faces2.py bl world-v2-cleiden65k
   python build_faces2.py monet world-monet-v1-leaf16        (its containers and every sub-world; leaf18 shares them)
 """
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import sys, json, math, shutil, time
 from pathlib import Path
 import numpy as np
 from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / 'pipeline' / 'cluster'))
-ROOT = Path('/data2/hunt-lab/cluster'); AUX = ROOT / 'proto-aux' / 'faces'
+ROOT = CFG.cluster; AUX = ROOT / 'proto-aux' / 'faces'
 
 
 def pick(X, k, banned_local):
@@ -67,9 +69,9 @@ def bl(world):
 
 def monet(world):
     import io
-    sys.path.insert(0, '/home/enjalot/code/latent-scope-3d/pipeline/src')
+    sys.path.insert(0, str(CFG.scope3d))
     from lsvoxel.monet_thumbs import MonetThumbStore
-    M = Path('/data2/latent-basemap-research/ruler-20261109/m/hunt-monet'); POOL = Path('/data2/monet/pool-20m')
+    M = CFG.ruler_m; POOL = CFG.monet_pool
     rows = np.load(M / 'rows.npy'); z = np.load(M / 'pca768.f16.npy', mmap_mode='r'); pos_of = np.full(19344847, -1, np.int64); pos_of[rows] = np.arange(len(rows))
     store = MonetThumbStore(); sh = np.load(POOL / 'prov_shard_idx.npy', mmap_mode='r'); lr = np.load(POOL / 'prov_local_row.npy', mmap_mode='r')
 

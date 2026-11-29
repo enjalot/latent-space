@@ -1,11 +1,13 @@
 """CPU inference of the existing OpenAlex 12M-trained 3D parametric-UMAP head over candidate-pool rows.
 Reuses the trained model (no fitting). usage: project_openalex.py START END OUTFILE"""
+import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import settings3d; CFG = settings3d.load()      # every machine path: configs/world3d.toml  # noqa: E402
 import sys, time, json
 import numpy as np, torch
-sys.path.insert(0, '/home/enjalot/code/latent-basemap')
+sys.path.insert(0, str(CFG.basemap))
 from basemap.pumap.parametric_umap.models.mlp import ResidualBottleneckMLP
 
-B = '/data/openalex-denseon/20261012T073823Z/'
+B = f'{CFG.openalex}/'
 FIT = B + 'training/uniform-12000000/native-3d/'
 start, end, out = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
 torch.set_num_threads(12)
