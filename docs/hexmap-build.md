@@ -97,9 +97,10 @@ around GPU steps; it is off by default.
 ## Walk-through: the British Library (1,080,814 SigLIP 2 vectors)
 
 `configs/bl1m.toml`. The vectors are a cone (mean-of-unit-vectors norm 0.777), so `center = true`. Thumbnails come
-from the release's subset shards and are re-encoded to 128 px WebP. Measured on gsv (CPU only, 12 processes) with
-the earlier driver: about 8 minutes, 6.2 GB peak; 2,048 + 16,384 centroids, 16,382 cells, 149 clusters, 12 families;
-thumbnails 2.2 GB in 109 shards. Open it at `<page>#bundle=bl1m`.
+from the release's subset shards and are re-encoded to 128 px WebP. Measured on gsv (CPU only, 12 processes):
+24.6 minutes while other jobs held most of the CPU (8 minutes on an idle machine with the earlier trial driver);
+2,048 + 16,384 centroids, 16,384 cells, 149 clusters, 12 families; thumbnails 2.1 GB in shards of at most 64 MiB;
+verify clean. Open it at `<page>#bundle=bl1m`.
 
 ```bash
 python -m hexmap all --config configs/bl1m.toml

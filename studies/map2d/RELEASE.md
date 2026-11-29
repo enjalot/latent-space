@@ -5,6 +5,44 @@ published. Data from the trial runs: `gsv:/data2/hunt-lab/hexmap/release-prep/` 
 `plan-104m.json`). Bundles: `generic-bl200k`, `generic-bl1m` under `gsv:/data2/hunt-lab/hexmap/` →
 `http://gsv.local:8800/hunt-lab/hexmap/#bundle=generic-bl1m`.
 
+## 0. Rebuild through the generic pipeline (2026-11-29, after the owner's decision)
+
+`python -m hexmap` with `configs/monet104.toml` only (no campaign code), recipe from `latent-basemap-2d` (`--dim 2`).
+Results: `studies/map2d/rebuild-104m-{base,update}-{verify,score}.json`, `rebuild-104m-update-compare.json`.
+Bundles `gsv:/data2/hunt-lab/hexmap/{monet104-base,monet104-plus8}/`, stores `stores/monet104-base/`.
+
+- **Base reproduces `monet104-leaf-base` exactly**: all 1,048,455 cells identical in every field, member index and
+  every member ref and slot identical, all 1,790 cluster and 45 family names identical (carried by membership). The
+  scale rule gives 9.802085798362638, the campaign's factor to the last digit. Map from the recipe's own 2D map
+  (`recipe2d-check/map104-2d`, byte-identical to the campaign's), then rooms (40 min, mostly one k-means; the second
+  copy is now skipped), layout 222 s, bundle 203 s, bake 102 s, info 35 s, verify 30 s.
+- **Update without Places365** (`monet104-plus8`, 2,379,021 rows from 8 collections): placement modes identical to
+  the campaign for all eight (BL, Prelinger, Quick, Draw! docked; RxRx1, NCT-CRC, Galaxy Zoo 2, NIH islands; RxRx3
+  beside RxRx1); share in new clusters identical to 4 digits; new centroids identical except RxRx1 (1,595 vs 1,596);
+  joined rows identical except NCT-CRC (6,184 vs 6,185) and Galaxy Zoo 2 (798 vs 773). New clusters per collection
+  differ by 1 or 2 (RxRx1 12 vs 13, NCT-CRC 12 vs 10, RxRx3 21 vs 23, Galaxy Zoo 2 18 vs 20, Quick, Draw! 48 vs 47; 214
+  in all vs 216 without Places): the recipe's `update` cuts and balances the new display rooms with its own seeds,
+  where the campaign used its own loop. Quick, Draw! scored the same far ratio (2.479) and docked as before; its new
+  clusters moved median 5.19 radii from their docks (4.95 before). These differences are not explained by Places'
+  absence (it arrived after all but Quick, Draw!).
+- Verify: base cells unchanged in every field (0 of 1,048,455), base members first and in order, 33,314 base cells
+  joined (412,165 before, 393,500 of them by Places365), 1,015,141 byte-identical, no new cell on or next to a base
+  cell, no two territories touching; labels: 0 overlapping pairs at 400 zooms, 0 cluster labels over water or other
+  land; base cluster borders identical for all 1,790; per-picture records read back and matched for 20 pictures of
+  each of the 9 collections; no file over 256 MiB.
+- Scores (1,024 queries per collection, exact top 0.1% of 106.0M rows; the campaign's over 107.8M with Places), wide
+  400 / 2,000 / 10,000, B15, new (before): MONET 93.63 / 84.60 / 60.21 / 9.08 (93.73 / 84.75 / 60.42 / 8.98); BL 87.10 /
+  72.73 / 44.05 / 11.73 (87.19 / 72.79 / 44.16 / 11.71); RxRx1 99.56 / 97.45 / 95.30 / 6.18 (99.44 / 98.34 / 95.77 / 6.33);
+  NCT-CRC 98.26 / 96.84 / 92.15 / 8.96 (98.27 / 96.89 / 91.92 / 9.17); RxRx3 97.79 / 95.98 / 91.90 / 3.99 (97.98 / 96.49 /
+  92.97 / 4.10); Prelinger 66.23 / 45.91 / 25.91 / 6.58 (66.34 / 46.02 / 26.09 / 6.51); Galaxy Zoo 2 96.39 / 92.88 / 82.70 /
+  6.23 (96.20 / 92.85 / 84.34 / 6.47); NIH 100 / 100 / 100 / 1.00 (same, degenerate); Quick, Draw! 86.59 / 75.58 / 41.25 /
+  9.20 (84.97 / 73.28 / 40.85 / 9.31; its query sample differs: the seeded draws no longer pass through Places365).
+- Names: 1,790 base names kept; of 214 new clusters 180 carried from `monet104-leaf-surgery` by membership, 34 (RxRx1,
+  RxRx3, Galaxy Zoo 2: not sent to an API) from their own labels; no API call, USD 0 spent.
+- Places365 appears nowhere in the new bundles (collections, stores, names, credits, records). Nothing was deleted.
+- The British Library walk-through (`configs/bl1m.toml`) ran through the same package: 16,384 cells, 149 clusters,
+  12 families, verify clean, 24.6 min on a loaded CPU (levels 2.5x slower than idle).
+
 ## 1. Can someone with `latent-basemap` and `latent-space` build their own interactive map?
 
 **Today, from the two repositories as they are: no, not without writing the glue that was missing.** I wrote that glue
@@ -130,45 +168,37 @@ was:
 
 ## 2. What is new, for open-sourcing
 
-### Inventory (branch `map2d-20261128`, 33 commits ahead of `master`, none pushed)
+### The 2D parts after the restructure (2026-11-29, on the owner's decision)
 
-| folder | purpose | entry points | lines | verdict |
-| --- | --- | --- | --- | --- |
-| `pipeline/map2d/` | round 1: square quadtree tiles (`map2d-1`), cluster overlay | `build_real.py`, `fixture.py`, `bundle.py` | 919 | superseded. `bundle.py` (`ThumbReader`, `monet_ref`, `single_ref`) and `common.py` are imported by hexmap: move those first, then remove |
-| `pipeline/hexmap/` core | hexagon grid, layouts, exporter, bake, checks | `hexlib.py`, `place.py`, `build_leaf.py patch`, `build.py` (`cluster_records`, `family_records`, `family_names`), `bake.py`, `verify_baked.py`, `render.py` | ~2,000 | reusable; `bake.py` is the format's reference writer |
-| `pipeline/hexmap/` campaign | 19.3M place/even/leaf drivers, measures, explorations, the 104M naming and info passes | `build_place.py`, `build_even.py`, `measure*.py`, `explore_place.py`, `render_names.py`, `relod.py`, `rename104.py`, `info104.py`, `names.py` | ~1,250 | one-off record; keep as campaign code. `place`/`even` are working alternative layouts |
-| `pipeline/world104/` | the 104M world: vectors, base map, leaf layout, nine additions, surgery, bundles | `base.py`, `leaf.py`, `adds.py`, `surgery.py`, `world.py`, `hexout.py` | 1,995 | campaign code. Reusable inside: `hexout.py` (writer at scale), `leaf.py build_patches`/`s0_of`, `world.py` FFT placement and `cluster_reps` |
-| `proto/map2d/` | round 1 page | `index.html`, `main.js` | 1,395 | superseded, removable |
-| `proto/hexmap/` | the page: baked path, legacy path for unbaked bundles, book, picture panel | `index.html` → `entry.js` → `main.js` (or `legacy.js`) | 2,969 + 301 in `tools/` | keep. `legacy*.js` (739 lines) can go once every published bundle is baked. `tools/` makes synthetic bundles (test fixtures). `shots.mjs` is the test harness (hard-codes `/data2/hunt-lab/hexmap/tooling/`) |
-| `studies/map2d/` | briefs (the specs), contract log, findings, result JSON | `BRIEF.md`, `BRIEF-HEX.md`, `CONTRACT-CHANGES.md`, `README.md` | – | keep as the record; extract a format document (below) |
-| `pipeline/generic/` (new) | driver for any dataset | `build_map.py` | 664 | new; candidate home for the public "build your own" path |
-| `deploy/hexmap/` (new) | hosting plan, page build, viewer patch | `plan.py`, `build-pages.sh` | 160 + patch | new |
+| folder | what | lines |
+| --- | --- | --- |
+| `pipeline/hexmap/` | the package `hexmap` (`python -m hexmap <step> --config map.toml`): config, adapters, recipe calls, layout, stores, naming, writer, info, bake, verify, render | ~3,460 |
+| `pipeline/pyproject.toml` | declared dependencies (contourpy, faiss-cpu >= 1.16, umap-learn < 0.7, ...); DejaVu fonts bundled in `hexmap/fonts/` | |
+| `pipeline/tests/test_hexmap_synthetic.py` | end to end on synthetic data: base, a docked batch (part joins existing cells), an island batch, bake, info, verify (~2 min, CPU) | 119 |
+| `configs/` | `monet104.toml` (the 104M map and its eight additions: every machine path is here), `bl1m.toml` (British Library from scratch) | |
+| `docs/` | `hexmap-format.md` (the one specification: hexmap-2, baked-4, info-1), `hexmap-build.md` (build your own) | |
+| `visualizer/hexmap/` | the page (moved from `proto/hexmap/` by the viewer agent; its own `config.js`, `deploy.sh`, smoke test) | ~1,900 |
+| `deploy/hexmap/plan.py` | objects, bytes and cost of what would go to R2; flags objects over 256 MiB | |
+| `studies/map2d/` | the record: briefs, `CONTRACT-CHANGES.md` (change log only), findings, result JSON | |
 
-### Formats and where each is specified
+**Removed** (git history keeps them): `pipeline/world104/` (1,995 lines: the 104M campaign drivers), `pipeline/map2d/`
+(919, round 1), `pipeline/generic/` (636, the trial driver, folded in), and from `pipeline/hexmap/` the one-off
+scripts `build.py`, `build_place.py`, `build_even.py`, `build_leaf.py`, `place.py`, `measure.py`, `measure_meta.py`,
+`explore_place.py`, `render_names.py`, `relod.py`, `names.py`, `rename104.py`, `info104.py`. The `place` and `even`
+layouts are not in the package (only `leaf`); `proto/map2d/` and the page's unbaked path were removed by the viewer
+agent; `.pyc` files are untracked and ignored.
 
-- `hexmap-1`: `BRIEF-HEX.md` "Contract: bundle format hexmap-1", then `CONTRACT-CHANGES.md` "# hexmap-1" (cell order, atlas blocks, packing, slot, lod rule made exact, lod sheets by record index, world104 additions: `lod4`, u64 single stores, `placement`, `commercial_ok`, `title`). Each bundle's `README.md` is the final word.
-- `baked-1` … `baked-4`: `CONTRACT-CHANGES.md` (baked-1 full spec; baked-2 far-meta, per-block gzip members, slim startup, id rule; baked-3 far-meta3, `weak_name`, `find`; baked-4 label rules and `family-outlines.json`). Reference implementation `pipeline/hexmap/bake.py`.
-- `info-1`: `CONTRACT-CHANGES.md` 2026-11-29 (per-cell 16-byte index into block gzip members; base files shared by the surgery bundle). The page reads it since 6e717c3, and `pipeline/generic` writes it (checked in the page: `shots/bl1m-final-p-viewer.png`). `proto/hexmap/tools/fake_info.py` still writes the earlier `manifest.info` layout.
-- `map2d-1` (round 1): `BRIEF.md` + `CONTRACT-CHANGES.md` top part. Superseded.
+**Grep** `grep -rnE "/data2?/|/home/|gsv|enjalot" pipeline/hexmap pipeline/tests pipeline/pyproject.toml`: empty.
+Over all of `pipeline/` it is not: the 3D code (`pipeline/cluster`, `naming`, `scale`, `grid`, `render`, `search`,
+the articles) still hard-codes gsv paths in about 75 files; that is the 3D map's restructure, not done here.
+`visualizer/` matches only in its README/test examples (`/data/`) and one comment in `config.js`.
 
-**Proposal:** one `docs/hexmap-format.md` that states the current format as it is, not as a history: hexmap-1 with its
-amendments folded in, baked-4, info-1, the ref/store scheme, the zoom definition and the lod rule (with the JS
-snippet). Keep `CONTRACT-CHANGES.md` as the change log it is, and the briefs as the design record. The deploy branch's
-publication commit (`e4771f8`, now `master`) removed `AGENTS.md` and tracked `.pyc` files and added an MIT `LICENSE`;
-this branch still tracks 18 `.pyc` files (one modified, `pipeline/naming/__pycache__/llm.cpython-312.pyc`), which will
-conflict when merged into `master`: drop them on this branch first.
+### Formats
 
-### Proposed shape for publication (nothing moved; for the owner to decide)
-
-- `pipeline/hexmap/`: the library: `hexlib.py`, `place.py` (spacing), `leaf.py` (from `build_leaf.patch` +
-  `world104/leaf.py build_patches, s0_of`), `writer.py` (`world104/hexout.py` without `w104`), `bake.py`,
-  `verify_baked.py`, `render.py`, `names.py` (generic, no bundle list).
-- `pipeline/hexmap/cli.py` (or keep `pipeline/generic/build_map.py`): the one command a stranger runs.
-- `campaigns/map2d-20261128/`: everything one-off: `world104/*`, `build_place.py`, `build_even.py`, `build.py`'s round 1
-  readers, `measure*.py`, `explore_place.py`, `rename104.py`, `info104.py`, the round 1 `pipeline/map2d/` and
-  `proto/map2d/` (or delete those two outright; their findings are in `studies/map2d/README.md`).
-- `proto/hexmap/`: the page with `config.js`; `legacy*.js` removed after the published bundles are all baked.
-- `docs/hexmap-format.md` as above; `studies/map2d/` stays.
+`docs/hexmap-format.md` is the specification; `CONTRACT-CHANGES.md` is the change log. `hexmap-2` (2026-11-29) shards
+members (`manifest.files.members = {shards: [{url, bytes}]}`, 128 MiB pieces), makes every thumbnail store sharded
+(<= 16,384 rows, <= 64 MiB a shard), and makes manifest URLs relative to the bundle unless absolute. No file a
+browser fetches exceeds 256 MiB, and `python -m hexmap verify` checks it.
 
 ### Licences of code and assets inside the 2D folders
 
@@ -180,7 +210,7 @@ conflict when merged into `master`: drop them on this branch first.
   has been chosen yet" (its README). A stranger needs both, so the recipe's licence is a decision before the 2D path can
   be called open source.
 
-### Secrets and private paths (grep over `pipeline/{map2d,hexmap,world104}`, `proto/{map2d,hexmap}`, `studies/map2d`)
+### Secrets and private paths (first review, before the restructure; the 2D code now passes the grep in section 2)
 
 - **Keys:** none in these folders. `rename104.py` calls `pipeline/naming/llm.py`, which reads `OPENROUTER_KEY` (and the
   OpenAI and Anthropic keys) from the environment or `~/code/.env`. That file is outside the repository, and `.env` is
@@ -217,75 +247,35 @@ conflict when merged into `master`: drop them on this branch first.
 
 ### What the page needs from a static host plus R2
 
-- **Data root, today:** `proto/hexmap/bundle.js` (`DATA_ROOT`) and `entry.js` (`ROOT`), both `/hunt-lab/data/hexmap/`.
-- **Absolute URLs inside manifests:**
-  - Thumbnail stores: `/hunt-lab/data/monet-thumbs128/{shard:04d}.blob` for MONET, `/hunt-lab/data/hexmap/world104/thumbs/<key>.blob` for the additions.
-  - `manifest.baked.info.files` (info-1): 747 absolute paths in the surgery bundle.
-- **`deploy/hexmap/viewer-config.patch`, for the viewer agent to apply (43 changed lines).** It applies cleanly at 6e717c3:
-  - Adds `proto/hexmap/config.js`: `DATA_ROOT` (LAN on `gsv.local`/`127.0.0.1`/`?local=1`, else `https://assets.latent.download/hunt/<release>/hexmap/`), `STORE_PREFIXES` (rewrite `/hunt-lab/data/monet-thumbs128/` → `https://assets.latent.download/monet/thumbs/full-128-20260908a/shards/` and `/hunt-lab/data/hexmap/` → the release), `DEFAULTS`, and `resolveData(url, base)`. A URL with no leading `/` or scheme is read relative to the bundle.
-  - `bundle.js` sends thumbnail store URLs and `manifest.baked.info.files` through `resolveData`.
-  - `entry.js` and `main.js` take `DATA_ROOT`/`DEFAULTS` from it.
-  - `main.js` shows `manifest.names_note` when a bundle has one.
-- **`deploy/hexmap/build-pages.sh`:** writes a static copy with the public `config.js`.
-- **Checked on the LAN.** The patch was applied to a copy and the page built with `TEST_DATA=/hunt-lab/data/hexmap/` (published to `~/.agent/hunt-lab/hexmap-release-test/` for the check, removed after).
-  - `monet104-leaf-surgery`: it filled a book from the real public R2 MONET store, with CORS `*`, `Range` allowed and 206 responses. The picture panel showed info-1 fields read from the base bundle's files (`shots/r2test2-book.png`, `r2test2-viewer.png`).
-  - `generic-bl1m`: thumbnails and info came through the same resolver (`shots/r2test-bl-viewer.png`).
-- **Latency on a cold cache:** in the first run, 3 s after opening a 146-picture book only 6 thumbnails had arrived (`shots/r2test-book.png`), because each picture is two dependent range requests. 6 s after a second opening most of the visible ones were there.
+The visualizer (`visualizer/hexmap/`, the viewer agent's) now has its own `config.js` (`dataRoot`, `defaultBundle`,
+`toggle`, `rewrite`) and `config.example-r2.js`; the patch I prepared earlier is dropped. Bundles in `hexmap-2` name
+their stores, member shards and info files by URLs relative to the bundle (resolved by the page), except the MONET
+128 px store, which keeps its absolute LAN path for `rewrite` to map to
+`https://assets.latent.download/monet/thumbs/full-128-20260908a/shards/` (layout checked against R2 earlier: same
+shard names, same offsets, CORS `*`, `Range` allowed). The one change the page still needs is to accept the format
+string `hexmap-2` (`bundle.js:88`; checked on a deployed copy with that one line changed: `bl1m`, `monet104-base`
+and `monet104-plus8` open, books fill, records show).
 
-### The MONET 128 px store on R2 matches what `thumb_stores` expects
+### Object plan for the rebuilt bundles (`python3 deploy/hexmap/plan.py`, local files only)
 
-The local store (`/data/latent-craft/releases/monet-thumbs128-20260908a/shards/`) has 21,760 files, i.e. 10,880 shards
-of `{shard:04d}.blob` + `{shard:04d}.offsets.u64`; 4-digit padding still yields `10879`, and the page's `fill()` pads
-the same way. The first 16 bytes of `0000.offsets.u64` are identical on R2 and on disk. R2 answers HEAD and 206 range
-requests with `cache-control: public, max-age=31536000, immutable` and `cf-cache-status` HIT/MISS. The page reads
-16 bytes at `row * 8` of the offsets, then the blob range: the same two-request lookup as on the LAN. Largest shard
-blob 39.7 MB, so all are under the CDN limit.
-
-### Object plan for the two 104M bundles (`python3 deploy/hexmap/plan.py`, local files only)
-
-| group | base: objects / GB | surgery: objects / GB |
+| | `monet104-base` | `monet104-plus8` |
 | --- | --- | --- |
-| atlas sheets, cells (`atlas/{32,96}/{bq}_{br}.webp`) | 19,736 / 1.968 | 20,218 / 2.007 |
-| atlas sheets, continent previews (`atlas/{px}/L{1..4}/p*.webp`) | 3,394 / 0.854 | 3,506 / 0.875 |
-| members (`members.idx`, `members.bin`) | 2 / 0.838 | 2 / 0.871 |
-| per-picture info (`baked/info/`, info-1; the surgery bundle shares the base's files) | 370 / 4.592 | 379 / 2.088 |
-| baked far pyramids | 568 / 0.022 | 580 / 0.030 |
-| baked geometry, labels, startup | 26 / 0.072 | 26 / 0.075 |
-| top files (manifest, cells, clusters, families, lod) | 17 / 0.050 | 17 / 0.053 |
-| **bundle total** | **24,113 / 8.40** | **24,728 / 6.00** |
+| atlas sheets (cells) | 19,736 objects, 1.968 GB | 20,202, 2.006 GB |
+| atlas sheets (continent previews) | 3,394, 0.854 GB | 3,504, 0.875 GB |
+| members (8 shards of 128 MiB) | 8, 0.838 GB | 8, 0.857 GB |
+| per-picture info (64 MiB files; plus8 shares 69 of the base's) | 70, 4.592 GB | 5, 0.278 GB |
+| baked far pyramids, geometry, labels, startup; top files | 611, 0.144 GB | 623, 0.150 GB |
+| **bundle total** | **23,819, 8.40 GB** | **24,342, 4.17 GB** |
 
-Arrival thumbnails (`world104/thumbs/`, one blob + offsets per collection): BL 2.23 GB, RxRx1 0.13, NCT-CRC 0.51,
-RxRx3 1.47, Prelinger 0.09, Galaxy Zoo 2 0.21, NIH 0.16, Places365 7.37, Quick, Draw! 0.48 = **12.64 GB in 18
-objects**. MONET thumbnails: already on R2, not counted.
+Thumbnail stores of the eight additions, re-sharded (bytes copied, not re-encoded) into
+`/data2/hunt-lab/hexmap/stores/monet104-base/<key>/`: 484 objects, 5.27 GB (BL 2.23, RxRx3 1.47, NCT-CRC 0.51,
+Quick, Draw! 0.48, Galaxy Zoo 2 0.21, NIH 0.16, RxRx1 0.13, Prelinger 0.09). MONET's store is already on R2.
 
-**Total: 48,859 objects, 27.0 GB, about USD 0.41 per month** at USD 0.015/GB-month (the rate `deploy/r2.py` uses; the
-free 10 GB is already used by latent-craft). Upload is about 49K Class A operations.
-
-| subset | GB | USD per month |
-| --- | --- | --- |
-| base bundle alone (MONET only) | 8.4 | 0.13 |
-| without Places365 | about 19.7 | 0.30 |
-
-Without Places365, the surgery bundle must be rebuilt without it (`world.py` takes `W104_SEQ`), because its cells and
-refs are in the bundle. Per-picture info is complete for both bundles as of 03:20 UTC: the base 4.59 GB (about 44 bytes
-a picture, gzip), the surgery bundle 2.09 GB of its own (747 file entries, 369 shared with the base).
-
-**Five objects are over 512 MB.** Cloudflare does not cache them, so a cold range request goes to R2. Each needs
-re-sharding or an exact-path cache bypass:
-
-| object | size | fix |
-| --- | --- | --- |
-| `members.bin` (base) | 0.83 GB | split by cell range, with a page change in `members.idx` addressing |
-| `members.bin` (surgery) | 0.86 GB | same |
-| `bl.blob` | 2.22 GB | re-write as a sharded store (≤ 16,384 rows a shard; `pipeline/generic` already writes stores this way) |
-| `rxrx3.blob` | 1.47 GB | same |
-| `places365.blob` | 7.36 GB | same |
-
-**Cache rules:**
-- Upload every object with `public, max-age=31536000, immutable` under a new release prefix (`hunt/hexmap-<date>/`).
-- The existing `latent_hunt_static_assets` rule (all of `/hunt/`, respecting Cache-Control; `deploy/cloudflare_cache.py`) already covers that prefix, so no new rule is needed. The page would read `https://assets.latent.download/hunt/<release>/hexmap/<bundle>/`.
-- Range requests on objects ≤ 512 MB are served from the cache after the first fetch.
-- The `.gz` probes for small files return 404s, which carry none of our Cache-Control, so they reach R2 again on every cold edge. Either list the gzip copies in the manifest (a page change) or upload a `.gz` for every small file too.
+**Total: 48,645 objects, 17.8 GB, about USD 0.27 a month** at USD 0.015/GB-month (down from 27.0 GB: Places365's
+7.4 GB of thumbnails and its 2.1 GB share of the update's records are gone). **No object exceeds 256 MiB**: the
+largest are the member shards (134 MB) and a store shard (67 MB). Cache: objects uploaded with
+`public, max-age=31536000, immutable` under a new release prefix are covered by the existing `/hunt/` rule; every
+object is under Cloudflare's 512 MB cache limit.
 
 ### Licence review for public hosting, collection by collection
 
@@ -302,26 +292,32 @@ redistributing 128 px thumbnails on a free public demo. This is a reading, not l
 | Prelinger Archives | <https://www.panix.com/~footage/prelarch.html> (linked from archive.org's rights field): "DO NOT ASSUME that all Prelinger Archives films are in the public domain … Some are. Many are not." Many items carry a CC Public Domain Dedication | **unclear**: our 23,125 frames come from 1,864 films and their per-item licences were not checked. `studies/map2d/README.md` and `info104.py` say "public domain", which is wrong as a blanket statement | Prelinger Archives / Internet Archive | yes: keep only films with a CC PD dedication (check each item's `licenseurl`) or drop the collection |
 | Galaxy Zoo 2 | <https://huggingface.co/datasets/mwalmsley/gz2>: "cc-by-nc-sa-4.0". <https://data.galaxyzoo.org/>: no licence, "please cite". SDSS image use <https://www.sdss.org/collaboration/image-use-policy/>: "may be … used for any purpose, provided that you maintain the image credits"; "Creative Commons Attribution license (CC-BY)" | **unclear**: the packaging says NC-SA, the image source says CC BY | Willett et al. 2013; "Sloan Digital Sky Survey" | yes: which terms govern the cutouts we used |
 | NIH ChestX-ray14 | primary pages not readable (Box returned a script shell, nih.gov returned 403). A mirror card <https://huggingface.co/datasets/alkzar90/NIH-Chest-X-ray-dataset> quotes NIH: "There are no restrictions on the use of the NIH chest x-ray images"; it asks users to link the download site, cite Wang et al. (CVPR 2017) and "acknowledge that the NIH Clinical Center is the data provider" | **unclear**: probably yes, but NIH's own text was not read | as quoted | yes: read NIH's README on Box before publishing; medical images of patients, even de-identified |
-| Places365-Standard | <http://places2.csail.mit.edu/download-private.html>, terms of use: "You will use the data only for non-commercial research and educational purposes. You will NOT distribute the above images." <http://places.csail.mit.edu/>: "The copyright of all the images belongs to the image owners" | **no**, as written: hosting thumbnails publicly is distributing them | Zhou et al., MIT CSAIL | yes: leave Places365 out of the public release (rebuild the surgery bundle without it) or get permission from MIT CSAIL |
+| Places365-Standard | <http://places2.csail.mit.edu/download-private.html>, terms of use: "You will use the data only for non-commercial research and educational purposes. You will NOT distribute the above images." <http://places.csail.mit.edu/>: "The copyright of all the images belongs to the image owners" | **no**, as written: hosting thumbnails publicly is distributing them | Zhou et al., MIT CSAIL | decided 2026-11-29: removed; `monet104-plus8` has no Places365 rows, thumbnails, names, credits or records |
 | Quick, Draw! | <https://github.com/googlecreativelab/quickdraw-dataset>: "made available by Google, Inc. under the Creative Commons Attribution 4.0 International license" | yes, with attribution | Google Creative Lab, Quick, Draw! (CC BY 4.0) | no (the README warns some drawings "may still contain inappropriate content") |
 
 Of the ten collections, only three have a clear yes: the British Library, NCT-CRC-HE and Quick, Draw!. Places365 is a
 no as written. The other six are unclear: MONET, RxRx1, RxRx3, Prelinger, Galaxy Zoo 2 and NIH. The demo's own credits
-(`info104.py FIELDS`) say "public domain" for Prelinger. For Places365 they say "non-commercial research and
-education", which leaves out its no-distribution term. Correct both before publishing.
+said "public domain" for Prelinger; `configs/monet104.toml` now carries the wording above, with `licence_status` per collection.
 
 ### Checklist to go live (in order; every step needs the owner's go-ahead)
 
-1. **Owner:** decide the collections (table above). Places365 is out unless MIT CSAIL agrees. Decide RxRx1/RxRx3/Galaxy Zoo 2 (NC-SA or EULA), Prelinger (per-film check) and NIH (primary terms). Choose a licence for `latent-basemap`.
-2. If anything is dropped, rebuild `monet104-leaf-surgery` without it (`W104_SEQ=…`), then `bake.py`, `info104.py`. This is local work.
-3. Re-shard the three arrival blobs over 512 MB as sharded stores, and split or bypass the two `members.bin`. These are local work, with a page change for `members`.
-4. The viewer agent applies `deploy/hexmap/viewer-config.patch`, extends the resolver to `baked.info.files`, and commits. Local.
-5. `python3 deploy/hexmap/plan.py` again for the final numbers. Local.
-6. **Owner:** upload to R2 under `hunt/hexmap-<date>/` with immutable Cache-Control (`deploy/r2.py upload` extended to the hexmap bundles and `world104/thumbs`). Network, cost.
-7. **Owner:** confirm the Cloudflare rule covers the new prefix (`deploy/cloudflare_cache.py` shows it; `--apply` only if it does not). Cloudflare change.
-8. `deploy/hexmap/build-pages.sh`, then the browser check against R2 (`deploy/check-site.mjs --live` adapted, or `proto/hexmap/shots.mjs`). Reads public URLs only.
-9. **Owner:** publish the page beside the 3D one (`deploy/publish-pages.sh --push`, `gh-pages`). Push.
-10. **Owner:** merge `map2d-20261128` into `master` (drop the tracked `.pyc` first) and push. Make `enjalot/latent-space` public. Push, visibility change.
+1. **Owner:** decide the six unclear collections (MONET, RxRx1, RxRx3, Prelinger per film, Galaxy Zoo 2, NIH; table
+   above). Places365 is out (rebuilt without it). Choose a licence for `latent-basemap`.
+2. If a collection is dropped: remove it from `configs/monet104.toml` and run the update target again
+   (`python -m hexmap map,layout,stores,names,bundle,bake,info,verify --target update`, about 40 minutes). Local.
+3. The viewer agent accepts `hexmap-2` in `visualizer/hexmap/bundle.js` and points `config.js` at `monet104-base` /
+   `monet104-plus8`. Local.
+4. `python3 deploy/hexmap/plan.py ...` for the final numbers. Local.
+5. **Owner:** upload the two bundles and `stores/monet104-base/` to R2 under a new `hunt/<release>/` prefix with
+   immutable Cache-Control (extend `deploy/r2.py upload` to these folders). Network, cost.
+6. **Owner:** confirm the Cloudflare `/hunt/` cache rule covers the prefix. Cloudflare change.
+7. Build the page with `visualizer/hexmap/deploy.sh <out> config.r2.js` and check it against R2 in a browser. Reads
+   public URLs only.
+8. **Owner:** publish the page beside the 3D one (`gh-pages`). Push.
+9. **Owner:** merge `map2d-20261128` into `master` and make `enjalot/latent-space` public. Push, visibility change.
+10. **Owner:** delete what the rebuild replaced when no longer wanted: `monet104-leaf-base` (8.4 GB),
+    `monet104-leaf-surgery` (6.0 GB), `world104/thumbs/` (12.6 GB, including Places365's 7.4 GB), the Places365 raw
+    JPEGs (24 GB) and its work files. Nothing was deleted.
 
 ## What I did not verify
 

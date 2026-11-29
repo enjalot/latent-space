@@ -1,0 +1,88 @@
+{
+ "baked": {
+  "labels_view_0": {
+   "z": 1.028,
+   "shown_in_window": 2
+  },
+  "labels_view_1": {
+   "z": 2.406,
+   "shown_in_window": 4
+  },
+  "labels_view_2": {
+   "z": 3.015,
+   "shown_in_window": 0
+  },
+  "labels_view_3": {
+   "z": 3.015,
+   "shown_in_window": 0
+  },
+  "overlapping_label_pairs_over_400_zooms": {
+   "desktop": 0,
+   "phone": 0
+  },
+  "cluster_labels_over_water_or_other_land": {
+   "tested": 1508,
+   "bad": 0
+  },
+  "shown": {
+   "desktop": 1553,
+   "phone": 1553
+  },
+  "labels": 1835,
+  "labels_in_whole_map_view": {
+   "desktop": 0,
+   "phone": 0
+  },
+  "cluster_labels_ending_before_thumbnails": 0,
+  "label_stats": {
+   "z_thumb": 3.0149,
+   "clusters_without_label": 282,
+   "share_of_pictures_without_label": 0.0724,
+   "lines": {
+    "1": 16,
+    "2": 447,
+    "3": 1045
+   },
+   "alt_anchors_median": 1.0
+  }
+ },
+ "territory": {
+  "adjacent_cell_pairs_of_different_clusters": 0,
+  "clusters_not_one_patch": 0,
+  "single_neighbour_cells": 113,
+  "single_neighbour_share": 0.0001
+ },
+ "files_over_256MiB": [],
+ "compare_to": {
+  "bundle": "/data2/hunt-lab/hexmap/monet104-leaf-base",
+  "cells": [
+   1048455,
+   1048455
+  ],
+  "cells_differ_q": 0,
+  "cells_differ_r": 0,
+  "cells_differ_cluster": 0,
+  "cells_differ_count": 0,
+  "cells_differ_rep_ref": 0,
+  "cells_differ_cr": 0,
+  "cells_differ_cg": 0,
+  "cells_differ_cb": 0,
+  "cells_differ_flags": 0,
+  "cells_differ_arrival": 0,
+  "cells_differ_coll": 0,
+  "cells_differ_packing": 0,
+  "member_index_identical": true,
+  "members_ref_differ": 0,
+  "members_slot_differ": 0,
+  "cluster_names_differ": 0,
+  "family_names_differ": 0
+ },
+ "info": {
+  "monet": {
+   "checked": 20,
+   "match": 20,
+   "mismatches": []
+  }
+ },
+ "seconds": 29.7
+}
