@@ -1,15 +1,15 @@
 """What the hexagon map would send to R2, and what it would cost. Reads local files only; touches nothing remote.
 
-    python3 deploy/hexmap/plan.py [bundle ...]          (default: monet104-leaf-base monet104-leaf-surgery)
-    python3 deploy/hexmap/plan.py --json out.json ...
+    python3 deploy/hexmap/plan.py --data-root <folder holding the bundles> [--served-prefix /path/] <bundle> ...
+    python3 deploy/hexmap/plan.py ... --json out.json
 
 Groups every object a bundle needs into what the page fetches (bundle files, baked files, atlas sheets, members,
-per-picture info) plus the thumbnail stores its manifest names. Stores are resolved from `thumb_stores.stores[].local_*`
-when present, else from the URL under /hunt-lab/data/ -> /data2/hunt-lab/. The MONET 128 px store is reported as
-already on R2 (monet/thumbs/full-128-20260908a/shards/, latent-craft's) and not counted for upload.
+per-picture info) plus the thumbnail stores its manifest names. Relative store URLs are read from the data root;
+absolute ones under --served-prefix map to the data root's parent; stores named with --on-r2 prefixes are reported as
+already uploaded and not counted.
 
 Rate: USD 0.015 per GB-month (the rate deploy/r2.py uses; the 10 GB free allowance is already used by latent-craft),
-GB = 1e9 bytes as in deploy/r2.py. Objects over 512 MB are listed: Cloudflare does not cache them, so a cold range
+GB = 1e9 bytes as in deploy/r2.py. Objects over 256 MiB are listed (the map's limit; Cloudflare does not cache objects over 512 MB), so a cold range
 request may be served from R2 without the CDN (and the free-egress path still applies, but latency and the R2
 Class B operation count do not get the cache's help).
 """
@@ -18,12 +18,12 @@ from __future__ import annotations
 import argparse, json, os
 from pathlib import Path
 
-DATA = Path('/data2/hunt-lab')
-HEX = DATA / 'hexmap'
 GB = 1e9
 RATE = 0.015
-CDN_LIMIT = 512 * 2 ** 20
-ON_R2 = ('/hunt-lab/data/monet-thumbs128/',)          # served from R2 already (monet/thumbs/full-128-20260908a/shards/)
+CDN_LIMIT = 256 * 2 ** 20          # the map's own rule (Cloudflare does not cache objects over 512 MB)
+ON_R2: tuple = ()
+DATA: Path = Path('.')
+PREFIX = ''
 
 
 def group_of(rel: str) -> str:
@@ -50,23 +50,25 @@ def walk(root: Path):
             yield p, p.stat().st_size
 
 
-def local_of(url: str) -> Path | None:
-    if url.startswith('/hunt-lab/data/'):
-        return DATA / url[len('/hunt-lab/data/'):]
+def local_of(url: str, bdir: Path) -> Path | None:
+    if not url.startswith(('/', 'http')):
+        return (bdir / url).resolve()
+    if PREFIX and url.startswith(PREFIX):
+        return DATA.parent / url[len(PREFIX):]
     return None
 
 
 def stores(bdir: Path):
     man = json.loads((bdir / 'manifest.json').read_text()); out = []
     for s in man.get('thumb_stores', {}).get('stores', []):
-        if s['kind'] == 'sharded':
-            out.append(dict(key=s['key'], kind='sharded', url=s['blob'], on_r2=any(s['blob'].startswith(r) for r in ON_R2)))
-            continue
-        files = []
-        for k in ('blob', 'offsets'):
-            lp = Path(s['local_' + k]) if s.get('local_' + k) else local_of(s[k])
-            files.append((s[k], lp, lp.stat().st_size if lp and lp.exists() else None))
-        out.append(dict(key=s['key'], kind='single', files=files, inside=all(str(f[1]).startswith(str(bdir)) for f in files)))
+        if any(s['blob'].startswith(r) for r in ON_R2):
+            out.append(dict(key=s['key'], kind='sharded', url=s['blob'], on_r2=True)); continue
+        tmpl = local_of(s['blob'], bdir)
+        if tmpl is None:
+            out.append(dict(key=s['key'], kind='sharded', url=s['blob'], on_r2=False, unknown=True)); continue
+        folder = Path(str(tmpl).split('{')[0]).parent
+        files = [(str(p), p, p.stat().st_size) for p in sorted(folder.iterdir()) if p.is_file() and (p.suffix in ('.blob', '.u64'))]
+        out.append(dict(key=s['key'], kind='store', folder=str(folder), files=files, inside=str(folder).startswith(str(bdir))))
     return out
 
 
@@ -74,7 +76,7 @@ def plan(bundles):
     rep = dict(rate_usd_per_gb_month=RATE, bundles={}, stores={}, big=[])
     seen = set()
     for b in bundles:
-        bdir = Path(b) if Path(b).is_dir() else HEX / b; g = {}
+        bdir = Path(b) if Path(b).is_dir() else DATA / b; g = {}
         for p, sz in walk(bdir):
             rel = str(p.relative_to(bdir)); k = group_of(rel); e = g.setdefault(k, [0, 0]); e[0] += 1; e[1] += sz
             if sz > CDN_LIMIT:
@@ -88,8 +90,8 @@ def plan(bundles):
             for url, lp, sz in s['files']:
                 if url in seen:
                     continue
-                seen.add(url); e = rep['stores'].setdefault(s['key'], dict(kind='single', objects=0, bytes=0, files=[]))
-                e['objects'] += 1; e['bytes'] += sz or 0; e['files'].append([url, sz])
+                seen.add(url); e = rep['stores'].setdefault(s['key'], dict(kind='store', objects=0, bytes=0, folder=s['folder']))
+                e['objects'] += 1; e['bytes'] += sz or 0
                 if sz and sz > CDN_LIMIT:
                     rep['big'].append([url, sz])
     tot_o = sum(v['objects'] for b in rep['bundles'].values() for v in b.values()) + sum(s.get('objects', 0) for s in rep['stores'].values())
@@ -107,18 +109,21 @@ def show(rep):
     print('\nthumbnail stores outside the bundles')
     for k, s in rep['stores'].items():
         if s['kind'] == 'sharded':
-            print(f'  {k:46} sharded, {"already on R2" if s["on_r2"] else "NOT on R2"} ({s["url"]})')
+            print(f'  {k:46} {"already on R2" if s["on_r2"] else "not found locally"} ({s["url"]})')
         else:
             print(f'  {k:46} {s["objects"]:8,} objects {s["bytes"] / GB:9.3f} GB')
     t = rep['total']; print(f'\nTOTAL to upload: {t["objects"]:,} objects, {t["gb"]} GB, about USD {t["usd_per_month"]} per month at USD {RATE}/GB-month')
     if rep['big']:
-        print(f'\n{len(rep["big"])} objects over 512 MB (not cached by Cloudflare):')
+        print(f'\n{len(rep["big"])} objects over 256 MiB (the limit for anything a browser fetches):')
         for u, sz in rep['big']:
             print(f'  {sz / GB:7.2f} GB  {u}')
 
 
 if __name__ == '__main__':
-    ap = argparse.ArgumentParser(); ap.add_argument('bundles', nargs='*', default=['monet104-leaf-base', 'monet104-leaf-surgery']); ap.add_argument('--json')
-    a = ap.parse_args(); r = plan(a.bundles); show(r)
+    ap = argparse.ArgumentParser(); ap.add_argument('bundles', nargs='+'); ap.add_argument('--json'); ap.add_argument('--data-root', required=True)
+    ap.add_argument('--served-prefix', default='', help='URL path the data root is served at (absolute manifest URLs under it are local files)')
+    ap.add_argument('--on-r2', nargs='*', default=[], help='URL prefixes of stores already uploaded (not counted)')
+    a = ap.parse_args(); DATA = Path(a.data_root); PREFIX = a.served_prefix; ON_R2 = tuple(a.on_r2)
+    r = plan(a.bundles); show(r)
     if a.json:
         Path(a.json).write_text(json.dumps(r, indent=1))

@@ -136,7 +136,10 @@ def build_map(cfg):
         with gpu(cfg, 'rows'):
             run_recipe(cfg, 'chain', '--map', m, '--device', dev)
             run_recipe(cfg, 'rows', '--map', m, '--vectors', *vec, '--device', dev, '--threads', cfg.threads)
-        Wf = np.load(m / 'world.npz')['W']; mass = finest_mass(m, len(Wf)); s, k = room_scale(cfg, Wf, mass); _scale_files(m, s)
+        Wf = np.load(m / 'world.npz')['W']; mass = finest_mass(m, len(Wf)); s, k = room_scale(cfg, Wf, mass)
+        if r.get('scale'):                                      # a fixed factor (to rebuild an earlier map exactly)
+            log(f"scale: measured {s!r}, using the configured {r['scale']!r}"); s = float(r['scale'])
+        _scale_files(m, s)
         (m / 'scale.json').write_text(json.dumps(dict(scale=s, rooms=k, room_radius=r['room_radius'], target_room_size=r['target_room_size'],
                                                       rule='one factor after placement: median room radius = room_radius'), indent=1))
     with gpu(cfg, 'rooms'):
