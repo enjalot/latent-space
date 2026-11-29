@@ -219,6 +219,20 @@ coverage, collections, clean_field`); written by `python -m hexmap facets` after
   present as the last value), totals, no_value, pictures, file, dtype, layout}`; the file holds per cell
   `len(values) + 1` u16: the cell's pictures with each value, then those with none. A selection is any subset of
   `values`; the share of a cell inside is the sum of the chosen columns over the row's sum.
+- **Facets together** (`manifest.baked.facets_joint`, `joint-1`; written when a map has two or more facets unless
+  `facets_joint = false`): exact counts of pictures by their column in every facet at once, so a selection in
+  several facets is counted, not estimated. `{version, keys, radix, index: "baked/facets/joint.json", far, bytes}`.
+  A picture's `code` = sum over `keys` of `column[key] * (product of the radix of the keys before it)`; a facet's
+  columns are its bins or values in order, the last one "no value" (`radix[i]` = its column count).
+  - Far view: `baked/facets/joint.far.bin` (`.gz` in `present.gz`), little-endian: `u32 groups, u32 pairs, u32 level,
+    u32 0; i16 Q[groups]; i16 R[groups]; u32 total[groups]; u16 pairs_per_group[groups]; u16 code[pairs];
+    u32 count[pairs]`. A group is the cells sharing one level-`level` coarse hexagon `(Q, R)` (the `coarse` rule above,
+    level 2 = about 16 cells; centre `2^level` x the hexagon centre). Enough for the far view and for map-wide totals
+    of any selection; a few megabytes whatever the number of pictures.
+  - Cells: `baked/facets/joint.blk.gzm`, one gzip member per block (`joint.json` `blocks.ranges[i] = [offset,
+    length]`, block ids in order): `u16 pairs[cells of the block]` (cells.blk order), then each cell's pairs
+    `(u16 code, u16 count)`, codes ascending. Fetched for the blocks in view once cells are drawn.
+  - A page that reads these needs neither `baked/facets/<key>.bin` nor `cells.bin` for filtering.
 - Far view: the far-meta tiles cannot carry an arbitrary range. A map whose cells all fit the page's cell budget
   (700,000 desktop, 250,000 phone; `bl1m` has 16,384 cells in 12 blocks, 0.2 MB of `cells.blk.bin.gz`) can draw cells
   at every zoom while a facet filter is on. A larger map (`monet104-plus8`: 1,076,854 cells) would need per-bin far

@@ -818,7 +818,7 @@ def bake(bdir: Path, workers=8):
 # files the page fetches whole (preferring a .gz copy beside them): every one gets its .gz, whatever its size
 WHOLE = ('manifest.json', 'clusters.json', 'families.json', 'cells.bin', 'lod1.bin', 'lod2.bin', 'lod3.bin', 'lod4.bin',
          'baked/startup.json', 'baked/fits.json', 'baked/labels.json', 'baked/blocks.json', 'baked/locate.bin', 'baked/borders.far.bin',
-         'baked/family-outlines.json', 'baked/districts.json', 'baked/text.json')
+         'baked/family-outlines.json', 'baked/districts.json', 'baked/text.json', 'baked/facets/joint.json', 'baked/facets/joint.far.bin')
 PYRAMIDS = ('far', 'far-add', 'far-meta', 'far-meta3')
 
 

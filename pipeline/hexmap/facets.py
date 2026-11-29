@@ -100,12 +100,59 @@ def _category(spec, bdir, colls, records, mem, coll, loc, cell_of, nc):
     if len(order) > mx:
         remap[order[mx:]] = len(vals); vals.append('Other')
     nv = len(vals); remap[-1] = nv; b = remap[code]                                   # code -1 -> the no-value column
+    _BINS[key] = (b.astype(np.int64), nv + 1)
     cnt = np.zeros((nc, nv + 1), np.int64); np.add.at(cnt, (cell_of, b), 1); tbl = np.minimum(cnt, 65535).astype('<u2'); rel = f'baked/facets/{key}.bin'
     (bdir / rel).write_bytes(tbl.tobytes()); (bdir / (rel + '.gz')).write_bytes(gzip.compress(tbl.tobytes(), 6, mtime=0)); tot = cnt.sum(0)
     log(f'facet {key}: {nv} values, {int(tot[nv]):,} of {int(tot.sum()):,} pictures without a value')
     return dict(label=spec.get('label', key), kind='category', field=field, value_field=field, values=vals, collections=sorted(want), file=rel, dtype='<u2',
                 layout=f'cells x {nv + 1}: the pictures with each value (in `values` order), then the pictures with none; counts saturate at 65535',
                 totals=[int(x) for x in tot[:nv]], no_value=int(tot[nv]), pictures=int(tot.sum()), saturated_cells=int((cnt > 65535).any(1).sum()))
+
+
+_BINS: dict = {}          # facet key -> (column of every member, columns) while write_facets runs
+JOINT_LEVEL = 2           # the far table groups cells by level-2 coarse hexagon (hexlib.coarse: about 16 cells)
+
+
+def _pairs(group, code, n_groups):
+    """Distinct (group, code) with counts, sorted by group then code: (per-group pair count, codes, counts)."""
+    radix = int(code.max()) + 1; u, cnt = np.unique(group.astype(np.int64) * radix + code, return_counts=True)
+    return np.bincount(u // radix, minlength=n_groups), (u % radix), cnt
+
+
+def write_joint(bdir: Path, keys, cell_of, nc):
+    """The facets together, exactly (format: docs/hexmap-format.md, "Facets together"). A picture's code is its
+    column in every facet, mixed radix in `keys` order (first key least significant). Two files:
+    joint.blk.gzm: one gzip member per block of blocks.json: u16 pairs per cell (the block's cells.blk order), then
+    (u16 code, u16 count) pairs; joint.far.bin(.gz): the same counts summed over level-2 coarse hexagons, for the far view."""
+    from . import hexlib as H
+    from .bake import gz_members
+    radix = [int(_BINS[k][1]) for k in keys]; code = np.zeros(len(cell_of), np.int64); mul = 1
+    for k, r in zip(keys, radix):
+        code += _BINS[k][0] * mul; mul *= r
+    assert mul <= 65536, f'facets together: {mul} combinations do not fit 16 bits; set facets_joint = false'
+    npair, pc, pn = _pairs(cell_of, code, nc); start = np.r_[0, np.cumsum(npair)]; out = bdir / 'baked' / 'facets'
+    blocks = json.loads((bdir / 'baked' / 'blocks.json').read_text())['blocks']; idx = np.frombuffer((bdir / 'baked' / 'cells.blk.idx').read_bytes(), '<u4'); parts = []
+    pair = np.empty(len(pc), np.dtype([('code', '<u2'), ('n', '<u2')])); pair['code'] = pc; pair['n'] = np.minimum(pn, 65535)
+    for b in blocks:
+        ids = idx[b['idx'][0] // 4:(b['idx'][0] + b['idx'][1]) // 4].astype(np.int64)
+        sel = np.concatenate([np.arange(start[i], start[i + 1]) for i in ids]) if len(ids) else np.zeros(0, np.int64)
+        parts.append(np.minimum(npair[ids], 65535).astype('<u2').tobytes() + pair[sel].tobytes())
+    blob, ranges = gz_members(parts); (out / 'joint.blk.gzm').write_bytes(blob)
+    c = np.fromfile(bdir / 'cells.bin', np.dtype([('q', '<i2'), ('r', '<i2'), ('rest', 'V16')])); Q, R = H.coarse(c['q'], c['r'], JOINT_LEVEL)
+    gk = (R + 32768) * 65536 + (Q + 32768); ug, ginv = np.unique(gk, return_inverse=True); ng = len(ug)
+    gp, gc, gn = _pairs(ginv[cell_of], code, ng); tot = np.bincount(ginv[cell_of], minlength=ng)
+    far = (np.array([ng, len(gc), JOINT_LEVEL, 0], '<u4').tobytes() + ((ug % 65536) - 32768).astype('<i2').tobytes() + ((ug // 65536) - 32768).astype('<i2').tobytes()
+           + tot.astype('<u4').tobytes() + gp.astype('<u2').tobytes() + gc.astype('<u2').tobytes() + gn.astype('<u4').tobytes())
+    (out / 'joint.far.bin').write_bytes(far); (out / 'joint.far.bin.gz').write_bytes(gzip.compress(far, 6, mtime=0))
+    rec = dict(version='joint-1', keys=list(keys), radix=radix, code='sum over keys of column[key] * product of the radix of the keys before it; a facet\'s last column = no value',
+               blocks=dict(file='baked/facets/joint.blk.gzm', ranges=ranges, member='u16 pairs per cell (cells.blk order), then per cell its pairs (u16 code, u16 count), codes ascending'),
+               far=dict(file='baked/facets/joint.far.bin', level=JOINT_LEVEL, groups=int(ng), pairs=int(len(gc)),
+                        layout='u32 groups, u32 pairs, u32 level, u32 0; i16 Q[groups]; i16 R[groups]; u32 total[groups]; u16 pairs_per_group[groups]; u16 code[pairs]; u32 count[pairs] '
+                               '(a group = the cells whose level-`level` coarse hexagon is (Q, R); centre = 2^level * hexagon centre of (Q, R))'),
+               bytes=dict(blocks=len(blob), far=len(far), far_gz=(out / 'joint.far.bin.gz').stat().st_size), cell_pairs=int(len(pc)))
+    (out / 'joint.json').write_text(json.dumps(rec, separators=(',', ':'))); (out / 'joint.json.gz').write_bytes(gzip.compress((out / 'joint.json').read_bytes(), 6, mtime=0))
+    log(f"facets together: {len(pc):,} cell pairs in {len(blob) / 2 ** 20:.1f} MiB by block; far table {ng:,} groups, {len(gc):,} pairs, {rec['bytes']['far_gz'] / 2 ** 20:.2f} MiB gz")
+    return {k: v for k, v in rec.items() if k != 'blocks'} | {'index': 'baked/facets/joint.json', 'blocks_file': 'baked/facets/joint.blk.gzm'}
 
 
 def write_facets(cfg, bdir: Path, man: dict, colls, records, local_of_ref):
@@ -139,6 +186,7 @@ def write_facets(cfg, bdir: Path, man: dict, colls, records, local_of_ref):
             val[m] = v[loc[m]]; per_coll[c.key] = dict(pictures=int(len(m)), raw_values=int(n_raw), parsed=int(n_clean))
         has = ~np.isnan(val); E = edges_for(spec, val[has]); nb = len(E) + 1
         b = np.where(has, np.searchsorted(np.array(E), np.where(has, val, 0), side='right'), nb)   # bin, nb = no value
+        _BINS[key] = (b.astype(np.int64), nb + 1)
         cnt = np.zeros((nc, nb + 1), np.int64); np.add.at(cnt, (cell_of, b), 1)
         tbl = np.minimum(cnt, 65535).astype('<u2'); rel = f'baked/facets/{key}.bin'
         (bdir / rel).write_bytes(tbl.tobytes()); (bdir / (rel + '.gz')).write_bytes(gzip.compress(tbl.tobytes(), 6, mtime=0))
@@ -158,4 +206,8 @@ def write_facets(cfg, bdir: Path, man: dict, colls, records, local_of_ref):
         assert clean_raw or spec.get('clean_field'), (f'facet {key}: some {field!r} values are not clean numbers; set '
                                                       f'clean_field = "{key}" and re-run the info step, which writes the parsed value there')
     man['baked']['facets'] = facets
+    man['baked'].pop('facets_joint', None)
+    if len(specs) > 1 and cfg.raw.get('facets_joint', True):
+        man['baked']['facets_joint'] = write_joint(bdir, [s_['key'] for s_ in specs], cell_of, nc)
+    _BINS.clear()
     return facets
