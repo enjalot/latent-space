@@ -113,17 +113,18 @@ export async function openBundle(name) {
     for (const c of fits.clusters) { fc[c.id] = c.bbox; land = [Math.min(land[0], c.bbox[0]), Math.min(land[1], c.bbox[1]), Math.max(land[2], c.bbox[2]), Math.max(land[3], c.bbox[3])]; }
     for (const f of fits.families) ff[f.id] = f.bbox;
     fits = { clusters: fc, families: ff, land: [land[0] - 2, land[1] - 2, land[2] + 2, land[3] + 2], centres: Object.fromEntries(fits.clusters.map(c => [c.id, c.centre])) };
-    const L = [];
+    const L = [], labelsVersion = labels.version || '';
     for (const l of labels.labels) for (const set of ['desktop', 'phone']) {
       const z = l.z?.[set]; if (!z) continue;
-      L.push({ kind: l.kind, id: l.id, lines: l.text, x: l.anchor[0], y: l.anchor[1], w: l.box[0], h: l.box[1], z_min: z[0], z_max: z[1], set });
+      L.push({ kind: l.kind, id: l.id, lines: l.text, x: l.anchor[0], y: l.anchor[1], w: l.box[0], h: l.box[1], z_min: z[0], z_max: z[1], set, anchors: l.anchors || null });
     }
-    labels = L;
+    labels = L; bk.labelsVersion = labelsVersion;
     const H = bk.far.frame_half;
     bk.farGeom = { origin: [-H, -H], side: 2 * H, tile_px: bk.far.tile_px, levels: Array.from({ length: bk.far.levels }, (_, i) => i), addFormat: 'baked-1' };
     // count on the log scale needs a high percentile; baked-1 does not carry one (requested): p95 x 2.2, capped at the max
     const st = manifest.cells_per_picture_stats || {};
     bk.count_p995 = bk.far.meta?.count_p995 || bk.count_p995 || Math.min(st.max || 64, (st.p95 || 64) * 2.2);
+    bk.labels4 = String(bk.version || '') >= 'baked-4' || labelsVersion >= 'baked-4';
     bk.farGeom.meta = !!bk.far.meta; bk.farGeom.meta3 = !!bk.meta3;
     const n = manifest.n_cells;
     C = { n, sparse: true, q: new Int16Array(n), r: new Int16Array(n), cluster: new Uint16Array(n), count: new Uint16Array(n),

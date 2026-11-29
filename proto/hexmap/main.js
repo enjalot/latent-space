@@ -265,18 +265,21 @@ function drawOverlay(v, w, vis) {
   // short fades at the ends of a range; the phone set below 700 CSS px wide
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
   const busy = w >= 12, z = Math.log2(cam.k), set = W < 700 ? 'phone' : 'desktop', FADE = 0.25; let nNames = 0;
-  // no names at the world rung (owner): from three quarters of the way to the families rung
-  const famW = rungW(RUNGS[1]), wA = Math.min(1, Math.max(0, (w - famW * 0.75) / (famW * 0.25)));
-  // cluster names stay until the thumbnails show (hexagons 14 px, fading out to 18 px), whatever the baked z_max says
-  const thumbA = 1 - Math.min(1, Math.max(0, (w - 14) / 4));
+  // baked-4 ranges follow the owner's rules (no names at the world view; cluster names until the 14 px thumbnail zoom):
+  // the table is used as it is. Older tables get the same rules as guards.
+  const famW = rungW(RUNGS[1]), baked4 = !!B.baked?.labels4;
+  const wA = baked4 ? 1 : Math.min(1, Math.max(0, (w - famW * 0.75) / (famW * 0.25)));
+  const thumbA = baked4 ? 1 : 1 - Math.min(1, Math.max(0, (w - 14) / 4));
   const vx0 = sideBar() + 8, vx1 = W - (W > 900 ? 190 : 8), vy0 = 70, vy1 = H - (W <= 760 ? 70 : 30);
   for (const l of labelsBy[set] || []) {
     const clu = l.kind === 'cluster';
-    if (z < l.z_min || (!clu && z >= l.z_max) || wA <= 0) continue;
-    const a = wA * Math.min(1, l.z_min < -50 ? 1 : (z - l.z_min) / FADE, clu ? thumbA : (l.z_max - z) / FADE); if (a < 0.03) continue;
+    if (z < l.z_min || ((!clu || baked4) && z >= l.z_max) || wA <= 0) continue;
+    const a = wA * Math.min(1, l.z_min < -50 ? 1 : (z - l.z_min) / FADE, clu ? (baked4 ? Math.min(1, (l.z_max - z) / 0.12) : thumbA) : (l.z_max - z) / FADE); if (a < 0.03) continue;
     let x = sx(l.x), y = sy(l.y);
-    if (clu && (x < vx0 || x > vx1 || y < vy0 || y > vy1)) {     // anchor off screen: slide into the visible part of the territory
-      const p = slideLabel(l, vx0, vy0, vx1, vy1); if (!p) continue; [x, y] = p;
+    const inView = (px, py) => px >= vx0 && px <= vx1 && py >= vy0 && py <= vy1;
+    if (clu && !inView(x, y)) {     // anchor off screen: a baked alternative anchor that is on screen and reached, else slide
+      let alt = null; for (const [ax, ay, az] of l.anchors || []) if (z >= az && inView(sx(ax), sy(ay))) { alt = [sx(ax), sy(ay)]; break; }
+      const p = alt || slideLabel(l, vx0, vy0, vx1, vy1); if (!p) continue; [x, y] = p;
     }
     if (x < -l.w || x > W + l.w || y < -40 || y > H + 40) continue;
     nNames++;
@@ -500,8 +503,18 @@ let labelsBy = {}, famHulls = null;
 /** family outlines from the baked locate index: each 8x8-hexagon square gets its family, the grid is closed (dilate,
  *  then erode) so a family's scattered territories read as one area, boundary edges are chained into loops and
  *  smoothed (Chaikin), in map units. Built once per bundle from data already loaded. */
+async function loadFamOutlines(nb) {
+  const r = await fetch(`${nb.base}baked/family-outlines.json`).catch(() => null); if (!r?.ok) { r?.body?.cancel().catch(() => {}); return false; }
+  const j = await r.json(); if (B !== nb) return true;
+  famHulls = j.families.flatMap(f => f.rings); M.famLoops = famHulls.length; M.famSource = 'baked'; dirty = true; return true;
+}
 function buildFamHulls() {
-  famHulls = null; if (!B.locate || !B.blocks) return;
+  famHulls = null; const nb = B;
+  if (B.baked?.labels4) { loadFamOutlines(nb).then(ok => { if (!ok && B === nb) traceFamHulls(); }); return; }
+  traceFamHulls();
+}
+function traceFamHulls() {
+  famHulls = null; if (!B.locate || !B.blocks) return; M.famSource = 'traced';
   const loc = new Uint16Array(B.locate), BS = B.baked.block, LS = BS / 16;
   let q0 = Infinity, r0 = Infinity, q1 = -Infinity, r1 = -Infinity;
   for (const b of B.blocks) { q0 = Math.min(q0, b.bq); r0 = Math.min(r0, b.br); q1 = Math.max(q1, b.bq); r1 = Math.max(r1, b.br); }
