@@ -50,7 +50,7 @@ JS
 bash visualizer/hexmap/deploy.sh "$OUT/hexmap" "$HEX_CONF" >/dev/null; rm -f "$HEX_CONF"
 # one small link each way between the two maps (added to the built pages only)
 LINK='style="position:fixed;left:10px;bottom:8px;z-index:50;font:12px system-ui,sans-serif;color:#cfd6df;background:rgba(10,14,20,.7);padding:3px 8px;border-radius:4px;text-decoration:none"'
-sed -i "s#</body>#<a href=\"./hexmap/\" $LINK>2D hexagon map: MONET 104M →</a></body>#" "$OUT/index.html"
-sed -i "s#</body>#<a href=\"../\" $LINK>← 3D map: British Library</a></body>#" "$OUT/hexmap/index.html"
+sed -i "s|</body>|<a href=\"./hexmap/\" $LINK>2D hexagon map: MONET 104M →</a></body>|" "$OUT/index.html"
+sed -i "s|</body>|<a href=\"../\" $LINK>← 3D map: British Library</a></body>|" "$OUT/hexmap/index.html"
 touch "$OUT/.nojekyll"
 echo "built $OUT ($(du -sh "$OUT" | cut -f1), $(find "$OUT" -type f | wc -l) files), data from $DATA"
