@@ -1,4 +1,4 @@
-# hexmap bundle format (`hexmap-2`, baked `baked-6`, per-picture `info-1`)
+# hexmap bundle format (`hexmap-2`, baked `baked-7`, per-picture `info-1`)
 
 The single specification of what `python -m hexmap` writes and the visualizer reads. The history of each rule is in
 `studies/map2d/CONTRACT-CHANGES.md`; this file states the format as it is. Writer: `pipeline/hexmap/writer.py`,
@@ -130,13 +130,19 @@ screens, files, bytes, timing, meta, meta3, startup, ...}`.
   `floor((q - 128 bq) / 8)`) of the cluster with most cells in that square, `0xFFFF` = none.
 - **Fits** `fits.json`: `{clusters: [{id, bbox, centre}], families: [...]}` in map units.
 - **Labels** `labels.json`: `{version, zoom, fonts, margin_px, screens, z_regions, z_thumb, stats, labels: [{kind:
-  family | cluster, id, text: [lines], anchor: [x, y], anchors, box: [w, h] CSS px, size, width, z: {desktop:
+  family | cluster, id, text: [lines], anchor: [x, y], anchors, box: [w, h] CSS px, scale, size, width, z: {desktop:
   [z_min, z_max] | null, phone: ...}}]}`. Show a label when `z_min <= z < z_max`; `null` = never; phone set below 700
   CSS px. Named zooms, shared with the page: `z_regions = log2(5.5 / sqrt(3))` (the page's Regions rung: hexagons 5.5
   CSS px wide) and `z_thumb = log2(14 / sqrt(3))` (thumbnails from hexagons 14 px wide).
-  - Clusters (baked-6): the anchor is the centre of mass of the territory's cells, or its cell nearest that point when
-    the point is not on the territory; the text is the most compact (smallest box) of the 1, 2 and 3 line versions;
-    a name need not fit inside its land. Range `[z_regions, z_thumb)`, thinned only against other cluster names: by
+  - Clusters (baked-7): the anchor starts at the centre of mass of the territory's cells (or its cell nearest that
+    point when the point is not on the territory). The line breaks (1 to 4 lines, at spaces or after a hyphen or slash,
+    never after a short function word), the size and a shift of the anchor (at most a quarter of the box's smaller
+    side at the middle of the regions range, towards the territory's deepest cell or on two rings, staying on its own
+    land) are chosen together to fit the land around it: lowest share of the text area on other clusters' land plus 0.4
+    x the share on water (mean of the start, middle and end of the regions range), with small penalties for more
+    lines, uneven lines, a short orphan last word and the shift. `scale` is 1 or 0.88: draw the name's font, line
+    height and padding at that fraction (`box` already includes it); 0.88 is used only when it removes at least half of
+    a > 3% overhang onto other clusters' land. Pages reading an older table take `scale` as 1. A name need not fit inside its land. Range `[z_regions, z_thumb)`, thinned only against other cluster names: by
     pictures (most first), a name that would overlap one already placed starts at the zoom where they separate (null
     if that is at or after `z_thumb`). Desktop and phone sets are identical (overlaps between labels do not depend on
     the screen). `anchors` holds the anchor alone, `[[x, y, z_min]]` (kept for older pages; nothing to slide to).
@@ -182,6 +188,8 @@ absent and not asked again.
 
 ## Versions
 
+- `baked-7` (2026-11-29): cluster names' line breaks, size (`scale`) and a small anchor shift chosen to fit their
+  territory; `stats.fit` (share of text outside own land, on other land). Same placement range and thinning as baked-6.
 - `baked-6` (2026-11-29): cluster names on the centre of mass from the Regions rung to thumbnails, thinned label against
   label only. `baked-5`: `present` (far tiles, `.gz` copies).
 - `hexmap-2` (2026-11-29): members sharded (`files.members`, `members/`), all thumbnail stores sharded (no single

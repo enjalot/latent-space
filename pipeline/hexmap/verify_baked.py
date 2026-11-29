@@ -112,8 +112,11 @@ def verify_baked(bd: Path, render_dir: Path, pair_with: Path | None = None, zoom
             n_shown += 1; fam_ = L['kind'] == 'family'
             d.rectangle([x - w / 2, y - h / 2, x + w / 2, y + h / 2], outline=(255, 200, 80) if fam_ else (120, 220, 255))
             f = FONTS[L['kind']]; ft = font_f if fam_ else font_c
+            sc = 1.0 if fam_ else L.get('scale', 1.0)          # baked-7: cluster names at a baked size
+            if sc != 1.0:
+                ft = ImageFont.truetype(str(FONT_DIR / f['file']), max(1, round(f['px'] * sc)))
             for li, line in enumerate(L['text']):
-                tt = line.upper() if f['upper'] else line; yy = y - h / 2 + f['pad'] * 0.5 + li * f['line'] + f['line'] / 2
+                tt = line.upper() if f['upper'] else line; yy = y - h / 2 + f['pad'] * sc * 0.5 + li * f['line'] * sc + f['line'] * sc / 2
                 if fam_:
                     xx = x - w / 2 + f['pad']
                     for ch in tt:

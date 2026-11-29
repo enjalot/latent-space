@@ -276,14 +276,14 @@ function drawOverlay(v, w, vis) {
     // could land on another, so names whose anchor leaves the view simply leave with it
     if (x < -l.w || x > W + l.w || y < -40 || y > H + 40) continue;
     nNames++;
-    const fam = l.kind === 'family', lh = fam ? 19 : 16, y0 = y - (l.lines.length - 1) * lh / 2;
+    const fam = l.kind === 'family', lh = fam ? 19 : 16 * l.s, y0 = y - (l.lines.length - 1) * lh / 2;
     if (fam) {
       ctx.font = `400 15px Georgia, 'Times New Roman', serif`; ctx.letterSpacing = '3px';
       l.lines.forEach((t, i) => { const T = t.toUpperCase(); ctx.lineWidth = 5; ctx.strokeStyle = `rgba(8,11,14,${0.9 * a})`; ctx.strokeText(T, x, y0 + i * lh); ctx.fillStyle = `rgba(246,236,206,${a})`; ctx.fillText(T, x, y0 + i * lh); });
       ctx.letterSpacing = '0px'; continue;
     }
     const c = B.byId.get(l.id), weak = c?.rec ? (c.name_overlap ?? 1) < 0.5 : !!c?.weak;     // baked-3 startup carries the flag
-    ctx.font = `${weak ? 'italic ' : ''}600 13px system-ui, sans-serif`;
+    ctx.font = `${weak ? 'italic ' : ''}600 ${13 * l.s}px system-ui, sans-serif`;      // baked-7 size: labels.json scale
     if (busy) { ctx.fillStyle = `rgba(16,18,20,${0.78 * a})`; roundRect(x - l.w / 2, y - l.h / 2, l.w, l.h, 5); ctx.fill(); }
     const fill = (B.hasArrivals && state.mode && c?.state === 'new') ? `rgba(240,194,90,${a})` : `rgba(244,240,230,${a * (weak ? 0.88 : 1)})`;
     l.lines.forEach((t, i) => { if (!busy) { ctx.lineWidth = 4.5; ctx.strokeStyle = `rgba(8,11,14,${0.92 * a})`;      // strong halo: names may overhang water and other land

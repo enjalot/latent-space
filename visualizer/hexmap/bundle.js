@@ -124,7 +124,7 @@ export async function openBundle(name) {
     const L = [], labelsVersion = labels.version || '';
     for (const l of labels.labels) for (const set of ['desktop', 'phone']) {
       const z = l.z?.[set]; if (!z) continue;
-      L.push({ kind: l.kind, id: l.id, lines: l.text, x: l.anchor[0], y: l.anchor[1], w: l.box[0], h: l.box[1], z_min: z[0], z_max: z[1], set, anchors: l.anchors || null });
+      L.push({ kind: l.kind, id: l.id, lines: l.text, x: l.anchor[0], y: l.anchor[1], w: l.box[0], h: l.box[1], z_min: z[0], z_max: z[1], set, anchors: l.anchors || null, s: l.scale || 1 });
     }
     labels = L; bk.labelsVersion = labelsVersion;
     const H = bk.far.frame_half;

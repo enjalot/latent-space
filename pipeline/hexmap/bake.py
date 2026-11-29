@@ -27,7 +27,7 @@ FONT_DIR = Path(os.environ.get('HEXMAP_FONTS') or Path(__file__).resolve().paren
 
 REC = np.dtype([('q', '<i2'), ('r', '<i2'), ('cluster', '<u2'), ('count', '<u2'), ('rep_ref', '<u4'), ('cr', 'u1'), ('cg', 'u1'), ('cb', 'u1'),
                 ('flags', 'u1'), ('arrival', 'u1'), ('coll', 'u1'), ('packing', 'u1'), ('res', 'u1')])
-BLOCK = 128; LOC = 8; TILE = 1024; VERSION = 'baked-6'
+BLOCK = 128; LOC = 8; TILE = 1024; VERSION = 'baked-7'
 S3 = math.sqrt(3.0)
 # neighbour j of hexlib.NB lies at angle ANG[j]; its shared edge runs from vertex ANG-30 to ANG+30 (counter-clockwise)
 NB_ANGLE = np.array([0, 180, 60, 240, 300, 120])
@@ -400,10 +400,140 @@ def _zsep(ax, ay, w, h, X, Y, W, Hh):
         return np.log2(np.minimum(np.where(dx > 0, sx / np.maximum(dx, 1e-12), 1e18), np.where(dy > 0, sy / np.maximum(dy, 1e-12), 1e18)))
 
 
+# ---- baked-7: line breaks, size and a small anchor shift chosen to fit the territory around the anchor
+FUNC_WORDS = {'a', 'an', 'the', 'of', 'and', '&', 'in', 'on', 'for', 'to', 'with', 'at', 'by', 'from', 'or', 'into', 'over',
+              'under', 'as', 'vs', 'vs.', 'near', 'onto', 'upon', 'without', 'within', 'between', 'among'}
+LABEL_SCALES = (1.0, 0.88)    # cluster names drawn at 100% or 88% of FONTS['cluster'] (font, line height, padding)
+WATER_W = 0.4                 # covering water counts 0.4 of covering another cluster's land
+SAMPLE_PX = 3.0               # sampling step inside the text boxes, CSS px
+
+
+def fit_zooms():
+    """Start, middle and end of the regions range: where a name's fit to its territory is judged."""
+    return [Z_REGIONS + 1e-4, (Z_REGIONS + Z_THUMB) / 2, Z_THUMB - 2e-4]
+
+
+def wraps(name, max_lines=4):
+    """Candidate line breaks of a name, 1..max_lines lines. Breaks at spaces, or after a hyphen or slash inside a word;
+    never after a short function word (it stays with the word it belongs to). Returns [(lines, orphan)], orphan when the
+    last line is one short word."""
+    pieces = []                                              # (text, joiner before the next piece)
+    for wd in name.split():
+        parts = [p for p in __import__('re').split(r'(?<=[-/])(?=.)', wd) if p]
+        for j, p in enumerate(parts):
+            pieces.append([p, '' if j < len(parts) - 1 else ' '])
+    n = len(pieces); legal = [i for i in range(1, n) if pieces[i - 1][0].lower().strip(',;:') not in FUNC_WORDS]
+    import itertools
+    out = []
+    for L in range(1, min(max_lines, n) + 1):
+        for br in itertools.combinations(legal, L - 1):
+            cuts = (0,) + br + (n,); lines = []
+            for a, b in zip(cuts[:-1], cuts[1:]):
+                s = ''.join(p + j for p, j in pieces[a:b - 1]) + pieces[b - 1][0]
+                lines.append(s)
+            last = pieces[cuts[-2]:]
+            out.append((lines, L > 1 and len(last) == 1 and len(last[0][0]) <= 3))
+    if not out:
+        out = [([name], False)]
+    return out
+
+
+def line_widths(lines, kind='cluster'):
+    from PIL import ImageFont
+    f = FONTS[kind]
+    if not hasattr(line_widths, 'font'):
+        line_widths.font = {}
+    font = line_widths.font.setdefault(kind, ImageFont.truetype(str(FONT_DIR / f['file']), f['px']))
+    return [font.getlength(t.upper() if f['upper'] else t) + f['tracking'] * f['px'] * max(len(t) - 1, 0) for t in lines]
+
+
+def text_offsets(lw, s):
+    """Sample points (CSS px, relative to the anchor) inside each line's own box (its width + padding, one line high),
+    the box (w, h) the page draws, and each point's line."""
+    f = FONTS['cluster']; pad = f['pad'] * s; lh = f['line'] * s; n = len(lw); P = []
+    for i, w in enumerate(lw):
+        hw = w * s / 2 + pad; cy = (i - (n - 1) / 2) * lh
+        xs = np.arange(-hw + SAMPLE_PX / 2, hw, SAMPLE_PX); ys = np.arange(cy - lh / 2 + SAMPLE_PX / 2, cy + lh / 2, SAMPLE_PX)
+        X, Y = np.meshgrid(xs, ys); P.append(np.c_[X.ravel(), Y.ravel()])
+    box = (max(lw) * s + 2 * pad, lh * n + pad)
+    return np.concatenate(P), box
+
+
+def cover_shares(lk, k, anchors, offs, zooms):
+    """For each anchor: (share of the text area outside cluster k's land, share on other clusters' land, share on water),
+    averaged over the zooms (the box is fixed in CSS px, so it covers less map at higher zooms)."""
+    A = np.asarray(anchors, np.float64); Z = 2.0 ** np.asarray(zooms, np.float64)
+    pts = A[:, None, None, :] + offs[None, None, :, :] / Z[None, :, None, None]      # (A, Z, M, 2)
+    hq, hr = H.hex_round(pts.reshape(-1, 2)); own, hit = lk.get(hq, hr)
+    own = own.reshape(len(A), len(Z), -1); hit = hit.reshape(own.shape)
+    other = (hit & (own != k)).mean(2).mean(1); water = (~hit).mean(2).mean(1)
+    return other + water, other, water
+
+
+def choose_label(lk, k, name, a0, inner, zooms):
+    """baked-7 choice for one cluster name: the wrap, size and anchor with the lowest score
+      score = share on other land + WATER_W x share on water (mean over the regions range's start, middle and end)
+              + 0.03 per extra line + 0.08 x unevenness (1 - shortest/longest line, 2+ lines) + 0.15 for an orphan last word
+              + 0.02 x anchor shift / allowed shift.
+    The anchor may move from a0 (centre of mass, or the nearest own cell) by at most a quarter of the box's smaller side
+    (CSS px at the middle zoom, in map units), staying on the cluster's own land: candidates on the line towards the
+    territory's deepest cell (farthest from its border) and on two rings. The 88% size is used only when the best 100%
+    choice puts more than 3% of the text on other clusters' land and 88% removes at least half of that."""
+    zm = zooms[1]; best = {}
+    cands = wraps(name)
+    widths = [line_widths(ls) for ls, _ in cands]
+    # balanced wraps: per line count, the two with the shortest longest line
+    keep = {}
+    for i, (ls, orph) in enumerate(cands):
+        keep.setdefault(len(ls), []).append((max(widths[i]), i))
+    idx = [i for L in keep.values() for _, i in sorted(L)[:2]]
+    for s in LABEL_SCALES:
+        for i in idx:
+            ls, orph = cands[i]; lw = widths[i]; offs, box = text_offsets(lw, s)
+            lim = 0.25 * min(box) / 2 ** zm
+            d = inner - a0; dn = float(np.hypot(*d))
+            A = [a0]
+            if dn > 1e-9:
+                for t in (0.25, 0.5, 0.75, 1.0):
+                    A.append(a0 + d * min(t, lim / dn))
+            for rr in (lim / 2, lim):
+                for ang in np.arange(8) * math.pi / 4:
+                    A.append(a0 + rr * np.array([math.cos(ang), math.sin(ang)]))
+            A = np.array(A); hq, hr = H.hex_round(A); own, hit = lk.get(hq, hr); ok = hit & (own == k); ok[0] = True
+            A = A[ok]
+            out, other, water = cover_shares(lk, k, A, offs, zooms)
+            uneven = (1 - min(lw) / max(lw)) if len(lw) > 1 else 0.0
+            shift = np.hypot(*(A - a0).T) / max(lim, 1e-9)
+            sc = other + WATER_W * water + 0.03 * (len(ls) - 1) + 0.08 * uneven + 0.15 * orph + 0.02 * shift
+            j = int(np.argmin(sc))
+            if s not in best or sc[j] < best[s]['score']:
+                best[s] = dict(score=float(sc[j]), lines=ls, box=box, anchor=A[j], other=float(other[j]), water=float(water[j]), scale=s)
+    b1 = best[LABEL_SCALES[0]]; b2 = best.get(LABEL_SCALES[-1])
+    if b2 is not None and b1['other'] > 0.03 and b2['other'] <= 0.5 * b1['other']:
+        return b2
+    return b1
+
+
+def label_fit(lk, labels, zooms):
+    """Per shown cluster label: share of its text area outside its own land and on other clusters' land, at the zooms
+    of `zooms` inside its shown range (desktop set). Summary: mean and p90 outside, share of labels on other land > 1%."""
+    outs, others = [], []
+    for L in labels:
+        if L['kind'] != 'cluster' or not L['z'].get('desktop'):
+            continue
+        z0, z1 = L['z']['desktop']; zs = [z for z in zooms if z0 <= z <= z1] or [(z0 + z1) / 2]
+        s = L.get('scale', 1.0); offs, _ = text_offsets(line_widths(L['text']), s)
+        o, ot, _ = cover_shares(lk, L['id'], [L['anchor']], offs, zs); outs.append(float(o[0])); others.append(float(ot[0]))
+    outs = np.array(outs); others = np.array(others)
+    return dict(n=int(len(outs)), outside_mean=round(float(outs.mean()), 4), outside_p90=round(float(np.percentile(outs, 90)), 4),
+                on_other_land=round(float((others > 0.01).mean()), 4), other_mean=round(float(others.mean()), 4))
+
+
 def place_labels(c, clusters, families, screens):
-    """baked-6 rules. Clusters: the anchor is the centre of mass of the territory's cells (or, when that point is not on
-    the territory, its cell nearest to it); the text is the most compact of its 1, 2 and 3 line versions (smallest box
-    area); a name need not fit inside its land. Every name is shown from Z_REGIONS to Z_THUMB, thinned only against
+    """baked-7 rules. Clusters: the anchor starts at the centre of mass of the territory's cells (or, when that point is
+    not on the territory, its cell nearest to it); the line breaks (1 to 4 lines), the size (100% or 88%) and a small
+    anchor shift towards the territory's deepest cell are chosen to fit the land around it (choose_label); a name need
+    not fit inside its land. Every name is shown from Z_REGIONS to Z_THUMB, thinned only against
     other cluster names: in order of pictures (most first), a name that would overlap a name already placed waits until
     the zoom at which they separate (none when that is at or after Z_THUMB). Screen size does not change overlaps
     between labels, so the desktop and phone sets are identical for clusters.
@@ -417,14 +547,16 @@ def place_labels(c, clusters, families, screens):
     np.minimum.at(bbox[:, 0], cl, xy[:, 0] - 1); np.minimum.at(bbox[:, 1], cl, xy[:, 1] - 1); np.maximum.at(bbox[:, 2], cl, xy[:, 0] + 1); np.maximum.at(bbox[:, 3], cl, xy[:, 1] + 1)
     cen = np.stack([np.bincount(cl, weights=xy[:, j], minlength=K) for j in range(2)], 1) / np.maximum(n, 1)[:, None]
     hq, hr = H.hex_round(cen); own, hit = lk.get(hq, hr); o = np.argsort(cl, kind='stable'); st = np.r_[0, np.cumsum(np.bincount(cl, minlength=K))]
-    labs = []; t = time.monotonic()
+    labs = []; t = time.monotonic(); zooms = fit_zooms()
+    deep, _ = H.label_points(q, r, cl, K); inner = xy[np.maximum(deep, 0)]
     for k, cr in enumerate(clusters):
         a = cen[k]
         if not (hit[k] and own[k] == k) and st[k + 1] > st[k]:            # curved patch: the territory's cell nearest the centre of mass
             idx = o[st[k]:st[k + 1]]; a = xy[idx[int(np.argmin(((xy[idx] - cen[k]) ** 2).sum(1)))]]
-        vs = variants3(cr['name']); bs = [measure(v, 'cluster') for v in vs]; i = int(np.argmin([b0 * b1 for b0, b1 in bs]))
-        labs.append(dict(kind='cluster', id=k, text=vs[i], anchor=[round(float(a[0]), 3), round(float(a[1]), 3)],
-                         box=[math.ceil(bs[i][0] * 10) / 10, math.ceil(bs[i][1] * 10) / 10], size=cr['n'], width=round(float(bbox[k, 2] - bbox[k, 0]), 2)))
+        ch = choose_label(lk, k, cr['name'], np.asarray(a, np.float64), inner[k] if deep[k] >= 0 else np.asarray(a), zooms)
+        a = ch['anchor']; bx = ch['box']
+        labs.append(dict(kind='cluster', id=k, text=ch['lines'], scale=ch['scale'], anchor=[round(float(a[0]), 3), round(float(a[1]), 3)],
+                         box=[math.ceil(bx[0] * 10) / 10, math.ceil(bx[1] * 10) / 10], size=cr['n'], width=round(float(bbox[k, 2] - bbox[k, 0]), 2)))
     order = sorted(range(K), key=lambda k: (-labs[k]['size'], k)); P = np.zeros((0, 6))       # placed: x, y, w, h, z0, z1
     for k in order:
         L = labs[k]; ax, ay = L['anchor']; w, h = L['box']; z0 = Z_REGIONS
@@ -506,10 +638,12 @@ def place_labels(c, clusters, families, screens):
         on = [L for L in labs if L['z']['desktop'] and L['z']['desktop'][0] <= z < L['z']['desktop'][1]]
         return dict(clusters=round(len(on) / K, 4), pictures=round(sum(L['size'] for L in on) / max(sum(L['size'] for L in labs), 1), 4))
     zm = (Z_REGIONS + Z_THUMB) / 2
-    stats = dict(rule='baked-6', z_regions=round(Z_REGIONS, 4), z_thumb=round(Z_THUMB, 4),
+    stats = dict(rule='baked-7', z_regions=round(Z_REGIONS, 4), z_thumb=round(Z_THUMB, 4),
                  coverage={'start': cover(Z_REGIONS + 1e-4), 'middle': cover(zm), 'end': cover(Z_THUMB - 2e-4)},
                  clusters_without_label=sum(1 for L in labs if L['z']['desktop'] is None),
-                 lines={n_: sum(1 for L in labs if len(L['text']) == n_) for n_ in (1, 2, 3)},
+                 lines={n_: sum(1 for L in labs if len(L['text']) == n_) for n_ in (1, 2, 3, 4)},
+                 scales={str(s_): sum(1 for L in labs if L.get('scale', 1.0) == s_) for s_ in LABEL_SCALES},
+                 fit=label_fit(lk, labs, fit_zooms()),
                  families_shown={s: sum(1 for L in fl if L['z'].get(s)) for s in screens})
     return fl + labs, bbox, stats
 

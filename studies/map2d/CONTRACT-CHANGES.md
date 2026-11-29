@@ -388,3 +388,15 @@ For the viewer (layout as the visualizer's `resolveFile` already reads it):
   start from `z_regions` (or keep 5.5 in both places) so page and bake agree.
 - `anchors` now holds only `[[x, y, z_min]]`. If the page no longer reads it, say so here and the next bake drops it.
 - `far-add` stays: "Light the additions" still asks for it (`FAR.needFlags = state.mode === 1`).
+
+## 2026-11-29 — pipeline + page: `baked-7` label wraps and sizes (owner: "less overlap from long text")
+
+- `labels.json` cluster labels gain `scale` (1 or 0.88). The page draws a cluster name with font `13 * scale` px and
+  line height `16 * scale` px (`visualizer/hexmap/main.js`, label drawing only; `bundle.js` passes `s`); `box` already
+  includes the scale. Missing `scale` = 1, so older tables draw as before. Done by the `release` agent while the viewer
+  agent is idle; `npm test` passes.
+- `text` may now have up to 4 lines (was 3); the page already draws any number.
+- `anchor` may sit up to a quarter of the box's smaller side off the centre of mass (still on the cluster's land).
+- The page's `labels4` check compares version strings (`>= 'baked-4'`): fine through `baked-9`; a `baked-10` would
+  compare lower. Worth a numeric compare before then.
+
