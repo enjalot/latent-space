@@ -5,7 +5,20 @@ published. Data from the trial runs: `gsv:/data2/hunt-lab/hexmap/release-prep/` 
 `plan-104m.json`). Bundles: `generic-bl200k`, `generic-bl1m` under `gsv:/data2/hunt-lab/hexmap/` →
 `http://gsv.local:8800/hunt-lab/hexmap/#bundle=generic-bl1m`.
 
-## Release d (2026-11-29, published, current): names wrapped to fit their territory (baked-7)
+## Release f (2026-11-29, verified, waiting to publish): the year filter, British Library thumbnails at 256 px
+
+- **Year facet** (`baked-8`, `bl1m` only): 24 bins (before 1680, 1680s .. 1890s, 1900 and later); 5,291 of 1,080,814
+  pictures (0.49%) have no year (the source's "Unknown"); 20 of 20 random pictures match the source metadata.
+- **256 px thumbnails:** the British Library release's own WebP files (256 px, about 7 KB), copied byte for byte into
+  one store used by both maps (`stores/shared/bl-256`; `bl1m` reads it through a row index, its rows being in another
+  subset order); 400 sampled rows across the four subsets byte-identical to the source in both maps' order. The earlier
+  stores were 128 px re-encodes at about 2 KB. Cell sheets rebuilt from them: all 238 of `bl1m` (now 32, 96 and 192 px),
+  the 300 `monet104-plus8` sheets and 29 continent pages holding a British Library representative.
+- `encode` now defaults to copy; a re-encode must be asked for (`docs/hexmap-build.md`).
+- **Release:** `hunt/hexmap-20261129f/hexmap/`, 49,536 objects, 23.46 GB, USD 0.35 a month (d: 20.18 GB, USD 0.30);
+  151 of 151 outside checks byte-identical.
+
+## Release d (2026-11-29, published, current until f): names wrapped to fit their territory (baked-7)
 
 - **Rule.** Per cluster name: wraps of 1 to 4 lines (spaces, after hyphens or slashes, never after a short function
   word), at 100% or 88%, anchor moved at most a quarter of the box's smaller side towards the deepest cell or on two
