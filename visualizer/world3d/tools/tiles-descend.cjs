@@ -1,6 +1,6 @@
 // Mobile tier, three levels: descend into the largest container in phone emulation and fly its sub-containers.
 // node tiles-descend.cjs <url> <outdir> <tag> [phone]   (run on studio, as tiles-measure.cjs)
-const { chromium } = require('playwright-core'); const fs = require('fs');
+const pw = require('../../../tools/playwright.cjs'), { chromium } = pw;      // PLAYWRIGHT=<folder with node_modules/playwright-core> const fs = require('fs');
 (async () => {
   const [url, out, tag, phone] = process.argv.slice(2); fs.mkdirSync(out, { recursive: true });
   const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });

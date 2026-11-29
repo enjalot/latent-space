@@ -2,7 +2,7 @@
 // Desktop: 1440x900. phone: 412x915 at DPR 2.625, touch, CPU throttled 4x, network ~ "fast 4G" (9 Mb/s down, 150 ms).
 // Records bytes before flight (every response body, cache disabled), then flies a fixed 60 s route through 12 clusters and
 // records bytes, tile pages, near surfaces, tile texture bytes on the GPU and frame-rate samples. Prints one JSON line.
-const { chromium } = require('playwright-core'); const fs = require('fs');
+const pw = require('../../../tools/playwright.cjs'), { chromium } = pw;      // PLAYWRIGHT=<folder with node_modules/playwright-core> const fs = require('fs');
 (async () => {
   const [url, out, tag, phone] = process.argv.slice(2); fs.mkdirSync(out, { recursive: true });
   const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });

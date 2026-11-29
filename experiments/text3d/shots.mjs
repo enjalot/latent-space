@@ -3,13 +3,9 @@
 // A step runs eval first, then key / click / tap, then waitFor, wait, and finally the screenshot (out).
 // job = { url, width?, height?, touch?, dpr?, ready?, steps: [{ eval?, wait?, waitFor?, out?, key?, click?: [x,y], tap?: [x,y] }] }
 // Headless chrome-headless-shell with SwiftShader (software GL on the CPU): not a phone, not a GPU.
-import { createRequire } from 'node:module';
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
-const require = createRequire('/home/enjalot/code/latent-basemap/web/');      // playwright-core borrowed, nothing installed here
-const { chromium } = require('playwright-core');
-const cache = `${process.env.HOME}/.cache/ms-playwright`;
-const dir = readdirSync(cache).filter(d => d.startsWith('chromium_headless_shell')).sort().pop();
-const executablePath = `${cache}/${dir}/chrome-headless-shell-linux64/chrome-headless-shell`;
+import pw from '../../tools/playwright.cjs'; const { chromium } = pw;      // PLAYWRIGHT=<folder with node_modules/playwright-core>
+const executablePath = pw.headlessShell();          // PLAYWRIGHT_BROWSERS_PATH, default ~/.cache/ms-playwright
 const arg = process.argv[2];
 const jobs = JSON.parse(existsSync(arg) ? readFileSync(arg, 'utf8') : arg);
 const browser = await chromium.launch({ executablePath, args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });

@@ -1,9 +1,7 @@
 // Quick look at the page in headless Chromium (software GL): prints every console message as it happens, then
 // runs the given steps.  node probe.mjs '<url>' '<json steps>'   step = { eval?, key?, wait?, waitFor?, timeout?, out? }
-import { createRequire } from 'node:module';
 import { readdirSync } from 'node:fs';
-const require = createRequire('/home/enjalot/code/latent-basemap/web/');
-const { chromium } = require('playwright-core');
+import pw from '../../tools/playwright.cjs'; const { chromium } = pw;      // PLAYWRIGHT=<folder with node_modules/playwright-core>
 const cache = `${process.env.HOME}/.cache/ms-playwright`, dir = readdirSync(cache).filter(d => d.startsWith('chromium_headless_shell')).sort().pop();
 const browser = await chromium.launch({ executablePath: `${cache}/${dir}/chrome-headless-shell-linux64/chrome-headless-shell`, args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const [url, stepsJson = '[]', w = '1280', h = '720'] = process.argv.slice(2);

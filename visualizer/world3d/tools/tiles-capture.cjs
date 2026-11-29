@@ -1,6 +1,6 @@
 // Capture the spaced layout a world gets in the page (positions after spacing, the knobs it depends on, spacing stats),
 // for build-time precomputation (top.json tilesLayout). node tiles-capture.cjs <url> > layout.json
-const { chromium } = require('playwright-core');
+const pw = require('../../../tools/playwright.cjs'), { chromium } = pw;      // PLAYWRIGHT=<folder with node_modules/playwright-core>
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();

@@ -50,7 +50,7 @@ WebGL2, ES modules, `DecompressionStream('gzip')`, `createImageBitmap`. Current 
 
 ```sh
 python tools/make_test_map.py <data folder> <latent-basemap checkout>   # the pipeline builds test-base and test-plus2
-HEXMAP_DATA=<data folder> PLAYWRIGHT_DIR=<folder with node_modules/playwright-core> npm test
+HEXMAP_DATA=<data folder> PLAYWRIGHT=<folder with node_modules/playwright-core> npm test     # tools/playwright.cjs
 ```
 
 `make_test_map.py` runs the pipeline's own CLI (`python -m hexmap ... --config`) on synthetic vectors, so the test

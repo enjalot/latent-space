@@ -1,6 +1,6 @@
 // E3 worlds check on studio (Chrome on Metal): top level, the largest and the smallest container, a sub-container opened,
 // names and signs, frame rate, bytes. node e3-check.cjs <url> <outdir> <tag> [phone]
-const { chromium } = require('playwright-core'); const fs = require('fs');
+const pw = require('../../../tools/playwright.cjs'), { chromium } = pw;      // PLAYWRIGHT=<folder with node_modules/playwright-core> const fs = require('fs');
 (async () => {
   const [url, out, tag, phone] = process.argv.slice(2); fs.mkdirSync(out, { recursive: true });
   const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });

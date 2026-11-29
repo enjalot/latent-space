@@ -1,5 +1,5 @@
 // node bench-run.cjs <url> <out.json>   (NODE_PATH must reach playwright-core)
-const { chromium } = require('playwright-core'); const fs = require('fs'); const os = require('os');
+const pw = require('../../../tools/playwright.cjs'), { chromium } = pw;      // PLAYWRIGHT=<folder with node_modules/playwright-core> const fs = require('fs'); const os = require('os');
 (async () => {
   const dir = fs.readdirSync(os.homedir() + '/.cache/ms-playwright').filter((d) => d.startsWith('chromium_headless_shell')).sort().pop();
   const b = await chromium.launch({ executablePath: `${os.homedir()}/.cache/ms-playwright/${dir}/chrome-headless-shell-linux64/chrome-headless-shell`, args: ['--no-sandbox'] });

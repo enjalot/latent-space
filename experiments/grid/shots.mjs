@@ -1,13 +1,9 @@
 // Scripted flights for the grid prototype: node shots.mjs '<json list of jobs>'
 // job = { url, width?, height?, touch?, slow?, fail?, steps: [{ eval?, wait?, waitFor?, out?, key?, click?: [x,y] }] }
 // Headless chrome-headless-shell with SwiftShader (software GL on the CPU): not a phone, not a GPU.
-import { createRequire } from 'node:module';
 import { readdirSync } from 'node:fs';
-const require = createRequire('/home/enjalot/code/latent-basemap/web/');      // playwright-core borrowed, nothing installed here
-const { chromium } = require('playwright-core');
-const cache = `${process.env.HOME}/.cache/ms-playwright`;
-const dir = readdirSync(cache).filter(d => d.startsWith('chromium_headless_shell')).sort().pop();
-const executablePath = `${cache}/${dir}/chrome-headless-shell-linux64/chrome-headless-shell`;
+import pw from '../../tools/playwright.cjs'; const { chromium } = pw;      // PLAYWRIGHT=<folder with node_modules/playwright-core>
+const executablePath = pw.headlessShell();          // PLAYWRIGHT_BROWSERS_PATH, default ~/.cache/ms-playwright
 const jobs = JSON.parse(process.argv[2]);
 const browser = await chromium.launch({ executablePath, args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const results = [];

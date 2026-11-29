@@ -2,10 +2,8 @@
 //   node shot.mjs '<json list of jobs>'   or a path to a .json file
 // job = { url, width?, height?, dpr?, ready?, steps: [{ eval?, wait?, waitFor?, out?, clip?: selector, full? }] }
 // Prints one JSON line per job: { url, values, errors }.
-import { createRequire } from 'node:module';
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
-const require = createRequire('/data2/hunt-lab/text/render/node/');
-const { chromium } = require('playwright-core');
+import pw from '../../../../tools/playwright.cjs'; const { chromium } = pw;      // PLAYWRIGHT=<folder with node_modules/playwright-core>
 const cache = `${process.env.HOME}/.cache/ms-playwright`;
 const dir = readdirSync(cache).filter(d => d.startsWith('chromium_headless_shell')).sort().pop();
 export const launch = () => chromium.launch({ executablePath: `${cache}/${dir}/chrome-headless-shell-linux64/chrome-headless-shell`, args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });

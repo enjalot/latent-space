@@ -56,6 +56,7 @@ python = "${cluster}/venv/bin/python"                # interpreter the shell dri
 basemap = "~/code/latent-basemap"                    # latent-basemap checkout (recipe and ruler code)
 scope3d = "~/code/latent-scope-3d/pipeline/src"      # lsvoxel (MONET thumbnail store reader)
 basisu = "~/.local/bin/basisu"                       # KTX2 encoder (world3d/build_tiles.py)
+playwright = "/data2/hunt-lab/hexmap/tooling"        # folder holding node_modules/playwright-core: PLAYWRIGHT for the headless checks (tools/playwright.cjs)
 
 [caches]
 uv_cache = "/data/cache/uv"                          # UV_CACHE_DIR

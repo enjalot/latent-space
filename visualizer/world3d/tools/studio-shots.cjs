@@ -1,5 +1,5 @@
 // Scripted flights on studio (real GPU). node hunt-shots.cjs jobs.json outdir   -- same job format as visualizer/world3d/tools/shots.mjs
-const { chromium } = require('playwright-core'); const fs = require('fs');
+const pw = require('../../../tools/playwright.cjs'), { chromium } = pw;      // PLAYWRIGHT=<folder with node_modules/playwright-core> const fs = require('fs');
 (async () => {
   const jobs = JSON.parse(fs.readFileSync(process.argv[2], 'utf8')), out = process.argv[3]; fs.mkdirSync(out, { recursive: true });
   const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-unsafe-webgpu'] });

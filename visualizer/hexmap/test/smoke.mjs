@@ -1,18 +1,16 @@
 // Smoke test: load a synthetic baked bundle headless and check the page reaches each zoom rung, opens a book and
 // shows a picture's information.
-//   HEXMAP_DATA=<folder holding test-synth/> PLAYWRIGHT_DIR=<folder with node_modules/playwright-core> npm test
+//   HEXMAP_DATA=<folder holding test-synth/> PLAYWRIGHT=<folder with node_modules/playwright-core> npm test
 // Make the bundles with tools/make_test_map.py <folder> <latent-basemap checkout> (the pipeline's own CLI). A static server with range requests is started on
 // 127.0.0.1 (random port) for the page and the data; config.js is replaced by one pointing at it.
 import { createServer } from 'node:http';
 import { createReadStream, existsSync, readdirSync, statSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const PAGE = fileURLToPath(new URL('..', import.meta.url)), DATA = process.env.HEXMAP_DATA, BUNDLE = process.env.HEXMAP_BUNDLE || 'test-plus2', OTHER = process.env.HEXMAP_OTHER || 'test-base';
 if (!DATA || !existsSync(join(DATA, BUNDLE, 'manifest.json'))) { console.error(`no bundle at ${DATA}/${BUNDLE}: run tools/make_test_map.py first`); process.exit(2); }
-const require = createRequire((process.env.PLAYWRIGHT_DIR || process.cwd()).replace(/\/?$/, '/'));
-const { chromium } = require('playwright-core');
+import pw from '../../../tools/playwright.cjs'; const { chromium } = pw;      // PLAYWRIGHT=<folder with node_modules/playwright-core>
 
 const TYPES = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp' };
 const CONFIG = `export default { dataRoot: '/data/', defaultBundle: '${BUNDLE}', toggle: [{ bundle: '${OTHER}' }, { bundle: '${BUNDLE}' }], rewrite: [] };`;

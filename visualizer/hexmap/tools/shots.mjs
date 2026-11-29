@@ -3,11 +3,8 @@
 // step order: eval, input, waitFor, wait, measure, out. Put readings taken after a change in `measure`, not `eval`.
 // job = { url, width?, height?, touch?, dpr?, steps: [{ eval?, wheel?: [x,y,dy], drag?: [x0,y0,x1,y1,steps], tap?, click?, waitFor?, wait?, out? }] }
 // Headless chrome-headless-shell with SwiftShader (software GL on the CPU): not a phone, not a GPU.
-import { createRequire } from 'node:module';
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
-// playwright-core lives outside the repository: PLAYWRIGHT_DIR is a folder with node_modules/playwright-core
-const require = createRequire((process.env.PLAYWRIGHT_DIR || process.cwd()).replace(/\/?$/, '/'));
-const { chromium } = require('playwright-core');
+import pw from '../../../tools/playwright.cjs'; const { chromium } = pw;      // PLAYWRIGHT=<folder with node_modules/playwright-core>
 const cache = process.env.PLAYWRIGHT_BROWSERS_PATH || `${process.env.HOME}/.cache/ms-playwright`;
 const dir = readdirSync(cache).filter(d => d.startsWith('chromium_headless_shell')).sort().pop();
 const executablePath = `${cache}/${dir}/chrome-headless-shell-linux64/chrome-headless-shell`;

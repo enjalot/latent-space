@@ -1,12 +1,8 @@
 // Headless screenshots / evaluation: node shot.mjs '<json list of {url, out?, wait?, eval?, width?, height?}>'
 // Software GL (SwiftShader) in chrome-headless-shell; playwright-core is borrowed from another checkout.
-import { createRequire } from 'node:module';
 import { readdirSync } from 'node:fs';
-const require = createRequire('/home/enjalot/code/latent-basemap/web/');
-const { chromium } = require('playwright-core');
-const cache = `${process.env.HOME}/.cache/ms-playwright`;
-const dir = readdirSync(cache).filter(d => d.startsWith('chromium_headless_shell')).sort().pop();
-const executablePath = `${cache}/${dir}/chrome-headless-shell-linux64/chrome-headless-shell`;
+import pw from '../../tools/playwright.cjs'; const { chromium } = pw;      // PLAYWRIGHT=<folder with node_modules/playwright-core>
+const executablePath = pw.headlessShell();          // PLAYWRIGHT_BROWSERS_PATH, default ~/.cache/ms-playwright
 const jobs = JSON.parse(process.argv[2]);
 const browser = await chromium.launch({ executablePath, args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const results = [];

@@ -1,14 +1,10 @@
 // Measurements for the grid prototype: node measure.mjs [base url] > measurements.json
 // Headless chrome-headless-shell, SwiftShader software GL on the desktop CPU. This is NOT a phone and NOT a GPU:
 // frame times rank fill cost only. Bytes, requests, draw calls and triangles are exact (fresh context, no cache).
-import { createRequire } from 'node:module';
 import { readdirSync } from 'node:fs';
 import os from 'node:os';
-const require = createRequire('/home/enjalot/code/latent-basemap/web/');
-const { chromium } = require('playwright-core');
-const cache = `${process.env.HOME}/.cache/ms-playwright`;
-const dir = readdirSync(cache).filter(d => d.startsWith('chromium_headless_shell')).sort().pop();
-const executablePath = `${cache}/${dir}/chrome-headless-shell-linux64/chrome-headless-shell`;
+import pw from '../../tools/playwright.cjs'; const { chromium } = pw;      // PLAYWRIGHT=<folder with node_modules/playwright-core>
+const executablePath = pw.headlessShell();          // PLAYWRIGHT_BROWSERS_PATH, default ~/.cache/ms-playwright
 const base = process.argv[2] || 'http://gsv.local:8800/hunt-lab/grid-proto/';
 const browser = await chromium.launch({ executablePath, args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const ready = 'window.proto && document.getElementById("loading").classList.contains("gone")';

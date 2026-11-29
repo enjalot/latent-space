@@ -1,5 +1,5 @@
 // node shots.cjs <out dir>   Loads the page in headless Chromium (software GL), clicks through the demo, checks for layout shift, saves screenshots.
-const { chromium } = require('playwright-core'); const fs = require('fs'); const os = require('os');
+const pw = require('../../../tools/playwright.cjs'), { chromium } = pw;      // PLAYWRIGHT=<folder with node_modules/playwright-core> const fs = require('fs'); const os = require('os');
 (async () => {
   const out = process.argv[2]; fs.mkdirSync(out, { recursive: true });
   const dir = fs.readdirSync(os.homedir() + '/.cache/ms-playwright').filter((d) => d.startsWith('chromium_headless_shell')).sort().pop();
