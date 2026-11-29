@@ -25,7 +25,7 @@ const R = createRenderer(canvas);
 let B = null, G = null, N = null, PV = null, FAR = null, O = [0, 0];      // G: the block manager (cell lookups)
 let W = innerWidth, H = innerHeight; const DPR = Math.min(devicePixelRatio || 1, 2);
 const cam = { cx: 0, cy: 0, k: 1 };
-const state = { mode: 0, off: new Set(), glow: 1, previews: false, famOutline: false, ready: false, hover: null };
+const state = { mode: 0, off: new Set(), glow: 1, previews: false, famOutline: false, guide: false, panel: true, ready: false, hover: null };
 let dirty = true, anim = null;
 const M = window.hexmap = { cam, state, stats, cpu: [], frames: [], get B() { return B; }, get N() { return N; }, get G() { return G; }, get PV() { return PV; }, get FAR() { return FAR; } };
 
@@ -37,12 +37,17 @@ addEventListener('resize', resize); resize();
 
 // ---- camera and the zoom ladder ---------------------------------------------------------------------------------
 const hexW = () => SQ3 * cam.k;                       // a hexagon's width on screen, CSS px
-const sideBar = () => (W > 900 ? 330 : 0);
+// the free area of the screen: below the header, right of the options panel when it is open beside the map (on a phone
+// it covers the map instead), left of the zoom guide when shown
+const narrow = () => W <= 760 || (phone && W <= 900);
+const topBar = () => (narrow() ? 48 : 52);
+const sideBar = () => (!narrow() && state.panel ? 320 : 0);
+const guideW = () => (state.guide ? (narrow() ? 118 : 186) : 0);
+const freeArea = () => ({ x0: sideBar(), y0: topBar(), x1: W - (narrow() ? 0 : guideW()), y1: H - (narrow() && state.guide ? 150 : 0) });
 function fitBox([x0, y0, x1, y1], pad = 1.25) {
-  // the clear area: below the HUD (~70 px), above the phone's bottom controls (~130 px), right of the desktop options box
-  const top = 70, bottom = phone || W <= 760 ? 64 : 20, w = W - sideBar() - 40, h = H - top - bottom - 20;
+  const A = freeArea(), w = A.x1 - A.x0 - 40, h = A.y1 - A.y0 - 40;
   const k = Math.min(w / ((x1 - x0) * pad), h / ((y1 - y0) * pad));
-  return { cx: (x0 + x1) / 2 - sideBar() / 2 / k, cy: (y0 + y1) / 2 - (top - bottom) / 2 / k, k };
+  return { cx: (x0 + x1) / 2 - (A.x0 + A.x1 - W) / 2 / k, cy: (y0 + y1) / 2 - (A.y0 + A.y1 - H) / 2 / k, k };
 }
 const homeView = () => fitBox(B.cells.land, 1.04);            // fit the land, not the bounding box
 const kMin = () => homeView().k * 0.6;
@@ -74,7 +79,7 @@ const rungW = r => (r.w === null ? SQ3 * homeView().k : Math.max(r.w, SQ3 * home
 let hashTimer = 0;
 function hashNow() {
   const p = new URLSearchParams(); if (MAPS.length > 1) p.set('map', mapOf(B.name).id); p.set('bundle', B.name); p.set('x', cam.cx.toFixed(3)); p.set('y', cam.cy.toFixed(3)); p.set('z', Math.log2(cam.k).toFixed(3));
-  if (state.mode) p.set('show', state.mode); if (state.off.size) p.set('off', [...state.off].join(',')); if (state.glow !== 1) p.set('glow', state.glow); if (state.previews) p.set('pv', 1); if (state.famOutline) p.set('fo', 1);
+  if (state.mode) p.set('show', state.mode); if (state.off.size) p.set('off', [...state.off].join(',')); if (state.glow !== 1) p.set('glow', state.glow); if (state.previews) p.set('pv', 1); if (state.famOutline) p.set('fo', 1); if (state.guide) p.set('zg', 1);
   history.replaceState(history.state, '', '#' + p);
 }
 function changed() { dirty = true; if (B) { clearTimeout(hashTimer); hashTimer = setTimeout(hashNow, 250); } }
@@ -171,7 +176,7 @@ const DIM = 0.24;
 const onMask = () => { let m = 0xFFFFFFFF; for (const c of B.collections) if (state.off.has(c.key)) m &= ~(1 << c.id); return (m | 1) >>> 0; };
 function litOf(coll, cluster) {
   let lit = 1;
-  if (state.mode === 1) lit = coll !== 0 ? 1 : DIM; else if (state.mode === 2) lit = B.newCluster.has(cluster) ? 1 : DIM;
+  if (state.mode === 1) lit = coll !== 0 ? 1 : DIM;
   if (coll !== 0 && state.off.has(B.collections.find(c => c.id === coll)?.key)) lit = Math.min(lit, DIM * .6);
   return lit;
 }
@@ -197,7 +202,7 @@ function frame(now, once) {
   const farFade = Math.min(1, Math.max(0, (Lf - (maxL + 0.4)) / 0.5));     // beyond the coarsest preview: flat colours
   // far range from tiles; cells by block from hexagons of ~2 px (fetch), cross-fading in over 2.5..3.5 px
   const cellA = Math.min(1, Math.max(0, w - 2.5)), farOn = w < 3.6 || G.missing > 0;
-  FAR.needFlags = state.mode === 1 || state.mode === 2;     // far-add: new-cluster and holds-arrivals flags
+  FAR.needFlags = state.mode === 1;     // far-add: the holds-arrivals flag
   let want = FAR.update(v, farOn) + G.update(v, w >= 2) + N.update(v, w);      // far tiles only while they are drawn
   if (PV && A <= maxL + 1) want += PV.update((t > 0.02 ? [A, A + 1] : [A]).filter(L => L >= 1 && L <= maxL), vis.slice().sort((a, b) => ((a.box[0] + a.box[2]) / 2 - v.cx) ** 2 + ((a.box[1] + a.box[3]) / 2 - v.cy) ** 2 - (((b.box[0] + b.box[2]) / 2 - v.cx) ** 2 + ((b.box[1] + b.box[3]) / 2 - v.cy) ** 2)));
   M.lastWant = want;
@@ -261,7 +266,7 @@ function drawOverlay(v, w, vis) {
   const famW = rungW(RUNGS[1]), baked4 = !!B.baked?.labels4;
   const wA = baked4 ? 1 : Math.min(1, Math.max(0, (w - famW * 0.75) / (famW * 0.25)));
   const thumbA = baked4 ? 1 : 1 - Math.min(1, Math.max(0, (w - 14) / 4));
-  const vx0 = sideBar() + 8, vx1 = W - (W > 900 ? 190 : 8), vy0 = 70, vy1 = H - (W <= 760 ? 70 : 30);
+  const FA = freeArea(), vx0 = FA.x0 + 8, vx1 = FA.x1 - 8, vy0 = FA.y0 + 6, vy1 = FA.y1 - 30;
   for (const l of labelsBy[set] || []) {
     const clu = l.kind === 'cluster';
     if (z < l.z_min || ((!clu || baked4) && z >= l.z_max) || wA <= 0) continue;
@@ -368,7 +373,7 @@ function hud(v, w) {
   $('h-fam-n').textContent = f ? `${many(f.n_clusters, 'region')} · ${about(f.n)} pictures` : zoomedOut ? `${fmt(B.clusters.length)} regions · ${about(B.manifest.n_rows)} pictures` : 'no region here · click for the whole map';
   $('h-sep').style.visibility = cl ? 'visible' : 'hidden';
   $('h-clu').textContent = cl ? cl.name : ''; $('h-clu').classList.toggle('weak', !!cl && (cl.rec || cl.weak === undefined ? (cl.name_overlap ?? 1) < 0.5 : cl.weak)); $('h-clu').dataset.fit = cl ? `c${cl.id}` : '';
-  $('h-clu-n').textContent = cl ? `${many(cl.n_cells, 'cell')} · ${about(cl.n)} pictures` : '';
+  $('h-clu-n').textContent = !cl ? '' : cellN ? `this cell: ${many(cellN, 'picture')} · ${cellN > OPEN_MAX ? 'tap it to open the book' : 'tap to open, or zoom in'}` : `${many(cl.n_cells, 'cell')} · ${about(cl.n)} pictures`;
   // ladder
   const els = $('ladder').children, last = R2.length - 1;
   for (let i = 0; i < R2.length; i++) {
@@ -400,7 +405,19 @@ function buildLadder() {
 
 // ---- controls ---------------------------------------------------------------------------------------------------------------
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2800); }
-$('toggle-controls').addEventListener('click', () => { const x = $('bar').classList.toggle('expanded'); $('toggle-controls').textContent = x ? 'Hide' : 'Options'; });
+/** the options panel: open by default on desktop, closed on phones; the choice is remembered (local storage) */
+const PANEL_KEY = 'hexmap.panel';
+function applyPanel() {
+  document.body.classList.toggle('panel-closed', !state.panel); $('panel-btn').setAttribute('aria-expanded', state.panel);
+  dirty = true;
+}
+{ const saved = (() => { try { return localStorage.getItem(PANEL_KEY); } catch { return null; } })();
+  state.panel = saved === null ? !narrow() : saved === '1'; applyPanel(); }
+$('panel-btn').addEventListener('click', () => {
+  state.panel = !state.panel; applyPanel(); try { localStorage.setItem(PANEL_KEY, state.panel ? '1' : '0'); } catch {}
+});
+function applyGuide() { $('ladder-box').hidden = !state.guide; dirty = true; }
+$('zoomguide').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { state.guide = b.dataset.zg === '1'; applyGuide(); sync(); changed(); } });
 $('home').addEventListener('click', () => flyTo(homeView()));
 $('copy').addEventListener('click', () => {
   clearTimeout(hashTimer); hashNow(); const url = location.href; let ok = false;
@@ -415,6 +432,7 @@ function sync() {
   for (const b of $('glow').querySelectorAll('button')) b.classList.toggle('on', +b.dataset.glow === state.glow);
   for (const b of $('previews').querySelectorAll('button')) b.classList.toggle('on', (b.dataset.pv === '1') === state.previews);
   for (const b of $('famoutline').querySelectorAll('button')) b.classList.toggle('on', (b.dataset.fo === '1') === state.famOutline);
+  for (const b of $('zoomguide').querySelectorAll('button')) b.classList.toggle('on', (b.dataset.zg === '1') === state.guide);
 }
 const jumpAt = new Map();
 /** description, licence, credit and home page of a collection, from manifest.info.collections (nothing per collection here) */
@@ -439,7 +457,7 @@ function buildCredits() {
 }
 $('credits-btn').addEventListener('click', () => { const c = $('credits'); c.hidden = !c.hidden; $('credits-btn').textContent = c.hidden ? 'Sources and credits' : 'Hide sources'; });
 function buildControls() {
-  $('title').textContent = B.manifest.title || B.manifest.name || B.name; document.title = $('title').textContent;
+  const t = B.manifest.title || B.manifest.name || B.name; document.title = t; $('title').textContent = mapOf(B.name)?.label || t; $('title').title = t;
   $('g-show').hidden = !B.hasArrivals; buildCredits();
   const ul = $('colls'); ul.replaceChildren();
   for (const c of B.collections.filter(c => c.kind !== 'base')) {
@@ -515,7 +533,7 @@ async function buildMapChooser() {
     }
   }
   const a = $('to3d');
-  if (a) { const w = cur.world3d; a.hidden = !(w && config.world3dUrl); if (!a.hidden) { a.href = `${config.world3dUrl}#world=${w}`; a.textContent = cur.world3dLabel || '3D map of this collection'; } }
+  if (a) { const w = cur.world3d; a.hidden = !(w && config.world3dUrl); if (!a.hidden) { a.href = `${config.world3dUrl}#world=${w}`; a.textContent = '→ 3D version'; } }
 }
 /** another map: its default bundle, the view reset to its whole-map fit */
 async function switchMap(m) {
@@ -640,7 +658,8 @@ M.totalBytes = totalBytes;
 (async () => {
   const h = readHash(), name = h.bundle || (MAPS.find(m => m.id === h.map) || MAPS.find(m => m.id === config.defaultMap) || MAPS[0]).bundle;
   try { await load(name); } catch (e) { $('loading').textContent = `This map could not be opened (${name}): ${e.message}`; console.error(e); return; }
-  state.mode = +(h.show || 0) || 0; state.glow = h.glow !== undefined ? +h.glow : 1; if (h.pv === '1') setPreviews(true); state.famOutline = h.fo === '1'; if (h.off) for (const k of h.off.split(',')) state.off.add(k);
+  state.mode = h.show === '1' ? 1 : 0;      // 'Only new regions' (show=2) is gone: old links show everything
+  state.guide = h.zg === '1'; applyGuide(); state.glow = h.glow !== undefined ? +h.glow : 1; if (h.pv === '1') setPreviews(true); state.famOutline = h.fo === '1'; if (h.off) for (const k of h.off.split(',')) state.off.add(k);
   buildControls();
   if (h.x && h.y && h.z) { cam.cx = +h.x; cam.cy = +h.y; cam.k = 2 ** +h.z; } else Object.assign(cam, homeView());
   clampCam(); dirty = true; requestAnimationFrame(frame);

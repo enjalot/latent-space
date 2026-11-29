@@ -36,7 +36,6 @@ void main(){
   // few joined arrivals is partly lit (ramp over 2%..20% of its pictures), so a scattering of arrivals does not read as a new region
   // holding any arrivals lights a cell part way; the share brightens it to full (same rule in the far view)
   if (uMode == 1) lit = max(mix(uDim, 1., smoothstep(.02, .2, vCol.a)), (fl & 1u) != 0u ? mix(uDim, 1., .55) : 0.);
-  else if (uMode == 2) lit = (fl & 2u) != 0u ? 1. : uDim;
   if (((uOn >> coll) & 1u) == 0u) lit = min(lit, uDim * .6);
   vec3 ring = uLandCol;
   if (uDensity == 1) ring = mix(uLandCol, uGlow, pow(float(vInfo.w) / 255., 1.6) * .8);
@@ -133,7 +132,6 @@ void main(){
     coll = uint(m.r * 255. + .5); fl = (f2.g > .5 ? 2u : 0u) | (f2.b > .5 ? 1u : 0u); m = vec4(m.b, 0., 0., m.g);
   }
   if (uMode == 1) lit = max(mix(uDim, 1., smoothstep(.02, .2, m.r)), (fl & 1u) != 0u ? mix(uDim, 1., .55) : 0.);
-  else if (uMode == 2) lit = (fl & 2u) != 0u ? 1. : uDim;
   if (((uOn >> coll) & 1u) == 0u) lit = min(lit, uDim * .6);
   vec3 col = c.rgb;
   if (uMode != 0 || lit < 1.) { float sel = clamp((lit - uDim) / (1. - uDim), 0., 1.), g = dot(col, vec3(.3, .59, .11)); col = mix(vec3(min(g, .8)) * uDim * 1.25, col, sel); }
