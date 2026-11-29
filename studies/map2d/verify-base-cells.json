@@ -1,0 +1,10 @@
+{
+ "base_rows": 19334153,
+ "refs_identical": true,
+ "unique_refs": 19334153,
+ "cells_identical_at_common_depth": true,
+ "offsets_identical_where_same_leaf_depth": true,
+ "rows_with_same_leaf_depth": 19321313,
+ "unit_positions_bitwise_identical": true,
+ "note": "cells compared at the shallower of the two leaf depths (exact from leaves.bin), offsets compared where the leaf depth is the same; plus the unit-square positions both bundles were built from, bitwise."
+}

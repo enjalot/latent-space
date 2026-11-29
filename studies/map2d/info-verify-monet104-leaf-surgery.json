@@ -1,0 +1,52 @@
+{
+ "monet": {
+  "checked": 20,
+  "match": 20,
+  "mismatches": []
+ },
+ "bl": {
+  "checked": 20,
+  "match": 20,
+  "mismatches": []
+ },
+ "rxrx1": {
+  "checked": 20,
+  "match": 20,
+  "mismatches": []
+ },
+ "nct_crc": {
+  "checked": 20,
+  "match": 20,
+  "mismatches": []
+ },
+ "rxrx3": {
+  "checked": 20,
+  "match": 20,
+  "mismatches": []
+ },
+ "prelinger": {
+  "checked": 20,
+  "match": 20,
+  "mismatches": []
+ },
+ "gz2": {
+  "checked": 20,
+  "match": 20,
+  "mismatches": []
+ },
+ "nih_cxr": {
+  "checked": 20,
+  "match": 20,
+  "mismatches": []
+ },
+ "places365": {
+  "checked": 20,
+  "match": 20,
+  "mismatches": []
+ },
+ "quickdraw": {
+  "checked": 20,
+  "match": 20,
+  "mismatches": []
+ }
+}

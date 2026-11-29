@@ -1,0 +1,138 @@
+{
+ "bundle": "monet-leaf-surgery-r6",
+ "path_tiles": 17,
+ "levels": 5,
+ "colour_bytes": 1346336,
+ "options": {
+  "baked-2 (full res, exact, lossless webp) [webp]": {
+   "bytes": 1436664,
+   "share_of_colour": 1.067,
+   "without_deepest_level": 1291682,
+   "share_without_deepest": 0.959,
+   "per_level": {
+    "0": 51648,
+    "1": 135406,
+    "2": 351996,
+    "3": 752632,
+    "4": 144982
+   }
+  },
+  "baked-2 (full res, exact, lossless webp) [png]": {
+   "bytes": 2456927,
+   "share_of_colour": 1.825,
+   "without_deepest_level": 2199769,
+   "share_without_deepest": 1.634,
+   "per_level": {
+    "0": 88528,
+    "1": 238852,
+    "2": 636881,
+    "3": 1235508,
+    "4": 257158
+   }
+  },
+  "count 16 / arrival 8 steps, full res [webp]": {
+   "bytes": 767682,
+   "share_of_colour": 0.57,
+   "without_deepest_level": 688626,
+   "share_without_deepest": 0.511,
+   "per_level": {
+    "0": 37824,
+    "1": 89952,
+    "2": 199224,
+    "3": 361626,
+    "4": 79056
+   }
+  },
+  "count 16 / arrival 8 steps, full res [png]": {
+   "bytes": 1592246,
+   "share_of_colour": 1.183,
+   "without_deepest_level": 1432355,
+   "share_without_deepest": 1.064,
+   "per_level": {
+    "0": 73626,
+    "1": 190985,
+    "2": 446279,
+    "3": 721465,
+    "4": 159891
+   }
+  },
+  "count 16 / arrival 8, half res [webp]": {
+   "bytes": 344048,
+   "share_of_colour": 0.256,
+   "without_deepest_level": 296542,
+   "share_without_deepest": 0.22,
+   "per_level": {
+    "0": 12920,
+    "1": 37730,
+    "2": 90042,
+    "3": 155850,
+    "4": 47506
+   }
+  },
+  "count 16 / arrival 8, half res [png]": {
+   "bytes": 699095,
+   "share_of_colour": 0.519,
+   "without_deepest_level": 603227,
+   "share_without_deepest": 0.448,
+   "per_level": {
+    "0": 24766,
+    "1": 69029,
+    "2": 184982,
+    "3": 324450,
+    "4": 95868
+   }
+  },
+  "count 8 / arrival 4, half res [webp]": {
+   "bytes": 287198,
+   "share_of_colour": 0.213,
+   "without_deepest_level": 250940,
+   "share_without_deepest": 0.186,
+   "per_level": {
+    "0": 11648,
+    "1": 33492,
+    "2": 78420,
+    "3": 127380,
+    "4": 36258
+   }
+  },
+  "count 8 / arrival 4, half res [png]": {
+   "bytes": 631477,
+   "share_of_colour": 0.469,
+   "without_deepest_level": 550658,
+   "share_without_deepest": 0.409,
+   "per_level": {
+    "0": 23688,
+    "1": 65660,
+    "2": 172411,
+    "3": 288899,
+    "4": 80819
+   }
+  },
+  "count 8 / arrival 4, half res, land share 4 steps [webp]": {
+   "bytes": 173624,
+   "share_of_colour": 0.129,
+   "without_deepest_level": 138730,
+   "share_without_deepest": 0.103,
+   "per_level": {
+    "0": 3698,
+    "1": 11852,
+    "2": 36800,
+    "3": 86380,
+    "4": 34894
+   }
+  },
+  "count 8 / arrival 4, half res, land share 4 steps [png]": {
+   "bytes": 415001,
+   "share_of_colour": 0.308,
+   "without_deepest_level": 338147,
+   "share_without_deepest": 0.251,
+   "per_level": {
+    "0": 10494,
+    "1": 30690,
+    "2": 94356,
+    "3": 202607,
+    "4": 76854
+   }
+  }
+ }
+}

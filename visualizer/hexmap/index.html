@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Image atlas</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<canvas id="map" aria-label="Map of images"></canvas>
+<canvas id="overlay" aria-hidden="true"></canvas>
+
+<div id="hud" aria-live="polite">
+  <div class="part"><button id="h-fam" class="fam" data-fit="home"></button><div id="h-fam-n" class="n"></div></div>
+  <div id="h-sep" class="sep">›</div>
+  <div class="part"><button id="h-clu" class="clu"></button><div id="h-clu-n" class="n"></div></div>
+</div>
+
+<nav id="ladder-box" aria-label="Zoom levels">
+  <div id="ladder-track"><div id="ladder-mark"></div></div>
+  <div id="ladder"></div>
+  <div id="ladder-next"></div>
+</nav>
+
+<div id="bar">
+  <div class="head"><h1 id="title">Image atlas</h1><button id="toggle-controls" class="small">Options</button></div>
+  <div id="controls">
+    <div class="group" id="g-version" hidden><div class="label">Map</div><div class="seg" id="version"></div></div>
+    <div class="group" id="g-show" hidden>
+      <div class="label">Show</div>
+      <div class="seg" id="show"><button data-mode="0">Everything</button><button data-mode="1">Light the additions</button><button data-mode="2">Only new regions</button></div>
+      <div class="label sub">Collections added later</div>
+      <ul id="colls"></ul>
+    </div>
+    <div class="group"><div class="label">Sample pictures over regions before cells show</div>
+      <div class="seg" id="previews"><button data-pv="0">Off</button><button data-pv="1">On</button></div></div>
+    <div class="group"><div class="label">Outline of each family's area</div>
+      <div class="seg" id="famoutline"><button data-fo="0">Off</button><button data-fo="1">On</button></div></div>
+    <div class="group"><div class="label">Glow between cells</div>
+      <div class="seg" id="glow"><button data-glow="0">None</button><button data-glow="1">Pictures per cell</button><button data-glow="2">How tightly packed</button></div></div>
+    <div class="group row"><button id="copy">Copy link to this view</button><button id="home">Whole map</button></div>
+    <p class="note" id="names-note"></p>
+    <div class="group row"><button id="credits-btn">Sources and credits</button></div>
+    <div id="credits" hidden></div>
+  </div>
+</div>
+
+<div id="tag" hidden></div>
+<div id="hint">Scroll or pinch to zoom, drag to move. Click a region to go there, a cell to open it.</div>
+<div id="toast" role="status"></div>
+<div id="book" aria-hidden="true"></div>
+<div id="loading">Loading the map…</div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>

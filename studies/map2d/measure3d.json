@@ -1,0 +1,9 @@
+{
+ "n_rows": 19334153,
+ "rooms": 1933,
+ "rows_nearest_own_centre": 0.999,
+ "owned_share_512": 0.9694,
+ "owned_share_128": 0.7298,
+ "recorded_voxel_purity_512": 0.9697,
+ "seconds": 16.5
+}

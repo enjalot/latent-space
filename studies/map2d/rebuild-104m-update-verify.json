@@ -1,0 +1,132 @@
+{
+ "baked": {
+  "labels_view_0": {
+   "z": 1.047,
+   "shown_in_window": 2
+  },
+  "labels_view_1": {
+   "z": 2.41,
+   "shown_in_window": 4
+  },
+  "labels_view_2": {
+   "z": 3.015,
+   "shown_in_window": 0
+  },
+  "labels_view_3": {
+   "z": 3.015,
+   "shown_in_window": 0
+  },
+  "overlapping_label_pairs_over_400_zooms": {
+   "desktop": 0,
+   "phone": 0
+  },
+  "cluster_labels_over_water_or_other_land": {
+   "tested": 1593,
+   "bad": 0
+  },
+  "shown": {
+   "desktop": 1643,
+   "phone": 1643
+  },
+  "labels": 2054,
+  "labels_in_whole_map_view": {
+   "desktop": 0,
+   "phone": 0
+  },
+  "cluster_labels_ending_before_thumbnails": 0,
+  "label_stats": {
+   "z_thumb": 3.0149,
+   "clusters_without_label": 411,
+   "share_of_pictures_without_label": 0.0814,
+   "lines": {
+    "1": 16,
+    "2": 471,
+    "3": 1106
+   },
+   "alt_anchors_median": 1.0
+  },
+  "pair": {
+   "same_frame": true,
+   "deepest_level": 5,
+   "tiles_byte_identical": 67,
+   "tiles_differing": 24,
+   "max_channel_diff_on_land_away_from_new_cells": 24,
+   "p999_channel_diff": 12.0,
+   "land_pixels_appearing_or_vanishing_away_from_new_cells": 0,
+   "base_cluster_borders_identical": 1790,
+   "base_clusters": 1790,
+   "base_family_borders_identical": 28,
+   "base_families": 45
+  }
+ },
+ "territory": {
+  "adjacent_cell_pairs_of_different_clusters": 0,
+  "clusters_not_one_patch": 0,
+  "single_neighbour_cells": 164,
+  "single_neighbour_share": 0.0002
+ },
+ "files_over_256MiB": [],
+ "base_vs_update": {
+  "base_cells_changed_q": 0,
+  "base_cells_changed_r": 0,
+  "base_cells_changed_cluster": 0,
+  "base_cells_changed_rep_ref": 0,
+  "base_cells_changed_cr": 0,
+  "base_cells_changed_cg": 0,
+  "base_cells_changed_cb": 0,
+  "base_cells_changed_packing": 0,
+  "base_members_not_first_in_order": 0,
+  "base_cells_joined": 33314,
+  "base_cells_byte_identical": 1015141,
+  "new_cells_touching_or_on_base_cells": 0,
+  "new_cells": 28399
+ },
+ "info": {
+  "monet": {
+   "checked": 20,
+   "match": 20,
+   "mismatches": []
+  },
+  "bl": {
+   "checked": 20,
+   "match": 20,
+   "mismatches": []
+  },
+  "rxrx1": {
+   "checked": 20,
+   "match": 20,
+   "mismatches": []
+  },
+  "nct_crc": {
+   "checked": 20,
+   "match": 20,
+   "mismatches": []
+  },
+  "rxrx3": {
+   "checked": 20,
+   "match": 20,
+   "mismatches": []
+  },
+  "prelinger": {
+   "checked": 20,
+   "match": 20,
+   "mismatches": []
+  },
+  "gz2": {
+   "checked": 20,
+   "match": 20,
+   "mismatches": []
+  },
+  "nih_cxr": {
+   "checked": 20,
+   "match": 20,
+   "mismatches": []
+  },
+  "quickdraw": {
+   "checked": 20,
+   "match": 20,
+   "mismatches": []
+  }
+ },
+ "seconds": 39.8
+}

@@ -1,0 +1,75 @@
+// Smoke test: load a synthetic baked bundle headless and check the page reaches each zoom rung, opens a book and
+// shows a picture's information.
+//   HEXMAP_DATA=<folder holding test-synth/> PLAYWRIGHT_DIR=<folder with node_modules/playwright-core> npm test
+// Make the bundles with tools/make_test_map.py <folder> <latent-basemap checkout> (the pipeline's own CLI). A static server with range requests is started on
+// 127.0.0.1 (random port) for the page and the data; config.js is replaced by one pointing at it.
+import { createServer } from 'node:http';
+import { createReadStream, existsSync, readdirSync, statSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { extname, join, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const PAGE = fileURLToPath(new URL('..', import.meta.url)), DATA = process.env.HEXMAP_DATA, BUNDLE = process.env.HEXMAP_BUNDLE || 'test-plus2', OTHER = process.env.HEXMAP_OTHER || 'test-base';
+if (!DATA || !existsSync(join(DATA, BUNDLE, 'manifest.json'))) { console.error(`no bundle at ${DATA}/${BUNDLE}: run tools/make_test_map.py first`); process.exit(2); }
+const require = createRequire((process.env.PLAYWRIGHT_DIR || process.cwd()).replace(/\/?$/, '/'));
+const { chromium } = require('playwright-core');
+
+const TYPES = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp' };
+const CONFIG = `export default { dataRoot: '/data/', defaultBundle: '${BUNDLE}', toggle: [{ bundle: '${OTHER}' }, { bundle: '${BUNDLE}' }], rewrite: [] };`;
+const server = createServer((req, res) => {
+  const url = decodeURIComponent(req.url.split('?')[0]);
+  if (url === '/page/config.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(CONFIG); }
+  const [root, rest] = url.startsWith('/data/') ? [DATA, url.slice(6)] : url.startsWith('/page/') ? [PAGE, url.slice(6) || 'index.html'] : [null];
+  const file = root && normalize(join(root, rest));
+  if (!file || !file.startsWith(normalize(root)) || !existsSync(file) || statSync(file).isDirectory()) { res.writeHead(404); return res.end(); }
+  const size = statSync(file).size, type = TYPES[extname(file)] || 'application/octet-stream', m = /bytes=(\d+)-(\d*)/.exec(req.headers.range || '');
+  if (m) { const a = +m[1], b = m[2] ? Math.min(+m[2], size - 1) : size - 1;
+    res.writeHead(206, { 'content-type': type, 'content-range': `bytes ${a}-${b}/${size}`, 'content-length': b - a + 1, 'accept-ranges': 'bytes' });
+    return req.method === 'HEAD' ? res.end() : createReadStream(file, { start: a, end: b }).pipe(res); }
+  res.writeHead(200, { 'content-type': type, 'content-length': size, 'accept-ranges': 'bytes' });
+  req.method === 'HEAD' ? res.end() : createReadStream(file).pipe(res);
+});
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${server.address().port}/page/`;
+
+const cache = process.env.PLAYWRIGHT_BROWSERS_PATH || `${process.env.HOME}/.cache/ms-playwright`;
+const shell = readdirSync(cache).filter(d => d.startsWith('chromium_headless_shell')).sort().pop();
+const browser = await chromium.launch({ executablePath: `${cache}/${shell}/chrome-headless-shell-linux64/chrome-headless-shell`,
+  args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+const errors = []; page.on('pageerror', e => errors.push(String(e)));
+let failed = 0; const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failed++; };
+const idle = () => page.waitForFunction('window.hexmap && hexmap.idle()', null, { timeout: 60000 });
+try {
+  await page.goto(base + 'index.html', { waitUntil: 'load' });
+  await page.waitForFunction('window.hexmap && hexmap.state.ready', null, { timeout: 60000 }); await idle();
+  check(await page.evaluate(() => hexmap.bundle) === BUNDLE, `opens ${BUNDLE}`);
+  const rungs = await page.evaluate(() => [...document.querySelectorAll('#ladder .rung')].map(b => b.textContent.trim()));
+  check(rungs.length >= 4, `zoom ladder has ${rungs.length} rungs: ${rungs.join(', ')}`);
+  for (let i = 0; i < rungs.length; i++) {
+    await page.evaluate(i => document.querySelectorAll('#ladder .rung')[i].click(), i);
+    await page.waitForTimeout(900); await idle();
+    const here = await page.evaluate(() => [...document.querySelectorAll('#ladder .rung')].findIndex(b => b.classList.contains('here')));
+    check(here === i || (i === rungs.length - 1 && here >= i - 1), `rung ${i} (${rungs[i]}) reached (ladder shows ${here})`);
+  }
+  await page.evaluate(() => hexmap.setHexW(40)); await idle();
+  const cell = await page.evaluate(() => { for (const b of hexmap.G.ready()) return b.orig[0]; return -1; });
+  check(cell >= 0, 'cells loaded at cell zoom');
+  await page.evaluate(c => hexmap.openBook(c), cell);
+  await page.waitForFunction(() => document.querySelectorAll('#book .card').length > 0, null, { timeout: 30000 }).catch(() => {});
+  check(await page.evaluate(() => document.querySelectorAll('#book .card').length) > 0, 'book opens with pictures');
+  await page.evaluate(() => document.querySelector('#book .card').click());
+  await page.waitForFunction(() => hexmap.infoShown?.shown?.length > 0, null, { timeout: 30000 }).catch(() => {});
+  const info = await page.evaluate(() => hexmap.infoShown);
+  check(!!info?.shown?.length, `picture information shown (${info?.shown?.join(', ') || 'none'})`);
+  await page.evaluate(() => { document.querySelector('#book .viewer .v-x')?.click(); document.querySelector('#book .b-x')?.click(); });
+  const before = await page.evaluate(() => ({ ...hexmap.cam }));
+  await page.evaluate(() => document.querySelectorAll('#version button')[0].click());
+  await page.waitForFunction(o => hexmap.bundle === o, OTHER, { timeout: 30000 }).catch(() => {}); await page.waitForTimeout(500);
+  const after = await page.evaluate(() => ({ b: hexmap.bundle, ...hexmap.cam }));
+  check(after.b === OTHER && Math.abs(after.cx - before.cx) < 1e-6 && Math.abs(after.k - before.k) < 1e-9, `toggle opens ${OTHER} at the same view`);
+  check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
+} catch (e) { check(false, 'unexpected: ' + e.message); }
+await browser.close(); server.close();
+console.log(failed ? `${failed} check(s) failed` : 'all checks passed');
+process.exit(failed ? 1 : 0);
