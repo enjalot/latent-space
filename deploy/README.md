@@ -4,6 +4,14 @@ Live (2026-11-29): https://enjalot.github.io/latent-space/ (3D map, British Libr
 https://enjalot.github.io/latent-space/hexmap/ (hexagon map, MONET 103.6M plus 8 collections). The site is public;
 the repository is private.
 
+> **Moved by the restructure (2026-11-29), for this folder:** the explanation pages (`story*`, `shapes`, `breach`,
+> `gallery.css`, `story.css`, `membrane.js`, `surgery-view/`) left `visualizer/world3d/` for `experiments/explainers/`
+> (never part of the site; `PAGES=story.html` no longer works), the viewer's harnesses went to `visualizer/world3d/tools/`
+> (`build-pages.sh` excludes `tools`), `visualizer/text` is `experiments/text3d`, and every headless check finds
+> Playwright through `tools/playwright.cjs` (`PLAYWRIGHT=<folder with node_modules/playwright-core>`; on gsv
+> `python3 pipeline/settings3d.py get playwright`). `check-site.mjs` now judges what is drawn by reading the WebGL frame
+> back; screenshots are best effort (`notes`), because software GL needs minutes per screenshot on the 104M world.
+
 The 3D page is a static page (no build step) that reads a lot of data by HTTP range. Publicly, the page goes on
 GitHub Pages and the data on Cloudflare R2 (bucket `latent-craft`, `https://assets.latent.download/`, shared with
 latent-craft, whose `docs/r2-operations.md` covers the bucket, tokens and cache rules).

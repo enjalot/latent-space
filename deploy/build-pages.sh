@@ -14,11 +14,11 @@ DATA=${DATA:-$ASSETS/hunt/$RELEASE/}
 # MONET thumbnails: the 128 px store latent-craft already keeps on R2 (owner's choice, 2026-11-27); the worlds' refs128/ point into it
 MONET_THUMBS=${MONET_THUMBS:-$ASSETS/monet/thumbs/full-128-20260908a/shards/}
 OUT=${OUT:-/data2/hunt-lab/pages-dist}
-PAGES=${PAGES:-index.html}                     # space-separated; story.html shapes.html breach.html are optional extras
+PAGES=${PAGES:-index.html}                     # space-separated; the explanation pages are in experiments/explainers, not in the site
 
 rm -rf "$OUT"; mkdir -p "$OUT"
 rsync -aL --exclude '*.mjs' --exclude '*.cjs' --exclude '*.py' --exclude '*.sh' --exclude '*.md' --exclude '*.html' \
-  --exclude __pycache__ --exclude node_modules --exclude measurements.json --exclude surgery-view visualizer/world3d/ "$OUT/"
+  --exclude __pycache__ --exclude node_modules --exclude measurements.json --exclude tools visualizer/world3d/ "$OUT/"
 for p in $PAGES; do cp "visualizer/world3d/$p" "$OUT/"; done
 cat > "$OUT/config.js" <<JS
 /** Public build ($(git rev-parse --short HEAD), release $RELEASE): data on R2, no search service. Written by deploy/build-pages.sh. */
