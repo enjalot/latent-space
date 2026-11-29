@@ -153,7 +153,10 @@ fields = [{key = "t", label = "book title", link = false}, {key = "au", label = 
           {key = "pub", label = "publisher", link = false}, {key = "pl", label = "place of publication", link = false}, {key = "vol", label = "volume", link = false},
           {key = "p", label = "page", link = false}, {key = "book", label = "British Library record number", link = false}, {key = "f", label = "Flickr page", link = true}]
 vectors = {kind = "npy", files = ["/data2/hunt-lab/hexmap/inputs/monet104/vectors/bl.f16.npy"]}
-thumbs = {kind = "hexstore", dir = "/data2/hunt-lab/hexmap/stores/monet104-base/bl"}
+# the British Library release's 256 px WebP thumbnails, bytes copied (no resize, no re-encode) into one store shared
+# with the bl1m map (which reads it through a row index: its rows are in another subset order). 10,000 rows a shard,
+# the same layout as the earlier 128 px store, so this map's refs did not change.
+thumbs = {kind = "subset-shards", root = "/data/latent-craft/releases/bl-20260907a/thumbs/bl", subsets = ["covers", "embellishments", "medium", "plates"], encode = "copy", px = 256, store_dir = "/data2/hunt-lab/hexmap/stores/shared/bl-256", shard_rows = 10000, shard_mib = 200}
 meta = {kind = "records", rec = "/data2/hunt-lab/hexmap/inputs/monet104/records/bl.rec", off = "/data2/hunt-lab/hexmap/inputs/monet104/records/bl.off"}
 
 [[collections]]

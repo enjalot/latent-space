@@ -157,43 +157,43 @@ def _square(b):
 
 def _block_job(job):
     from PIL import Image
-    (bq, br), items, out, stores = job
+    (bq, br), items, out, stores = job[:4]; sizes = job[4] if len(job) > 4 else ATLAS_PX
     global _RD
     if _RD is None:
         _RD = Reader(stores)
-    sheets = {px: Image.new('RGBA', (BLOCK * px, BLOCK * px), (0, 0, 0, 0)) for px in ATLAS_PX}; cols = []
+    sheets = {px: Image.new('RGBA', (BLOCK * px, BLOCK * px), (0, 0, 0, 0)) for px in sizes}; cols = []
     for ci, q, r, ref in items:
         b = _RD.read(int(ref)); rgb = (60, 60, 60)
         if b:
             im = _square(b)
-            for px in ATLAS_PX:
+            for px in sizes:
                 sheets[px].paste(im.resize((px, px), Image.Resampling.LANCZOS), ((q - BLOCK * bq) * px, (r - BLOCK * br) * px))
             rgb = tuple(int(v) for v in np.asarray(im.resize((8, 8), Image.Resampling.BOX), np.float64).reshape(-1, 3).mean(0))
         cols.append((ci, rgb))
-    for px in ATLAS_PX:
+    for px in sizes:
         p = out / 'atlas' / str(px); p.mkdir(parents=True, exist_ok=True); sheets[px].save(p / f'{bq}_{br}.webp', 'WEBP', quality=74, method=4)
     return cols
 
 
 def _page_job(job):
     from PIL import Image
-    page, items, out, stores, sub = job
+    page, items, out, stores, sub = job[:5]; sizes = job[5] if len(job) > 5 else ATLAS_PX
     global _RD
     if _RD is None:
         _RD = Reader(stores)
-    sheets = {px: Image.new('RGBA', (BLOCK * px, BLOCK * px), (0, 0, 0, 0)) for px in ATLAS_PX}
+    sheets = {px: Image.new('RGBA', (BLOCK * px, BLOCK * px), (0, 0, 0, 0)) for px in sizes}
     for slot, ref in items:
         b = _RD.read(int(ref))
         if b:
             im = _square(b)
-            for px in ATLAS_PX:
+            for px in sizes:
                 sheets[px].paste(im.resize((px, px), Image.Resampling.LANCZOS), ((slot % BLOCK) * px, (slot // BLOCK) * px))
-    for px in ATLAS_PX:
+    for px in sizes:
         p = out / 'atlas' / str(px) / sub; p.mkdir(parents=True, exist_ok=True); sheets[px].save(p / f'p{page}.webp', 'WEBP', quality=74, method=4)
     return page
 
 
-def write_lods(out, rec, stores, workers, levels=LOD_LEVELS):
+def write_lods(out, rec, stores, workers, levels=LOD_LEVELS, sizes=ATLAS_PX):
     """Continent levels: groups of cells by coarse hexagon within one cluster (hexlib.coarse, ties half up);
     representative = the member cell nearest the group's centre (ties: fuller cell); sheets by record index."""
     info = []; xy = H.hex_center(rec['q'], rec['r']); cnt = rec['count'].astype(np.int64)
@@ -210,10 +210,10 @@ def write_lods(out, rec, stores, workers, levels=LOD_LEVELS):
         cc = np.zeros((len(st), 16)); np.add.at(cc, (grp, rec['coll'][m].astype(np.int64)), cnt[m]); g['coll'] = cc.argmax(1)
         g['packing'] = np.round(np.bincount(grp, weights=rec['packing'][m]) / (en - st)).astype(np.uint8)
         g.tofile(out / f'lod{L}.bin')
-        for px in ATLAS_PX:
+        for px in sizes:
             shutil.rmtree(out / 'atlas' / str(px) / f'L{L}', ignore_errors=True)
         n_pages = (len(g) + 255) // 256
-        jobs = [(p, [(i - p * 256, int(g['rep_ref'][i])) for i in range(p * 256, min(len(g), (p + 1) * 256))], out, stores, f'L{L}') for p in range(n_pages)]
+        jobs = [(p, [(i - p * 256, int(g['rep_ref'][i])) for i in range(p * 256, min(len(g), (p + 1) * 256))], out, stores, f'L{L}', sizes) for p in range(n_pages)]
         with get_context('fork').Pool(workers) as pool:
             for _ in pool.imap_unordered(_page_job, jobs, chunksize=4):
                 pass
@@ -224,9 +224,58 @@ def write_lods(out, rec, stores, workers, levels=LOD_LEVELS):
     return info
 
 
+def rebuild_atlas(bdir: Path, sizes, local: dict, store_keys=None, workers=8):
+    """Re-renders the cell sheets (atlas/{px}/{bq}_{br}.webp) and continent pages (atlas/{px}/L{L}/p{page}.webp) of a
+    built bundle from its stores, at `sizes`: every sheet holding a representative from one of `store_keys` (all when
+    None), every sheet at a size the bundle did not have. local: store key -> (blob path template, offsets template)
+    for stores whose manifest URL is not a file under the bundle. Mean cell colours are kept. Updates atlas.sizes."""
+    from .thumbs import STORE_SHIFT
+    bdir = Path(bdir); man = json.loads((bdir / 'manifest.json').read_text()); old = set(man['atlas']['sizes']); sizes = tuple(int(x) for x in sizes)
+    stores = []
+    for st in man['thumb_stores']['stores']:
+        if st['key'] in local:
+            lb, lo = local[st['key']]
+        else:
+            lb, lo = str(bdir / st['blob']), str(bdir / st['offsets'])
+        stores.append(dict(st, local_blob=lb, local_offsets=lo))
+    ids = None if store_keys is None else {s['id'] for s in stores if s['key'] in set(store_keys)}
+    def wanted(refs):
+        return np.ones(len(refs), bool) if ids is None else np.isin(np.asarray(refs, np.int64) >> STORE_SHIFT, list(ids))
+    rec = np.fromfile(bdir / 'cells.bin', REC); cq = rec['q'].astype(np.int64); cr = rec['r'].astype(np.int64)
+    bq = np.floor_divide(cq, BLOCK); br = np.floor_divide(cr, BLOCK); bk = (bq + 32768) * 65536 + (br + 32768)
+    o = np.argsort(bk, kind='stable'); st_ = np.flatnonzero(np.r_[True, bk[o][1:] != bk[o][:-1]]); en = np.r_[st_[1:], len(rec)]
+    w = wanted(rec['rep_ref']); new_sizes = [px for px in sizes if px not in old]
+    jobs = []
+    for a, b in zip(st_, en):
+        cells = o[a:b]; sz = sizes if w[cells].any() else tuple(new_sizes)
+        if sz:
+            jobs.append(((int(bq[cells[0]]), int(br[cells[0]])), [(int(i), int(cq[i]), int(cr[i]), int(rec['rep_ref'][i])) for i in cells], bdir, stores, sz))
+    t = time.monotonic(); n_pages = 0
+    with get_context('fork').Pool(workers) as pool:
+        for k, _ in enumerate(pool.imap_unordered(_block_job, jobs, chunksize=4)):
+            if k % 500 == 0:
+                log(f'atlas {k}/{len(jobs)} sheets, {time.monotonic() - t:.0f}s')
+        for L in LOD_LEVELS:
+            f = bdir / f'lod{L}.bin'
+            if not f.exists():
+                continue
+            g = np.fromfile(f, REC); wg = wanted(g['rep_ref']); pj = []
+            for p in range((len(g) + 255) // 256):
+                sl = slice(p * 256, min(len(g), (p + 1) * 256)); sz = sizes if wg[sl].any() else tuple(new_sizes)
+                if sz:
+                    pj.append((p, [(i - p * 256, int(g['rep_ref'][i])) for i in range(sl.start, sl.stop)], bdir, stores, f'L{L}', sz))
+            for _ in pool.imap_unordered(_page_job, pj, chunksize=4):
+                pass
+            n_pages += len(pj)
+    man['atlas']['sizes'] = sorted(old | set(sizes)); (bdir / 'manifest.json').write_text(json.dumps(man, indent=1))
+    (bdir / 'manifest.json.gz').write_bytes(gzip.compress((bdir / 'manifest.json').read_bytes(), 9))
+    log(f'atlas rebuilt: {len(jobs)} sheets, {n_pages} continent pages, sizes {man["atlas"]["sizes"]}, {time.monotonic() - t:.0f}s')
+    return dict(sheets=len(jobs), pages=n_pages, sizes=man['atlas']['sizes'])
+
+
 # ------------------------------------------------------------------ the bundle
 def write_bundle(out: Path, name, cq, cr, ccl, order, starts, pos, ref, coll, has, collections, clusters, families, stores, scores, built, readme,
-                 n_coll=16, workers=8, base_rows=None, rep_from=None, title=None, members_shard_bytes=128 * 2 ** 20, extra=None):
+                 n_coll=16, workers=8, base_rows=None, rep_from=None, title=None, members_shard_bytes=128 * 2 ** 20, extra=None, atlas_px=ATLAS_PX):
     """cells (cq, cr, ccl) sorted by cluster then (r, q); members order/starts (member_order); ref/coll/has per row.
     base_rows: rows < base_rows are base pictures (representative and packing come from them when a cell has any).
     rep_from: (n_cells_prefix, rep_ref, rgb, packing) copied for the first cells (update bundles keep base cells)."""
@@ -255,7 +304,7 @@ def write_bundle(out: Path, name, cq, cr, ccl, order, starts, pos, ref, coll, ha
         k0, rr0, rgb0, pk0 = rep_from; rep_ref[:k0] = rr0; packing[:k0] = pk0
     bq = np.floor_divide(cq, BLOCK); br = np.floor_divide(cr, BLOCK); bk = (bq + 32768) * 65536 + (br + 32768)
     o = np.argsort(bk, kind='stable'); st = np.flatnonzero(np.r_[True, bk[o][1:] != bk[o][:-1]]); en = np.r_[st[1:], nc]
-    jobs = [((int(bq[o[a]]), int(br[o[a]])), [(int(i), int(cq[i]), int(cr[i]), int(rep_ref[i])) for i in o[a:b]], out, stores) for a, b in zip(st, en)]
+    jobs = [((int(bq[o[a]]), int(br[o[a]])), [(int(i), int(cq[i]), int(cr[i]), int(rep_ref[i])) for i in o[a:b]], out, stores, tuple(atlas_px)) for a, b in zip(st, en)]
     rgb = np.zeros((nc, 3), np.uint8); t = time.monotonic()
     shutil.rmtree(out / 'atlas', ignore_errors=True)
     with get_context('fork').Pool(workers) as pool:
@@ -287,13 +336,13 @@ def write_bundle(out: Path, name, cq, cr, ccl, order, starts, pos, ref, coll, ha
                thumb_stores={'ref': 'store = ref >>> 28, shard = (ref >>> 14) & 0x3FFF, row = ref & 0x3FFF; bytes = blob[off[row] .. off[row+1]), '
                                     'u64 offsets; URLs relative to the bundle folder unless absolute',
                              'stores': [{k: v for k, v in s.items() if not k.startswith('local_')} for s in stores]},
-               atlas=dict(block=BLOCK, sizes=list(ATLAS_PX), blocks=blocks), cells_per_picture_stats=dict(
+               atlas=dict(block=BLOCK, sizes=list(atlas_px), blocks=blocks), cells_per_picture_stats=dict(
                    min=int(counts.min()), p05=float(np.percentile(counts, 5)), median=float(np.median(counts)), p95=float(np.percentile(counts, 95)), max=int(counts.max())),
                scores=scores, built=dict(**built, utc=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())))
     if title:
         man['title'] = title
     man.update(extra or {})
-    man['lod'] = write_lods(out, rec, stores, workers)
+    man['lod'] = write_lods(out, rec, stores, workers, sizes=tuple(atlas_px))
     (out / 'manifest.json').write_text(json.dumps(man, indent=1, default=float))
     (out / 'clusters.json').write_text(json.dumps(clusters, separators=(',', ':')))
     (out / 'families.json').write_text(json.dumps(families, separators=(',', ':')))

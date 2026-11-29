@@ -267,7 +267,8 @@ def step_bundle(cfg, target):
                     cl_rec, fams, stores, scores=scores, built=dict(command=f'python -m hexmap bundle --target {target}', config=cfg.path.name, S=float(L['S']) if 'S' in L else None),
                     readme=cfg.sec('update' if target == 'update' else 'map').get('readme', ''), workers=cfg.threads,
                     base_rows=A['n_base'] if target == 'update' else None, rep_from=rep_from, title=title,
-                    members_shard_bytes=int(float(cfg.sec('layout')['members_shard_mib']) * 2 ** 20), extra=dict(names_note=names_note, **({'credits_contact': cfg.map['credits_contact']} if cfg.map.get('credits_contact') else {})))
+                    members_shard_bytes=int(float(cfg.sec('layout')['members_shard_mib']) * 2 ** 20), extra=dict(names_note=names_note, **({'credits_contact': cfg.map['credits_contact']} if cfg.map.get('credits_contact') else {})),
+                    atlas_px=tuple(int(x) for x in (cfg.raw.get('atlas') or {}).get('sizes', WR.ATLAS_PX)))
 
 
 def names_note_of(nm):

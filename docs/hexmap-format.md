@@ -80,7 +80,8 @@ count-weighted dominant; packing mean. Sheet: record `i` is slot `i % 256` of pa
 `s % 16`, row `s // 16` of `atlas/{px}/L{L}/p{page}.webp`.
 
 **Level-0 atlas:** cell `(q, r)` is in block `bq = floor(q / 16)`, `br = floor(r / 16)`, at column `q - 16 bq`, row
-`r - 16 br` of the 16 x 16 sheet `atlas/{px}/{bq}_{br}.webp`; `px` 32 and 96; empty slots transparent.
+`r - 16 br` of the 16 x 16 sheet `atlas/{px}/{bq}_{br}.webp`; `px` = each of `atlas.sizes` (32 and 96; `bl1m` also
+192, for large hexagons and high-density screens; continent pages come in the same sizes); empty slots transparent.
 
 ## `manifest.json`
 
@@ -98,8 +99,10 @@ count-weighted dominant; packing mean. Sheet: record `i` is slot `i % 256` of pa
 `ref` (32 bits) = `store << 28 | shard << 14 | row`: `store` = `thumb_stores.stores[].id` (0..15), `shard`, `row` <
 16,384. Every store is `kind: "sharded"`: `blob` and `offsets` are URL templates with `{shard:04d}`; the offsets file
 holds u64 byte offsets (rows + 1). A picture = two range requests: 16 bytes of the offsets file at `row * 8`, then the
-blob range `[off[row], off[row+1])` (empty = no thumbnail). WebP, longest side `px` (128). Stores live outside the
-bundles (`<data root>/stores/<map name>/<key>/`, or an existing store elsewhere) and are shared by every bundle of the map.
+blob range `[off[row], off[row+1])` (empty = no thumbnail). WebP or JPEG, longest side up to `px` (MONET 128, the
+British Library 256: the release's own files, not re-encoded). Stores live outside the bundles
+(`<data root>/stores/<map name>/<key>/`, a shared folder such as `stores/shared/bl-256/` used by both `bl1m` and
+`monet104-plus8`, or an existing store elsewhere) and are shared by every bundle that lists them.
 
 ## Baked files (`baked/`, `manifest.baked`, version `baked-4`)
 

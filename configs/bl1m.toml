@@ -16,6 +16,9 @@ center = true            # SigLIP 2 vectors are a narrow cone (cone score 0.777)
 top = "umap"
 rows_per_cell = 64
 
+[atlas]
+sizes = [32, 96, 192]    # cell sheets; 192 keeps large hexagons sharp on high-density screens
+
 [layout]
 cells_per_cluster = 110
 
@@ -55,6 +58,9 @@ fields = [{key = "t", label = "book title", link = false}, {key = "au", label = 
           {key = "pub", label = "publisher", link = false}, {key = "pl", label = "place of publication", link = false}, {key = "vol", label = "volume", link = false},
           {key = "p", label = "page", link = false}, {key = "book", label = "British Library record number", link = false}, {key = "f", label = "Flickr page", link = true}]
 vectors = {kind = "npy", files = ["/data/latent-basemap/substrates/bl-siglip2-1m/substrate.f16.npy"]}
-thumbs = {kind = "subset-shards", root = "/data/latent-craft/releases/bl-20260907a/thumbs/bl", subsets = ["covers", "medium", "embellishments", "plates"], encode = "webp"}
+# the British Library release's 256 px WebP thumbnails, copied without re-encoding into the store shared with the
+# monet104 map (written by that map's config, rows in its subset order); `rows` maps this map's rows (covers, medium,
+# embellishments, plates) to that store's rows (covers, embellishments, medium, plates).
+thumbs = {kind = "hexstore", dir = "/data2/hunt-lab/hexmap/stores/shared/bl-256", rows = "/data2/hunt-lab/hexmap/inputs/bl1m/bl-store-rows.npy", px = 256}
 # records in substrate order from the BL release metadata (configs/prep/bl_records.py)
 meta = {kind = "records", rec = "/data2/hunt-lab/hexmap/inputs/bl1m/records/bl.rec", off = "/data2/hunt-lab/hexmap/inputs/bl1m/records/bl.off"}
