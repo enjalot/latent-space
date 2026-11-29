@@ -5,7 +5,7 @@
 Sign-length fix: any name over 3 words or 24 characters is sent back (15 per call, hosted model, each with its current
 length spelled out) to be shortened, up to three rounds; a reply that still breaks the limit is dropped and the name kept
 (and counted in the README).
-Writes /data2/hunt-lab/text/naming/<dataset>/final/{names.fine.json, names.sub.json, names.top.json, README.md, summary.json}
+Writes <naming>/<dataset>/final/{names.fine.json, names.sub.json, names.top.json, README.md, summary.json}
 """
 import argparse, json, time
 
@@ -90,20 +90,20 @@ def main():
         groups = [dict(id=n['id'], parent=n['parent'], count=n['size'], name=N[n['id']]['name'], long=N[n['id']]['long'], description=N[n['id']]['long'], keywords=N[n['id']]['keywords'] or n['terms'][:5],
                        icon_hint=N[n['id']]['icon_hint'], terms=n['terms'][:8], neighbours=n['nb']) for n in nodes if n['id'] in N]
         stats[lv] = dict(nodes=len(nodes), named=len(groups), too_long_before=len(long_ids), shortened=fixed, too_long_left=left)
-        (out / f'names.{lv}.json').write_text(json.dumps(dict(dataset=a.dataset, level=lv, labels=f'/data2/hunt-lab/text/worlds/{a.dataset}/hierarchy ({lv} ids)', arm=a.arm, models=models,
+        (out / f'names.{lv}.json').write_text(json.dumps(dict(dataset=a.dataset, level=lv, labels=f'{data.S.worlds}/{a.dataset}/hierarchy ({lv} ids)', arm=a.arm, models=models,
                                                              made=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), groups=groups), ensure_ascii=False, indent=0))
         print(lv, stats[lv], flush=True)
     note = a.note or f"arm {a.arm} over every node of the {a.dataset} hierarchy"
     (out / 'summary.json').write_text(json.dumps(dict(dataset=a.dataset, arm=a.arm, run=a.run, levels=stats, note=note + '; ' + ', '.join(f"{lv}: {s['named']:,} of {s['nodes']:,} named" for lv, s in stats.items())), indent=1))
     (out / 'README.md').write_text(f"""# Final names: {a.dataset}
 
-Made {time.strftime('%Y-%m-%d')} by `gsv:~/code/latent-hunt-lab-text/pipeline/textnaming/` (`prep.py` -> `arms.py --arm {a.arm}` -> `finish.py`), run `{a.run}`.
+Made {time.strftime('%Y-%m-%d')} by `{data.S.repo_label}/pipeline/textnaming/` (`prep.py` -> `arms.py --arm {a.arm}` -> `finish.py`), run `{a.run}`.
 {note}. Models: {', '.join(models)}. Method and scores: `studies/text/naming/README.md` in the repo.
 
 | file | nodes named | of | signs over the limit before the fix | shortened | still over |
 | --- | ---: | ---: | ---: | ---: | ---: |
 """ + ''.join(f"| `names.{lv}.json` | {s['named']:,} | {s['nodes']:,} | {s['too_long_before']:,} | {s['shortened']:,} | {s['too_long_left']:,} |\n" for lv, s in stats.items()) + """
-Ids are the worlds track's hierarchy ids (`/data2/hunt-lab/text/worlds/<dataset>/hierarchy/`, levels `fine` -> `sub` -> `top`).
+Ids are the worlds track's hierarchy ids (`""" + str(data.S.worlds) + """/<dataset>/hierarchy/`, levels `fine` -> `sub` -> `top`).
 
 Each file: `{ dataset, level, labels, arm, models, made, groups: [...] }`, the image pipeline's `names.json` shape. One group:
 

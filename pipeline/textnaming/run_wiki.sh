@@ -1,9 +1,9 @@
 #!/bin/bash
 # The Wikipedia comparison subtree, start to scores. Waits for the worlds track's READY file.
 # Arms: B0T, B1, B2, B3, B2q7, B3mix and the stability reruns (B2t, B2b8, B4 were OpenAlex-only: they did not move the score there).
-V=/data2/hunt-lab/cluster/venv/bin/python; D=wikipedia; R=/data2/hunt-lab/text/naming/$D/runs/sub12
-cd "$(dirname "$0")"
-until [ -f /data2/hunt-lab/text/worlds/$D/hierarchy/READY ]; do sleep 20; done
+cd "$(dirname "$0")"; eval "$(python3 ../textsettings.py env)"   # TEXT_PYTHON, TEXT_NAMING, TEXT_WORLDS: environment, else configs/text.toml
+V=$TEXT_PYTHON; D=wikipedia; R=$TEXT_NAMING/$D/runs/sub12
+until [ -f $TEXT_WORLDS/$D/hierarchy/READY ]; do sleep 20; done
 $V prep.py --dataset $D --run sub12 || exit 1
 $V ceiling.py --dataset $D --run sub12
 $V arms.py --dataset $D --run sub12 --arm B0T

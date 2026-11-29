@@ -14,7 +14,8 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'textworld'))
 import hier  # noqa: E402
 
-NAMING = Path('/data2/hunt-lab/text/naming')
+S = hier.S                                   # the text settings (pipeline/textsettings.py, configs/text.toml)
+NAMING = S.naming
 LEVELS = ('fine', 'sub', 'top')
 PARENT = {'fine': 'sub', 'sub': 'top'}
 CHILD = {'sub': 'fine', 'top': 'sub'}
@@ -57,9 +58,9 @@ class OpenAlex(Base):
         super().__init__('openalex')
         import pyarrow as pa
         self.t = pa.ipc.open_file(pa.memory_map(str(NAMING / 'openalex' / 'titles.arrow'))).read_all()['title']
-        R = Path('/data2/latent-basemap-research'); self.store_rows = np.load(R / 'ruler-20261109/i/q19/rows.i64.npy')
-        self.store = np.load('/data/openalex-denseon/20261012T073823Z/candidate-pool/embeddings.f16.npy', mmap_mode='r'); self.store._mmap.madvise(mmap.MADV_RANDOM)
-        self.lab = np.load(R / 'openalex-search-20261122/s3/labels.npz'); self.labnames = json.loads((R / 'openalex-search-20261122/s3/label-names.json').read_text())
+        self.store_rows = np.load(S.ruler / 'i/q19/rows.i64.npy')
+        self.store = np.load(S.openalex_pool / 'embeddings.f16.npy', mmap_mode='r'); self.store._mmap.madvise(mmap.MADV_RANDOM)
+        self.lab = np.load(S.openalex_search / 's3/labels.npz'); self.labnames = json.loads((S.openalex_search / 's3/label-names.json').read_text())
         self._lab = {}
 
     def items(self, rows):

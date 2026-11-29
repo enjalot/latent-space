@@ -18,7 +18,7 @@ Arms (see studies/text/naming/README.md for the reasoning):
         its 4 nearest neighbours' signs; a node whose titles are mostly filed under a neighbour is renamed, seeing the confusion
   B2s2  B2's fine step on the second sample seed (stability test; 200 nodes)
 
-Results: /data2/hunt-lab/text/naming/<dataset>/runs/<run>/<arm>/<level>.json  ({id: record}); each call's reply is also
+Results: <naming>/<dataset>/runs/<run>/<arm>/<level>.json  ({id: record}); each call's reply is also
 appended to <level>.jsonl so a stopped run resumes.
 """
 import argparse, json, time

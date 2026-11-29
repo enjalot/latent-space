@@ -6,7 +6,7 @@ the same level (shuffled); the judge picks one. Accuracy against the 20% chance 
 The judge is MODELS['judge'] (a different vendor from the namer, temperature 0). It never sees which arm it is scoring.
 Answers are cached by (row, the five strings shown), so arms that share names at a level are not paid for twice.
 A node the arm failed to name counts as a wrong answer.
-Writes /data2/hunt-lab/text/naming/<dataset>/runs/<run>/<arm>/judge.<field>.json
+Writes <naming>/<dataset>/runs/<run>/<arm>/judge.<field>.json
 """
 import argparse, hashlib, json, threading
 

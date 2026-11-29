@@ -3,7 +3,7 @@
   prep.py --dataset openalex --run sub12            # the fixed comparison subtree (12 containers picked by rule)
   prep.py --dataset openalex --run full --tops all  # every node of the hierarchy
 
-Writes /data2/hunt-lab/text/naming/<dataset>/packs/<run>/
+Writes <naming>/<dataset>/packs/<run>/   (<naming>: `naming` in configs/text.toml)
   nodes.json   per level: id, size, parent, children, near / rand (row ids for the namer), near2 / rand2 (a second
                sample seed, for the stability test), terms (class TF-IDF key terms), labels (OpenAlex), nb (the 5
                nearest nodes of the same level inside the run, by centred mean vector)

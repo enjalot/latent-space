@@ -1,9 +1,11 @@
 // Screenshot check of the naming gallery in headless Chromium (software GL; the page has no WebGL).
-//   NODE_PATH=/data2/hunt-lab/cluster/shots/node_modules node shot.cjs [url] [outdir]
-const { chromium } = require('playwright-core');
-const url = process.argv[2] || 'http://127.0.0.1:8800/hunt-lab/text-lab/naming/', out = process.argv[3] || '/data2/hunt-lab/text/naming/shots';
+//   NODE_PATH=$(python3 ../../textsettings.py get shots_node_modules) node shot.cjs [url] [outdir]
+// Defaults: url TEXT_NAMING_PAGE_URL, outdir TEXT_NAMING/shots, browser TEXT_CHROMIUM; each from configs/text.toml when not set.
+const { chromium } = require('playwright-core'); const { execFileSync } = require('node:child_process'); const path = require('node:path');
+const setting = (k) => process.env['TEXT_' + k.toUpperCase()] || execFileSync('python3', [path.join(__dirname, '../../textsettings.py'), 'get', k], { encoding: 'utf8' }).trim();
+const url = process.argv[2] || setting('naming_page_url'), out = process.argv[3] || setting('naming') + '/shots';
 (async () => {
-  const b = await chromium.launch({ executablePath: process.env.HOME + '/.cache/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-linux64/chrome-headless-shell', args: ['--no-sandbox'] });
+  const b = await chromium.launch({ executablePath: setting('chromium'), args: ['--no-sandbox'] });
   const p = await b.newPage({ viewport: { width: 1500, height: 1900 } }); const errs = []; p.on('pageerror', (e) => errs.push(String(e))); p.on('console', (m) => m.type() === 'error' && errs.push(m.text()));
   await p.goto(url, { waitUntil: 'load' }); await p.waitForSelector('#scores table'); await p.screenshot({ path: out + '/page-1.png' });
   // document coordinates (the page scrolls when a row far down is clicked; the sticky bar is measured by size only)

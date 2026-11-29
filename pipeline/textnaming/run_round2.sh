@@ -1,8 +1,8 @@
 #!/bin/bash
 # Round 2 on a comparison subtree: fill nodes that failed, redo the arms built on them, run the repair and mixed arms, judge everything, score.
 #   run_round2.sh <dataset>
-V=/data2/hunt-lab/cluster/venv/bin/python; D=$1; R=/data2/hunt-lab/text/naming/$D/runs/sub12
-cd "$(dirname "$0")"
+cd "$(dirname "$0")"; eval "$(python3 ../textsettings.py env)"   # TEXT_PYTHON, TEXT_NAMING, TEXT_WORLDS: environment, else configs/text.toml
+V=$TEXT_PYTHON; D=$1; R=$TEXT_NAMING/$D/runs/sub12
 $V arms.py --dataset $D --run sub12 --arm B2 && $V arms.py --dataset $D --run sub12 --arm B1
 rm -rf $R/B3 $R/B2t/fine.json
 for a in B3 B2t B4 B3mix B4mix; do $V arms.py --dataset $D --run sub12 --arm $a --parallel 10; done

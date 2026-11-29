@@ -1,15 +1,19 @@
 """One-off: OpenAlex titles (and year) in map row order i (0..18,273,674), as one memory-mappable Arrow file.
 
-  /data2/hunt-lab/cluster/venv/bin/python titles_openalex.py
-  -> /data2/hunt-lab/text/naming/openalex/titles.arrow   columns: title (large_string), year (int16); row k is map row i = k
+  <python> titles_openalex.py
+  -> <naming>/openalex/titles.arrow   columns: title (large_string), year (int16); row k is map row i = k
 Map row i -> store row comes from the ruler's rows.i64.npy; the metadata parquets carry store_row.
+<python>, <naming> and the inputs (`openalex_pool`, `ruler`) are keys of configs/text.toml.
 """
-import glob
+import glob, sys
+from pathlib import Path
 import numpy as np, pyarrow as pa, pyarrow.parquet as pq
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
+S = textsettings.load()
 
-POOL = '/data/openalex-denseon/20261012T073823Z/candidate-pool/metadata'
-ROWS = '/data2/latent-basemap-research/ruler-20261109/i/q19/rows.i64.npy'
-OUT = '/data2/hunt-lab/text/naming/openalex/titles.arrow'
+POOL = str(S.openalex_pool / 'metadata')
+ROWS = str(S.ruler / 'i/q19/rows.i64.npy')
+OUT = str(S.naming / 'openalex/titles.arrow')
 
 R = np.load(ROWS); N = len(R); o = np.argsort(R); want = R[o]
 titles = np.empty(N, object); year = np.zeros(N, np.int16); got = 0

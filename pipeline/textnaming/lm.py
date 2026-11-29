@@ -4,10 +4,10 @@
   run_many(fn, items, parallel)    -> results in order, on a thread pool
 
 Models (MODELS below): 'haiku' is the hosted namer, 'judge' the hosted judge (a different vendor, temperature 0),
-'q7' / 'q32' are the local qwen2.5 models through ollama on 127.0.0.1:11434.
-The OpenRouter key comes from pipeline/naming/llm.py's reader (environment or ~/code/.env); it is never printed.
+'q7' / 'q32' are the local qwen2.5 models through the ollama service at `ollama_url` (configs/text.toml).
+The OpenRouter key comes from pipeline/naming/llm.py's reader (environment or its .env file); it is never printed.
 
-Every call appends one line to /data2/hunt-lab/text/naming/logs/ledger.jsonl (tag, model, tokens, dollars, seconds).
+Every call appends one line to <naming>/logs/ledger.jsonl (tag, model, tokens, dollars, seconds).
 cost.json beside it is the running summary, rewritten every 25 calls and at exit. Hosted calls stop (BudgetStop) once
 the ledger's dollars reach STOP_AT.
 """
@@ -17,8 +17,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'naming'))
 import llm as _llm  # noqa: E402  (provider code shared with the image naming pipeline)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
+S = textsettings.load()
 
-ROOT = Path('/data2/hunt-lab/text/naming')
+ROOT = S.naming
 LEDGER = ROOT / 'logs' / 'ledger.jsonl'; COST = ROOT / 'cost.json'
 STOP_AT = 10.0                                     # dollars; the task's hard cap is 12
 MODELS = {
@@ -103,7 +105,7 @@ def _ollama(model, prompt, max_tokens, temperature, want_json):
     body = dict(model=model, messages=[{'role': 'user', 'content': prompt}], stream=False, keep_alive='20m',
                 options=dict(temperature=0.3 if temperature is None else temperature, num_predict=max_tokens, num_ctx=CTX.get(model, 8192)))
     # no format='json': ollama's grammar-constrained decoding cost about 2 s per call here (0.4 s without); the prompt asks for JSON and parse() takes it
-    req = urllib.request.Request('http://127.0.0.1:11434/api/chat', json.dumps(body).encode(), {'Content-Type': 'application/json'})
+    req = urllib.request.Request(S.ollama_url.rstrip('/') + '/api/chat', json.dumps(body).encode(), {'Content-Type': 'application/json'})
     r = json.loads(urllib.request.urlopen(req, timeout=600).read())
     return r['message']['content'], r.get('prompt_eval_count', 0), r.get('eval_count', 0), 0.0
 

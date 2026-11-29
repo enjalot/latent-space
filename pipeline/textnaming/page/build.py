@@ -1,6 +1,6 @@
-"""Build the static naming gallery: ~/.agent/hunt-lab/text-lab/naming/ (index.html, naming.js, gallery.css, data-<dataset>.json).
+"""Build the static naming gallery: <site>/naming/ (`site` in configs/text.toml; index.html, naming.js, gallery.css, data-<dataset>.json).
 
-  /data2/hunt-lab/cluster/venv/bin/python page/build.py            (run from pipeline/textnaming)
+  <python> page/build.py            (run from pipeline/textnaming)
 
 data-<dataset>.json: the comparison subtree (run sub12): the tree, every arm's names per node, five sample titles per node,
 and scores.json. Nothing here is secret: titles and Wikipedia passages only.
@@ -11,7 +11,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent; sys.path.insert(0, str(HERE.parent))
 import arms, data  # noqa: E402
 
-OUT = Path.home() / '.agent/hunt-lab/text-lab/naming'
+OUT = data.S.site / 'naming'
 ORDER = ['B0L', 'B0T', 'B1', 'B2', 'B2t', 'B2b8', 'B3', 'B2q7', 'B2q32', 'B3mix', 'B4', 'B4mix', 'FINAL']
 LABEL = {'B0L': 'B0 label majority', 'B0T': 'B0 key terms', 'B1': 'B1 top-down direct', 'B2': 'B2 bottom-up', 'B2t': 'B2 + a few titles', 'B2b8': 'B2, 8 nodes per call', 'B3': 'B3 bottom-up + top-down',
          'B2q7': 'B2 local 7b', 'B2q32': 'B2 local 32b (fine only)', 'B3mix': 'B3 local fine, hosted above', 'B4': 'B4 = B3 + test and repair', 'B4mix': 'B4 on local fine names', 'FINAL': 'Final (full run)'}
