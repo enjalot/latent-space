@@ -1,0 +1,100 @@
+diff -ruN a/proto/hexmap/bundle.js b/proto/hexmap/bundle.js
+--- a/proto/hexmap/bundle.js	2026-11-29 03:36:47.979857595 +0000
++++ b/proto/hexmap/bundle.js	2026-11-29 03:36:47.988857740 +0000
+@@ -3,7 +3,8 @@
+  *  Loads at start: manifest, cells.bin (the whole far view), clusters, families. On demand: atlas sheets, a cell's
+  *  members (members.idx / members.bin by range request), single thumbnails (offsets + blob by range request). */
+ 
+-export const DATA_ROOT = '/hunt-lab/data/hexmap/';
++import { DATA_ROOT, resolveData } from './config.js';
++export { DATA_ROOT };
+ export const stats = { bytes: {}, requests: 0 };
+ const count = (kind, n) => { stats.bytes[kind] = (stats.bytes[kind] || 0) + n; stats.requests++; };
+ export const totalBytes = () => Object.values(stats.bytes).reduce((a, b) => a + b, 0);
+@@ -215,7 +216,7 @@
+       const ix = await getBuf(base + (I.cells || 'baked/info/cells.bin'), 'info', undefined, [cell * 16, cell * 16 + 16]); if (!ix) return null;
+       const d = new DataView(ix), file = d.getUint16(0, true), len = d.getUint32(4, true), at = u64(d, 1);
+       if (!len || !I.files?.[file]) return [];
+-      const gz = await getBuf(I.files[file], 'info', undefined, [at, at + len]); if (!gz) return null;
++      const gz = await getBuf(resolveData(I.files[file], base), 'info', undefined, [at, at + len]); if (!gz) return null;
+       const text = await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+       return text.split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } });
+     })().catch(e => { cellInfo.delete(cell); throw e; });
+@@ -242,7 +243,8 @@
+     return i;
+   };
+   // thumbnails (as round 1)
+-  const stores = new Map((manifest.thumb_stores?.stores || []).map(s => [s.id, s]));
++  // store URLs go through config.resolveData: LAN absolute paths rewritten, relative ones read from the bundle's folder
++  const stores = new Map((manifest.thumb_stores?.stores || []).map(s => [s.id, { ...s, blob: resolveData(s.blob, base), offsets: resolveData(s.offsets, base) }]));
+   const fill = (t, v) => t.replace(/\{(\w+)(?::0?(\d+)d)?\}/g, (_, k, w) => (w ? String(v[k]).padStart(+w, '0') : String(v[k])));
+   B.refPlace = ref => {
+     const s = stores.get(ref >>> 28); if (!s) return null;
+diff -ruN a/proto/hexmap/config.js b/proto/hexmap/config.js
+--- a/proto/hexmap/config.js	1970-01-01 00:00:00.000000000 +0000
++++ b/proto/hexmap/config.js	2026-11-29 03:36:47.988857740 +0000
+@@ -0,0 +1,30 @@
++/** Where hexmap bundles and thumbnail stores live (the 3D page's proto/cluster/config.js, for the 2D page).
++ *  LAN (gsv.local, 127.0.0.1, or ?local=1): the files served from gsv:/data2/hunt-lab/ at /hunt-lab/data/.
++ *  Anywhere else: the public R2 release. deploy/hexmap/build-pages.sh writes the public values into the build.
++ *  Bundles may name thumbnail stores by absolute LAN paths (/hunt-lab/data/...); STORE_PREFIXES rewrites them, and a
++ *  store URL with no leading '/' and no scheme is read relative to its bundle's folder. */
++const params = new URLSearchParams(location.search);
++const LAN = params.get('local') === '1' || ['gsv.local', '127.0.0.1', 'localhost'].includes(location.hostname);
++
++const R2_ASSETS = 'https://assets.latent.download';
++const R2_RELEASE = 'hexmap-20261129a';               // a new name per upload: objects are immutable
++
++export const DATA_ROOT = LAN ? '/hunt-lab/data/hexmap/' : `${R2_ASSETS}/hunt/${R2_RELEASE}/hexmap/`;
++/** [from, to] prefix pairs applied to every thumb_stores URL in a manifest, first match wins */
++export const STORE_PREFIXES = LAN ? [] : [
++  ['/hunt-lab/data/monet-thumbs128/', `${R2_ASSETS}/monet/thumbs/full-128-20260908a/shards/`],
++  ['/hunt-lab/data/hexmap/', `${R2_ASSETS}/hunt/${R2_RELEASE}/hexmap/`],
++];
++/** bundles tried in order when the URL names none */
++export const DEFAULTS = ['monet104-leaf-surgery', 'monet104-leaf-base', 'monet-leaf-surgery-r6', 'monet-place-surgery-r6', 'monet-place-base',
++  'monet-even-surgery-r6', 'monet-even-base', 'fixture', 'viewer-synth'];
++/** a URL from a manifest (thumbnail stores, baked.info.files): LAN paths rewritten by STORE_PREFIXES, a URL with no
++ *  leading '/' and no scheme read relative to the bundle folder `base` */
++export function resolveData(u, base) {
++  if (!/^(\/|[a-z][a-z0-9+.-]*:)/i.test(u)) return base + u;
++  for (const [a, b] of STORE_PREFIXES) if (u.startsWith(a)) return b + u.slice(a.length);
++  return u;
++}
++/** the server sends no Content-Encoding for .gz files on the LAN, so the page fetches <file>.gz and inflates it;
++ *  on R2 the same objects are uploaded, so this stays true. Set false only for a host that compresses itself. */
++export const TRY_GZ = true;
+diff -ruN a/proto/hexmap/entry.js b/proto/hexmap/entry.js
+--- a/proto/hexmap/entry.js	2026-11-29 03:36:47.979857595 +0000
++++ b/proto/hexmap/entry.js	2026-11-29 03:36:47.988857740 +0000
+@@ -3,8 +3,7 @@
+ // debug aid: requests not yet answered (window.pendingFetches)
+ { const f = window.fetch, open = new Map(); let n = 0; window.pendingFetches = () => [...open.values()];
+   window.fetch = (u, o) => { const id = ++n; open.set(id, String(u).slice(-70) + (o?.method ? ' ' + o.method : '')); return f(u, o).finally(() => open.delete(id)); }; }
+-const ROOT = '/hunt-lab/data/hexmap/';
+-const DEFAULTS = ['monet104-leaf-surgery', 'monet-leaf-surgery-r6', 'monet-place-surgery-r6', 'monet-place-base', 'monet-even-surgery-r6', 'monet-even-base', 'fixture', 'viewer-synth'];
++import { DATA_ROOT as ROOT, DEFAULTS } from './config.js';
+ const h = new URLSearchParams(location.hash.slice(1));
+ let name = h.get('bundle');
+ if (!name) for (const n of DEFAULTS) { const r = await fetch(`${ROOT}${n}/manifest.json`, { method: 'HEAD' }).catch(() => null); if (r?.ok) { name = n; break; } }
+diff -ruN a/proto/hexmap/main.js b/proto/hexmap/main.js
+--- a/proto/hexmap/main.js	2026-11-29 03:36:47.979857595 +0000
++++ b/proto/hexmap/main.js	2026-11-29 03:36:47.988857740 +0000
+@@ -22,7 +22,7 @@
+ };
+ const nameOf = (world, layout, version) => `${world}-${layout}-${version === 'base' ? 'base' : WORLDS[world].after}`;
+ const shortTitle = (t, fb) => { const m = /^MONET ([\d.]+M)\b.*?(\d+) collections/.exec(t || ''); return m ? `MONET ${m[1]} + ${m[2]} collections` : fb; };
+-const DEFAULTS = ['monet104-leaf-surgery', 'monet-leaf-surgery-r6', 'monet-place-surgery-r6', 'monet-place-base', 'monet-even-surgery-r6', 'monet-even-base', 'fixture', 'viewer-synth'];
++import { DEFAULTS } from './config.js';
+ const OPEN_MAX = 91;           // a cell opens into its own pictures on the map up to this many; bigger ones open as a book
+ 
+ const $ = id => document.getElementById(id);
+@@ -446,7 +446,7 @@
+     box.append(p);
+   }
+   const n = document.querySelector('#names-note');
+-  n.textContent = 'Region and family names were written by a language model from sample pictures of each area; areas from the non-commercial collections are named from their own labels.';
++  n.textContent = B.manifest.names_note || 'Region and family names were written by a language model from sample pictures of each area; areas from the non-commercial collections are named from their own labels.';
+ }
+ $('credits-btn').addEventListener('click', () => { const c = $('credits'); c.hidden = !c.hidden; $('credits-btn').textContent = c.hidden ? 'Sources and credits' : 'Hide sources'; });
+ function buildControls() {
