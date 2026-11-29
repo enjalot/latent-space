@@ -14,7 +14,7 @@ export default {
   ],
   defaultMap: 'monet104',
   /** the 3D site (its index.html), for the link to the same data in 3D; null hides the link */
-  world3dUrl: null,
+  world3dUrl: location.pathname.includes('/hunt-lab/') ? '../cluster-proto/' : null,   // where the 3D viewer is served beside this page
   /** [from, to] prefixes applied to every URL a manifest names (thumbnail stores, info files); first match wins */
   rewrite: [],
 };

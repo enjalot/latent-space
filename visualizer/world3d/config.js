@@ -20,3 +20,7 @@ export const SEARCH = useLocal ? `http://${location.hostname}:8812` : null;
 export const DEFAULT_WORLD = 'world-monet-104m-voronoi-flat';
 /** worlds that ship experiment controls (experiment.json); other worlds are not asked for the file */
 export const HAS_EXPERIMENT = name => name.startsWith('surgery-');
+/** the 2D hexagon map of the same data, linked at the bottom of the settings panel: where that page is served
+ *  (null: no link) and which of its maps shows each world */
+export const MAP2D_URL = (useLocal || location.pathname.includes('/cluster-proto/')) ? '../hexmap/' : null;
+export const MAP2D = { 'world-monet-104m-voronoi-flat': 'monet104', 'world-v3-voronoi': 'bl1m' };
