@@ -1,0 +1,52 @@
+# Machine settings of the text pipelines (pipeline/textworld, textnaming, icons, textpack), as on the workstation gsv.
+# Every machine path, host name and tool location those pipelines use lives in this file and nowhere in their code.
+#
+# Read by pipeline/textsettings.py. On another machine copy this file, change the values, and point at it with
+#   TEXT_CONFIG=/path/to/mine.toml           (or --text-config /path/to/mine.toml on any script's command line)
+# One value can be overridden without a file: environment TEXT_<KEY> (TEXT_DATA=/srv/text) or --text-set data=/srv/text.
+# Keys are one flat namespace (section names are for reading only). "${key}" is another key of this file, "${VAR}" an
+# environment variable, a leading "~" the home folder. Print what a config resolves to:
+#   python3 pipeline/textsettings.py show            (add --check to see which paths exist)
+
+[machine]
+host = "gsv"                                       # machine name written in front of paths in generated READMEs
+repo_label = "gsv:~/code/latent-hunt-lab-text"     # where the code lived when the data was made (README provenance lines)
+
+[paths]                                            # what the pipelines write
+data = "/data2/hunt-lab/text"                      # text-worlds data root
+worlds = "${data}/worlds"                          # hierarchies (<dataset>/hierarchy/) and world bundles (world-*/)
+naming = "${data}/naming"                          # naming packs, runs, finals, call ledger
+icons = "${data}/icons"                            # icon sources, catalogues, picks, atlases, call ledger and cache
+pack = "${data}/pack"                              # text tiles, pack-track sources and hierarchies
+proto = "${data}/proto"                            # sidecars of the text-world prototype (names, icons, iconpicks)
+render = "${data}/render"                          # render track (fonts and atlases read by textpack/pictures.py)
+site = "~/.agent/hunt-lab/text-lab"                # static study pages (naming/, icons/); served to the LAN on gsv
+
+[sources]                                          # read-only inputs made elsewhere
+research = "/data2/latent-basemap-research"
+openalex_search = "${research}/openalex-search-20261122"   # OpenAlex search-map campaign (s0, s3, s4/tree, s5b)
+ruler = "${research}/ruler-20261109"                        # ruler campaign (q19 rows, q25 chain, 2^20 centroids)
+openalex_pool = "/data/openalex-denseon/20261012T073823Z/candidate-pool"   # metadata/*.parquet, embeddings.f16.npy
+openalex24 = "/data2/hunt-lab/scale/openalex-24m"          # titles / labels / years in pool store-row order
+wiki_chunks = "/data/chunks/wikipedia-en-chunked-120/train"                 # 41 chunk parquets
+wiki_dump = "/data/chunks/_wiki_download/20231101.en"                        # 41 raw article parquets
+wiki_embeddings = "/data/embeddings/wikipedia-en-chunked-120-all-MiniLM-L6-v2/train"   # 41 .npy, same row order
+
+[models]
+hf_home = "/data/hf"                               # HuggingFace cache (the MiniLM tokenizer; HF_HOME for icon scripts)
+ollama_models = "/data/ollama"                     # OLLAMA_MODELS of the local ollama service
+ollama_url = "http://127.0.0.1:11434"              # local ollama service (textnaming q7 / q32 arms)
+
+[tools]
+python = "/data2/hunt-lab/cluster/venv/bin/python" # interpreter the shell drivers run (numpy, faiss-cpu, umap, pyarrow)
+basemap = "~/code/latent-basemap"                  # latent-basemap checkout (wiki_hierarchy.py imports its placement code)
+nvm = "~/.nvm/nvm.sh"                              # sourced before node (node 24)
+basisu = "~/.local/bin/basisu"                     # KTX2 encoder (textpack/pictures.py)
+icons_node = "${icons}/node"                       # node_modules for the msdf baker (icons/atlas.py)
+shots_node_modules = "/data2/hunt-lab/cluster/shots/node_modules"   # playwright-core for textnaming/page/shot.cjs
+chromium = "~/.cache/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-linux64/chrome-headless-shell"
+naming_page_url = "http://127.0.0.1:8800/hunt-lab/text-lab/naming/"  # where shot.cjs finds the served naming page
+
+[caches]
+uv_cache = "/data/cache/uv"                        # UV_CACHE_DIR
+npm_cache = "/data2/hunt-lab/cache/npm"            # npm cache
