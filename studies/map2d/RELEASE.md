@@ -5,7 +5,20 @@ published. Data from the trial runs: `gsv:/data2/hunt-lab/hexmap/release-prep/` 
 `plan-104m.json`). Bundles: `generic-bl200k`, `generic-bl1m` under `gsv:/data2/hunt-lab/hexmap/` →
 `http://gsv.local:8800/hunt-lab/hexmap/#bundle=generic-bl1m`.
 
-## Release c (2026-11-29, latest): cluster labels placed by the baked-6 rule
+## Release d (2026-11-29, prepared, not published): names wrapped to fit their territory (baked-7)
+
+- **Rule.** Per cluster name: wraps of 1 to 4 lines (spaces, after hyphens or slashes, never after a short function
+  word), at 100% or 88%, anchor moved at most a quarter of the box's smaller side towards the deepest cell or on two
+  rings (on its own land); score = text share on other land + 0.4 x on water, mean of start / middle / end of the
+  regions range, small penalties for lines, unevenness, orphans and shift. 88% only when it halves a > 3% overhang.
+- **Before -> after** (share of text outside own land mean / p90; labels covering other land > 1%):
+  bl1m 0.387/0.662, 31.9% -> 0.212/0.428, 7.4%; monet104-base 0.167/0.431, 9.7% -> 0.107/0.258, 4.5%;
+  monet104-plus8 0.187/0.481, 14.1% -> 0.117/0.285, 6.6%. Coverage (clusters labelled, start/middle/end) bl1m
+  55.7/83.9/96.6 -> 57.7/92.0/100; base 94.0/99.6/100 -> 95.1/100/100; plus8 90.0/97.9/99.5 -> 90.8/99.1/100.
+  Side-by-side renders: `gsv:/data2/hunt-lab/hexmap/shots/labels-wrap/side-*.png`.
+- **Release:** `hunt/hexmap-20261129d/hexmap/`, copies from c plus the re-baked labels and manifests.
+
+## Release c (2026-11-29, published): cluster labels placed by the baked-6 rule
 
 - **Labels.** Each cluster name sits at its territory's centre of mass (or its nearest own cell) from `z_regions`
   (1.667, the Regions rung) until thumbnails (3.015); names may overhang their land; thinning is label against label,
