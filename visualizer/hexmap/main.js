@@ -272,7 +272,7 @@ function frame(now, once) {
   // one strength at every zoom: a level-dependent strength made cells change brightness as levels crossed
   const pvOn = !!PV?.levels.length, ringFrom = pvOn ? 30 : 6;
   const farCount = !!B.baked?.farGeom?.meta, countLit = state.glow === 1 ? 0.45 * (farCount ? 1 : cellA) : 0;     // baked-2 far tiles carry count
-  const base = { mode, on, facet: fOn, minPx: fOn && w < wHand ? 1.6 : 0, dim: DIM, countLit, density: w >= ringFrom ? state.glow : 0, landCol: LAND, glow: [0.95, 0.72, 0.38], t32: N.arrays[32], t96: N.arrays[96], tl: PV?.tex };
+  const base = { mode, on, facet: fOn, minPx: fOn && w < wHand ? 1.6 : 0, dim: DIM, countLit, density: w >= ringFrom ? state.glow : 0, landCol: LAND, glow: [0.95, 0.72, 0.38], t32: N.tex().small, t96: N.tex().big, tl: PV?.tex };
   const minPx = 1.6;
   // countries (family land with a coast) only while zoomed out; nearer, the borders hug each territory's own cells
   const famA = 1 - Math.min(1, Math.max(0, (w - 4) / 5));
@@ -283,7 +283,7 @@ function frame(now, once) {
   const open = []; for (const i of N.openedReady()) open.push(B.cells.q[i], B.cells.r[i]);
   const each = (o, alpha = 1) => { for (const b of blks) R.hexes(b.set, null, { ...o, alpha: alpha * drawA }); };
   const drawLevel = (L, alpha) => {
-    if (L === 0) { each({ ...base, inset, thumb: w >= 46 ? 2 : w >= 14 ? 1 : 0, open }, alpha); return; }
+    if (L === 0) { each({ ...base, inset, thumb: N.thumbOn(w) ? (N.bigSize() ? 2 : 1) : 0, open }, alpha); return; }
     const l = PV?.level(L); if (!l) return;
     for (const b of blks) { const d = b.lod?.[L]; if (d) R.hexes(b.set, null, { ...base, inset: 1, thumb: 3, lod: d.buf, lodScale: l.f, alpha: alpha * drawA }); }
   };
@@ -601,7 +601,7 @@ async function load(name) {
   if (!labelsBy.phone.length) labelsBy.phone = labelsBy.desktop;
   FAR = createFar(B, R, O, { tileCap: phone ? 40 : 80 }); FAR.onChange = () => { dirty = true; };
   G = createBlocks(B, R, O, { cellBudget: phone ? 250000 : 700000 }); G.onChange = () => { dirty = true; };
-  N = createNear(B, R, phone ? { layers32: 32, layers96: 6, pages: 2, inflight: 3, thumbInflight: 8 } : {});
+  N = createNear(B, R, phone ? { layersSmall: 32, layersBig: 6, sheetBytes: 96e6, pages: 2, bigPages: 1, inflight: 3, thumbInflight: 8 } : {});
   N.geom = G; N.onChange = () => { dirty = true; };
   G.onLoad = blk => { N.addBlock(blk); PV?.addBlock(blk); facetToBlock(blk); dirty = true; };
   FC = createFacets(B); FC.onValues = () => { dirty = true; }; FC.onChange = () => { for (const blk of G.ready()) facetToBlock(blk); hudKey = ''; dirty = true; book.refreshLit(); };

@@ -161,6 +161,8 @@ export function createBook({ root, getB, describe, onStep, onClose, getLit = () 
     vAt = i; const g = ++vGen, it = open.list[i], img = viewer.querySelector('img'); img.removeAttribute('src');
     const c = getB().collections.find(x => x.id === it.coll);
     viewer.querySelector('figcaption').textContent = `${(i + 1).toLocaleString('en-US')} of ${open.list.length.toLocaleString('en-US')}`;
+    // the large picture: up to twice its store's size in CSS px (a 256 px thumbnail 512, never under the old 440)
+    const spx = getB().refPlace?.(it.ref)?.px || 128; viewer.style.setProperty('--vmax', `${Math.max(440, 2 * spx)}px`);
     getB().fetchThumb(it.ref).then(b => { if (b && g === vGen) { img.src = URL.createObjectURL(b); } });
     showInfo(it, c, g);
     window.hexmap && (window.hexmap.viewerAt = i);

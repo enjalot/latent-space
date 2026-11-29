@@ -134,7 +134,7 @@ body.panel-closed #bar { transform: translateX(-102%); visibility: hidden; trans
 
 /* picture information: height reserved per collection (--info-h, from its field table), never a scrollbar */
 #book .viewer .info { position: relative; width: min(90vw, 460px); height: var(--info-h, 120px); overflow: hidden; font-size: 12.5px; line-height: 15px; color: var(--text); }
-#book .viewer img { width: min(80vw, calc(100vh - var(--info-h, 120px) - 120px), 440px); height: min(80vw, calc(100vh - var(--info-h, 120px) - 120px), 440px); }
+#book .viewer img { width: min(80vw, calc(100vh - var(--info-h, 120px) - 120px), var(--vmax, 440px)); height: min(80vw, calc(100vh - var(--info-h, 120px) - 120px), var(--vmax, 440px)); }   /* --vmax from the store's px (book.js) */
 #book .viewer .info .src { display: flex; align-items: center; gap: 7px; font-weight: 600; height: 20px; margin-bottom: 4px; }
 #book .viewer .info .src .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
 #book .viewer .info .src .nc { font-weight: 400; font-size: 11px; color: var(--accent); border: 1px solid rgba(240,194,90,.5); border-radius: 4px; padding: 0 5px; }

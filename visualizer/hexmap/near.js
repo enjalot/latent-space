@@ -1,25 +1,36 @@
 /** near: what is fetched as you come close.
- *  - Sheets: a block of 16×16 cells in (q, r) has one atlas sheet per size (32 px and 96 px). Sheets for blocks in
+ *  - Sheets: a block of 16×16 cells in (q, r) has one atlas sheet per size (manifest atlas.sizes). Sheets for blocks in
  *    view are fetched nearest first (a few in flight, cancelled when they leave the view) into texture-array layers
  *    (LRU). Each cell's layer is written into the cells' iLayer buffer, so the shader shows the thumbnail once it is
  *    there and the flat colour until then (nothing flashes).
  *  - Opened cells: a hexagon this large on screen opens into its own pictures: members.bin by range request, laid out
  *    inside the hexagon by `slot` (a Morton order over their round 1 places) on a small square grid that fits the
- *    hexagon; each picture's 128 px thumbnail goes into an atlas page slot (LRU). */
+ *    hexagon; each picture's thumbnail goes into an atlas page slot of 128 px, or 256 px when drawn that large (LRU). */
 import { SQ3 } from './bundle.js';
 
 export function createNear(B, R, opts = {}) {
   const C = B.cells, BLK = B.atlas.block || 16;
-  const L = { 32: opts.layers32 ?? 64, 96: opts.layers96 ?? 10 };
-  // sheets are 16x16 cells in (q, r); the map's cells come in loaded blocks: sheet key -> [[block, local index]...]
-  const blockCells = new Map(), dirtyBlocks = new Set();
-  const arrays = {}, sheets = { 32: new Map(), 96: new Map() }, free = { 32: [], 96: [] };
-  for (const px of [32, 96]) { arrays[px] = R.sheetArray(px, Math.min(L[px], R.maxLayers)); for (let l = L[px] - 1; l >= 0; l--) free[px].push(l); }
-  let frame = 0, inflight = 0;
-  const N = { arrays, stats: { sheets32: 0, sheets96: 0, pictures: 0 }, onChange: () => {} };
+  // sheet sizes from the manifest (atlas.sizes, e.g. 32, 96, 192). The smallest stays resident as the fallback (shader
+  // slot 1); one larger size at a time is chosen by the hexagon's width in device pixels (slot 2). Larger sizes get
+  // layers by a byte budget (a 192 px sheet is 3072 px square, 37.7 MB), and the array of a size no longer chosen is
+  // deleted, so texture memory stays at the small array plus one budgeted array.
+  const SIZES = [...(B.atlas.sizes || [32, 96])].sort((a, b) => a - b), SMALL = SIZES[0];
+  const sheetBytes = px => (BLK * px) ** 2 * 4, budget = opts.sheetBytes ?? 192e6;
+  const layersFor = px => Math.max(1, Math.min(R.maxLayers, px === SMALL ? (opts.layersSmall ?? 64) : Math.min(opts.layersBig ?? 10, Math.floor(budget / sheetBytes(px)))));
+  const blockCells = new Map(), dirtyBlocks = new Set(), loaded = new Set();
+  const arrays = {}, sheets = {}, free = {};
+  const alloc = px => { arrays[px] = R.sheetArray(px, layersFor(px)); sheets[px] = new Map(); free[px] = []; for (let l = layersFor(px) - 1; l >= 0; l--) free[px].push(l); };
+  for (const px of SIZES) sheets[px] = new Map();
+  alloc(SMALL);
+  let frame = 0, inflight = 0, big = null;      // big: the larger size in use (null: small only)
+  const N = { arrays, sizes: SIZES, stats: { sheets: {}, pictures: 0 }, onChange: () => {} };
+  N.tex = () => ({ small: arrays[SMALL], big: big ? arrays[big] : null });
+  N.bigSize = () => big;
 
+  /** a cell's two layers: x the small size, y the size in use (or -1) */
+  const slotOf = px => (px === SMALL ? 0 : px === big ? 1 : -1);
   function setLayer(px, key, layer) {
-    const off = px === 32 ? 0 : 1;
+    const off = slotOf(px); if (off < 0) return;
     for (const [blk, i] of blockCells.get(key) || []) { blk.layers[i * 2 + off] = layer; dirtyBlocks.add(blk); }
   }
   /** a block of cells arrived: index its cells by sheet and give them the layers of sheets already on hand */
@@ -29,31 +40,39 @@ export function createNear(B, R, opts = {}) {
       const k = `${Math.floor(blk.qr[i * 2] / BLK)}_${Math.floor(blk.qr[i * 2 + 1] / BLK)}`;
       let g = groups.get(k); if (!g) groups.set(k, g = []); g.push(i);
     }
-    blk.sheetKeys = [...groups.keys()];
+    blk.sheetKeys = [...groups.keys()]; loaded.add(blk);
     for (const [k, g] of groups) {
       let a = blockCells.get(k); if (!a) blockCells.set(k, a = []); for (const i of g) a.push([blk, i]);
-      for (const px of [32, 96]) { const s = sheets[px].get(k); if (s?.state === 'ready') { const off = px === 32 ? 0 : 1; for (const i of g) blk.layers[i * 2 + off] = s.layer; } }
+      for (const px of [SMALL, big]) { if (!px) continue; const sh = sheets[px].get(k); if (sh?.state === 'ready') { const off = slotOf(px); for (const i of g) blk.layers[i * 2 + off] = sh.layer; } }
     }
     dirtyBlocks.add(blk);
   };
   N.removeBlock = blk => {
     for (const k of blk.sheetKeys || []) { const a = blockCells.get(k); if (!a) continue; const b = a.filter(e => e[0] !== blk); if (b.length) blockCells.set(k, b); else blockCells.delete(k); }
-    dirtyBlocks.delete(blk);
+    dirtyBlocks.delete(blk); loaded.delete(blk);
   };
+  /** switch the larger size: drop the old array and its sheets, clear every cell's slot-2 layer */
+  function useBig(px) {
+    if (px === big) return;
+    if (big) { for (const sh of sheets[big].values()) sh.ctrl?.abort(); sheets[big] = new Map(); R.dropTex(arrays[big]); delete arrays[big]; }
+    big = px; if (big) alloc(big);
+    for (const blk of loaded) { for (let i = 0; i < blk.n; i++) blk.layers[i * 2 + 1] = -1; dirtyBlocks.add(blk); }
+  }
   function loadSheet(px, key) {
-    const [bq, br] = key.split('_').map(Number), s = { state: 'loading', used: frame, ctrl: new AbortController() };
-    sheets[px].set(key, s); inflight++;
+    const [bq, br] = key.split('_').map(Number), s = { state: 'loading', used: frame, ctrl: new AbortController() }, map = sheets[px];
+    map.set(key, s); inflight++;
     B.fetchSheet(px, bq, br, s.ctrl.signal).then(bm => {
       if (!bm) { s.state = 'none'; return; }
+      if (sheets[px] !== map) { bm.close?.(); return; }      // its size was dropped meanwhile
       let layer = free[px].pop();
       if (layer === undefined) {      // evict the least recently wanted sheet of this size
-        let victim = null; for (const [k, t] of sheets[px]) if (t.state === 'ready' && t.used < frame && (!victim || t.used < victim[1].used)) victim = [k, t];
+        let victim = null; for (const [k, t] of map) if (t.state === 'ready' && t.used < frame && (!victim || t.used < victim[1].used)) victim = [k, t];
         if (!victim) { bm.close?.(); s.state = 'full'; return; }
-        layer = victim[1].layer; setLayer(px, victim[0], -1); sheets[px].delete(victim[0]);
+        layer = victim[1].layer; setLayer(px, victim[0], -1); map.delete(victim[0]);
       }
       R.putSheet(arrays[px], layer, bm); bm.close?.();
-      s.state = 'ready'; s.layer = layer; setLayer(px, key, layer); N.stats[`sheets${px}`]++;
-    }).catch(e => { if (e.name === 'AbortError') sheets[px].delete(key); else s.state = 'none'; })
+      s.state = 'ready'; s.layer = layer; setLayer(px, key, layer); N.stats.sheets[px] = (N.stats.sheets[px] || 0) + 1;
+    }).catch(e => { if (e.name === 'AbortError') map.delete(key); else s.state = 'none'; })
       .finally(() => { inflight--; N.onChange(); });
   }
   /** blocks touching the view rectangle (map units) */
@@ -70,14 +89,26 @@ export function createNear(B, R, opts = {}) {
     }
     return out.sort((a, b) => a[1] - b[1]);
   }
+  /** the size for a hexagon `dev` device pixels wide: the smallest at least that, the largest if none is; stepped down
+   *  while the sheets in view would not fit that size's layers (a partly sharp view is worse than an evenly softer one) */
+  function sizeFor(dev, need) {
+    let i = SIZES.findIndex(s => s >= dev); if (i < 0) i = SIZES.length - 1;
+    while (i > 0 && need > layersFor(SIZES[i])) i--;
+    return SIZES[i];
+  }
+  N.thumbOn = hexW => hexW >= (opts.thumbPx ?? 14);
   N.update = (v, hexW) => {
     frame++; let want = 0;
-    for (const px of [32, 96]) {
-      const on = px === 32 ? hexW >= (opts.thumbPx ?? 14) : hexW >= (opts.bigPx ?? 46);
-      const list = on ? blocksIn(v).slice(0, L[px]) : [];
-      const keys = new Set(list.map(l => l[0]));
-      for (const [k, s] of sheets[px]) { if (keys.has(k)) s.used = frame; else if (s.state === 'loading') s.ctrl.abort(); else if (s.state === 'full') sheets[px].delete(k); }
-      for (const [k] of list) { if (sheets[px].has(k)) continue; want++; if (inflight < (opts.inflight ?? 4)) loadSheet(px, k); }
+    const on = N.thumbOn(hexW), all = on ? blocksIn(v) : [], dev = hexW * (v.dpr || 1);
+    // hysteresis: keep the size in use unless the choice holds with the hexagon 10% smaller and 10% larger
+    let px = on ? sizeFor(dev, all.length) : SMALL;
+    if (on && big && px !== big && sizeFor(dev / 1.1, all.length) <= big && sizeFor(dev * 1.1, all.length) >= big) px = big;
+    useBig(on && px !== SMALL ? px : null);
+    for (const sz of [SMALL, big]) {
+      if (!sz) continue;
+      const list = all.slice(0, layersFor(sz)), keys = new Set(list.map(l => l[0])), map = sheets[sz];
+      for (const [k, s] of map) { if (keys.has(k)) s.used = frame; else if (s.state === 'loading') s.ctrl.abort(); else if (s.state === 'full') map.delete(k); }
+      for (const [k] of list) { if (map.has(k)) continue; want++; if (inflight < (opts.inflight ?? 4)) loadSheet(sz, k); }
     }
     for (const blk of dirtyBlocks) if (blk.set) R.updateLayers(blk.set, blk.layers); dirtyBlocks.clear();
     want += updatePictures(v, hexW);
@@ -86,9 +117,13 @@ export function createNear(B, R, opts = {}) {
   N.pending = () => inflight + pinflight + tinflight;
 
   // ---- opened cells ---------------------------------------------------------------------------------------------
-  const PAGE_PX = 2048, SLOT = 128, PER = (PAGE_PX / SLOT) ** 2, nPages = opts.pages ?? 4;
-  const pages = Array.from({ length: nPages }, () => ({ tex: null, free: Array.from({ length: PER }, (_, j) => PER - 1 - j) }));
-  const thumbs = new Map(), opened = new Map();
+  // pictures go into atlas pages of 128 px slots; a picture drawn larger than ~140 device px whose store holds bigger
+  // thumbnails (px 256) goes into a second, small set of 256 px-slot pages instead, so it is not squeezed to 128.
+  // Both sets are fixed in size (16 MB a page), so texture memory stays bounded.
+  const PAGE_PX = 2048, storePx = ref => B.refPlace(ref)?.px || 128;
+  const mkSet = (slot, n) => ({ slot, per: (PAGE_PX / slot) ** 2, pages: Array.from({ length: n }, () => ({ tex: null, free: Array.from({ length: (PAGE_PX / slot) ** 2 }, (_, j) => (PAGE_PX / slot) ** 2 - 1 - j) })) });
+  const SETS = { 128: mkSet(128, opts.pages ?? 4), 256: mkSet(256, opts.bigPages ?? 2) };
+  const thumbs = new Map(), opened = new Map();     // thumbs: `${slot}:${ref}` -> { state, set slot, page, slot index, w, h }
   let pinflight = 0, tinflight = 0;
   N.openPx = opts.openPx ?? 230; N.opened = [];
   const INSET = opts.inset ?? 0.9;
@@ -122,25 +157,28 @@ export function createNear(B, R, opts = {}) {
     }).catch(e => { o.state = 'error'; console.warn('members', e.message); })
       .finally(() => { pinflight--; N.onChange(); });
   }
-  function slotFor() {
-    for (const p of pages) if (p.free.length) { if (!p.tex) p.tex = R.atlasPage(PAGE_PX); return [p, p.free.pop()]; }
-    let victim = null; for (const [ref, t] of thumbs) if (t.state === 'ready' && t.used < frame && (!victim || t.used < victim[1].used)) victim = [ref, t];
-    if (!victim) return null; thumbs.delete(victim[0]); return [pages[victim[1].page], victim[1].slot];
+  function slotFor(S) {
+    for (const p of S.pages) if (p.free.length) { if (!p.tex) p.tex = R.atlasPage(PAGE_PX); return [p, p.free.pop()]; }
+    let victim = null; for (const [key, t] of thumbs) if (t.set === S.slot && t.state === 'ready' && t.used < frame && (!victim || t.used < victim[1].used)) victim = [key, t];
+    if (!victim) return null; thumbs.delete(victim[0]); return [S.pages[victim[1].page], victim[1].slot];
   }
-  function loadThumb(ref) {
-    const t = { state: 'loading', used: frame, ctrl: new AbortController() }; thumbs.set(ref, t); tinflight++;
+  function loadThumb(ref, sz) {
+    const key = `${sz}:${ref}`, S = SETS[sz], t = { state: 'loading', used: frame, ctrl: new AbortController(), set: sz }; thumbs.set(key, t); tinflight++;
     B.fetchThumb(ref, t.ctrl.signal).then(async blob => {
       if (!blob) { t.state = 'none'; return; }
       let bm = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-      if (bm.width > SLOT || bm.height > SLOT) { const f = SLOT / Math.max(bm.width, bm.height); const b2 = await createImageBitmap(bm, { resizeWidth: Math.max(1, Math.round(bm.width * f)), resizeHeight: Math.max(1, Math.round(bm.height * f)), resizeQuality: 'high' }); bm.close?.(); bm = b2; }
-      const s = slotFor(); if (!s) { bm.close?.(); thumbs.delete(ref); return; }
-      const [p, slot] = s; R.putInPage(p.tex, bm, (slot % 16) * SLOT, Math.floor(slot / 16) * SLOT);
-      Object.assign(t, { state: 'ready', page: pages.indexOf(p), slot, w: bm.width, h: bm.height }); bm.close?.(); N.stats.pictures++;
-    }).catch(e => { if (e.name === 'AbortError') thumbs.delete(ref); else t.state = 'none'; }).finally(() => { tinflight--; N.onChange(); });
+      if (bm.width > sz || bm.height > sz) { const f = sz / Math.max(bm.width, bm.height); const b2 = await createImageBitmap(bm, { resizeWidth: Math.max(1, Math.round(bm.width * f)), resizeHeight: Math.max(1, Math.round(bm.height * f)), resizeQuality: 'high' }); bm.close?.(); bm = b2; }
+      const s = slotFor(S); if (!s) { bm.close?.(); thumbs.delete(key); return; }
+      const [p, slot] = s; R.putInPage(p.tex, bm, (slot % (PAGE_PX / sz)) * sz, Math.floor(slot / (PAGE_PX / sz)) * sz);
+      Object.assign(t, { state: 'ready', page: S.pages.indexOf(p), slot, w: bm.width, h: bm.height }); bm.close?.(); N.stats.pictures++;
+    }).catch(e => { if (e.name === 'AbortError') thumbs.delete(key); else t.state = 'none'; }).finally(() => { tinflight--; N.onChange(); });
   }
+  /** the slot size a picture of cell o wants: 256 when drawn over ~140 device px and its store holds bigger thumbnails */
+  const slotSize = (o, ref, v) => (o.s * v.k * (v.dpr || 1) > 140 && storePx(ref) >= 256 ? 256 : 128);
   N.geom = null;
+  let lastV = null;
   function updatePictures(v, hexW) {
-    const list = [];
+    const list = []; lastV = v;
     if (hexW >= N.openPx && N.geom) {
       const g = N.geom, rmin = Math.floor(v.y0 / 1.5) - 1, rmax = Math.ceil(v.y1 / 1.5) + 1;
       for (let r = rmin; r <= rmax; r++) {
@@ -158,37 +196,41 @@ export function createNear(B, R, opts = {}) {
     for (const o of list) {
       if (o.state !== 'ready') continue;
       for (let k = 0; k < o.m.n; k++) {
-        const ref = o.m.ref[k], t = thumbs.get(ref);
+        const ref = o.m.ref[k], sz = slotSize(o, ref, v), key = `${sz}:${ref}`, t = thumbs.get(key);
         const x = C.x[o.i] + o.pos[k * 2], y = C.y[o.i] + o.pos[k * 2 + 1];
         if (x < v.x0 - 1 || x > v.x1 + 1 || y < v.y0 - 1 || y > v.y1 + 1) continue;
+        const other = thumbs.get(`${sz === 256 ? 128 : 256}:${ref}`); if (other) other.used = frame;      // shown until this size arrives
         if (t) { t.used = frame; continue; }
-        want.push([ref, (x - v.cx) ** 2 + (y - v.cy) ** 2]);
+        want.push([ref, sz, (x - v.cx) ** 2 + (y - v.cy) ** 2]);
       }
     }
-    const ws = new Set(want.map(w => w[0]));
-    for (const [ref, t] of thumbs) if (t.state === 'loading' && t.used < frame && !ws.has(ref)) t.ctrl.abort();
-    want.sort((a, b) => a[1] - b[1]);
-    let k = 0; const room = nPages * PER - 64;
-    for (const [ref] of want) { if (tinflight >= (opts.thumbInflight ?? 10) || k >= room) break; k++; loadThumb(ref); }
+    const ws = new Set(want.map(w => `${w[1]}:${w[0]}`));
+    for (const [key, t] of thumbs) if (t.state === 'loading' && t.used < frame && !ws.has(key)) t.ctrl.abort();
+    want.sort((a, b) => a[2] - b[2]);
+    const room = { 128: SETS[128].pages.length * SETS[128].per - 64, 256: SETS[256].pages.length * SETS[256].per - 8 }, k = { 128: 0, 256: 0 };
+    let started = 0;
+    for (const [ref, sz] of want) { if (tinflight >= (opts.thumbInflight ?? 10)) break; if (k[sz] >= room[sz]) continue; k[sz]++; started++; loadThumb(ref, sz); }
     if (opened.size > 300) for (const [c, o] of opened) if (o.used < frame - 60 && o.state !== 'loading') opened.delete(c);
-    return Math.max(0, Math.min(want.length, room) - k) + list.filter(o => o.state === 'loading').length;
+    return Math.max(0, want.filter(w => k[w[1]] < room[w[1]]).length - started) + list.filter(o => o.state === 'loading').length;
   }
-  const buf = { pages: pages.map(() => new Float32Array(9 * 512)) };
+  const bufs = { 128: SETS[128].pages.map(() => new Float32Array(9 * 512)), 256: SETS[256].pages.map(() => new Float32Array(9 * 512)) };
   N.pictureDraw = (R, lit) => {
-    const pn = pages.map(() => 0);
+    const pn = { 128: SETS[128].pages.map(() => 0), 256: SETS[256].pages.map(() => 0) }, v = lastV;
     const grow = (a, m) => { if (a.length >= m * 9) return a; const b = new Float32Array(Math.max(m, a.length / 9 * 2) * 9); b.set(a); return b; };
     for (const o of N.opened) {
       if (o.state !== 'ready') continue;
       const h = o.s / 2 * 0.94;
       for (let k = 0; k < o.m.n; k++) {
-        const t = thumbs.get(o.m.ref[k]); if (!t || t.state !== 'ready') continue; t.used = frame;
-        const x = C.x[o.i] + o.pos[k * 2], y = C.y[o.i] + o.pos[k * 2 + 1];
-        const mm = Math.min(t.w, t.h), u0 = (t.slot % 16) * SLOT + (t.w - mm) / 2, v0 = Math.floor(t.slot / 16) * SLOT + (t.h - mm) / 2;
-        const pi = t.page; buf.pages[pi] = grow(buf.pages[pi], pn[pi] + 1);
-        buf.pages[pi].set([...R.rel(x - h, y - h, x + h, y + h), u0 / PAGE_PX, v0 / PAGE_PX, (u0 + mm) / PAGE_PX, (v0 + mm) / PAGE_PX, lit(o.m.coll[k], C.cluster[o.i], o.i, k)], pn[pi] * 9); pn[pi]++;
+        const ref = o.m.ref[k], sz = v ? slotSize(o, ref, v) : 128;
+        let t = thumbs.get(`${sz}:${ref}`); if (!t || t.state !== 'ready') t = thumbs.get(`${sz === 256 ? 128 : 256}:${ref}`);
+        if (!t || t.state !== 'ready') continue; t.used = frame;
+        const S = SETS[t.set], per = PAGE_PX / S.slot, x = C.x[o.i] + o.pos[k * 2], y = C.y[o.i] + o.pos[k * 2 + 1];
+        const mm = Math.min(t.w, t.h), u0 = (t.slot % per) * S.slot + (t.w - mm) / 2, v0 = Math.floor(t.slot / per) * S.slot + (t.h - mm) / 2;
+        const B2 = bufs[t.set], pi = t.page; B2[pi] = grow(B2[pi], pn[t.set][pi] + 1);
+        B2[pi].set([...R.rel(x - h, y - h, x + h, y + h), u0 / PAGE_PX, v0 / PAGE_PX, (u0 + mm) / PAGE_PX, (v0 + mm) / PAGE_PX, lit(o.m.coll[k], C.cluster[o.i], o.i, k)], pn[t.set][pi] * 9); pn[t.set][pi]++;
       }
     }
-    return pages.map((p, i) => ({ tex: p.tex, data: buf.pages[i], n: pn[i] }));
+    return [128, 256].flatMap(sz => SETS[sz].pages.map((p, i) => ({ tex: p.tex, data: bufs[sz][i], n: pn[sz][i] })));
   };
   /** picture under map point: { o, k } or null */
   N.pictureAt = (x, y) => {
@@ -200,7 +242,9 @@ export function createNear(B, R, opts = {}) {
     return null;
   };
   N.openedReady = () => N.opened.filter(o => o.state === 'ready').map(o => o.i);
-  N.dispose = () => { for (const px of [32, 96]) for (const s of sheets[px].values()) s.ctrl?.abort(); for (const t of thumbs.values()) t.ctrl?.abort?.(); };
-  N.sheetCount = () => ({ s32: [...sheets[32].values()].filter(s => s.state === 'ready').length, s96: [...sheets[96].values()].filter(s => s.state === 'ready').length });
+  N.dispose = () => { for (const px of SIZES) for (const s of sheets[px].values()) s.ctrl?.abort(); for (const t of thumbs.values()) t.ctrl?.abort?.(); for (const px of Object.keys(arrays)) R.dropTex(arrays[px]); };
+  /** checks: ready sheets per size, the size in use, texture bytes held by sheet arrays */
+  N.sheetCount = () => ({ ...Object.fromEntries(SIZES.map(px => [`s${px}`, [...sheets[px].values()].filter(s => s.state === 'ready').length])), big,
+    bytes: Object.keys(arrays).reduce((n, px) => n + layersFor(+px) * sheetBytes(+px), 0) });
   return N;
 }
