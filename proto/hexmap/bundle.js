@@ -201,17 +201,28 @@ export async function openBundle(name) {
     return out;
   };
   /** one cell's record from cells.bin by range (for the book stepping into a block that is not loaded) */
-  // per-picture information (manifest.info): record of picture k of cell i = member index (members.idx[i] / 8 + k);
-  // two range requests (16 bytes of the index, then the record), only when one picture is open
-  B.info = manifest.info || null;
-  B.fetchInfo = async (cell, k, signal) => {
-    const I = B.info; if (!I) return null;
-    const at = (await B.memberStart(cell)) + k;
-    const ix = await getBuf(base + (I.index || 'baked/info/info.idx'), 'info', signal, [at * 8, at * 8 + 16]); if (!ix) return null;
-    const d = new DataView(ix), a = u64(d, 0), b = u64(d, 1); if (!(b > a)) return null;
-    const rec = await getBuf(base + (I.record || 'baked/info/info.txt'), 'info', signal, [a, b]); if (!rec) return null;
-    try { return JSON.parse(new TextDecoder().decode(rec)); } catch { return null; }
+  // per-picture information, format info-1 (manifest.baked.info, CONTRACT-CHANGES.md): 16 bytes per cell in
+  // baked/info/cells.bin (u16 file, u16 reserved, u32 length, u64 offset), then one gzip member of files[file] holding
+  // one JSON line per member of the cell. Files may live in the base bundle (absolute URL paths). A cell's records are
+  // cached while its book is open, so stepping through pictures does not refetch.
+  const I = manifest.baked?.info || null;
+  B.info = I ? { collections: I.collections || {} } : null;
+  const cellInfo = new Map();
+  B.cellInfo = cell => {
+    if (!I) return Promise.resolve(null);
+    if (cellInfo.has(cell)) return cellInfo.get(cell);
+    const p = (async () => {
+      const ix = await getBuf(base + (I.cells || 'baked/info/cells.bin'), 'info', undefined, [cell * 16, cell * 16 + 16]); if (!ix) return null;
+      const d = new DataView(ix), file = d.getUint16(0, true), len = d.getUint32(4, true), at = u64(d, 1);
+      if (!len || !I.files?.[file]) return [];
+      const gz = await getBuf(I.files[file], 'info', undefined, [at, at + len]); if (!gz) return null;
+      const text = await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+      return text.split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } });
+    })().catch(e => { cellInfo.delete(cell); throw e; });
+    cellInfo.set(cell, p); if (cellInfo.size > 8) cellInfo.delete(cellInfo.keys().next().value);
+    return p;
   };
+  B.fetchInfo = async (cell, k) => (await B.cellInfo(cell))?.[k] ?? null;
   /** a cluster's full record (baked-2: one gzip member each in clusters.rec.gzm), merged into B.byId's object once */
   B.find = B0.find || null;
   const recs = new Map(), recAt = B0.recordAt, recFile = B0.recordFile;

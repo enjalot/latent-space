@@ -103,23 +103,23 @@ export function createBook({ root, getB, describe, onStep, onClose, getLit = () 
   const info = viewer.querySelector('.info');
   info.addEventListener('click', e => { const v = e.target.closest('.v.long'); if (v) { v.classList.toggle('full'); e.stopPropagation(); } });
   function showInfo(it, c, g) {
-    const B = getB(), F = B.info?.fields || {}, coll = c || B.collections[0];
+    const B = getB(), coll = c || B.collections[0], meta = B.info?.collections?.[coll?.key], F = meta?.fields || [];
     const head = document.createElement('div'); head.className = 'src';
-    head.innerHTML = `<span class="dot"></span><span class="nm"></span>`; head.querySelector('.dot').style.background = coll?.colour || '#888'; head.querySelector('.nm').textContent = coll?.name || '';
-    const nc = B.info?.collections?.[coll?.key]; if (nc && nc.commercial_ok === false) { const t = document.createElement('span'); t.className = 'nc'; t.textContent = 'non-commercial'; head.append(t); }
+    head.innerHTML = `<span class="dot"></span><span class="nm"></span>`; head.querySelector('.dot').style.background = coll?.colour || '#888'; head.querySelector('.nm').textContent = meta?.name || coll?.name || '';
+    if (coll?.commercial_ok === false) { const t = document.createElement('span'); t.className = 'nc'; t.textContent = 'non-commercial'; head.append(t); }
     info.replaceChildren(head); info.classList.add('loading'); window.hexmap && (window.hexmap.infoShown = null);
     if (!B.info) { info.classList.remove('loading'); return; }
     B.fetchInfo(open.cell, it.k).then(r => {
       if (g !== vGen) return; info.classList.remove('loading'); const dl = document.createElement('dl'), shown = [];
-      for (const [key, f] of Object.entries(F)) {
-        const v = r?.[key]; if (v === undefined || v === null || v === '') continue;
-        const dt = document.createElement('dt'); dt.textContent = f.label || key;
-        const dd = document.createElement('dd'), text = String(v) + (f.unit ? ' ' + f.unit : '');
-        if (f.link) { const a = document.createElement('a'); a.href = String(v); a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = f.link_text || shortUrl(String(v)); dd.append(a); }
-        else { const sp = document.createElement('span'); sp.className = 'v' + (text.length > 70 ? ' long' : ''); sp.textContent = text; sp.title = text.length > 70 ? 'tap for the full text' : ''; dd.append(sp); }
-        dl.append(dt, dd); shown.push(key);
+      for (const f of F) {
+        const v = r?.[f.key]; if (v === undefined || v === null || v === '') continue;
+        const dt = document.createElement('dt'); dt.textContent = f.label || f.key;
+        const dd = document.createElement('dd'), text = Array.isArray(v) ? v.join(', ') : String(v);
+        if (f.link) { const a = document.createElement('a'); a.href = text; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = shortUrl(text); dd.append(a); }
+        else { const sp = document.createElement('span'); sp.className = 'v' + (text.length > 60 ? ' long' : ''); sp.textContent = text; if (text.length > 60) sp.title = 'tap for the full text'; dd.append(sp); }
+        dl.append(dt, dd); shown.push(f.key);
       }
-      info.append(dl); window.hexmap && (window.hexmap.infoShown = shown);
+      info.append(dl); window.hexmap && (window.hexmap.infoShown = { coll: coll?.key, shown, rec: r });
     }).catch(() => { if (g === vGen) info.classList.remove('loading'); });
   }
   const shortUrl = u => { try { const x = new URL(u); return x.hostname.replace(/^www\./, '') + (x.pathname.length > 1 ? x.pathname.slice(0, 28) + (x.pathname.length > 28 ? '…' : '') : ''); } catch { return u.slice(0, 40); } };
@@ -145,5 +145,5 @@ export function createBook({ root, getB, describe, onStep, onClose, getLit = () 
     if (back) { ours++; history.go(-back); }
     onClose?.(was);
   }
-  return { refreshLit: () => { if (open?.all) { if (onlyAdds && !(getLit()?.mode === 1 || getLit()?.off.size)) rebuild(); else applyLit(); } }, show, close: () => close(), openViewer: i => openViewer(i), get open() { return open; } };
+  return { openMember: k => { const i = open?.list?.findIndex(it => it.k === k) ?? -1; if (i >= 0) { while (open.made <= i) more(); openViewer(i); } return i; }, refreshLit: () => { if (open?.all) { if (onlyAdds && !(getLit()?.mode === 1 || getLit()?.off.size)) rebuild(); else applyLit(); } }, show, close: () => close(), openViewer: i => openViewer(i), get open() { return open; } };
 }

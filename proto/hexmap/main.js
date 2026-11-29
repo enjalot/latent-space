@@ -174,6 +174,8 @@ function openBook(i, picture = -1) {
   B.record(B.cells.cluster[i]).catch(() => {}).then(() => book.show(i)).then(() => { if (picture >= 0) book.openViewer(picture); });
 }
 M.openBook = openBook;
+/** checks: open cell i's book at its member k (members.bin order) */
+M.openMember = async (i, k) => { if (!B.cells.have[i]) await B.cellRecord(i); bookCell = i; M.bookCell = i; return B.record(B.cells.cluster[i]).catch(() => {}).then(() => book.show(i)).then(() => book.openMember(k)); };
 
 // ---- what the shader needs ---------------------------------------------------------------------------------------------
 const DIM = 0.24;
@@ -430,7 +432,7 @@ const jumpAt = new Map();
 function aboutNodes(c) {
   const m = B.info?.collections?.[c.key] || {}, out = [], line = (txt, cls) => { const p = document.createElement('div'); if (cls) p.className = cls; p.textContent = txt; out.push(p); };
   if (m.description) line(m.description);
-  const lic = m.licence || c.licence; if (lic || m.commercial_ok === false || c.commercial_ok === false) line(`Licence: ${lic || 'see source'}${(m.commercial_ok ?? c.commercial_ok) === false ? ' · non-commercial use only' : ''}`);
+  const lic = m.licence || c.licence; if (lic) line(`Licence: ${lic}${c.commercial_ok === false ? ' · non-commercial use only' : ''}`);
   if (m.credit) line(m.credit);
   if (m.home) { const a = document.createElement('a'); a.href = m.home; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = m.home.replace(/^https?:\/\//, '').replace(/\/$/, ''); out.push(a); }
   if (!out.length) line('No details for this collection.');
@@ -439,12 +441,12 @@ function aboutNodes(c) {
 function buildCredits() {
   const box = $('credits'); box.replaceChildren();
   for (const c of B.collections) {
-    const p = document.createElement('p'), b = document.createElement('b'); b.textContent = c.name; p.append(b);
+    const p = document.createElement('p'), b = document.createElement('b'); b.textContent = B.info?.collections?.[c.key]?.name || c.name; p.append(b);
     for (const n of aboutNodes(c)) { p.append(document.createElement('br'), n.tagName === 'A' ? n : document.createTextNode(n.textContent)); }
     box.append(p);
   }
   const n = document.querySelector('#names-note');
-  n.textContent = B.manifest.names_note || 'Region and family names were written by a language model from sample pictures of each area.';
+  n.textContent = 'Region and family names were written by a language model from sample pictures of each area; areas from the non-commercial collections are named from their own labels.';
 }
 $('credits-btn').addEventListener('click', () => { const c = $('credits'); c.hidden = !c.hidden; $('credits-btn').textContent = c.hidden ? 'Sources and credits' : 'Hide sources'; });
 function buildControls() {
