@@ -43,7 +43,7 @@ in that file are the ones used on the workstation where the worlds were built.
   row order. The dump is public; the chunks and embeddings come from the latent-data pipelines.
 - **Code outside this repository.** `wiki_hierarchy.py layer` imports `experiments.openalex_windows_20261024` from a
   latent-basemap checkout (`basemap`). `wiki_hierarchy.py cut` imports `regroup_c18` / `regroup` from `pipeline/cluster`.
-- **`shells.py`** runs `pipeline/world3d/build_shapes.py` and `build_hull.py` with their single `ROOT = Path(...)`
+- **`shells.py`** runs `pipeline/world3d/build_shapes.py` and `build_hull.py` with their single `ROOT = ...`
   line swapped for `worlds`. If those builders stop setting their root on such a line, the swap's assert fails and
   `shells.py` stops.
 - **Services and fixed tools.** The local qwen arms need an ollama service (`ollama_url`, models in
