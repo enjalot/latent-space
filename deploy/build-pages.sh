@@ -56,5 +56,14 @@ bash visualizer/hexmap/deploy.sh "$OUT/hexmap" "$HEX_CONF" >/dev/null; rm -f "$H
 LINK='style="position:fixed;right:10px;bottom:8px;z-index:50;font:12px system-ui,sans-serif;color:#cfd6df;background:rgba(10,14,20,.7);padding:3px 8px;border-radius:4px;text-decoration:none"'
 TO2D="<a id=\"to2d\" href=\"./hexmap/\" $LINK>2D hexagon map →</a><script>(()=>{const m={'world-v3-voronoi':['bl1m','British Library'],'world-monet-104m-voronoi-flat':['monet104','MONET 104M']},a=document.getElementById('to2d'),d='${DEFAULT_WORLD:-world-monet-104m-voronoi-flat}',u=()=>{const w=new URLSearchParams(location.hash.slice(1)).get('world')||d,x=m[w];a.hidden=!x;if(x){a.href='./hexmap/#map='+x[0];a.textContent='2D hexagon map: '+x[1]+' →';}};u();addEventListener('hashchange',u);})()</script>"
 TO2D="$TO2D" python3 -c "import os, sys; p = sys.argv[1]; s = open(p).read(); open(p, 'w').write(s.replace('</body>', os.environ['TO2D'] + '</body>', 1))" "$OUT/index.html"
+# Google Analytics (GA4, gated to the public enjalot.github.io host so local/LAN builds are never counted)
+GA_ID=${GA_ID:-G-W8EM95KSJZ}
+GA_SNIPPET="<script>if(location.hostname==='enjalot.github.io'){var s=document.createElement('script');s.async=true;s.src='https://www.googletagmanager.com/gtag/js?id=${GA_ID}';document.head.appendChild(s);window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${GA_ID}');}</script>"
+GA_SNIPPET="$GA_SNIPPET" python3 -c "import os, sys
+for p in sys.argv[1:]:
+  s = open(p).read()
+  if 'googletagmanager.com/gtag/js' not in s:
+    open(p, 'w').write(s.replace('</head>', os.environ['GA_SNIPPET'] + '\n</head>', 1))
+" "$OUT/index.html" "$OUT/hexmap/index.html"
 touch "$OUT/.nojekyll"
 echo "built $OUT ($(du -sh "$OUT" | cut -f1), $(find "$OUT" -type f | wc -l) files), data from $DATA"

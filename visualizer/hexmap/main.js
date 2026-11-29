@@ -433,7 +433,7 @@ function buildCredits() {
 }
 $('credits-btn').addEventListener('click', () => { const c = $('credits'); c.hidden = !c.hidden; $('credits-btn').textContent = c.hidden ? 'Sources and credits' : 'Hide sources'; });
 function buildControls() {
-  const t = B.manifest.title || B.manifest.name || B.name; document.title = t; $('title').textContent = mapOf(B.name)?.label || t; $('title').title = t;
+  const t = B.manifest.title || B.manifest.name || B.name; const lbl = mapOf(B.name)?.label || t; document.title = `${lbl} — Latent Space 2D Atlas`; $('title').textContent = lbl; $('title').title = t;
   $('g-show').hidden = !B.hasArrivals; buildCredits();
   const ul = $('colls'); ul.replaceChildren();
   for (const c of B.collections.filter(c => c.kind !== 'base')) {
