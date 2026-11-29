@@ -105,10 +105,12 @@ def info_check(cfg, target, bdir, n=20):
 
 
 def run(cfg, target):
-    from .verify_baked import verify_baked
+    from .verify_baked import verify_baked, pair as pair_far
     bd = cfg.bundle_dir(target); w = cfg.target_work(target); v = cfg.sec('verify'); t0 = time.monotonic(); rep = {}
     pair = cfg.bundle_dir('base') if target == 'update' else None
-    rep['baked'] = verify_baked(bd, w / 'render', pair_with=pair)
+    rep['baked'] = verify_baked(bd, w / 'render')
+    if pair:
+        rep['baked']['pair'] = pair_far(pair, bd)                 # base first: far tiles and base borders kept by the update
     c = np.fromfile(bd / 'cells.bin', REC); rep['territory'] = H.territory_checks(c['q'], c['r'], c['cluster'])
     from .thumbs import store_dir
     rep['files_over_256MiB'] = big_files(bd, [store_dir(cfg, x.key) for x in ([cfg.base()] + cfg.additions()) if store_dir(cfg, x.key).exists()])
