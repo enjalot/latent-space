@@ -313,7 +313,7 @@ def positions_end():
     P0 = np.load(BW / 'pos.f32.npy', mmap_mode='r'); parts = [np.load(SW / f'step-{i}-{ds}.npz')['pos'] for i, ds in enumerate(SEQ, start=1)]
     n = len(P0) + sum(len(p) for p in parts); out = np.zeros((n, 3), np.float32)
     for a in range(0, len(P0), 1 << 24):
-        out[a:a + (1 << 24), :2] = P0[a:a + (1 << 24)]
+        b = min(len(P0), a + (1 << 24)); out[a:b, :2] = P0[a:b]
     o = len(P0)
     for p in parts:
         out[o:o + len(p), :2] = p; o += len(p)

@@ -27,7 +27,7 @@ import hexout as X  # noqa: E402
 from leaf import build_patches, base_inputs, LW, BW, F  # noqa: E402
 
 SW = WORK / 'surgery'; A = WORK / 'adds'
-BASE_NAME = 'monet104-leaf-base'; SURG_NAME = 'monet104-leaf-surgery'
+BASE_NAME = 'monet104-leaf-base'; SURG_NAME = os.environ.get('W104_SURG_NAME', 'monet104-leaf-surgery')
 URL = '/hunt-lab/data/hexmap'
 SEQ = tuple(os.environ.get('W104_SEQ', 'bl,rxrx1,nct_crc,rxrx3,prelinger,gz2,nih_cxr,places365,quickdraw').split(','))
 COLOURS = {'monet': '#c8ccd4', 'bl': '#e0a458', 'rxrx1': '#5fb3e0', 'nct_crc': '#d46a9a', 'rxrx3': '#3f7fd4', 'prelinger': '#e8d36a',
@@ -275,6 +275,33 @@ def cmd_layout_surgery():
     log(f'surgery layout {time.monotonic() - t0:.0f}s')
 
 
+def _st(x):
+    x = np.asarray(x, np.float64)
+    return dict(median=round(float(np.median(x)), 2), p95=round(float(np.percentile(x, 95)), 2), max=round(float(x.max()), 2)) if len(x) else None
+
+
+def stress(Ls, L, arr, row_cell, nb, nb_cells, K0, K_b):
+    """Per collection: placement, share in new clusters, how far new clusters moved from their dock, how full joined
+    cells got, and whether the water search had to widen. Written to work/leaf/stress.json."""
+    seqj = json.loads((SW / 'sequence.json').read_text()); steps = {s['arrived']: s for s in seqj['steps']}
+    base_cnt = np.bincount(row_cell[:nb], minlength=nb_cells); cnt_prev = base_cnt.copy(); coll_new = Ls['coll_of_new']; out = {}
+    R_all = Ls['moved_r']; tries = Ls['tries']; free = Ls['free_near']
+    for i, a in enumerate(arr):
+        rc = row_cell[a['a']:a['b']]; joined = rc < nb_cells; g = np.bincount(rc[joined], minlength=nb_cells); cnt = cnt_prev + g
+        od = steps[a['key']]['outskirt_diag'] or {}; m = coll_new == i
+        out[a['key']] = dict(rows=int(a['b'] - a['a']), placement=od.get('placement_mode'), paired_with=od.get('paired_with'), far_ratio=od.get('far_ratio_d15_over_d_int'),
+                             new_centroids=steps[a['key']]['arrival_meta']['k_nf_final'], share_in_new_clusters=round(float((~joined).mean()), 4), new_clusters=int(m.sum()),
+                             new_cells=int(np.isin(Ls['ccl'][nb_cells:] - K_b, np.flatnonzero(m)).sum()),
+                             move_from_dock_cluster_radii=_st(R_all[m]), searches_widened=int((tries[m] > 1).sum()), max_widenings=int(tries[m].max()) if m.any() else 0,
+                             free_water_share_near_dock_median=round(float(np.median(free[m])), 3) if m.any() else None,
+                             joined_rows=int(joined.sum()), base_cells_gaining=int((g > 0).sum()), gain_per_gaining_cell=_st(g[g > 0]),
+                             fullest_base_cell_after=int(cnt.max()), base_cells_over_500_after=int((cnt > 500).sum()), base_cells_over_1000_after=int((cnt > 1000).sum()))
+        cnt_prev = cnt; log('stress', a['key'], json.dumps(out[a['key']]))
+    out['_all'] = dict(fullest_base_cell_before=int(base_cnt.max()), fullest_base_cell_after=int(cnt_prev.max()), new_clusters=int(len(coll_new)),
+                       move_from_dock_cluster_radii=_st(R_all), searches_widened=int((tries > 1).sum()))
+    jdump(LW / 'stress.json', out); return out
+
+
 def cmd_bundle_surgery():
     import build as B
     import pandas as pd
@@ -288,11 +315,25 @@ def cmd_bundle_surgery():
     r0, h0 = monet_rows(); ref[:nb] = r0; has[:nb] = h0; del r0, h0
     from bundle import single_ref
     labels = {}
+    # the 121 base centroids without base rows have no cell; an arrival nearest one joins the cell of the nearest live
+    # base centroid of the same cluster on the map (counted in stress.json as joined_via_empty_centroid)
+    coc = L['cell_of_cent'].copy(); dead = np.flatnonzero(coc < 0)
+    if len(dead):
+        from scipy.spatial import cKDTree
+        W20 = np.load(BW / 'w20.npy'); ncl0 = np.load(BW / 'clusters.npz')['node_cl']
+        for d in dead:
+            cand = np.flatnonzero((ncl0 == ncl0[d]) & (L['cell_of_cent'] >= 0)); coc[d] = L['cell_of_cent'][cand[np.argmin(((W20[cand] - W20[d]) ** 2).sum(1))]]
+    via_dead = {}
     for i, a in enumerate(arr, start=1):
-        c0 = a['c0']; old = c0 < K0; rc = np.empty(len(c0), np.int64); rc[old] = L['cell_of_cent'][c0[old]]; rc[~old] = Ls['cell_of_new'][c0[~old] - K0]
+        c0 = a['c0']; old = c0 < K0; rc = np.empty(len(c0), np.int64); rc[old] = coc[c0[old]]; rc[~old] = Ls['cell_of_new'][c0[~old] - K0]
+        via_dead[a['key']] = int(np.isin(c0[old], dead).sum())
         assert (rc >= 0).all(); row_cell[a['a']:a['b']] = rc; pos[a['a']:a['b']] = a['pos']; coll[a['a']:a['b']] = i
         ref[a['a']:a['b']] = single_ref(i, np.arange(len(c0))); off = np.fromfile(OUT / 'thumbs' / f"{a['key']}.offsets.u64", '<u8'); has[a['a']:a['b']] = np.diff(off) > 0
         labels[a['key']] = pd.read_parquet(A / a['key'] / 'meta.parquet')['label'].astype(str).values
+    st = stress(Ls, L, arr, row_cell, nb, nb_cells, K0, K_b)
+    for k, v in via_dead.items():
+        st[k]['joined_via_empty_centroid'] = v
+    jdump(LW / 'stress.json', st)
     t = time.monotonic(); order, starts = X.member_order(row_cell, nc, pos, n_base=nb); log(f'member order {time.monotonic() - t:.0f}s')
     np.save(LW / 'row_cell-surgery.i32.npy', row_cell.astype(np.int32))
     cs = np.r_[0, np.cumsum(np.bincount(ccl, minlength=K))]; reps = cluster_reps(order, starts, ccl, cs, has, ref)
@@ -334,17 +375,24 @@ def cmd_bundle_surgery():
 
 def cmd_verify():
     a = np.fromfile(HEX / BASE_NAME / 'cells.bin', X.REC); s = np.fromfile(HEX / SURG_NAME / 'cells.bin', X.REC); nb = len(a); s0 = s[:nb]
-    ia = np.fromfile(HEX / BASE_NAME / 'members.idx', '<u8'); is_ = np.fromfile(HEX / SURG_NAME / 'members.idx', '<u8')
+    ia = np.fromfile(HEX / BASE_NAME / 'members.idx', '<u8').astype(np.int64); is_ = np.fromfile(HEX / SURG_NAME / 'members.idx', '<u8').astype(np.int64)
     ma = np.memmap(HEX / BASE_NAME / 'members.bin', X.MEM, 'r'); ms = np.memmap(HEX / SURG_NAME / 'members.bin', X.MEM, 'r')
     joined = s0['count'] != a['count']; la = (ia[1:] - ia[:-1]) // 8
     # base members first and in the same order in every base cell: compare the base prefix of each cell, vectorised
-    gidx = np.repeat(is_[:-1] // 8, la) + (np.arange(int(la.sum())) - np.repeat(np.r_[0, np.cumsum(la)[:-1]], la))
+    gidx = np.repeat(is_[:nb] // 8, la) + (np.arange(int(la.sum())) - np.repeat(np.r_[0, np.cumsum(la)[:-1]], la))
     same = np.array_equal(np.asarray(ma['ref']), np.asarray(ms['ref'][gidx])) and np.array_equal(np.asarray(ma['slot']), np.asarray(ms['slot'][gidx]))
     fields = {f: int((s0[f] != a[f]).sum()) for f in X.REC.names}
     other = {f: int((s0[f][~joined] != a[f][~joined]).sum()) for f in X.REC.names}
     rec = dict(base_cells=nb, same_q_r_cluster_rep_colour_packing=bool(all((s0[f] == a[f]).all() for f in ('q', 'r', 'cluster', 'rep_ref', 'cr', 'cg', 'cb', 'packing'))),
                base_members_identical_and_first=bool(same), cells_arrivals_joined=int(joined.sum()), fields_differing_all_base_cells=fields,
                fields_differing_in_cells_no_arrival_joined=other, bytes_identical_in_cells_no_arrival_joined=bool(np.array_equal(s0[~joined].tobytes(), a[~joined].tobytes())))
+    # no new-cluster cell shares a hexagon with, or touches, a base cell; no two clusters touch anywhere
+    key = lambda q, r: (q.astype(np.int64) + 40000) * 100000 + (r.astype(np.int64) + 40000)
+    kb = np.sort(key(a['q'], a['r'])); new = s[nb:]; hits = 0
+    for dq, dr in np.r_[[[0, 0]], H.NB]:
+        k2 = key(new['q'] + dq, new['r'] + dr); p = np.minimum(np.searchsorted(kb, k2), len(kb) - 1); hits += int((kb[p] == k2).sum())
+    chk = H.territory_checks(s['q'].astype(np.int64), s['r'].astype(np.int64), s['cluster'].astype(np.int64))
+    rec.update(new_cells_on_or_touching_base_cells=hits, duplicate_hexagons=int(len(s) - len(np.unique(key(s['q'], s['r'])))), **chk)
     jdump(LW / 'verify.json', rec); log('verify', json.dumps(rec))
 
 

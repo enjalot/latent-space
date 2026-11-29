@@ -333,3 +333,64 @@ Checks (`verify_baked.py`, renders of the baked files alone in `/data2/hunt-lab/
 - A bug found by this check and fixed: the place and leaf surgery builders checked new patches against the base's
   pre-spacing positions. Both surgery bundles were rebuilt, so the update numbers above changed slightly (place
   p95 move 7.7 radii, leaf 3.6).
+
+### Step 3: additions by local surgery (4,182,481 rows, nine collections)
+
+Round 6 frozen settings (`frozen-settings-r6-outskirts.json`, sha `ea24938…`, checked strict), `basemap.recipe.update.
+apply_arrival` on the GPU with surgery2d.py's plane version of the outskirts placement, seed 0, on the 2^20 table
+(1,048,576 centroids; z asserted 0 and existing centroids asserted unchanged after every step). Order: round 6's seven
+(BL first, now all 1.08M) extended by Places365 and Quick, Draw!. Wall time 3 to 296 s per collection (total ~13 min).
+New display clusters: the frozen per-collection balance (about 3,000 to 23,000 rows; base clusters are ~49,000).
+Layout: each new cluster's patch built like the base (S 20.78), started at the uniform expansion of its centre, then
+moved to the nearest translation with one water hexagon to every other cluster and two to other families, searched over
+the **final** base cells by an FFT correlation of the occupancy grid (`world.py`). Scores at the end of the sequence,
+1,024 queries per collection (+1,024 of the build's MONET queries), exact top 0.1% of all 107,832,156 rows (truth on
+GPU, 262 s; checked: for MONET queries its base part equals the build's truth exactly through rank 10,000).
+
+| collection | rows | placement | in new clusters | new clusters | move from dock, radii med / p95 / max | joined rows → base cells gaining | gain per cell med / p95 / max | w400 / w2000 / w10000 / B15 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| MONET (base queries) | 103.6M | – | – | – | – | – | – | 93.73 / 84.75 / 60.42 / 8.98 |
+| British Library | 1,080,814 | docked | 86.6% | 95 | 2.26 / 5.79 / 8.61 | 145,092 → 29,216 | 2 / 15 / 958 | 87.19 / 72.79 / 44.16 / 11.71 |
+| RxRx1 | 125,510 | island | 99.96% | 13 | 0 / 0.2 / 0.5 | 53 → 17 | 1 / 9 / 26 | 99.44 / 98.34 / 95.77 / 6.33 |
+| NCT-CRC histology | 100,000 | island | 93.8% | 10 | 0.28 / 2.67 / 3.0 | 6,185 → 67 | 1 / 4 / **5,078** | 98.27 / 96.89 / 91.92 / 9.17 |
+| RxRx3-core | 222,601 | beside RxRx1 | 99.98% | 23 | 0.88 / 3.88 / 4.12 | 47 → 34 | 1 / 2 / 8 | 97.98 / 96.49 / 92.97 / 4.10 |
+| Prelinger | 23,125 | docked | 72.7% | 4 | 0 / 1.0 / 1.18 | 6,325 → 4,454 | 1 / 3 / 21 | 66.34 / 46.02 / 26.09 / 6.51 |
+| Galaxy Zoo 2 | 208,563 | island | 99.6% | 20 | 0.25 / 4.39 / 5.71 | 773 → 36 | 1 / 34 / 595 | 96.20 / 92.85 / 84.34 / 6.47 |
+| NIH chest X-rays | 100,908 | island | **59.0%** | 4 | 0 / 0.43 / 0.5 | 41,389 → 6 | 1 / 31,036 / **41,379** | 100 / 100 / 100 / 1.00 (degenerate) |
+| Places365 | 1,803,460 | docked | 0.76% | 3 | 0.24 / 5.18 / 5.73 | 1,789,749 → 393,500 | 2 / 15 / 786 | 94.27 / 85.90 / 60.64 / 7.15 |
+| Quick, Draw! | 517,500 | **docked** (far ratio 2.479 < 2.5) | 99.99% | 47 | **4.95 / 9.86 / 13.71** | 71 → 62 | 1 / 2 / 3 | 84.97 / 73.28 / 40.85 / 9.31 |
+
+Placement modes for the seven round 6 collections are the same as at 19.3M. End map: 1,077,080 cells (28,625 new),
+2,009 clusters (219 new), 50 families (45 + one per island collection); fullest base cell 869 → 41,603.
+Verification (`work/leaf/verify.json`): every base cell keeps q, r, cluster, representative, colour and packing; base
+members come first and in the same order in every base cell; the 636,290 base cells no arrival joined are byte-identical;
+the 412,165 that were joined differ only in count, flags, arrival share and (224) dominant collection. No new cell
+shares a hexagon with or touches a base cell, no two clusters touch, every territory is one patch.
+
+**Where the technique strains at this size:**
+- **Joined cells, not water, are what runs out.** A leaf cell is one centroid, and an arrival whose nearest centroid
+  exists joins it with no cap: 41% of NIH (41,379 X-rays) fell on a single MONET centroid (MONET 104M holds X-ray-like
+  images; at 19.3M NIH was 100% new), 5,078 histology tiles on another; the cell went 869 → 41,603 pictures (u16 still
+  holds; ~24,000 more would overflow it). Their B15 of 1.0 and wide 100 is the symptom: tens of thousands of rows
+  placed inside one centroid's 0.45 radius. The frozen settings have no overload split (the recipe notes it exists only
+  in tier-1 experiments). Places365 (1.8M, familiar) behaved as hoped: 99.2% joined 393,500 base cells, median gain 2.
+- **The far-novel threshold is a cliff.** Quick, Draw! (line drawings) scored far ratio 2.479 against the 2.5 cut, so it
+  docked inside the continent instead of becoming an island; its 47 clusters found no free water near their docks
+  (free share 0.0) and moved median 4.95, max 13.7 radii — 13 of the 14 widened searches in the whole update. BL
+  (also docked) moved median 2.3 radii, with no free water at its docks either. Islands moved under 1 radius.
+- Water never ran out outright: every patch found a legal place within two widenings of a 96-hexagon window, but docked
+  material ends up 2–14 radii from where its vectors put it, and each docked collection uses up the coast near popular
+  docks for the next.
+- Scores: islands keep 85–96% at 2,000; docked near-novel collections pay (BL 72.8, Prelinger 46.0 at 2,000); Places
+  matches the base (85.9 vs 84.8).
+
+### Step 4: pictures
+
+`gsv:/data2/hunt-lab/hexmap/world104/work/render/`: `monet104-leaf-base-far.png` (before),
+`monet104-leaf-surgery-far.png` and `-far-arrivals.png` (after; arrival cells in collection colours, base dimmed),
+close-ups `monet104-leaf-surgery-c{2000,1869,1947,1957}.png` (sketches docked in the interior; BL "aged printed text
+pages"; Galaxy Zoo island; NIH island). Looked at: territories separate with water, island collections at the coast,
+sketches as a white patch in the middle of the map among product/abstract clusters.
+
+`bake.py` (baked-3, 6d83829) run on both: base 54 s, 89 MiB `baked/` (startup.json 61 KB); surgery 61 s, 100 MiB
+(startup.json 75 KB).
