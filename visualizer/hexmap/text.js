@@ -5,8 +5,8 @@
  *    visible cell's text is written on its own hexagon with its count under it. Text is wrapped to the hexagon's shape
  *    (a line near the top or bottom tip is shorter), never leaves its hexagon, and is cut with an ellipsis when it
  *    cannot fit, so no text overlaps other text. Light or dark type by the cell's own colour.
- *  Layouts are cached per cell and zoom step (6% apart) and scaled in between, so panning only issues fillText calls,
- *  grouped by font and colour. */
+ *  Layouts are cached per cell and zoom step (6% apart) and scaled in 2% steps in between, so panning only issues
+ *  fillText calls, grouped by font and colour, and a zoom meets few distinct type sizes. */
 import { SQ3 } from './bundle.js';
 
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -86,8 +86,8 @@ export function createText(B, G, opts = {}) {
         const word = rest ?? words[wi], ww = wd(word) * fs, need = lw ? lw + sp + ww : ww;
         if (need <= room[i]) { line = lw ? line + ' ' + word : word; lw = need; if (rest !== null) rest = null; else wi++; continue; }
         if (!lw) {
-          let m = prefix(word, fs, room[i], '-'); if (word.length - m < 3) m = word.length - 3;      // never leave a one or two letter tail
-          if (ww <= widest || m < 3) forced = true;
+          let m = prefix(word, fs, room[i], '-'); if (word.length - m < 4) m = word.length - 4;      // never leave a tail of a few letters
+          if (ww <= widest || m < 4) forced = true;
           m = Math.max(1, m);
           line = word.slice(0, m) + '-'; if (rest === null) wi++; rest = word.slice(m);
         }
@@ -101,7 +101,7 @@ export function createText(B, G, opts = {}) {
    *  1..maxLines lines and the count line under it, centred on the hexagon; each line as wide as the hexagon is at the
    *  line's farther edge. The fewest lines that hold every word; with cut, the deepest block that fits the hexagon,
    *  its last line ending in an ellipsis. Returns { lines: [[text, y]], cy, fs, cs, done } or null. */
-  function wrap(words, countW, fs, k, pad, maxLines, cut) {
+  function wrap(words, countW, fs, k, pad, maxLines, cut, hyphens = true) {
     const lh = fs * 1.2, cs = Math.max(8.5, fs * 0.8), ch = cs * 1.25, gap = fs * 0.2;
     const half = y => (y <= k / 2 ? SQ3 / 2 * k : SQ3 * Math.max(0, k - y));
     let last = null;
@@ -111,8 +111,8 @@ export function createText(B, G, opts = {}) {
       for (let i = 0; i < n; i++) { const a = top + i * lh; room.push(2 * half(Math.max(Math.abs(a), Math.abs(a + lh))) - 2 * pad); ys.push(a + lh / 2); }
       const cy = top + n * lh + gap + ch / 2;
       if (room.some(r => r < fs * 2.6) || 2 * half(Math.abs(cy) + ch / 2) - 2 * pad < countW * cs) break;      // too tall for this hexagon
-      const f = fill(words, fs, room, SQ3 * k - 2 * pad);
-      if (f.forced) { if (n === 1) last = null; break; }          // deeper blocks only get narrower at the top
+      const f = fill(words, fs, room, hyphens ? SQ3 * k - 2 * pad : Infinity);      // no hyphens: any broken word rules the layout out
+      if (f.forced && !(cut && n === 1)) break;                   // deeper blocks only get narrower at the top; a last resort keeps one broken line
       last = { lines: f.lines.map((t, i) => [t, ys[i]]), cy, fs, cs, done: f.done, room };
       if (f.done) return last;
     }
@@ -129,7 +129,8 @@ export function createText(B, G, opts = {}) {
     const target = Math.min(15, Math.max(10, w * 0.135)), small = Math.max(9.5, target * 0.86);
     const words = String(text || '').split(/\s+/).filter(Boolean), cnt = fmt(count), cw = wd(cnt);
     if (!words.length) { const cs = Math.max(8.5, target * 0.8); return { lines: [], fs: target, cs, cy: 0, cnt, cut: false }; }
-    const L = wrap(words, cw, target, k, pad, 4, false) || wrap(words, cw, small, k, pad, 4, false) || wrap(words, cw, small, k, pad, 4, true);
+    // the whole text at the full size without breaking a word; else smaller; else smaller with long words hyphenated; else cut short
+    const L = wrap(words, cw, target, k, pad, 4, false, false) || wrap(words, cw, small, k, pad, 4, false, false) || wrap(words, cw, small, k, pad, 4, false) || wrap(words, cw, small, k, pad, 4, true);
     if (!L) return { lines: [], fs: small, cs: Math.max(8.5, small * 0.8), cy: 0, cnt, cut: true };
     return { lines: L.lines, fs: L.fs, cs: L.cs, cy: L.cy, cnt, cut: !L.done };
   }
@@ -141,7 +142,8 @@ export function createText(B, G, opts = {}) {
 
   /** write every visible cell's text and count on its hexagon. v: map rect; alpha: the fade-in at z_cell */
   T.drawCells = (ctx, cam, W, H, alpha, area) => {
-    const k = cam.k, w = SQ3 * k, bucket = Math.max(0, Math.floor(Math.log(w / W0) / LOG_STEP + 1e-9)), wb = W0 * STEP ** bucket, s = w / wb;
+    const k = cam.k, w = SQ3 * k, bucket = Math.max(0, Math.floor(Math.log(w / W0) / LOG_STEP + 1e-9)), wb = W0 * STEP ** bucket,
+      s = 1 + Math.floor((w / wb - 1) / 0.02 + 1e-9) * 0.02;      // type size in 2% steps: a zoom reuses rasterised glyphs instead of making a new size every frame
     const x0 = cam.cx - W / 2 / k, x1 = cam.cx + W / 2 / k, y0 = cam.cy - H / 2 / k, y1 = cam.cy + H / 2 / k;
     const rmin = Math.floor(y0 / 1.5) - 1, rmax = Math.ceil(y1 / 1.5) + 1, groups = new Map();
     let drawn = 0, cut = 0;

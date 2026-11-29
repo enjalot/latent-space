@@ -119,10 +119,11 @@ for (const name of (process.env.HEXMAP_TEXT || '').split(',').filter(Boolean)) t
   const rungs = await tp.evaluate(() => [...document.querySelectorAll('#ladder .rung')].map(b => b.textContent.trim()));
   check(rungs.join(',') === 'Whole map,Families,Regions,Districts,Cells', `${name}: rungs are ${rungs.join(', ')}`);
   // aim at the fullest region so that every rung has land under the centre
-  await tp.evaluate(() => { const c = hexmap.B.clusters.slice().sort((a, b) => b.n_cells - a.n_cells)[0]; hexmap.setView(c.label[0], c.label[1], Math.log2(hexmap.cam.k)); }); await tidle();
+  await tp.evaluate(() => { const c = hexmap.B.clusters.slice().sort((a, b) => b.n_cells - a.n_cells)[0], l = hexmap.B.labels.find(l => l.kind === 'cluster' && l.id === c.id);      // its name's anchor is on its own land
+    window.aim = [l ? l.x : c.label[0], l ? l.y : c.label[1]]; }); await tidle();
   const seen = {}, tiny = await tp.evaluate(() => hexmap.fitBox(hexmap.B.cells.land, 1.04).k * Math.sqrt(3) >= 2.2);      // a map so small that the whole-map view already is the Families rung
   for (let i = 0; i < rungs.length; i++) {
-    await tp.evaluate(i => document.querySelectorAll('#ladder .rung')[i].click(), i);
+    await tp.evaluate(i => { if (i) hexmap.setView(aim[0], aim[1], Math.log2(hexmap.cam.k)); document.querySelectorAll('#ladder .rung')[i].click(); }, i);      // the whole-map rung recentres
     await tp.waitForTimeout(900); await tidle();
     const st = await tp.evaluate(() => ({ here: [...document.querySelectorAll('#ladder .rung')].findIndex(b => b.classList.contains('here')), names: hexmap.namesShown, districts: hexmap.districtsShown, cells: hexmap.cellTextShown, cut: hexmap.TXT.stats.cut, hud: hexmap.hud,
       trail: [...document.querySelectorAll('#hud .part:not([hidden]) button')].map(b => b.textContent).filter(Boolean).join(' › ') }));
