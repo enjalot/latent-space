@@ -11,8 +11,10 @@ Query variants: 'name' (the sign only) and 'terms' (sign + top topic names).
 import json, sys
 from pathlib import Path
 import numpy as np
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
+S = textsettings.load()
 
-ROOT = Path('/data2/hunt-lab/text/icons'); CAT = ROOT / 'catalog'; EMB = ROOT / 'emb'; SL = ROOT / 'shortlist'; CL = ROOT / 'clusters'
+ROOT = S.icons; CAT = ROOT / 'catalog'; EMB = ROOT / 'emb'; SL = ROOT / 'shortlist'; CL = ROOT / 'clusters'
 SOURCES = ['noto', 'openmoji', 'lucide', 'phosphor', 'tabler', 'material', 'fontawesome', 'game-icons', 'healthicons', 'bioicons', 'reactome']
 POOL = ['game-icons', 'noto', 'material']   # one mixed arm: three sets that are all filled single-colour shapes
 MODEL = 'BAAI/bge-small-en-v1.5'

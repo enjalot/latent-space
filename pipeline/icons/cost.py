@@ -2,17 +2,20 @@
 answers cached by prompt (a rerun costs nothing), every call logged with its token counts, and a hard stop before the
 budget is passed.
 
-  /data2/hunt-lab/text/icons/llm/calls.jsonl   one line per paid call: tag, tokens in / out, dollars
-  /data2/hunt-lab/text/icons/llm/cost.json     running total and the split by tag
-  /data2/hunt-lab/text/icons/llm/cache/        answers by prompt hash
+  <icons>/llm/calls.jsonl   one line per paid call: tag, tokens in / out, dollars
+  <icons>/llm/cost.json     running total and the split by tag
+  <icons>/llm/cache/        answers by prompt hash
+(<icons>: `icons` in configs/text.toml)
 """
 import hashlib, json, os, sys, threading, time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'naming'))
 import llm  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
+S = textsettings.load()
 
-DIR = Path('/data2/hunt-lab/text/icons/llm'); CAP = 4.0; STOP_AT = 3.95; MODEL = 'anthropic/claude-haiku-5.5'
+DIR = S.icons / 'llm'; CAP = 4.0; STOP_AT = 3.95; MODEL = 'anthropic/claude-haiku-5.5'
 PRICE_IN, PRICE_OUT = 1.0e-6, 5.0e-6   # only used if the provider does not report a cost
 _lock = threading.Lock()
 

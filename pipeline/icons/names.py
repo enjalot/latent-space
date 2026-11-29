@@ -1,9 +1,9 @@
 """Icons for the naming track's final names, on the worlds track's hierarchy (levels top / sub / fine).
 
-  HF_HOME=/data/hf python pipeline/icons/names.py picks <dataset> [--llm top,sub] [--limit sub=500]
+  HF_HOME=<hf_home> python pipeline/icons/names.py picks <dataset> [--llm top,sub] [--limit sub=500]
   python pipeline/icons/names.py judge <dataset>          relevance, guess against siblings, drawing check on a fixed panel
 
-Names: /data2/hunt-lab/text/naming/<dataset>/final/names.<level>.json ({groups: [{id, parent, count, name, long,
+Names: <naming>/<dataset>/final/names.<level>.json ({groups: [{id, parent, count, name, long,
 keywords, icon_hint, neighbours}]}), or an interim directory with <level>.json keyed by id.
 
 Method per node (recorded as "method" in every pick):
@@ -17,7 +17,7 @@ Then, at every level, siblings are de-duplicated: a node whose icon is already u
 (same parent; 3D positions of the hierarchy) takes its first free alternate. Icons on the block-list of double-meaning
 names (zodiac "cancer") are never used. fallback = fit under 2 of 3 (for hint picks: cosine under 0.75).
 
-Writes /data2/hunt-lab/text/icons/final/<dataset>/picks.<level>.json:
+Writes <icons>/final/<dataset>/picks.<level>.json   (<hf_home>, <naming>, <icons>: keys of configs/text.toml):
   {meta, picks: {hierarchy id: {icon, name, source, alternates, modifier, score, fallback, duplicate_of_neighbour,
                                 method, hint_cosine, cluster}}}
 """
@@ -27,8 +27,10 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pick, draw, cost, embed as E  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
+S = textsettings.load()
 
-ROOT = Path('/data2/hunt-lab/text/icons'); WORLDS = Path('/data2/hunt-lab/text/worlds'); NAMING = Path('/data2/hunt-lab/text/naming'); SRC = 'pool'
+ROOT = S.icons; WORLDS = S.worlds; NAMING = S.naming; SRC = 'pool'
 LEVELS = ('top', 'sub', 'fine')
 
 

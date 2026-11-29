@@ -21,8 +21,10 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cost  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
+S = textsettings.load()
 
-ROOT = Path('/data2/hunt-lab/text/icons'); CAT = ROOT / 'catalog'; SL = ROOT / 'shortlist'; CL = ROOT / 'clusters'; PK = ROOT / 'picks'
+ROOT = S.icons; CAT = ROOT / 'catalog'; SL = ROOT / 'shortlist'; CL = ROOT / 'clusters'; PK = ROOT / 'picks'
 LEVELS = ('l1', 'l2', 'topic'); POOL = ['game-icons', 'noto', 'material']
 ALL_SOURCES = ['noto', 'openmoji', 'lucide', 'phosphor', 'tabler', 'material', 'fontawesome', 'game-icons', 'healthicons', 'bioicons', 'reactome', 'pool']
 

@@ -1,6 +1,6 @@
-"""Assemble the static gallery at ~/.agent/hunt-lab/text-lab/icons/ from the experiment outputs.
+"""Assemble the static gallery at <site>/icons/ from the experiment outputs (<site>, <icons>, <hf_home>: configs/text.toml).
 
-  HF_HOME=/data/hf python pipeline/icons/build_page.py
+  HF_HOME=<hf_home> python pipeline/icons/build_page.py
 
 Copies experiments/text-lab/icons/{index.html, icons.css, icons.js}, the shared experiments/explainers/gallery.css and the vendored
 three.js; writes data/page.json (panel clusters, every arm's pick, the outlines of every icon shown, scores, survey,
@@ -11,8 +11,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import draw, cost  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
+S = textsettings.load()
 
-REPO = Path(__file__).resolve().parents[2]; ROOT = Path('/data2/hunt-lab/text/icons'); SITE = Path.home() / '.agent/hunt-lab/text-lab/icons'
+REPO = Path(__file__).resolve().parents[2]; ROOT = S.icons; SITE = S.site / 'icons'
 CL = ROOT / 'clusters'; PK = ROOT / 'picks'; JD = ROOT / 'judge'; CAT = ROOT / 'catalog'
 DOMAIN = {**{f: 'Life' for f in ['Agricultural and Biological Sciences', 'Biochemistry, Genetics and Molecular Biology', 'Immunology and Microbiology', 'Neuroscience', 'Pharmacology, Toxicology and Pharmaceutics']},
           **{f: 'Social' for f in ['Arts and Humanities', 'Business, Management and Accounting', 'Decision Sciences', 'Economics, Econometrics and Finance', 'Psychology', 'Social Sciences']},

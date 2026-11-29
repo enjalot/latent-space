@@ -2,15 +2,17 @@
 catalogue per source: id, human name, the text used for retrieval (name + tags + category), where the drawing is,
 its licence and author.
 
-  python -I pipeline/icons/catalog.py            -> /data2/hunt-lab/text/icons/catalog/<source>.json, survey.json
+  python -I pipeline/icons/catalog.py            -> <icons>/catalog/<source>.json, survey.json
 
-Sources live in /data2/hunt-lab/text/icons/sources/<source>/ (see the README there for the download commands).
+Sources live in <icons>/sources/<source>/ (<icons>: `icons` in configs/text.toml) (see the README there for the download commands).
 """
 import json, re, sys
 from collections import Counter
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
+S = textsettings.load()
 
-ROOT = Path('/data2/hunt-lab/text/icons'); SRC = ROOT / 'sources'; OUT = ROOT / 'catalog'
+ROOT = S.icons; SRC = ROOT / 'sources'; OUT = ROOT / 'catalog'
 
 # what each source is, its licence and what the licence asks of us
 INFO = {

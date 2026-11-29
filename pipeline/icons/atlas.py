@@ -19,8 +19,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import draw  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
+S = textsettings.load()
 
-NODE = Path('/data2/hunt-lab/text/icons/node')
+NODE = S.icons_node                  # node_modules of the msdf baker (`icons_node` in configs/text.toml)
 
 
 def codepoint(i): return 0xE000 + i if i < 6400 else 0xF0000 + (i - 6400)
@@ -59,7 +61,7 @@ g(font, {charset: fs.readFileSync(charset, 'utf8'), fontSize: +size, distanceRan
 """
     js = NODE / 'bake-msdf.cjs'; js.write_text(script)
     while True:
-        r = subprocess.run(['bash', '-lc', f'source ~/.nvm/nvm.sh >/dev/null && cd {NODE} && node bake-msdf.cjs {outdir}/icons.ttf {cs} {outdir} {size} {rng} {side}'], capture_output=True, text=True)
+        r = subprocess.run(['bash', '-lc', f'source {S.nvm} >/dev/null && cd {NODE} && node bake-msdf.cjs {outdir}/icons.ttf {cs} {outdir} {size} {rng} {side}'], capture_output=True, text=True)
         if r.returncode: raise RuntimeError(r.stderr[-2000:])
         if '1 page' in r.stdout: break
         for p in outdir.glob('msdf-*.png'): p.unlink()

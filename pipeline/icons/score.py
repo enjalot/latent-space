@@ -1,6 +1,6 @@
 """The score table: every arm (source x picking method) on the fixed panel of each level.
 
-  python -I pipeline/icons/score.py   -> studies/text/icons/scores.json, scores.md; /data2/.../judge/failures.json
+  python -I pipeline/icons/score.py   -> studies/text/icons/scores.json, scores.md; <icons>/judge/failures.json
 
 Per level and arm, over the panel clusters (N in the table):
   coverage    share of clusters whose icon the judge rated 2 or 3 of 3 (2 = clear conventional symbol). No pick = not covered.
@@ -14,8 +14,10 @@ Per level and arm, over the panel clusters (N in the table):
 import json, sys
 from collections import Counter, defaultdict
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
+S = textsettings.load()
 
-ROOT = Path('/data2/hunt-lab/text/icons'); CL = ROOT / 'clusters'; PK = ROOT / 'picks'; JD = ROOT / 'judge'
+ROOT = S.icons; CL = ROOT / 'clusters'; PK = ROOT / 'picks'; JD = ROOT / 'judge'
 OUT = Path(__file__).resolve().parents[2] / 'studies/text/icons'
 LEVELS = ('l1', 'l2', 'topic')
 SHOWN = {'seen': ['dedupe.pool', 'llm.game-icons', 'llm.noto', 'llm.material', 'llm.tabler', 'llm.openmoji', 'emoji', 'embed.pool'], 'seen_sibling': ['dedupe.pool', 'llm.game-icons', 'emoji']}

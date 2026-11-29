@@ -21,9 +21,11 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pick, draw, atlas  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
+S = textsettings.load()
 
 DS = 'openalex-s5b'   # the s5b test clusters (label-made signs); the worlds-track hierarchy with real names is written by names.py
-ROOT = Path('/data2/hunt-lab/text/icons'); FIN = ROOT / 'final'; CL = ROOT / 'clusters'; PK = ROOT / 'picks'
+ROOT = S.icons; FIN = ROOT / 'final'; CL = ROOT / 'clusters'; PK = ROOT / 'picks'
 
 
 def nearest5(recs):

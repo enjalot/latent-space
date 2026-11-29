@@ -1,6 +1,6 @@
 """The clusters the icon experiments run on, from the OpenAlex search-map campaign (read-only inputs).
 
-  python -I pipeline/icons/clusters.py   -> /data2/hunt-lab/text/icons/clusters/{l1,l2,topic,fine}.json
+  python -I pipeline/icons/clusters.py   -> <icons>/clusters/{l1,l2,topic,fine}.json
 
 Levels:
   l1     152 containers (cut L-skel-cos p1 q0). All of them are the panel (the brief asks for 300 a level; this level
@@ -18,9 +18,11 @@ for topics), sib (4 nearest clusters with a different descr, used as hard distra
 import json, sys
 from pathlib import Path
 import numpy as np
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import textsettings  # noqa: E402
+S = textsettings.load()
 
-CAMP = Path('/data2/latent-basemap-research/openalex-search-20261122'); S5B = CAMP / 's5b'; CUT = 'L-skel-cos-p1q0'
-OUT = Path('/data2/hunt-lab/text/icons/clusters')
+CAMP = S.openalex_search; S5B = CAMP / 's5b'; CUT = 'L-skel-cos-p1q0'
+OUT = S.icons / 'clusters'
 
 
 def descr(r):
