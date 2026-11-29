@@ -6,7 +6,15 @@ files: <out>/stores/<map name>/<key>/{shard:04d}.blob and {shard:04d}.offsets.u6
 A collection whose thumbnails already are such a store (`kind = "store"`: any sharded store with shard/row arrays;
 `kind = "hexstore"`: a folder this pipeline wrote, rows in shard order) is used as it is. Every other source is
 written into a new store: bytes copied (`encode = "copy"`) or re-encoded to WebP (`encode = "webp"`, longest side px),
-shards closed at `shard_rows` rows or `shard_mib` MiB, whichever comes first.
+shards closed at `shard_rows` rows or `shard_mib` MiB, whichever comes first (both settable per collection).
+
+Default: copy. A source of WebP or JPEG thumbnails is never resized or re-compressed unless the collection asks for it
+(`encode = "webp"`, with `px`); only `kind = "files"` sources in another format (PNG, TIFF, ...) are re-encoded by
+default. A copied store's `px` is the collection's `px` if given, else measured (longest side of a sample of rows).
+`store_dir` (per collection) writes the store into a folder of its own, e.g. one shared by several maps;
+`same_layout_as` (a store folder) closes shards at that store's row counts, so refs into the earlier store stay valid.
+A `hexstore` may be shared by maps that number the collection's rows differently: `rows` (a .npy, collection row ->
+store row) maps them.
 """
 from __future__ import annotations
 
@@ -25,8 +33,26 @@ from .hexlib import log
 STORE_SHIFT = 28
 
 
-def store_dir(cfg, key) -> Path:
+def store_dir(cfg, key, spec=None) -> Path:
+    if spec and spec.get('store_dir'):                   # a folder of its own (e.g. shared by several maps)
+        return Path(spec['store_dir'])
     return Path(cfg.sec('thumbs').get('stores_dir') or (cfg.out / 'stores' / cfg.map['name'])) / key     # one folder per map
+
+
+def _is_web_image(b: bytes) -> bool:
+    return b[:3] == b'\xff\xd8\xff' or (b[:4] == b'RIFF' and b[8:12] == b'WEBP')
+
+
+def measure_px(src, n_rows, k=64):
+    """Longest side over a spread sample of rows (copied stores keep the source's size)."""
+    import io as _io
+    from PIL import Image
+    m = 0
+    for i in np.linspace(0, n_rows - 1, min(k, n_rows)).astype(np.int64).tolist():
+        b = src.get(int(i))
+        if b:
+            m = max(m, *Image.open(_io.BytesIO(b)).size)
+    return int(m)
 
 
 _T: dict = {}
@@ -40,7 +66,7 @@ def _job(span):
     out = []
     for i in range(a, b):
         x = _T['src'].get(i) or b''
-        if x and _T['encode'] == 'webp':
+        if x and (_T['encode'] == 'webp' or (_T['encode'] == 'auto' and not _is_web_image(x))):
             try:
                 im = Image.open(io.BytesIO(x)).convert('RGB'); im.thumbnail((_T['px'], _T['px']), Image.Resampling.LANCZOS)
                 bio = io.BytesIO(); im.save(bio, 'WEBP', quality=80, method=4); x = bio.getvalue()
@@ -52,7 +78,7 @@ def _job(span):
 
 def write_store(cfg, coll, n_rows, threads=8):
     """Writes the store of one collection (skips when done). Returns the store record (payload refs in work)."""
-    spec = coll.thumbs; t = cfg.sec('thumbs'); d = store_dir(cfg, coll.key); work = cfg.work / 'stores' / coll.key
+    spec = coll.thumbs; t = cfg.sec('thumbs'); d = store_dir(cfg, coll.key, spec); work = cfg.work / 'stores' / coll.key
     done = work / 'store.json'
     if done.exists():
         return json.loads(done.read_text())
@@ -68,18 +94,27 @@ def write_store(cfg, coll, n_rows, threads=8):
         d = Path(spec['dir']); offs = sorted(d.glob('*.offsets.u64')); pay = []; has = []
         for k, f in enumerate(offs):
             o = np.fromfile(f, '<u8'); pay.append((np.uint32(k) << np.uint32(14)) | np.arange(len(o) - 1, dtype=np.uint32)); has.append(np.diff(o) > 0)
-        pay = np.concatenate(pay); has = np.concatenate(has); assert len(pay) == n_rows, f'{coll.key}: store has {len(pay)} rows, vectors {n_rows}'
+        pay = np.concatenate(pay); has = np.concatenate(has)
+        if spec.get('rows'):                                  # this map numbers the rows differently: collection row -> store row
+            rows = np.load(spec['rows']).astype(np.int64); assert len(np.unique(rows)) == len(rows) and rows.max() < len(pay); pay = pay[rows]; has = has[rows]
+        assert len(pay) == n_rows, f'{coll.key}: store has {len(pay)} rows, vectors {n_rows}'
         np.save(work / 'payload.u32.npy', pay); np.save(work / 'has.npy', has)
         rec = dict(key=coll.key, kind='written', encode='in place', px=int(spec.get('px', t['px'])), dir=str(d), shards=len(offs), rows=int(n_rows),
                    bytes=int(sum((d / f.name.replace('.offsets.u64', '.blob')).stat().st_size for f in offs)), missing=int((~has).sum()))
         done.write_text(json.dumps(rec, indent=1)); return rec
-    encode = spec.get('encode', 'webp' if spec.get('kind') == 'files' else 'copy')
+    encode = spec.get('encode', 'auto' if spec.get('kind') == 'files' else 'copy')       # never resize a web image unless asked
     src = open_thumbs(spec); assert len(src) >= n_rows, f'{coll.key}: thumbnail source has {len(src)} rows, vectors {n_rows}'
+    px = int(spec['px']) if spec.get('px') else (int(t['px']) if encode == 'webp' else measure_px(src, n_rows))
     del src
-    cap = int(float(t['shard_mib']) * 2 ** 20); max_rows = min(int(t['shard_rows']), 16384)
-    d.mkdir(parents=True, exist_ok=True); _T.update(spec=spec, encode=encode, px=int(t['px']))
+    cap = int(float(spec.get('shard_mib', t['shard_mib'])) * 2 ** 20); max_rows = min(int(spec.get('shard_rows', t['shard_rows'])), 16384)
+    assert cap <= 256 * 2 ** 20, 'shards must stay under 256 MiB'
+    d.mkdir(parents=True, exist_ok=True); _T.update(spec=spec, encode=encode, px=px)
     spans = [(a, min(a + 2048, n_rows)) for a in range(0, n_rows, 2048)]
     pay = np.zeros(n_rows, np.uint32); has = np.zeros(n_rows, bool); shard = 0; cur: list[bytes] = []; cur_b = 0; tot = 0; t0 = time.monotonic()
+    fixed = None
+    if spec.get('same_layout_as'):                           # shard boundaries of an earlier store: refs into it stay valid
+        fixed = [len(np.fromfile(f, '<u8')) - 1 for f in sorted(Path(spec['same_layout_as']).glob('*.offsets.u64'))]
+        assert sum(fixed) == n_rows, f'{coll.key}: layout store has {sum(fixed)} rows, vectors {n_rows}'
 
     def close():
         nonlocal shard, cur, cur_b
@@ -93,7 +128,7 @@ def write_store(cfg, coll, n_rows, threads=8):
         it = pool.imap(_job, spans, chunksize=1) if pool else map(_job, spans)
         for a, out in it:
             for j, x in enumerate(out):
-                if cur and (len(cur) >= max_rows or cur_b + len(x) > cap):
+                if cur and (len(cur) >= fixed[shard] if fixed else (len(cur) >= max_rows or cur_b + len(x) > cap)):
                     close()
                 assert shard < 16384, 'more than 16,384 shards'
                 pay[a + j] = (shard << 14) | len(cur); has[a + j] = bool(x); cur.append(x); cur_b += len(x); tot += len(x)
@@ -104,7 +139,7 @@ def write_store(cfg, coll, n_rows, threads=8):
         if pool:
             pool.close(); pool.join()
     np.save(work / 'payload.u32.npy', pay); np.save(work / 'has.npy', has)
-    rec = dict(key=coll.key, kind='written', encode=encode, px=int(t['px']), dir=str(d), shards=int(shard), rows=int(n_rows), bytes=int(tot),
+    rec = dict(key=coll.key, kind='written', encode=encode, px=px, dir=str(d), shards=int(shard), rows=int(n_rows), bytes=int(tot),
                missing=int((~has).sum()), largest_shard_bytes=int(max((d / f'{s:04d}.blob').stat().st_size for s in range(shard))) if shard else 0,
                seconds=round(time.monotonic() - t0, 1))
     done.write_text(json.dumps(rec, indent=1)); log(f'store {coll.key}: {json.dumps(rec)}')

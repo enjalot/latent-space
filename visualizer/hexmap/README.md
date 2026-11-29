@@ -41,7 +41,8 @@ never mixes cached modules, and the given config as `config.js`.
 
 `#map=<id>&bundle=<name>&x=<map x>&y=<map y>&z=<log2 px per map unit>&show=<0 everything | 1 light the additions>
 &off=<collection keys, comma separated>&glow=<0 none | 1 pictures per cell | 2 packing>&pv=1 (previews)&fo=1 (family
-outlines)&zg=1 (zoom guide)`. "Copy link" in the header writes it. An old `show=2` opens as `show=0`.
+outlines)&zg=1 (zoom guide)&fc=<facet>:<from>-<to> (a facet range by its bins' bounds, an open end left empty, e.g.
+`fc=year:1840-1870`, `fc=year:-1700`)`. "Copy link" in the header writes it. An old `show=2` opens as `show=0`.
 
 ## Page layout
 
@@ -51,6 +52,35 @@ and Whole map / Copy link. The options panel is open by default on wide screens 
 kept in local storage, and fitting and name placement use the screen area it leaves free. The zoom guide is off by
 default ("Zoom guide" in the options); without it, the trail says at cell zoom what a tap on the cell does.
 "→ 3D version" at the bottom of the options links the same data on the 3D site when `world3dUrl` is set.
+
+## Filters (facets)
+
+A map whose manifest lists facets (`manifest.baked.facets`, baked-8: the British Library year on `bl1m`, year and
+field of study on `openalex18m`) gets one control per facet in the options. Maps without facets show nothing.
+
+- A number facet: a two-handle range over its bins with the map-wide totals as a histogram behind it, the chosen
+  range written out, and Clear. A category facet: its values with their totals, each a switch (one or several), and
+  Clear.
+- A selection lights each cell by the share of its pictures (or works) inside it, through the same path as "Light
+  the additions" (the same ramp and dimming, applied after the cell is drawn); cells with nothing inside are dimmed.
+  With additions lit too, a cell's light is the product of the two.
+- **Several facets at once multiply their shares per cell** (a cell with half its works in the 1990s and half in
+  Medicine is lit as a quarter). The tables hold one facet each, so the true joint count is not in the data: counts
+  in the trail are then marked "about". Per row (the book, the list, the hover card) the test is exact, from the
+  info records (`value_field`).
+- Far tiles cannot carry an arbitrary selection. A map whose cells all fit the cell budget (700,000 desktop, 250,000
+  phone) draws real cells at every zoom while a filter is on. A larger map (`openalex18m`: 1,048,569 cells) gets a
+  share picture instead: `facet-worker.js` splats every cell (from `cells.bin`, read once) into a 2,048 px picture of
+  the land (1,024 px on a phone; about one texel per hexagon at most), weighted by count, and the far tiles are lit
+  from it with the same ramp; cells are lit exactly once they are drawn.
+- The tables are fetched when a filter is first touched, by the worker, which also does every pass over all cells
+  (the page stays live; "working…" shows beside the control). On `openalex18m`: year 4.6 MB, field 5.4 MB and, for
+  the share picture, `cells.bin.gz` 11 MB (about 110 MB of memory in the worker). The options say how much was fetched.
+- The trail's counts, the tag over a cell, the pictures opened on the map, the book (dimmed outside the selection,
+  a count line, Only / First in range) and, on a text map, the list (rows outside dimmed, "n of m in ...", Only
+  these) and the hover card (works inside first, the others dimmed) follow the filter.
+- Hash: `fc=<key>:<from>-<to>` for a range (an open end left empty), `fc=<key>:=<Label>|<Label>` for values, facets
+  joined by `;`.
 
 ## Text maps
 
@@ -68,6 +98,10 @@ changes accordingly:
   fetched after the pointer rests 140 ms, kept for 96 cells). Click or tap: the list of every work in the cell, with
   the collection's field labels; a side panel on wide screens (the map stays usable), the whole screen on a phone;
   ×, Esc or Back closes it.
+- Districts as areas: from the zoom where district names show, a thin line runs between neighbouring cells of
+  different districts (from each block's cell text, `d`); region borders stay stronger.
+- The whole-map view fits the main land (the box holding all but the outermost 1% of regions, by cells, on each
+  side); zooming out further reaches the far islands.
 - Trail: `family › region › district › cell text` as each level starts to show (a phone shows the deepest one).
   Zoom guide: Whole map, Families, Regions, Districts, Cells.
 - What a row is called comes from `config.js` (`maps[].noun: ['work', 'works']`), then `manifest.text.noun`, else
@@ -94,7 +128,9 @@ default, and an old `show=2` link falls back to Everything. It also sweeps the z
 device scale 2 with far tiles arriving late, and fails if any frame changes much more than its neighbours (mean
 luminance difference over the centre, scale-compensated; limit 8 and 3x the median + 3). The synthetic map is too flat
 to show a flicker, so add real bundles with `HEXMAP_SWEEP=monet104-plus8,bl1m` (folders under `HEXMAP_DATA`).
-`HEXMAP_TEXT=openalex18m` (folders under `HEXMAP_DATA`) adds the text-map checks: every rung reached, nothing about
+`HEXMAP_FACETS=bl1m` checks a filter on a picture map (lit count against the manifest's totals, every cell drawn, the
+book's count in range, Clear). `HEXMAP_TEXT=openalex18m` (folders under `HEXMAP_DATA`) adds the text-map checks (with
+the bundle's filters, alone and combined, the far share picture, the hash and the list's marking when it has facets): every rung reached, nothing about
 pictures requested, district names and cell text drawn, a hover showing titles, a click listing the cell's works.
 `tools/sweep.mjs <url> [dpr] [w0] [w1] [steps] [far delay ms]` runs the same sweep on a served page.
 `tools/shots.mjs` runs scripted screenshot jobs the same way.
@@ -106,5 +142,5 @@ to exact cells once the deepest far level would be magnified (earlier on high-de
 
 `main.js` camera, input, frame, names, heads-up display and controls · `bundle.js` every fetch (sharded files, range
 reads) · `blocks.js` + `block-worker.js` cells and borders by block · `far.js` far tile pyramids · `near.js` sheets and
-opened cells · `preview.js` optional continent previews · `book.js` the book and the large picture · `text.js` a text map's district names and cell text · `list.js` its list of works · `gl.js` drawing ·
+opened cells · `preview.js` optional continent previews · `book.js` the book and the large picture · `text.js` a text map's district names, district borders and cell text · `list.js` its list of works · `facets.js` + `facet-worker.js` filters (a year range, a set of values) · `gl.js` drawing ·
 `polyline.js` baked border decoding · `tools/` synthetic data and screenshots · `test/` the smoke test.

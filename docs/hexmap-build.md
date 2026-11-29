@@ -59,7 +59,7 @@ credit = "Who made it"
 send_to_api = false              # may its pictures be sent to a naming API?
 fields = [{key = "t", label = "title", link = false}]
 vectors = {kind = "npy", files = ["emb.npy"]}
-thumbs = {kind = "files", files = "paths.txt", encode = "webp"}
+thumbs = {kind = "files", files = "paths.txt"}     # copied as they are when WebP/JPEG
 meta = {kind = "table", path = "meta.parquet", columns = {t = "title"}, label = "t"}
 ```
 
@@ -67,7 +67,19 @@ Adapters (`pipeline/hexmap/adapters.py` lists every option):
 - vectors `npy` (files, optional row subset), `gather` (segments of other arrays by index; a segment may be built once
   by a frozen PCA), `py` (your class);
 - thumbnails `files` (one path per line), `blob` (one blob + u64 offsets), `subset-shards`, `store` (an existing
-  sharded store, used as it is), `py`; `encode = "copy" | "webp"`;
+  sharded store, used as it is), `hexstore` (a store this pipeline wrote, used in place; `rows` maps this map's rows
+  when another map wrote it in another order), `py`;
+- `encode`: **`"copy"` is the default**: thumbnails are stored byte for byte as the source has them, and the store's
+  `px` is the source's (given as `px`, or measured). WebP and JPEG sources are never resized or re-compressed unless
+  the collection asks for it with `encode = "webp"` (and `px`, the longest side). Only `files` sources in another
+  format (PNG, TIFF, ...) are re-encoded by default. Before 2026-11-29 the British Library store was written with an
+  explicit `encode = "webp"` at the 128 px default: 256 px originals of about 7 KB became 128 px copies of about 2 KB
+  and looked blurry beside MONET; a re-encode now has to be asked for. `store_dir` writes a store into a folder of
+  its own (one store can serve several maps), and `shard_rows` / `shard_mib` can be set per collection (shards stay
+  under 256 MiB)
+  `same_layout_as` keeps an earlier store's shard boundaries, so a map's refs stay valid when a store is replaced
+  (how the RxRx1, NCT-CRC and RxRx3 stores of `monet104-plus8` went from 128 to 256 px without rebuilding the bundle);
+- `[atlas] sizes` (default `[32, 96]`): cell sheet sizes in px; add `192` for maps whose hexagons get large.
 - records `table` (parquet/csv columns), `records` (JSON record buffer with offsets, optionally keyed by thumbnail).
 
 ## Steps
@@ -97,7 +109,9 @@ around GPU steps; it is off by default.
 ## Walk-through: the British Library (1,080,814 SigLIP 2 vectors)
 
 `configs/bl1m.toml`. The vectors are a cone (mean-of-unit-vectors norm 0.777), so `center = true`. Thumbnails come
-from the release's subset shards and are re-encoded to 128 px WebP. Measured on gsv (CPU only, 12 processes):
+from the release's 256 px WebP subset shards, copied as they are into a store shared with the MONET map
+(`stores/shared/bl-256`, 7.6 GB; this map reads it through a row index, see the config); cell sheets at 32, 96 and 192 px.
+(The timing below is from the first build, which re-encoded them to 128 px.) Measured on gsv (CPU only, 12 processes):
 24.6 minutes while other jobs held most of the CPU (8 minutes on an idle machine with the earlier trial driver);
 2,048 + 16,384 centroids, 16,384 cells, 149 clusters, 12 families; thumbnails 2.1 GB in shards of at most 64 MiB;
 verify clean. Open it at `<page>#bundle=bl1m`.

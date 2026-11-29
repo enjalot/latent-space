@@ -54,6 +54,20 @@ ledger = "/data2/hunt-lab/hexmap/inputs/openalex18m/naming-ledger.jsonl"
 parallel = 16
 extra_body = {reasoning = {enabled = false}}     # short names need no hidden reasoning (it tripled the output tokens)
 
+# what the page can filter on (docs/hexmap-format.md, "Facets")
+[[facets]]
+key = "year"
+label = "Year"
+field = "y"
+kind = "number"
+bins = [1950, 1960, 1970, 1980, 1990, 1995, 2000, 2005, 2010, 2015, 2020, 2025]
+
+[[facets]]
+key = "field"
+label = "Field"
+field = "f"
+kind = "category"
+
 [[collections]]
 key = "openalex"
 name = "OpenAlex works"
@@ -68,7 +82,7 @@ licence_status = "clear"
 commercial_ok = true
 credit = "OpenAlex; embeddings by Maxime Rivest (maximerivest/openalex-denseon-embeddings)"
 send_to_api = true
-fields = [{key = "t", label = "Title", link = false}, {key = "y", label = "Year", link = false}, {key = "tp", label = "Topic", link = false},
+fields = [{key = "t", label = "Title", link = false}, {key = "y", label = "Year", link = false}, {key = "f", label = "Field", link = false}, {key = "tp", label = "Topic", link = false},
           {key = "ty", label = "Type", link = false}, {key = "d", label = "DOI", link = true}]
 # records and titles in row order (configs/prep/openalex_records.py)
 text = {titles = "/data2/hunt-lab/hexmap/inputs/openalex18m/records/titles.bin", offsets = "/data2/hunt-lab/hexmap/inputs/openalex18m/records/titles.off"}

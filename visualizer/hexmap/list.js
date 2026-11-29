@@ -4,14 +4,15 @@
  *  usable beside it, and a click on another cell swaps the list), the whole screen on a phone. Closes with ×, Esc or
  *  Back (it adds one history entry). */
 
-export function createList({ root, getB, describe, onClose }) {
+export function createList({ root, getB, describe, onClose, getFacet = () => null }) {
   let open = null, gen = 0, ours = 0;
   root.innerHTML = `<div class="l-sheet" role="dialog" aria-label="The works in this cell">
-    <header><div class="l-where"><div class="l-title"></div><div class="l-path"></div><div class="l-count"></div></div>
+    <header><div class="l-where"><div class="l-title"></div><div class="l-path"></div><div class="l-count"></div><button class="l-only small" hidden>Only these</button></div>
       <button class="l-x icon" aria-label="Close">×</button></header>
     <ol class="l-rows"></ol></div>`;
   const $ = s => root.querySelector(s), rows = $('.l-rows');
   $('.l-x').onclick = () => close();
+  $('.l-only').onclick = () => { only = !only; if (open) head(open.cell); };
   addEventListener('keydown', e => { if (open && e.key === 'Escape') { close(); e.preventDefault(); } });
   addEventListener('popstate', () => { if (ours > 0) { ours--; return; } if (open) close(true); });
 
@@ -22,8 +23,10 @@ export function createList({ root, getB, describe, onClose }) {
     if (!open?.recs) return;
     const B = getB(), coll = B.collections[0], F = B.info?.collections?.[coll?.key]?.fields || [];
     const tf = F.find(f => f.key === 't') || F.find(f => !f.link) || { key: 't' }, end = Math.min(open.recs.length, made + STEP), frag = document.createDocumentFragment();
+    const fa = getFacet();
     for (let i = made; i < end; i++) {
       const r = open.recs[i] || {}, li = document.createElement('li'), t = document.createElement('div'); t.className = 'l-t';
+      if (fa && !fa.inRange(r)) li.className = 'out';
       t.textContent = r[tf.key] ? String(r[tf.key]) : 'Untitled'; if (!r[tf.key]) t.classList.add('none'); li.append(t);
       const m = document.createElement('div'); m.className = 'l-m';
       for (const f of F) {
@@ -42,7 +45,15 @@ export function createList({ root, getB, describe, onClose }) {
   }
   rows.addEventListener('scroll', () => { if (open && made < (open.recs?.length || 0) && rows.scrollTop + rows.clientHeight > rows.scrollHeight - 800) more(); }, { passive: true });
 
-  function head(cell) { const d = describe(cell); $('.l-title').textContent = d.title; $('.l-path').replaceChildren(...d.path); $('.l-count').textContent = d.count; }
+  /** with a filter on: how many of the cell's works are inside it, and a switch to list only those */
+  let only = false;
+  function head(cell) {
+    const d = describe(cell), fa = getFacet(), hits = fa && open?.recs ? open.recs.filter(r => fa.inRange(r)).length : null;
+    $('.l-title').textContent = d.title; $('.l-path').replaceChildren(...d.path);
+    $('.l-count').textContent = fa && hits !== null ? `${hits.toLocaleString('en-US')} of ${d.count} in ${fa.text}` : d.count;
+    $('.l-only').hidden = !fa || hits === null; $('.l-only').classList.toggle('on', only); root.classList.toggle('only', only && !!fa);
+    window.hexmap && (window.hexmap.listFacet = fa && hits !== null ? { n: hits, total: open.recs.length } : null);
+  }
   async function show(cell) {
     const g = ++gen; head(cell);
     rows.replaceChildren(); rows.scrollTop = 0; made = 0;
@@ -62,5 +73,7 @@ export function createList({ root, getB, describe, onClose }) {
     if (!fromHistory) { ours++; history.back(); }
     onClose?.(was);
   }
-  return { show, close: () => close(), refresh: () => { if (open) head(open.cell); }, get open() { return open; } };
+  /** the header again (the cell's text arrived); rows = true: the filter changed, so mark the rows again too */
+  const refresh = (rowsToo = false) => { if (!open) return; if (rowsToo && open.recs) { const fa = getFacet(); [...rows.children].forEach((li, i) => li.classList.toggle('out', !!fa && !fa.inRange(open.recs[i] || {}))); } head(open.cell); };
+  return { show, close: () => close(), refresh, get open() { return open; } };
 }

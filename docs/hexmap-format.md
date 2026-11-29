@@ -1,4 +1,4 @@
-# hexmap bundle format (`hexmap-2`, baked `baked-7`, per-picture `info-1`)
+# hexmap bundle format (`hexmap-2`, baked `baked-8`, per-picture `info-1`)
 
 The single specification of what `python -m hexmap` writes and the visualizer reads. The history of each rule is in
 `studies/map2d/CONTRACT-CHANGES.md`; this file states the format as it is. Writer: `pipeline/hexmap/writer.py`,
@@ -80,7 +80,8 @@ count-weighted dominant; packing mean. Sheet: record `i` is slot `i % 256` of pa
 `s % 16`, row `s // 16` of `atlas/{px}/L{L}/p{page}.webp`.
 
 **Level-0 atlas:** cell `(q, r)` is in block `bq = floor(q / 16)`, `br = floor(r / 16)`, at column `q - 16 bq`, row
-`r - 16 br` of the 16 x 16 sheet `atlas/{px}/{bq}_{br}.webp`; `px` 32 and 96; empty slots transparent.
+`r - 16 br` of the 16 x 16 sheet `atlas/{px}/{bq}_{br}.webp`; `px` = each of `atlas.sizes` (32 and 96; `bl1m` also
+192, for large hexagons and high-density screens; continent pages come in the same sizes); empty slots transparent.
 
 ## `manifest.json`
 
@@ -98,8 +99,11 @@ count-weighted dominant; packing mean. Sheet: record `i` is slot `i % 256` of pa
 `ref` (32 bits) = `store << 28 | shard << 14 | row`: `store` = `thumb_stores.stores[].id` (0..15), `shard`, `row` <
 16,384. Every store is `kind: "sharded"`: `blob` and `offsets` are URL templates with `{shard:04d}`; the offsets file
 holds u64 byte offsets (rows + 1). A picture = two range requests: 16 bytes of the offsets file at `row * 8`, then the
-blob range `[off[row], off[row+1])` (empty = no thumbnail). WebP, longest side `px` (128). Stores live outside the
-bundles (`<data root>/stores/<map name>/<key>/`, or an existing store elsewhere) and are shared by every bundle of the map.
+blob range `[off[row], off[row+1])` (empty = no thumbnail). WebP or JPEG, longest side up to `px` (MONET 128; the
+British Library, RxRx1, NCT-CRC and RxRx3 256: their sources' own files, not re-encoded; Prelinger, Galaxy Zoo 2, NIH
+ChestX-ray14 and Quick, Draw! 128). Stores live outside the bundles
+(`<data root>/stores/<map name>/<key>/`, a shared folder such as `stores/shared/bl-256/` used by both `bl1m` and
+`monet104-plus8`, or an existing store elsewhere) and are shared by every bundle that lists them.
 
 ## Baked files (`baked/`, `manifest.baked`, version `baked-4`)
 
@@ -186,6 +190,42 @@ absent and not asked again.
 - `manifest.baked.info.collections[key] = {name, description, home, licence, licence_status, credit, fields:
   [{key, label, link}], missing}`: show each field of a record with its label, as a link when `link` is true.
 
+## Facets (`baked/facets/<key>.bin`, `manifest.baked.facets`, baked-8)
+
+A facet is a per-picture value from a collection's metadata that the page can filter on (so far `kind: number`, e.g.
+the British Library year of publication). Declared in the map's config (`[[facets]] key, label, field, kind, bins,
+coverage, collections, clean_field`); written by `python -m hexmap facets` after `info` (`pipeline/hexmap/facets.py`).
+
+- `manifest.baked.facets[key] = {label, kind, field, value_field, parse, edges, bins, open_ended, rule, coverage,
+  collections, file, dtype, layout, totals, no_value, pictures, saturated_cells, per_collection}`.
+  - `edges` E (ascending, n + 1 numbers) make `n + 2` bins: bin 0 is `v < E[0]` ("before ..."), bin `i` is
+    `E[i-1] <= v < E[i]`, the last is `v >= E[-1]` ("... and later"); `bins` are their display labels.
+    `rule: decades` = decades clipped to the range holding `coverage` (0.995) of the pictures with a value.
+  - `totals[i]`: pictures of the whole map in bin `i` (for a histogram under the slider); `no_value`: pictures with
+    none; `pictures` = their sum = the map's pictures.
+- `file` (`baked/facets/<key>.bin`, with a `.gz` copy listed in `manifest.baked.present.gz`): cells in `cells.bin`
+  order, each `len(bins) + 1` little-endian u16: the cell's pictures in each bin, then its pictures with no value.
+  Counts saturate at 65535 (`saturated_cells` says how many cells hit it; a cell holds at most 65535 pictures in
+  `cells.bin`, so 0 in practice). For bins `[a, b]` the share of a cell inside is `sum(row[a..b]) / sum(row)`.
+- Per picture: the value is in the cell's info records (field `value_field`, see "Per-picture information"), so the
+  book reads it with the same two requests it already makes (the 16-byte index entry, then the gzip member).
+- Parsing (`parse_number`): a number as it is if in 1000..2099; a string's first 4-digit number in 1000..2099
+  (`"[1871]"` 1871, `"c. 1880"` 1880, `"1850-1860"` 1850); anything else (`"n.d."`, `"Unknown"`, `"18--"`, none) has no
+  value. If the raw values are not all clean numbers the config sets `clean_field`, and the info step writes the
+  parsed value into that record field (`value_field`); otherwise `value_field` is the raw `field`.
+- **Category facets** (`kind: "category"`, text-1 maps and any other): the value is a record field holding a label
+  (OpenAlex `f`, the field of study). `manifest.baked.facets[key] = {label, kind: "category", field, value_field,
+  values: [label, ...] (most pictures first; at most `max_values`, default 64, the rest counted under "Other" when
+  present as the last value), totals, no_value, pictures, file, dtype, layout}`; the file holds per cell
+  `len(values) + 1` u16: the cell's pictures with each value, then those with none. A selection is any subset of
+  `values`; the share of a cell inside is the sum of the chosen columns over the row's sum.
+- Far view: the far-meta tiles cannot carry an arbitrary range. A map whose cells all fit the page's cell budget
+  (700,000 desktop, 250,000 phone; `bl1m` has 16,384 cells in 12 blocks, 0.2 MB of `cells.blk.bin.gz`) can draw cells
+  at every zoom while a facet filter is on. A larger map (`monet104-plus8`: 1,076,854 cells) would need per-bin far
+  tiles: for each bin (or each cumulative bin range, so a range is a difference of two tiles) a pyramid like
+  `far-meta` holding per pixel the share of pictures in that bin, i.e. about `len(bins)` times the far-meta bytes
+  (24 bins x 145 tiles for MONET), and the page summing the bins of the selected range per pixel. Not built: a facet
+  on a large map is drawn only from the cell zoom on.
 ## Text maps (`manifest.kind = "text"`, `manifest.baked.text`, `text-1`)
 
 A map of titled rows with no pictures (`[map] kind = "text"`; writer `pipeline/hexmap/text.py`). Everything above holds
@@ -218,6 +258,7 @@ except:
 
 ## Versions
 
+- `baked-8` (2026-11-29): facets (`baked/facets/<key>.bin`, `manifest.baked.facets`); nothing else changed.
 - `baked-7` (2026-11-29): cluster names' line breaks, size (`scale`) and a small anchor shift chosen to fit their
   territory; `stats.fit` (share of text outside own land, on other land). Same placement range and thinning as baked-6.
 - `baked-6` (2026-11-29): cluster names on the centre of mass from the Regions rung to thumbnails, thinned label against

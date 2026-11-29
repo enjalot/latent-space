@@ -27,7 +27,7 @@ FONT_DIR = Path(os.environ.get('HEXMAP_FONTS') or Path(__file__).resolve().paren
 
 REC = np.dtype([('q', '<i2'), ('r', '<i2'), ('cluster', '<u2'), ('count', '<u2'), ('rep_ref', '<u4'), ('cr', 'u1'), ('cg', 'u1'), ('cb', 'u1'),
                 ('flags', 'u1'), ('arrival', 'u1'), ('coll', 'u1'), ('packing', 'u1'), ('res', 'u1')])
-BLOCK = 128; LOC = 8; TILE = 1024; VERSION = 'baked-7'
+BLOCK = 128; LOC = 8; TILE = 1024; VERSION = 'baked-8'
 S3 = math.sqrt(3.0)
 # neighbour j of hexlib.NB lies at angle ANG[j]; its shared edge runs from vertex ANG-30 to ANG+30 (counter-clockwise)
 NB_ANGLE = np.array([0, 180, 60, 240, 300, 120])
@@ -789,7 +789,7 @@ def bake(bdir: Path, workers=8):
                                                                                       borders_family='borders.family.gzm'), blocks=blocks), separators=(',', ':')).encode())
     files_list = sorted(str(p.relative_to(bdir)) for p in out.iterdir() if p.is_file())
     size = sum(p.stat().st_size for p in out.rglob('*') if p.is_file())
-    keep = {k: v for k, v in (man.get('baked') or {}).items() if k in ('info', 'text')}       # written by later steps: carried over
+    keep = {k: v for k, v in (man.get('baked') or {}).items() if k in ('info', 'text', 'facets')}       # written by later steps: carried over
     man['baked'] = dict(version=VERSION, block=BLOCK, locate_cell=LOC, far=dict(frame_half=Hh, levels=tmax + 1, tile_px=TILE,
                                                                                 z_of_level=[round(math.log2(TILE * 2 ** t / (2 * Hh)), 4) for t in range(tmax + 1)],
                                                                                 tiles=fs['tiles'],
@@ -828,7 +828,8 @@ def index_bundle(bdir: Path):
     with land exist); `gz`: the files (relative to the bundle) that have a `.gz` copy beside them. Writes missing or
     stale `.gz` copies of whole-fetched files first. Changes no other file."""
     bdir = Path(bdir); man = json.loads((bdir / 'manifest.json').read_text()); bk = man['baked']; out = bdir / 'baked'
-    for rel in WHOLE:
+    whole = WHOLE + tuple(f['file'] for f in (bk.get('facets') or {}).values())       # baked-8: facet tables are whole-fetched too
+    for rel in whole:
         f = bdir / rel
         g = bdir / (rel + '.gz')
         if f.exists() and rel != 'manifest.json' and (not g.exists() or gzip.decompress(g.read_bytes()) != f.read_bytes()):   # missing or stale
@@ -845,7 +846,7 @@ def index_bundle(bdir: Path):
                 x, y = map(int, f.stem.split('_')); ids.append(y * (1 << t) + x)
             lv[str(t)] = sorted(ids)
         present[py] = lv
-    present['gz'] = sorted(rel for rel in WHOLE if (bdir / (rel + '.gz')).exists()) + (['manifest.json'] if (bdir / 'manifest.json.gz').exists() else [])
+    present['gz'] = sorted(rel for rel in whole if (bdir / (rel + '.gz')).exists()) + (['manifest.json'] if (bdir / 'manifest.json.gz').exists() else [])
     present['gz'] = sorted(set(present['gz']))
     bk['present'] = present; bk['version'] = VERSION
     (bdir / 'manifest.json').write_text(json.dumps(man, indent=1)); (bdir / 'manifest.json.gz').write_bytes(gzip.compress((bdir / 'manifest.json').read_bytes(), 9))

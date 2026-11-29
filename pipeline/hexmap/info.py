@@ -16,6 +16,7 @@ from pathlib import Path
 import numpy as np
 
 from .adapters import Records
+from .facets import clean_records, clean_specs
 from .hexlib import log
 from .writer import MEM, Members
 
@@ -32,6 +33,9 @@ def _chunk(job):
         for ci in np.unique(coll):
             m = np.flatnonzero(coll == ci); R = _G['R'][int(ci)]
             got = R.get(loc[m]) if R is not None else [b'{}'] * len(m)
+            for want, field, cf in _G.get('clean', []):         # facets with a clean_field: the parsed value beside the raw one
+                if R is not None and (want is None or _G['keys'][int(ci)] in want):
+                    got = clean_records(got, field, cf)
             for j, b in zip(m.tolist(), got):
                 recs[j] = b
         z = gzip.compress(b'\n'.join(recs), 6); parts.append(z); lens.append(len(z))
@@ -51,7 +55,7 @@ def write_info(cfg, bdir: Path, man: dict, local_of_ref, records: list, coll_inf
         files = [os.path.relpath(bb / 'baked' / 'info' / Path(f).name, bdir) if not f.startswith(('/', 'http')) else f for f in bm['files']]
         keep = np.flatnonzero(same); table[keep] = bt[keep]; todo = np.setdiff1d(todo, keep)
     nbase = len(files); cap = int(float(cfg.sec('info')['file_mib']) * 2 ** 20)
-    _G.update(M=M, R=records, local_of_ref=local_of_ref)
+    _G.update(M=M, R=records, local_of_ref=local_of_ref, clean=clean_specs(cfg), keys=list(coll_info))
     chunks = [(i, todo[i:i + 2000]) for i in range(0, len(todo), 2000)]; fh = None; pos = 0
     with get_context('fork').Pool(workers) as pool:
         for k, parts, lens in pool.imap(_chunk, chunks, chunksize=1):

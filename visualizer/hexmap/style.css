@@ -126,7 +126,7 @@ body.panel-closed #bar { transform: translateX(-102%); visibility: hidden; trans
 .b-adds { font-size: 12px; color: var(--text); display: flex; gap: 8px; align-items: center; margin-top: 3px; white-space: nowrap; overflow: hidden; }
 .b-adds[hidden] { display: none; } .b-adds-t { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .b-adds button { font-size: 11.5px; padding: 1px 7px; flex: none; } .b-adds button.on { background: rgba(240,194,90,.2); border-color: rgba(240,194,90,.6); }
-.sheet.lit .card:not(.added) img { filter: grayscale(.7) brightness(.32); }
+.sheet.lit .card:not(.hit) img { filter: grayscale(.7) brightness(.32); }
 .sheet.lit .card.offc img { filter: grayscale(.7) brightness(.25); }
 .sheet.lit .card.added::after { content: ""; position: absolute; top: 4px; left: 4px; width: 9px; height: 9px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1.5px rgba(0,0,0,.6); }
 .card.added { outline: none; } .sheet.lit .card.added { outline: 2px solid var(--c); outline-offset: -2px; }
@@ -134,7 +134,7 @@ body.panel-closed #bar { transform: translateX(-102%); visibility: hidden; trans
 
 /* picture information: height reserved per collection (--info-h, from its field table), never a scrollbar */
 #book .viewer .info { position: relative; width: min(90vw, 460px); height: var(--info-h, 120px); overflow: hidden; font-size: 12.5px; line-height: 15px; color: var(--text); }
-#book .viewer img { width: min(80vw, calc(100vh - var(--info-h, 120px) - 120px), 440px); height: min(80vw, calc(100vh - var(--info-h, 120px) - 120px), 440px); }
+#book .viewer img { width: min(80vw, calc(100vh - var(--info-h, 120px) - 120px), var(--vmax, 440px)); height: min(80vw, calc(100vh - var(--info-h, 120px) - 120px), var(--vmax, 440px)); }   /* --vmax from the store's px (book.js) */
 #book .viewer .info .src { display: flex; align-items: center; gap: 7px; font-weight: 600; height: 20px; margin-bottom: 4px; }
 #book .viewer .info .src .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
 #book .viewer .info .src .nc { font-weight: 400; font-size: 11px; color: var(--accent); border: 1px solid rgba(240,194,90,.5); border-radius: 4px; padding: 0 5px; }
@@ -157,6 +157,23 @@ body.panel-closed #bar { transform: translateX(-102%); visibility: hidden; trans
 .nc-tag { color: var(--accent); }
 @media (max-width: 760px) { #book .viewer .info dt { max-width: 8.5em; } }
 #to3d { color: #e0c38a; font-size: 14px; text-decoration: none; margin-top: 4px; } #to3d:hover { text-decoration: underline; }
+
+/* facet filter: a two-handle range over the bins, the map-wide totals as a histogram behind it (fixed heights: no shift) */
+.facet .fx-read { font-size: 13px; color: var(--text); height: 18px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.facet .fx-box { position: relative; height: 52px; margin: 4px 11px 0; touch-action: none; }
+.facet .fx-hist { position: absolute; left: 0; right: 0; top: 0; width: 100%; height: 38px; }
+.facet input[type=range] { position: absolute; left: -11px; right: -11px; width: calc(100% + 22px); bottom: 0; height: 22px; margin: 0; background: none; pointer-events: none; -webkit-appearance: none; appearance: none; }
+.facet input[type=range]::-webkit-slider-runnable-track { height: 3px; background: rgba(200,196,186,.25); border-radius: 2px; }
+.facet input.fx-hi::-webkit-slider-runnable-track { background: none; }
+.facet input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; pointer-events: auto; width: 22px; height: 22px; margin-top: -9.5px; border-radius: 50%; background: #f0c25a; border: 2px solid #1b1d1f; cursor: grab; }
+.facet input[type=range]::-moz-range-track { height: 3px; background: rgba(200,196,186,.25); }
+.facet input.fx-hi::-moz-range-track { background: none; }
+.facet input[type=range]::-moz-range-thumb { pointer-events: auto; width: 18px; height: 18px; border-radius: 50%; background: #f0c25a; border: 2px solid #1b1d1f; cursor: grab; }
+.facet input[type=range]:disabled::-webkit-slider-thumb { background: #666; cursor: default; }
+.facet .fx-foot { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: var(--dim); margin-top: 2px; }
+.facet .fx-foot button { font-size: 12px; padding: 2px 10px; }
+.facet .fx-foot button:disabled { opacity: .4; }
+.facet .fx-why { margin: 4px 0 0; font-size: 12px; color: var(--dim); }
 
 /* ---- text maps (manifest.kind = "text"): trail parts, the density legend, the hover card, the list of works ---- */
 .trail .part.dis { flex: 0 2 auto; } .trail .part.cel { flex: 0 4 auto; min-width: 4em; }
@@ -211,3 +228,22 @@ body.text-map #hint { bottom: 74px; }
   #list header { padding: 12px 10px 10px 14px; } #list .l-x { width: 40px; height: 40px; }
   .l-rows li { padding: 10px 14px; } .l-t { font-size: 14.5px; } .l-m { font-size: 12.5px; }
 }
+
+/* filters on any map: a category facet's values (each a switch with its total as a bar), the note under the controls,
+   and what a text map's list and hover card do with works outside the filter */
+.facet + .facet { margin-top: 14px; }
+.facet .fx-head { display: flex; align-items: center; justify-content: space-between; } .facet .fx-head .label { margin: 0; }
+.facet.category .fx-read { margin-top: 2px; }
+.fx-vals { margin-top: 4px; max-height: 236px; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 7px; padding: 2px; }
+.fx-val { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; height: 22px; padding: 0 7px; border: 0; border-radius: 4px; background: none; text-align: left; font-size: 12.5px; overflow: hidden; }
+.fx-val .bar { position: absolute; left: 0; top: 2px; bottom: 2px; background: rgba(200, 196, 186, .13); border-radius: 3px; pointer-events: none; }
+.fx-val .nm { position: relative; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fx-val .n { position: relative; flex: none; color: var(--dim); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.fx-val:hover { background: rgba(255, 255, 255, .08); }
+.fx-val.on { color: #fff; } .fx-val.on .bar { background: rgba(240, 194, 90, .5); } .fx-val.on .n { color: #f3e3b8; }
+#g-facets.busy .fx-read::after { content: ' · working…'; color: var(--accent); }
+#fx-note { margin-top: 8px; } #fx-note:empty { display: none; }
+.l-rows li.out { opacity: .38; } #list.only .l-rows li.out { display: none; }
+.l-only { margin-top: 6px; font-size: 12px; } .l-only.on { background: rgba(240, 194, 90, .2); border-color: rgba(240, 194, 90, .6); }
+.tp-l li.out { opacity: .42; }
+@media (max-width: 760px), (pointer: coarse) and (max-width: 900px) { .fx-val { height: 30px; font-size: 13.5px; } .fx-vals { max-height: 250px; } }

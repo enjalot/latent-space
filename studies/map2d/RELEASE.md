@@ -5,7 +5,45 @@ published. Data from the trial runs: `gsv:/data2/hunt-lab/hexmap/release-prep/` 
 `plan-104m.json`). Bundles: `generic-bl200k`, `generic-bl1m` under `gsv:/data2/hunt-lab/hexmap/` →
 `http://gsv.local:8800/hunt-lab/hexmap/#bundle=generic-bl1m`.
 
-## Release d (2026-11-29, published, current): names wrapped to fit their territory (baked-7)
+## Release g (2026-11-29, published, current): the other added collections at 256 px where a source exists
+
+- **Upgraded** (256 px WebP from the 3D surgery world's round-6 blobs, copied byte for byte, `inputs/monet104/thumbs256`;
+  row i matched by content: the same row is the best of its 17 neighbours in 50 of 50 samples each; store rows
+  byte-identical to the source, 100 of 100): RxRx1 (2.0 KB/picture, was 1.0), NCT-CRC (11.2 KB, was 5.1), RxRx3
+  (14.9 KB, was 6.6). Shards keep the 128 px stores' boundaries, so refs are unchanged. Cell sheets rebuilt: 72
+  sheets and 15 continent pages with one of them as representative.
+- **Left at 128 px:** Prelinger (the 256 px blob holds 4 x 4 contact sheets of frames, not the single frames the map
+  shows); Galaxy Zoo 2 (256 px source covers only the 166,850 train rows of 208,563) and NIH ChestX-ray14 (55,305 of
+  100,908): not row for row; Quick, Draw! (no 256 px source; 28 px drawings). No 192 px sheets for the MONET maps:
+  the page reads one size list per map, so they would have to cover MONET's own 128 px pictures too.
+- **Checks:** `check-site.mjs` and `check-hexmap.mjs` no longer count failing requests to googletagmanager.com and
+  google-analytics.com, and print how many they ignored.
+- **Release:** `hunt/hexmap-20261129g/hexmap/`, 49,536 objects, 26.05 GB, USD 0.39 a month (f: 23.46 GB, USD 0.35):
+  49,269 copied server-side from f, 267 uploaded (4.72 GB); 151 of 151 outside checks byte-identical.
+- **Published:** `gh-pages` 72277ad from `main` 4f43354; live `check-hexmap --site` 641 requests, 0 failed (0 analytics
+  ignored); an opened NCT-CRC picture came from `stores/monet104-base/nct_crc-256` at 256 px (drawn 512 px wide).
+- **Deleted** (owner's word, after the live check; guarded delete, counts matched, prefixes empty): `hexmap-20261129d`
+  (49,478 objects), `e` (49,480), `f` (49,536). Left: `hunt/20261127a/` (3D) and `hunt/hexmap-20261129g/`.
+
+## Release f (2026-11-29, published; superseded by g, deleted): the year filter, British Library thumbnails at 256 px
+
+- **Year facet** (`baked-8`, `bl1m` only): 24 bins (before 1680, 1680s .. 1890s, 1900 and later); 5,291 of 1,080,814
+  pictures (0.49%) have no year (the source's "Unknown"); 20 of 20 random pictures match the source metadata.
+- **256 px thumbnails:** the British Library release's own WebP files (256 px, about 7 KB), copied byte for byte into
+  one store used by both maps (`stores/shared/bl-256`; `bl1m` reads it through a row index, its rows being in another
+  subset order); 400 sampled rows across the four subsets byte-identical to the source in both maps' order. The earlier
+  stores were 128 px re-encodes at about 2 KB. Cell sheets rebuilt from them: all 238 of `bl1m` (now 32, 96 and 192 px),
+  the 300 `monet104-plus8` sheets and 29 continent pages holding a British Library representative.
+- `encode` now defaults to copy; a re-encode must be asked for (`docs/hexmap-build.md`).
+- **Release:** `hunt/hexmap-20261129f/hexmap/`, 49,536 objects, 23.46 GB, USD 0.35 a month (d: 20.18 GB, USD 0.30);
+  151 of 151 outside checks byte-identical.
+- **Published:** `gh-pages` 559a32d from `main` 516ee27. Live `check-hexmap --site` 641 requests, 0 failed; on the
+  live British Library map the year range 1850s lit 81,512 pictures and an opened picture came from
+  `stores/shared/bl-256` at 256 px (86 store requests, 0 failed); `check-site --live` (world-v3-voronoi) drew and read
+  all its data, with two Google Analytics beacons aborted by the headless browser closing the page (not data).
+  Nothing reads `hexmap-20261129d` or `hexmap-20261129e` now; both stay until the owner says to delete them.
+
+## Release d (2026-11-29, published; superseded, deleted): names wrapped to fit their territory (baked-7)
 
 - **Rule.** Per cluster name: wraps of 1 to 4 lines (spaces, after hyphens or slashes, never after a short function
   word), at 100% or 88%, anchor moved at most a quarter of the box's smaller side towards the deepest cell or on two

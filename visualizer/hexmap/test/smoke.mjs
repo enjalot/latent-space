@@ -1,6 +1,6 @@
 // Smoke test: load a synthetic baked bundle headless and check the page reaches each zoom rung, opens a book and
 // shows a picture's information.
-//   HEXMAP_DATA=<folder holding test-synth/> PLAYWRIGHT=<folder with node_modules/playwright-core> [HEXMAP_SWEEP=<real bundles>] [HEXMAP_TEXT=<text bundles>] npm test
+//   HEXMAP_DATA=<folder holding test-synth/> PLAYWRIGHT=<folder with node_modules/playwright-core> [HEXMAP_SWEEP=<real bundles>] [HEXMAP_FACETS=<bundles with facets>] [HEXMAP_TEXT=<text bundles>] npm test
 // Make the bundles with tools/make_test_map.py <folder> <latent-basemap checkout> (the pipeline's own CLI). A static server with range requests is started on
 // 127.0.0.1 (random port) for the page and the data; config.js is replaced by one pointing at it.
 import { createServer } from 'node:http';
@@ -102,6 +102,28 @@ for (const name of [BUNDLE, ...(process.env.HEXMAP_SWEEP || '').split(',').filte
   await hi.close();
 } catch (e) { check(false, `${name}: zoom sweep: ${e.message}`); }
 check(errors.length === 0, `no page errors after the sweep${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
+// Filters on picture maps: HEXMAP_FACETS=<bundle>,<bundle> (e.g. bl1m). The middle two bins of each number facet are chosen:
+// the lit count equals the manifest's totals, the trail says "in range", the book counts its pictures in range, Clear restores.
+for (const name of (process.env.HEXMAP_FACETS || '').split(',').filter(Boolean)) try {
+  const fp = await browser.newPage({ viewport: { width: 1280, height: 800 } }); const ferr = []; fp.on('pageerror', e => ferr.push(String(e)));
+  await fp.goto(base + 'index.html#bundle=' + name, { waitUntil: 'load' });
+  await fp.waitForFunction('window.hexmap && hexmap.state.ready', null, { timeout: 90000 }); await fp.waitForFunction('hexmap.idle()', null, { timeout: 90000 });
+  const r = await fp.evaluate(async () => { const f = hexmap.FC.list.find(x => x.kind === 'number'); if (!f) return null; const a = Math.floor(f.nb / 2); await hexmap.FC.set(f.key, a, a + 1); const A = hexmap.FC.active;
+    return { key: f.key, total: A.total, want: f.totals[a] + f.totals[a + 1], text: A.text, hash: hexmap.FC.hash(), far: !!A.far }; });
+  await fp.waitForTimeout(400); await fp.waitForFunction('hexmap.idle()', null, { timeout: 90000 });
+  const st = await fp.evaluate(() => ({ fam: document.getElementById('h-fam-n').textContent, cellA: hexmap.level.cellA, held: hexmap.G.stats.cellsHeld, n: hexmap.B.manifest.n_cells }));
+  check(!!r && r.total === r.want && /in range/.test(st.fam), `${name}: ${r?.key} ${r?.text} lights ${r?.total} pictures (the manifest's totals ${r?.want}); trail: ${st.fam}`);
+  check(st.held === st.n && !r.far, `${name}: every cell drawn while the filter is on (${st.held} of ${st.n}), no share picture`);
+  const cell = await fp.evaluate(() => { const A = hexmap.FC.active; let best = -1; for (let i = 0; i < A.inr.length; i++) if (A.inr[i] > 2 && A.inr[i] < hexmap.B.cells.count[i] && (best < 0 || hexmap.B.cells.count[i] < hexmap.B.cells.count[best])) best = i; return best; });
+  await fp.evaluate(c => hexmap.openBook(c), cell);
+  await fp.waitForFunction(() => hexmap.bookFacet, null, { timeout: 30000 }).catch(() => {});
+  const bf = await fp.evaluate(c => ({ ...hexmap.bookFacet, inr: hexmap.FC.active.inr[c] }), cell);
+  check(bf.n === bf.inr && bf.total > bf.n, `${name}: the book counts ${bf.n} of ${bf.total} pictures in range (the table says ${bf.inr})`);
+  await fp.evaluate(() => { document.querySelector('#book .b-x')?.click(); return hexmap.setFacet(null, null, null, true); });
+  check(await fp.evaluate(() => hexmap.FC.active === null && !location.hash.includes('fc=') || hexmap.FC.active === null), `${name}: Clear removes the filter`);
+  check(ferr.length === 0, `${name}: no page errors with a filter${ferr.length ? ': ' + ferr.slice(0, 3).join(' | ') : ''}`);
+  await fp.close();
+} catch (e) { check(false, `${name}: filters: ${e.message}`); }
 // Text maps (manifest.kind = "text"): HEXMAP_TEXT=<bundle>,<bundle> (folders under HEXMAP_DATA). Every rung is reached,
 // nothing about pictures is requested, district names and cell text are drawn, a hover shows titles, a click lists the works.
 for (const name of (process.env.HEXMAP_TEXT || '').split(',').filter(Boolean)) try {
@@ -125,12 +147,13 @@ for (const name of (process.env.HEXMAP_TEXT || '').split(',').filter(Boolean)) t
   for (let i = 0; i < rungs.length; i++) {
     await tp.evaluate(i => { if (i) hexmap.setView(aim[0], aim[1], Math.log2(hexmap.cam.k)); document.querySelectorAll('#ladder .rung')[i].click(); }, i);      // the whole-map rung recentres
     await tp.waitForTimeout(900); await tidle();
-    const st = await tp.evaluate(() => ({ here: [...document.querySelectorAll('#ladder .rung')].findIndex(b => b.classList.contains('here')), names: hexmap.namesShown, districts: hexmap.districtsShown, cells: hexmap.cellTextShown, cut: hexmap.TXT.stats.cut, hud: hexmap.hud,
+    const st = await tp.evaluate(() => ({ here: [...document.querySelectorAll('#ladder .rung')].findIndex(b => b.classList.contains('here')), names: hexmap.namesShown, districts: hexmap.districtsShown, cells: hexmap.cellTextShown, edges: hexmap.districtEdges || 0, cut: hexmap.TXT.stats.cut, hud: hexmap.hud,
       trail: [...document.querySelectorAll('#hud .part:not([hidden]) button')].map(b => b.textContent).filter(Boolean).join(' › ') }));
     seen[rungs[i]] = st;
     check(st.here === i || (tiny && i <= 1 && st.here <= 1), `${name}: rung ${i} (${rungs[i]}) reached (ladder shows ${st.here}; names ${st.names}, districts ${st.districts}, cell texts ${st.cells}; trail: ${st.trail})`);
   }
   check(seen.Districts.districts > 0 && seen.Districts.cells === 0 && !!seen.Districts.hud.district, `${name}: district names drawn at the Districts rung (${seen.Districts.districts}), district in the trail (${seen.Districts.hud.district})`);
+  check(seen.Districts.edges > 0 && seen.Cells.edges > 0, `${name}: district borders drawn (${seen.Districts.edges} edges at the Districts rung, ${seen.Cells.edges} at Cells)`);
   check(seen.Cells.cells > 0 && seen.Cells.districts === 0 && !!seen.Cells.hud.cell, `${name}: cell text drawn at the Cells rung (${seen.Cells.cells} cells, ${seen.Cells.cut} cut short), cell text in the trail (${seen.Cells.hud.cell})`);
   // hover the cell under the middle of the free area: its tooltip carries the cell's text and its first titles
   const at = await tp.evaluate(() => { const c = hexmap.G.nearCell(hexmap.cam.cx, hexmap.cam.cy, 4), C = hexmap.B.cells, k = hexmap.cam.k; return { c, n: C.count[c], x: innerWidth / 2 + (C.x[c] - hexmap.cam.cx) * k, y: innerHeight / 2 + (C.y[c] - hexmap.cam.cy) * k }; });
@@ -148,6 +171,50 @@ for (const name of (process.env.HEXMAP_TEXT || '').split(',').filter(Boolean)) t
   for (const w of [0.5, 3, 12, 40, 120]) for (const [fx, fy] of [[-0.2, -0.2], [1.2, -0.1], [-0.1, 1.2], [1.1, 1.1]]) {     // open water at several zooms
     await tp.evaluate(([w, fx, fy]) => { const L = hexmap.B.fits.land; hexmap.setHexW(w, L[0] + fx * (L[2] - L[0]), L[1] + fy * (L[3] - L[1])); }, [w, fx, fy]);
     await tp.waitForTimeout(150); await tidle();
+  }
+  // filters (when the bundle has facets): a category and a range, alone and together, the far share picture of a map
+  // over the cell budget, the hash, the list's marking
+  const facets = await tp.evaluate(() => hexmap.FC.list.map(f => ({ key: f.key, kind: f.kind, labels: f.labels, totals: f.totals })));
+  if (facets.length) {
+    await tp.evaluate(() => { hexmap.flyTo(hexmap.fitBox(hexmap.B.cells.land, 1.04), 0); }); await tp.waitForTimeout(300); await tidle();
+    const big = await tp.evaluate(() => hexmap.B.manifest.n_cells > 700000);
+    const cat = facets.find(f => f.kind === 'category'), num = facets.find(f => f.kind === 'number');
+    if (cat) {
+      const r = await tp.evaluate(async ([k, l]) => { await hexmap.setFacetValues(k, [l]); const A = hexmap.FC.active; return { total: A.total, text: A.text, far: !!A.far || !!hexmap.FC.active, hash: location.hash, on: document.querySelectorAll('.fx-val.on').length, fam: document.getElementById('h-fam-n').textContent }; }, [cat.key, cat.labels[0]]);
+      await tidle();
+      check(r.total === cat.totals[0] && r.on === 1, `${name}: ${cat.key} = ${cat.labels[0]} lights ${r.total} works (the manifest's total ${cat.totals[0]}); trail: ${r.fam}`);
+    }
+    if (num) {
+      const r = await tp.evaluate(async k => { const f = hexmap.FC.list.find(x => x.key === k), a = Math.floor(f.nb / 2); hexmap.FC.sel.clear(); await hexmap.FC.set(k, a, a + 1); const A = hexmap.FC.active; return { total: A.total, want: f.totals[a] + f.totals[a + 1], text: A.text }; }, num.key);
+      await tidle();
+      check(r.total === r.want, `${name}: ${num.key} ${r.text} lights ${r.total} works (the manifest's totals ${r.want})`);
+    }
+    if (cat && num) {
+      const r = await tp.evaluate(async ([k, l]) => { await hexmap.setFacetValues(k, [l]); await new Promise(r => setTimeout(r, 400)); const A = hexmap.FC.active; return { n: A.parts.length, est: A.estimated, total: A.total, text: A.text, hash: hexmap.FC.hash() }; }, [cat.key, cat.labels[0]]);
+      await tidle();
+      check(r.n === 2 && r.est && r.total > 0 && r.total < cat.totals[0], `${name}: both filters multiply (${r.text}: about ${r.total} works); hash fc=${r.hash}`);
+      const tp2 = await browser.newPage({ viewport: { width: 900, height: 700 } });
+      await tp2.goto(base + 'index.html#bundle=' + name + '&fc=' + encodeURIComponent(r.hash), { waitUntil: 'load' });
+      await tp2.waitForFunction('window.hexmap && hexmap.state.ready && hexmap.FC.active', null, { timeout: 90000 }).catch(() => {});
+      const back = await tp2.evaluate(() => ({ text: hexmap.FC.active?.text, total: hexmap.FC.active?.total, share: !!hexmap.FC.active }));
+      check(back.text === r.text && back.total === r.total, `${name}: a link with fc= opens the same filters (${back.text})`); await tp2.close();
+    }
+    if (big) {
+      // the far view of a map over the cell budget: lit pixels with the filter differ from the unfiltered view, and no cells are drawn
+      const lum = () => tp.evaluate(() => new Promise(done => { hexmap.afterFrame = (gl, cv) => { hexmap.afterFrame = null; const w = cv.width, h = cv.height, px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); let s = 0; for (let i = 0; i < px.length; i += 4) s += px[i] + px[i + 1] + px[i + 2]; done(s / (w * h * 3)); }; hexmap.setView(hexmap.cam.cx, hexmap.cam.cy, Math.log2(hexmap.cam.k)); }));
+      const withF = await lum(), level = await tp.evaluate(() => hexmap.level.cellA);
+      await tp.evaluate(() => hexmap.setFacet(null, null, null, true)); await tidle(); const without = await lum();
+      check(level === 0 && without - withF > 0.8,      // most of the frame is water, so the difference is small in the mean
+      `${name}: far view is lit from the share picture (mean brightness ${withF.toFixed(2)} with the filters, ${without.toFixed(2)} without; no cells drawn)`);
+    }
+    // the list marks works outside the filter
+    if (num) {
+      await tp.evaluate(async ([k, c]) => { const f = hexmap.FC.list.find(x => x.key === k); await hexmap.FC.set(k, f.nb - 3, f.nb - 2); await hexmap.openList(c); }, [num.key, at.c]);
+      await tp.waitForFunction(() => hexmap.listFacet, null, { timeout: 30000 }).catch(() => {});
+      const lf = await tp.evaluate(() => ({ ...hexmap.listFacet, out: document.querySelectorAll('#list .l-rows li.out').length, count: document.querySelector('#list .l-count').textContent }));
+      check(lf.total === at.n && lf.out === lf.total - lf.n, `${name}: the list marks works outside the filter (${lf.count}; ${lf.out} dimmed)`);
+      await tp.keyboard.press('Escape'); await tp.evaluate(() => hexmap.setFacet(null, null, null, true)); await tidle();
+    }
   }
   const pics = urls.filter(u => /\/atlas\/|\/lod\d|far-meta|far-add|members|\.blob|stores\//.test(u));
   check(pics.length === 0, `${name}: nothing about pictures requested (${urls.length} requests)${pics.length ? ': ' + pics.slice(0, 3).join(' | ') : ''}`);

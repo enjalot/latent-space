@@ -16,7 +16,7 @@ const fmt = n => Math.round(n).toLocaleString('en-US');
 export function createText(B, G, opts = {}) {
   const TX = B.text, BS = B.baked.block, C = B.cells;
   const W0 = SQ3 * 2 ** TX.zCell;                    // hexagon width (CSS px) at which cell text starts
-  const keep = opts.blocks ?? 24, inflightCap = opts.inflight ?? 3;
+  const keep = opts.blocks ?? 24, inflightCap = opts.inflight ?? 3, R = opts.R || null, O = opts.O || [0, 0];
   const texts = new Map();                           // block id -> { state, t, d, m, lay: Map(local index -> layout), used }
   let frame = 0, inflight = 0;
   const T = { W0, stats: { blocks: 0, drawn: 0, cut: 0, districts: 0 }, onChange: () => {} };
@@ -27,6 +27,7 @@ export function createText(B, G, opts = {}) {
     TX.block(blk.id, e.ctrl.signal).then(j => {
       if (!j) { e.state = 'none'; return; }
       e.t = j.t || []; e.d = j.d || []; e.m = j.m || null; e.state = 'ready'; T.stats.blocks++;
+      for (let dr = -1; dr <= 1; dr++) for (let dq = -1; dq <= 1; dq++) { const nb = G.byKey.get(`${blk.bq + dq}_${blk.br + dr}`), ne = nb && texts.get(nb.id); if (ne) ne.stale = true; }      // district borders reach across blocks
     }).catch(err => { if (err.name === 'AbortError') texts.delete(blk.id); else { e.state = 'error'; console.warn('cell text', blk.id, err.message); } })
       .finally(() => { inflight--; T.onChange(); });
   }
@@ -41,12 +42,12 @@ export function createText(B, G, opts = {}) {
     for (const [id, e] of texts) if (e.state === 'loading' && !seen.has(id)) e.ctrl.abort();
     if (texts.size > keep) {
       const old = [...texts.entries()].filter(([, e]) => e.state !== 'loading' && e.used < frame).sort((a, b) => a[1].used - b[1].used);
-      for (let i = 0; i < old.length && texts.size > keep; i++) texts.delete(old[i][0]);
+      for (let i = 0; i < old.length && texts.size > keep; i++) { R?.dropLines(old[i][1].lines); texts.delete(old[i][0]); }
     }
     return want;
   };
   T.pending = () => inflight;
-  T.dispose = () => { for (const e of texts.values()) e.ctrl?.abort(); texts.clear(); };
+  T.dispose = () => { for (const e of texts.values()) { e.ctrl?.abort(); R?.dropLines(e.lines); } texts.clear(); };
 
   const S = [null, 0];
   /** the loaded block holding (q, r) and the cell's index inside it, or null */
@@ -61,6 +62,32 @@ export function createText(B, G, opts = {}) {
     const s = slot(C.q[c], C.r[c]); if (!s) return null;
     const e = texts.get(s[0].id); if (e?.state !== 'ready') return null;
     return { text: e.t[s[1]] || '', district: TX.districts[e.d[s[1]]] || null, model: !!e.m?.[s[1]] };
+  };
+
+  // ---- district borders ---------------------------------------------------------------------------------------------
+  // the hexagon edge shared with each of the six neighbours (dq, dr), as corner offsets from the cell's centre
+  const H = SQ3 / 2, EDGES = [[1, 0, H, -.5, H, .5], [0, 1, H, .5, 0, 1], [-1, 1, 0, 1, -H, .5], [-1, 0, -H, .5, -H, -.5], [0, -1, -H, -.5, 0, -1], [1, -1, 0, -1, H, -.5]];
+  /** the line set of block blk's district borders: every edge between two neighbouring cells of one region whose
+   *  districts differ (region borders are drawn already). An edge inside the block is taken from one side (three of
+   *  the six directions); one shared with another block from the block with the lower id, once that block's text is
+   *  here too (the set is rebuilt when a neighbouring block's text arrives). null until the block's text is in. */
+  T.lines = blk => {
+    const e = texts.get(blk.id); if (!R || e?.state !== 'ready' || blk.state !== 'ready') return e?.lines || null;
+    if (e.lines && !e.stale) return e.lines;
+    const out = [], q0 = blk.bq * BS, r0 = blk.br * BS;
+    for (let i = 0; i < blk.n; i++) {
+      const q = blk.qr[i * 2], r = blk.qr[i * 2 + 1], d = e.d[i], cl = blk.cluster[i];
+      for (let k = 0; k < 6; k++) {
+        const E = EDGES[k], nq = q + E[0], nr = r + E[1], inside = nq >= q0 && nq < q0 + BS && nr >= r0 && nr < r0 + BS;
+        let nd, ncl;
+        if (inside) { if (k > 2) continue; const l = blk.local[(nr - r0) * BS + (nq - q0)]; if (!l) continue; nd = e.d[l - 1]; ncl = blk.cluster[l - 1]; }
+        else { const sl = slot(nq, nr); if (!sl || sl[0].id < blk.id) continue; const ne = texts.get(sl[0].id); if (ne?.state !== 'ready') continue; nd = ne.d[sl[1]]; ncl = sl[0].cluster[sl[1]]; }
+        if (nd === d || ncl !== cl) continue;
+        const x = SQ3 * (q + r / 2) - O[0], y = 1.5 * r - O[1]; out.push(x + E[2], y + E[3], x + E[4], y + E[5]);
+      }
+    }
+    R.dropLines(e.lines); e.lines = R.lineSet(new Float32Array(out)); e.stale = false; T.stats.edges = (T.stats.edges || 0) + out.length / 4;
+    return e.lines;
   };
 
   // ---- measuring and wrapping ---------------------------------------------------------------------------------------
@@ -137,11 +164,12 @@ export function createText(B, G, opts = {}) {
   T.layout = layout;      // checks
 
   /** light or dark type on a cell colour (sRGB bytes): the one with the higher contrast, leaning a little to light type */
-  const darkType = (r, g, b) => (0.2126 * (r / 255) ** 2.2 + 0.7152 * (g / 255) ** 2.2 + 0.0722 * (b / 255) ** 2.2) > 0.24;
+  const lumOf = (r, g, b) => 0.2126 * (r / 255) ** 2.2 + 0.7152 * (g / 255) ** 2.2 + 0.0722 * (b / 255) ** 2.2;
   const INK = { 0: [250, 246, 236], 1: [12, 15, 18] };
 
-  /** write every visible cell's text and count on its hexagon. v: map rect; alpha: the fade-in at z_cell */
-  T.drawCells = (ctx, cam, W, H, alpha, area) => {
+  /** write every visible cell's text and count on its hexagon. alpha: the fade-in at z_cell; litOf: null, or cell
+   *  (index in cells.bin) -> 0..1, how lit a filter leaves it (a dimmed cell is drawn dark, so its type turns light and quiet) */
+  T.drawCells = (ctx, cam, W, H, alpha, area, litOf = null) => {
     const k = cam.k, w = SQ3 * k, bucket = Math.max(0, Math.floor(Math.log(w / W0) / LOG_STEP + 1e-9)), wb = W0 * STEP ** bucket,
       s = 1 + Math.floor((w / wb - 1) / 0.02 + 1e-9) * 0.02;      // type size in 2% steps: a zoom reuses rasterised glyphs instead of making a new size every frame
     const x0 = cam.cx - W / 2 / k, x1 = cam.cx + W / 2 / k, y0 = cam.cy - H / 2 / k, y1 = cam.cy + H / 2 / k;
@@ -155,20 +183,21 @@ export function createText(B, G, opts = {}) {
         const b = sl[0], i = sl[1], e = texts.get(b.id); if (e?.state !== 'ready') continue;
         let L = e.lay.get(i);
         if (!L || L.b !== bucket) {
-          L = layout(e.t[i], b.count[i], wb); L.b = bucket; L.dark = darkType(b.col[i * 4], b.col[i * 4 + 1], b.col[i * 4 + 2]) ? 1 : 0;
+          L = layout(e.t[i], b.count[i], wb); L.b = bucket; L.lum = lumOf(b.col[i * 4], b.col[i * 4 + 1], b.col[i * 4 + 2]);
           L.ft = `600 ${(L.fs * s).toFixed(2)}px ${FONT}`; L.fc = `500 ${(L.cs * s).toFixed(2)}px ${FONT}`; L.s = s;
           e.lay.set(i, L);
         } else if (L.s !== s) { L.ft = `600 ${(L.fs * s).toFixed(2)}px ${FONT}`; L.fc = `500 ${(L.cs * s).toFixed(2)}px ${FONT}`; L.s = s; }
         const cx = (SQ3 * (q + r / 2) - cam.cx) * k + W / 2, cy = (1.5 * r - cam.cy) * k + H / 2;
         if (cx < area.x0 - w || cx > area.x1 + w || cy < area.y0 - k || cy > area.y1 + k) continue;      // under the header or a panel
-        for (const ln of L.lines) put(L.ft, L.dark, 1, ln[0], cx, cy + ln[1] * s);
-        put(L.fc, L.dark, 0, L.cnt, cx, cy + L.cy * s);
+        const lit = litOf ? litOf(b.orig[i]) : 1, dark = L.lum * lit > 0.24 ? 1 : 0, quiet = lit < 0.3 ? 2 : 0;
+        for (const ln of L.lines) put(L.ft, dark, 1 + quiet, ln[0], cx, cy + ln[1] * s);
+        put(L.fc, dark, quiet, L.cnt, cx, cy + L.cy * s);
         drawn++; if (L.cut) cut++;
       }
     }
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (const g of groups.values()) {
-      const c = INK[g.ink]; ctx.font = g.font; ctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${(alpha * (g.a ? 1 : 0.68)).toFixed(3)})`;
+      const c = INK[g.ink]; ctx.font = g.font; ctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${(alpha * (g.a & 1 ? 1 : 0.68) * (g.a & 2 ? 0.55 : 1)).toFixed(3)})`;
       const it = g.items; for (let j = 0; j < it.length; j += 3) ctx.fillText(it[j], it[j + 1], it[j + 2]);
     }
     T.stats.drawn = drawn; T.stats.cut = cut; T.stats.bucket = bucket;

@@ -3,7 +3,8 @@
 //   node deploy/check-hexmap.mjs            the page from the build folder (DIST) at the GitHub Pages address, data from R2
 //   node deploy/check-hexmap.mjs --site     the page from the live site (after publish-pages.sh --push)
 // Env: DIST (built site, default /data2/hunt-lab/pages-dist), OUT (screenshots), PLAYWRIGHT (folder with
-// node_modules/playwright-core; tools/playwright.cjs). Prints one line per check; exits 1 on a failed check, request or page error.
+// node_modules/playwright-core; tools/playwright.cjs). Prints one line per check; exits 1 on a failed check, request or page error
+// (requests to the analytics hosts googletagmanager.com and google-analytics.com are not counted; the number ignored is printed).
 import { existsSync, mkdirSync } from 'node:fs';
 import pw from '../tools/playwright.cjs';      // PLAYWRIGHT=<folder holding node_modules/playwright-core>
 const DIST = process.env.DIST || '/data2/hunt-lab/pages-dist', OUT = process.env.OUT || '/data2/hunt-lab/deploy/check', site = process.argv.includes('--site');
@@ -13,9 +14,11 @@ mkdirSync(OUT, { recursive: true });
 const browser = await pw.launch();
 const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
 const errors = [], failed = [], hosts = {}; let requests = 0; let monetThumbs = 0, release = 0;
+const ANALYTICS = /(^|\.)(googletagmanager|google-analytics)\.com$/; let ignored = 0;      // page analytics: not data, never counted
+const skip = u => ANALYTICS.test(new URL(u).host) && ++ignored;
 page.on('pageerror', e => errors.push(String(e.message).slice(0, 200)));
-page.on('response', r => { requests++; const u = new URL(r.url()); hosts[u.host] = (hosts[u.host] || 0) + 1; if (u.pathname.startsWith('/monet/thumbs/full-128-20260908a/')) monetThumbs++; if (u.pathname.startsWith('/hunt/')) release++; if (r.status() >= 400) failed.push(`${r.status()} ${r.url()}`); });      // any 4xx/5xx fails: the page asks only for files the bundle lists
-page.on('requestfailed', r => { const t = r.failure()?.errorText || ''; if (!/ABORTED/.test(t) && r.method() !== 'HEAD') failed.push(`${t} ${r.url()}`); });
+page.on('response', r => { requests++; const u = new URL(r.url()); hosts[u.host] = (hosts[u.host] || 0) + 1; if (u.pathname.startsWith('/monet/thumbs/full-128-20260908a/')) monetThumbs++; if (u.pathname.startsWith('/hunt/')) release++; if (r.status() >= 400 && !skip(r.url())) failed.push(`${r.status()} ${r.url()}`); });      // any 4xx/5xx fails: the page asks only for files the bundle lists
+page.on('requestfailed', r => { const t = r.failure()?.errorText || ''; if (!/ABORTED/.test(t) && r.method() !== 'HEAD' && !skip(r.url())) failed.push(`${t} ${r.url()}`); });
 if (!site) await page.route(SITE + '**', route => {
   const p = new URL(route.request().url()).pathname.replace('/latent-space/', '').replace(/\/$/, '/index.html') || 'index.html', f = `${DIST}/${p}`;
   return existsSync(f) ? route.fulfill({ path: f, contentType: TYPES[p.split('.').pop()] || 'application/octet-stream' }) : route.fulfill({ status: 404, body: 'not found' });
@@ -72,5 +75,6 @@ try {
 } catch (e) { check(false, 'unexpected: ' + e.message.split('\n')[0]); }
 check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
 check(failed.length === 0, `no failed requests${failed.length ? ': ' + failed.slice(0, 4).join(' | ') : ''}`);
-console.log(JSON.stringify({ requests, failed: failed.length, hosts }));
+if (ignored) console.log(`note analytics requests failing, not counted: ${ignored}`);
+console.log(JSON.stringify({ requests, failed: failed.length, analytics_failures_ignored: ignored, hosts }));
 await browser.close(); process.exit(bad ? 1 : 0);

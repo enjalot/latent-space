@@ -3,7 +3,8 @@
 //                                         so the page really runs cross-origin (textures, range reads, gzip sidecars)
 //   node deploy/check-site.mjs --live     after the upload: nothing rerouted, the page reads the real bucket
 // Env: DIST (built site), OUT (screenshots), WORLDS (comma list), SHOT_TIMEOUT (ms, default 300000), PLAYWRIGHT (tools/playwright.cjs).
-// Prints one JSON line per world; exits 1 on any failed request, page error, a world that never loads or never enters a
+// Prints one JSON line per world; exits 1 on any failed request (analytics hosts googletagmanager.com and
+// google-analytics.com are not counted, and the count of those ignored is printed), page error, a world that never loads or never enters a
 // room, or a frame with nothing drawn. What is drawn is judged by reading the WebGL frame back (`drawn`: share of pixels
 // that are not the sky colour), not by the screenshot: under software GL the 104M world takes 4-10 s per frame and the
 // compositor can need longer than any sensible timeout to hand a screenshot over, so screenshots are taken when they come
@@ -21,11 +22,13 @@ let bad = 0;
 const OPTIONAL = /\.gz$|\/experiment\.json$|\/wrap2\.json$/;      // the page asks for these and carries on without them
 for (const world of (process.env.WORLDS || 'world-v3-voronoi,world-monet-104m-voronoi-flat').split(',')) {
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
-  const failed = [], errors = [], notes = [], hosts = {}; let rerouted = 0;
+  const failed = [], errors = [], notes = [], hosts = {}; let rerouted = 0, ignored = 0;
+  const ANALYTICS = /(^|\.)(googletagmanager|google-analytics)\.com$/;      // page analytics: not data, never counted as failures
+  const skip = u => ANALYTICS.test(new URL(u).host) && ++ignored;
   page.on('pageerror', e => errors.push(String(e.message).slice(0, 200)));
   page.on('console', m => { if (m.type() === 'error' && !/status of 404/.test(m.text())) errors.push(m.text().slice(0, 200)); });   // 404s are judged per address below
-  page.on('response', r => { const u = new URL(r.url()); hosts[u.host] = (hosts[u.host] || 0) + 1; if (r.status() >= 400 && !OPTIONAL.test(u.pathname) && r.request().method() !== 'HEAD') failed.push(`${r.status()} ${r.url()}`); });
-  page.on('requestfailed', r => r.method() !== 'HEAD' && failed.push(`${r.failure()?.errorText} ${r.url()}`));
+  page.on('response', r => { const u = new URL(r.url()); hosts[u.host] = (hosts[u.host] || 0) + 1; if (r.status() >= 400 && !OPTIONAL.test(u.pathname) && r.request().method() !== 'HEAD' && !skip(r.url())) failed.push(`${r.status()} ${r.url()}`); });
+  page.on('requestfailed', r => r.method() !== 'HEAD' && !skip(r.url()) && failed.push(`${r.failure()?.errorText} ${r.url()}`));
   await page.route(SITE + '**', route => {                         // the site itself comes from the build folder
     const p = new URL(route.request().url()).pathname.replace('/latent-space/', '') || 'index.html', f = `${DIST}/${p}`;
     return existsSync(f) ? route.fulfill({ path: f, contentType: TYPES[p.split('.').pop()] || 'application/octet-stream' }) : route.fulfill({ status: 404, body: 'not found' });
@@ -57,7 +60,7 @@ for (const world of (process.env.WORLDS || 'world-v3-voronoi,world-monet-104m-vo
   const info = await page.evaluate(() => ({ clusters: window.proto?.world?.clusters?.length, tier: window.tilesStats?.tier, tileBytes: window.tilesStats?.bytes, pages: window.tilesStats?.pages, search: !document.getElementById('find-toggle')?.hidden })).catch(e => ({ error: String(e) }));
   const blank = f => !f || f.error || !(f.drawn > 0.005);
   bad += failed.length + errors.length + !ready + (inside !== true) + blank(top) + blank(room);
-  console.log(JSON.stringify({ world, ready, seconds: (Date.now() - t0) / 1000, inside, top, room, shots, ...info, rerouted, hosts, failed: failed.slice(0, 12), errors: errors.slice(0, 8), notes }));
+  console.log(JSON.stringify({ world, ready, seconds: (Date.now() - t0) / 1000, inside, top, room, shots, ...info, rerouted, hosts, failed: failed.slice(0, 12), analytics_failures_ignored: ignored, errors: errors.slice(0, 8), notes }));
   await page.context().close();
 }
 await browser.close(); process.exit(bad ? 1 : 0);
