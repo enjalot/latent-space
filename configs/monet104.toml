@@ -95,8 +95,9 @@ index = "/data2/latent-basemap-research/ruler-20261109/n/monet-104m/seg-a-rolepo
 [[collections.vectors.segments]]          # the 19.3M pool copy
 files = ["/data2/latent-basemap-research/ruler-20261109/m/hunt-monet/pca768.f16.npy"]
 index = "/data2/latent-basemap-research/ruler-20261109/n/monet-104m/seg-b-m1pos.npy"
-[[collections.vectors.segments]]          # complement rows, rebuilt once from DINOv2-1536 by the frozen PCA (digest-checked)
-files = ["/data2/hunt-lab/hexmap/build/monet104/vectors/monet-segment-c.f16.npy"]
+[[collections.vectors.segments]]          # complement rows, rebuilt from DINOv2-1536 by the frozen PCA when missing (digest-checked;
+                                          # bit-identical only with the BLAS that made the digests: numpy 2.4.4 / OpenBLAS 0.3.31)
+files = ["/data2/hunt-lab/hexmap/world104/work/pca768-c.f16.npy"]
 index = "/data2/latent-basemap-research/ruler-20261109/n/monet-104m/seg-c-filepos.npy"
 [collections.vectors.segments.build]
 source = "/data2/monet/pool-complement-88m/dino1536.f16.npy"

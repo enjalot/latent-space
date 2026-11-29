@@ -1,18 +1,14 @@
-# deploy/hexmap: the hexagon map on a static host + R2 (prepared, nothing sent)
+# deploy/hexmap: what the hexagon map would send to R2 (nothing is sent from here)
 
-The 2D page (`proto/hexmap/`) next to the 3D one: page on GitHub Pages, data on Cloudflare R2 under the same bucket
-and the same `/hunt/` cache rule as the 3D release (`deploy/README.md` on `master`). Nothing here uploads, pushes or
-changes Cloudflare. Plan, numbers and licence review: `studies/map2d/RELEASE.md`.
+The page (`visualizer/hexmap/`) is static and is configured by its own `config.js` (`dataRoot`, `rewrite`; see
+`visualizer/hexmap/config.example-r2.js` and `deploy.sh`). The data are bundles (`docs/hexmap-format.md`) plus the
+thumbnail stores they name. Plan, numbers and the licence review: `studies/map2d/RELEASE.md`.
 
-| file | what | touches |
-| --- | --- | --- |
-| `viewer-config.patch` | for the viewer agent to apply (`git apply -p1 deploy/hexmap/viewer-config.patch`): adds `proto/hexmap/config.js` (data root, store-URL rewrites, default bundles), makes `bundle.js`, `entry.js`, `main.js` read it; relative store URLs resolve against the bundle folder | `proto/hexmap/` (after the viewer agent applies it) |
-| `build-pages.sh` | static copy of the page with the public `config.js` (`RELEASE=… OUT=…`); `TEST_DATA=/hunt-lab/data/hexmap/` builds the public code path against LAN data | a local folder |
-| `plan.py` | objects, bytes, cost and >512 MB objects for any bundles (default the two 104M ones) | nothing |
+```bash
+python3 deploy/hexmap/plan.py --data-root <folder holding the bundles> --served-prefix /hunt-lab/data/ \
+    --on-r2 /hunt-lab/data/monet-thumbs128/ monet104-base monet104-plus8 --json plan.json
+```
 
-Checked on 2026-11-29 (`studies/map2d/RELEASE.md`, "Hosting"): the patched page built with `TEST_DATA` opened
-`monet104-leaf-surgery` and filled a book with MONET thumbnails fetched from the public R2 store
-(`https://assets.latent.download/monet/thumbs/full-128-20260908a/shards/`, two range requests each, CORS `*`,
-`Range` allowed). The patch was generated against `proto/hexmap` at 786a331; regenerate it if the viewer moved on.
-
-Order to go live (each step needs the owner's go-ahead): see "Checklist" in `studies/map2d/RELEASE.md`.
+Counts every object a bundle needs (cells, atlas sheets, member shards, baked files, per-picture files) and the stores
+it names (relative URLs from the bundle folder; absolute ones under `--served-prefix`), the monthly cost at USD 0.015
+per GB-month, and every object over 256 MiB (there should be none in a `hexmap-2` bundle). Reads local files only.
