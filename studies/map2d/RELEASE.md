@@ -5,7 +5,7 @@ published. Data from the trial runs: `gsv:/data2/hunt-lab/hexmap/release-prep/` 
 `plan-104m.json`). Bundles: `generic-bl200k`, `generic-bl1m` under `gsv:/data2/hunt-lab/hexmap/` →
 `http://gsv.local:8800/hunt-lab/hexmap/#bundle=generic-bl1m`.
 
-## Release d (2026-11-29, prepared, not published): names wrapped to fit their territory (baked-7)
+## Release d (2026-11-29, published, current): names wrapped to fit their territory (baked-7)
 
 - **Rule.** Per cluster name: wraps of 1 to 4 lines (spaces, after hyphens or slashes, never after a short function
   word), at 100% or 88%, anchor moved at most a quarter of the box's smaller side towards the deepest cell or on two
@@ -16,9 +16,14 @@ published. Data from the trial runs: `gsv:/data2/hunt-lab/hexmap/release-prep/` 
   monet104-plus8 0.187/0.481, 14.1% -> 0.117/0.285, 6.6%. Coverage (clusters labelled, start/middle/end) bl1m
   55.7/83.9/96.6 -> 57.7/92.0/100; base 94.0/99.6/100 -> 95.1/100/100; plus8 90.0/97.9/99.5 -> 90.8/99.1/100.
   Side-by-side renders: `gsv:/data2/hunt-lab/hexmap/shots/labels-wrap/side-*.png`.
-- **Release:** `hunt/hexmap-20261129d/hexmap/`, copies from c plus the re-baked labels and manifests.
+- **Release:** `hunt/hexmap-20261129d/hexmap/`, 49,478 objects: 49,420 copied server-side from c, 58 uploaded; 157 of
+  157 outside checks byte-identical. **Pages:** `gh-pages` a76c18a, built from `main` e84af53; live `check-hexmap --site`
+  628 requests, 0 failed; `check-site --live` both worlds 0 failed; wrapped names seen live on both maps.
+- **Deleted** (owner's word, after the live checks; guarded delete, counts matched): `hunt/hexmap-20261129b/` and
+  `hunt/hexmap-20261129c/`, 49,478 objects (20.18 GB) each; both prefixes list empty. Release a was deleted earlier.
+  `hunt/20261127a/` (3D, 31,896 objects) and release d untouched.
 
-## Release c (2026-11-29, published): cluster labels placed by the baked-6 rule
+## Release c (2026-11-29, superseded by d, deleted): cluster labels placed by the baked-6 rule
 
 - **Labels.** Each cluster name sits at its territory's centre of mass (or its nearest own cell) from `z_regions`
   (1.667, the Regions rung) until thumbnails (3.015); names may overhang their land; thinning is label against label,
@@ -29,7 +34,7 @@ published. Data from the trial runs: `gsv:/data2/hunt-lab/hexmap/release-prep/` 
 - **Release:** `hunt/hexmap-20261129c/hexmap/`, 49,478 objects: 49,420 copied server-side from release b, 58 uploaded
   (labels, manifests, `.gz` copies). Release a deleted (48,643 objects, 17.83 GB, owner's word).
 
-## Release b (2026-11-29, later): no 404s, the British Library map, MONET as the 3D default
+## Release b (2026-11-29, later; deleted): no 404s, the British Library map, MONET as the 3D default
 
 - **404s fixed.** `baked-5`: `manifest.baked.present` lists the far tiles that exist (4 pyramids, per level; 3.2 KB for
   a 104M bundle) and the files with `.gz` copies (now every whole-fetched file has one). The page asks only for listed
