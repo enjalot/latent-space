@@ -37,12 +37,12 @@ On gsv a full build of the seven-collection run takes about 25 minutes, most of 
 - **Names of new rooms cost nothing here.** Collections whose licence forbids sending images to an API (RxRx1, RxRx3, Galaxy
   Zoo 2) are named from their own labels. The others take the name an earlier world gave the room sharing most images
   (`--names-from`); with no earlier world they are numbered. Fresh names need a run of `pipeline/naming`.
-- **Paths are this machine's**: `/data2/hunt-lab/cluster`, `/data2/latent-basemap-research/local-surgery-20261123`,
-  `~/code/latent-basemap` (for the overlap-removal routine). Imports between these files are relative to the file.
+- **Paths come from `configs/world3d.toml`** (`cluster`, `surgery`, `basemap` for the overlap-removal routine; see
+  `pipeline/settings3d.py`). Imports between these files are relative to the file.
 - **The base world's files are never changed.** A base cluster that gains images is rewritten in the new world's folder; the
   rest are symlinks.
 
-## `surgery_rounds/`: the record
+## `pipeline/archive/surgery_rounds/`: the record
 
 The builders each round of the campaign used, kept because the campaign reports cite them and because they are how
 `surgery_world.py`'s output was checked. They are a chain (`r6` imports `r5`, `r4_d4`, `r2_b6_bl`), they leave the joined

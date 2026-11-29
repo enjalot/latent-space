@@ -2,7 +2,7 @@
 
 Article: http://gsv.local:5201/ (moonshine still project at `gsv:/data2/hunt-lab/cluster-article/hunt-cluster`,
 symlinked from `gsv:~/.agent/moonshine/hunt-cluster`; tmux `hunt-cluster-dev`).
-Code: `pipeline/cluster-article/` (python = `/data2/hunt-lab/cluster/venv/bin/python`, CPU only, 12 threads).
+Code: `pipeline/archive/cluster-article/` (python = `/data2/hunt-lab/cluster/venv/bin/python`, CPU only, 12 threads).
 Everything here extends `studies/cluster/`; nothing there was modified.
 
 | file | made by | content |

@@ -3,8 +3,8 @@
 Article: http://gsv.local:5200/ (project `gsv:/data2/hunt-lab/grid-article/hunt-grid`, symlinked from
 `gsv:~/.agent/moonshine/hunt-grid`; README at `gsv:/data2/hunt-lab/grid-article/README.md`).
 
-- `pipeline/grid-article/build_data.py` packs block lists and interior samples for the figures (CPU, ~2 min).
-- `pipeline/grid-article/build_study.py` trims `studies/grid/*.json` into the article's `src/data/study.json`.
+- `pipeline/archive/grid-article/build_data.py` packs block lists and interior samples for the figures (CPU, ~2 min).
+- `pipeline/archive/grid-article/build_study.py` trims `studies/grid/*.json` into the article's `src/data/study.json`.
 - `derived.json`: what was counted here beyond the grid study. `scale.<name>.rows[]` per G in
   {6,8,10,12,16,20,24,32,40,48}: occupied cells, blocks with >= 10, their median, point-weighted typical block,
   largest, images in cells under 10. New relative to `studies/grid/scale.json`: `openalex-24m` and `openalex-2m`

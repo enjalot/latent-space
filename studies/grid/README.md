@@ -8,7 +8,7 @@ Everything here is British Library SigLIP2, **N = 1,080,814**, unless a row says
 - Gallery (look at this first): http://gsv.local:8800/hunt-lab/grid-gallery/
 - World bundle for the prototype: `gsv:/data2/hunt-lab/grid/world-v1/` → http://gsv.local:8800/hunt-lab/data/grid/world-v1/
   (schema + JS loader: `world-v1-schema.md` here, same text as the bundle's README)
-- Code: `pipeline/grid/` (run with `/data/latent-basemap/umap06dev-env/bin/python`, read-only env with umap 0.6)
+- Code: `pipeline/archive/grid/` (run with `/data/latent-basemap/umap06dev-env/bin/python`, read-only env with umap 0.6)
 - Data: `gsv:/data2/hunt-lab/grid/` (README there)
 
 ## Recommended parameter set
