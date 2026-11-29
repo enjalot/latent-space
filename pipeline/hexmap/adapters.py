@@ -20,6 +20,7 @@ Thumbnails (`[collections.thumbs]`):
   kind = "files"    files = "list.txt" (one image path per line)                 re-encoded into a new store
   kind = "subset-shards"  root = dir with manifest.json {shard_rows, subsets: {name: {count}}} and
                     <subset>/offsets.bin (u32 offset, size pairs) + <subset>/NNNNN.blob; subsets = [order]
+  kind = "hexstore" dir = a store folder this pipeline wrote ({shard:04d}.blob/.offsets.u64): used in place
   kind = "py"       adapter = "file.py:Class" with __len__ and get(i) -> bytes
   encode = "copy" (keep bytes; default for blob/store) | "webp" (re-encode, longest side px; default for files)
 
@@ -297,8 +298,27 @@ class StoreRows:
         return os.pread(fb, b - a, a)
 
 
+class HexStore:
+    """A store folder written by hexmap.thumbs ({shard:04d}.blob + .offsets.u64), rows in shard order."""
+
+    def __init__(self, d):
+        self.d = Path(d); self.offs = [np.fromfile(f, '<u8') for f in sorted(self.d.glob('*.offsets.u64'))]
+        self.starts = np.cumsum([0] + [len(o) - 1 for o in self.offs]); self.fd = {}
+
+    def __len__(self):
+        return int(self.starts[-1])
+
+    def get(self, i):
+        k = int(np.searchsorted(self.starts, i, side='right') - 1); j = i - int(self.starts[k]); o = self.offs[k]; a, b = int(o[j]), int(o[j + 1])
+        if b <= a:
+            return b''
+        fd = self.fd.get(k) or self.fd.setdefault(k, os.open(self.d / f'{k:04d}.blob', os.O_RDONLY)); return os.pread(fd, b - a, a)
+
+
 def open_thumbs(spec: dict):
     k = spec.get('kind')
+    if k == 'hexstore':
+        return HexStore(spec['dir'])
     if k == 'files':
         return FileList(spec['files'])
     if k == 'blob':

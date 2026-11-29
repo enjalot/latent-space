@@ -41,7 +41,7 @@ def _expand(v):
 PATH_KEYS = {'out', 'work', 'basemap', 'python', 'path', 'file', 'files', 'blob', 'offsets', 'rec', 'off', 'keys', 'rows', 'index',
              'source', 'model', 'shard', 'local', 'lengths', 'top15', 'cos1', 'top_positions', 'parents', 'carry_from',
              'ledger', 'settings', 'cache', 'adapter', 'fonts_dir', 'digests', 'release', 'root', 'levels_from', 'base_queries',
-             'compare_to', 'carry_from_update', 'top', 'stores_dir', 'source', 'map_dir'}
+             'compare_to', 'carry_from_update', 'top', 'stores_dir', 'source', 'map_dir', 'dir', 'names_file', 'names_file_update'}
 
 
 def _paths(v, base: Path, key=''):

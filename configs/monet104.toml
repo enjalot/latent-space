@@ -11,6 +11,7 @@ out = "/data2/hunt-lab/hexmap"                 # bundles and shared thumbnail st
 work = "/data2/hunt-lab/hexmap/build/monet104"
 threads = 20
 device = "cuda"
+credits_contact = "Takedown and contact: <address to be filled in by the owner>"
 readme = "MONET, all 103,649,675 world rows of the ruler 104M build, leaf layout (one hexagon per 2^20 centroid with rows)."
 
 [recipe]
@@ -22,15 +23,15 @@ python = "/data2/latent-basemap-research/ruler-20261109/env/oct/bin/python"
 # checked byte for byte against the campaign by the recipe's acceptance run; mode = "from_levels" with the keys below
 # recomputes the same map (rows: ~44 min on 20 processes)
 mode = "existing"
-map_dir = "/data2/hunt-lab/hexmap/recipe2d-check/map104-2d"
+map_dir = "/data2/hunt-lab/hexmap/inputs/monet104/map104-2d"
 levels_from = "/data2/latent-basemap-research/ruler-20261109/n/monet-104m"
 levels = "15,18,20"
 top15 = "/data2/latent-basemap-research/ruler-20261109/n/monet-104m/top15-20.i32.npy"
 cos1 = "/data2/latent-basemap-research/ruler-20261109/n/monet-104m/cos1-20.f16.npy"
 parents = "/data2/latent-basemap-research/ruler-20261109/n/monet-104m/graphs.npz"
 parent_keys = "par18_15,par20_18"
-# the 2D UMAP of the 2^15 centroids the current bundles were built from (umap-learn 0.5.12), so the rebuild can be compared
-top = "/data2/hunt-lab/hexmap/world104/work/base/w15_raw.npy"
+# the 2D UMAP of the 2^15 centroids (umap-learn 0.5.12, seed 0); `top = "umap"` reproduces it with the pinned versions
+top = "/data2/hunt-lab/hexmap/inputs/monet104/top-2d-umap-raw.npy"
 target_room_size = 10000
 room_radius = 0.2306
 scale = "auto"            # median room radius rule (docs/hexmap-build.md); the campaign used 9.802085798362638
@@ -53,10 +54,10 @@ kwargs = {timeout = "none"}
 need_mib = 22000
 
 [naming]
-order = ["carry", "labels", "api", "placeholder"]
-carry_from = "/data2/hunt-lab/hexmap/monet104-leaf-base"
-carry_from_update = "/data2/hunt-lab/hexmap/monet104-leaf-surgery"
-carry_min_share = 0.5
+# names saved from the built bundles (python -m hexmap export-names); new clusters of a changed update fall to labels / api
+order = ["file", "labels", "api", "placeholder"]
+names_file = "/data2/hunt-lab/hexmap/inputs/monet104/names-base.json"
+names_file_update = "/data2/hunt-lab/hexmap/inputs/monet104/names-plus8.json"
 api = {enabled = true, model = "anthropic/claude-haiku-5.5", key_env = "OPENROUTER_KEY", cap_usd = 2.0, ledger = "/data2/hunt-lab/hexmap/build/monet104/naming-ledger.jsonl", parallel = 6}
 
 [score]
@@ -65,7 +66,6 @@ queries = 1024
 base_queries = "/data2/latent-basemap-research/ruler-20261109/n/monet-104m/queries-pos.npy"
 
 [verify]
-compare_to = "/data2/hunt-lab/hexmap/monet104-leaf-base"
 info_samples = 20
 
 [update]
@@ -83,8 +83,11 @@ role = "base"
 colour = "#c8ccd4"
 description = "Web images gathered from several open image collections for the MONET pool (DINOv2 ViT-g embeddings, frozen PCA to 768)."
 home = "https://huggingface.co/datasets/jasperai/monet"
-licence = "Apache-2.0 for the compilation (jasperai/monet); the images stay their owners' (LAION, COYO, CC12M, CommonCatalog CC-BY, Megalith-10M, synthetic sources), and the card leaves upstream terms to the user"
-licence_status = "unclear"
+licence = "Apache-2.0, as the dataset card states for the compilation; the card leaves the rights of the underlying images to their upstream sources"
+licence_url = "https://huggingface.co/datasets/jasperai/monet"
+attribution = "MONET (jasperai/monet), arXiv:2605.21272 (the card asks users to cite it)"
+noncommercial = false
+licence_status = "accepted for the public release by the owner on 2026-11-29 (the source terms leave it unclear)"
 commercial_ok = false
 credit = "MONET (jasperai/monet, arXiv 2605.21272)"
 missing = "Original URLs are as recorded when the pool was built and may no longer resolve."
@@ -102,7 +105,7 @@ files = ["/data2/latent-basemap-research/ruler-20261109/m/hunt-monet/pca768.f16.
 index = "/data2/latent-basemap-research/ruler-20261109/n/monet-104m/seg-b-m1pos.npy"
 [[collections.vectors.segments]]          # complement rows, rebuilt from DINOv2-1536 by the frozen PCA when missing (digest-checked;
                                           # bit-identical only with the BLAS that made the digests: numpy 2.4.4 / OpenBLAS 0.3.31)
-files = ["/data2/hunt-lab/hexmap/world104/work/pca768-c.f16.npy"]
+files = ["/data2/hunt-lab/hexmap/inputs/monet104/vectors/monet-segment-c.f16.npy"]
 index = "/data2/latent-basemap-research/ruler-20261109/n/monet-104m/seg-c-filepos.npy"
 [collections.vectors.segments.build]
 source = "/data2/monet/pool-complement-88m/dino1536.f16.npy"
@@ -124,9 +127,9 @@ rows = "/data2/latent-basemap-research/ruler-20261109/n/monet-104m/rows.npy"
 lengths = "/data2/latent-basemap-research/ruler-20261109/n/monet-104m/thumb-len.u32.npy"
 [collections.meta]
 kind = "records"
-rec = "/data2/hunt-lab/hexmap/work/info104/monet.rec"
-off = "/data2/hunt-lab/hexmap/work/info104/monet.off"
-keys = "/data2/hunt-lab/hexmap/work/info104/monet.keys"
+rec = "/data2/hunt-lab/hexmap/inputs/monet104/records/monet.rec"
+off = "/data2/hunt-lab/hexmap/inputs/monet104/records/monet.off"
+keys = "/data2/hunt-lab/hexmap/inputs/monet104/records/monet.keys"
 key = "thumb"
 
 [[collections]]
@@ -137,7 +140,10 @@ role = "addition"
 colour = "#e0a458"
 description = "Illustrations and pages from 19th-century books digitised by the British Library and released on Flickr."
 home = "https://www.flickr.com/photos/britishlibrary/"
-licence = "No known copyright restrictions (Public Domain Mark; CC0 on the Hugging Face copy), given without warranty"
+licence = "No known copyright restrictions (Flickr Commons; Public Domain Mark), given without warranty"
+licence_url = "https://www.flickr.com/commons/usage/"
+attribution = "British Library (expected practice, not a legal condition, per the dataset card)"
+noncommercial = false
 licence_status = "clear"
 commercial_ok = true
 credit = "British Library, via Flickr Commons"
@@ -146,9 +152,9 @@ send_to_api = true
 fields = [{key = "t", label = "book title", link = false}, {key = "au", label = "author", link = false}, {key = "y", label = "year", link = false},
           {key = "pub", label = "publisher", link = false}, {key = "pl", label = "place of publication", link = false}, {key = "vol", label = "volume", link = false},
           {key = "p", label = "page", link = false}, {key = "book", label = "British Library record number", link = false}, {key = "f", label = "Flickr page", link = true}]
-vectors = {kind = "npy", files = ["/data2/hunt-lab/hexmap/world104/work/adds/bl/pca768.f16.npy"]}
-thumbs = {kind = "blob", blob = "/data2/hunt-lab/hexmap/world104/thumbs/bl.blob", offsets = "/data2/hunt-lab/hexmap/world104/thumbs/bl.offsets.u64", encode = "copy"}
-meta = {kind = "records", rec = "/data2/hunt-lab/hexmap/work/info104/bl.rec", off = "/data2/hunt-lab/hexmap/work/info104/bl.off"}
+vectors = {kind = "npy", files = ["/data2/hunt-lab/hexmap/inputs/monet104/vectors/bl.f16.npy"]}
+thumbs = {kind = "hexstore", dir = "/data2/hunt-lab/hexmap/stores/monet104-base/bl"}
+meta = {kind = "records", rec = "/data2/hunt-lab/hexmap/inputs/monet104/records/bl.rec", off = "/data2/hunt-lab/hexmap/inputs/monet104/records/bl.off"}
 
 [[collections]]
 key = "rxrx1"
@@ -158,16 +164,19 @@ role = "addition"
 colour = "#5fb3e0"
 description = "Fluorescence microscopy of four human cell types treated with siRNAs (Recursion RxRx1, as packaged by WILDS)."
 home = "https://www.rxrx.ai/rxrx1"
-licence = "CC BY-NC-SA 4.0 (non-commercial, share-alike)"
-licence_status = "unclear"
+licence = "CC BY-NC-SA 4.0 (Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International)"
+licence_url = "https://creativecommons.org/licenses/by-nc-sa/4.0/"
+attribution = "Recursion Pharmaceuticals, RxRx1 (https://www.rxrx.ai/rxrx1), CC BY-NC-SA 4.0"
+noncommercial = true
+licence_status = "accepted for the public release by the owner on 2026-11-29 (the source terms leave it unclear)"
 commercial_ok = false
 credit = "Recursion Pharmaceuticals, RxRx1 (CC BY-NC-SA 4.0), via WILDS"
 send_to_api = false
 fields = [{key = "ct", label = "cell type", link = false}, {key = "ex", label = "experiment", link = false}, {key = "pl", label = "plate", link = false},
           {key = "we", label = "well", link = false}, {key = "si", label = "site", link = false}, {key = "wt", label = "well type", link = false}, {key = "sr", label = "siRNA", link = false}]
-vectors = {kind = "npy", files = ["/data2/hunt-lab/hexmap/world104/work/adds/rxrx1/pca768.f16.npy"]}
-thumbs = {kind = "blob", blob = "/data2/hunt-lab/hexmap/world104/thumbs/rxrx1.blob", offsets = "/data2/hunt-lab/hexmap/world104/thumbs/rxrx1.offsets.u64", encode = "copy"}
-meta = {kind = "records", rec = "/data2/hunt-lab/hexmap/work/info104/rxrx1.rec", off = "/data2/hunt-lab/hexmap/work/info104/rxrx1.off", label = "ct"}
+vectors = {kind = "npy", files = ["/data2/hunt-lab/hexmap/inputs/monet104/vectors/rxrx1.f16.npy"]}
+thumbs = {kind = "hexstore", dir = "/data2/hunt-lab/hexmap/stores/monet104-base/rxrx1"}
+meta = {kind = "records", rec = "/data2/hunt-lab/hexmap/inputs/monet104/records/rxrx1.rec", off = "/data2/hunt-lab/hexmap/inputs/monet104/records/rxrx1.off", label = "ct", label_more = ["ex"]}
 
 [[collections]]
 key = "nct_crc"
@@ -177,15 +186,18 @@ role = "addition"
 colour = "#d46a9a"
 description = "224 px tiles of H&E-stained colorectal cancer and normal tissue, nine tissue classes (Kather et al., 2018)."
 home = "https://zenodo.org/records/1214456"
-licence = "CC BY 4.0"
+licence = "CC BY 4.0 (Creative Commons Attribution 4.0 International)"
+licence_url = "https://creativecommons.org/licenses/by/4.0/"
+attribution = "Kather, Halama and Marx (2018), NCT-CRC-HE-100K, Zenodo, doi:10.5281/zenodo.1214456, CC BY 4.0"
+noncommercial = false
 licence_status = "clear"
 commercial_ok = true
 credit = "Kather, Halama and Marx (2018), NCT-CRC-HE-100K, Zenodo, doi:10.5281/zenodo.1214456, CC BY 4.0"
 send_to_api = true
 fields = [{key = "tc", label = "tissue class", link = false}, {key = "code", label = "class code", link = false}, {key = "id", label = "tile id", link = false}]
-vectors = {kind = "npy", files = ["/data2/hunt-lab/hexmap/world104/work/adds/nct_crc/pca768.f16.npy"]}
-thumbs = {kind = "blob", blob = "/data2/hunt-lab/hexmap/world104/thumbs/nct_crc.blob", offsets = "/data2/hunt-lab/hexmap/world104/thumbs/nct_crc.offsets.u64", encode = "copy"}
-meta = {kind = "records", rec = "/data2/hunt-lab/hexmap/work/info104/nct_crc.rec", off = "/data2/hunt-lab/hexmap/work/info104/nct_crc.off", label = "tc"}
+vectors = {kind = "npy", files = ["/data2/hunt-lab/hexmap/inputs/monet104/vectors/nct_crc.f16.npy"]}
+thumbs = {kind = "hexstore", dir = "/data2/hunt-lab/hexmap/stores/monet104-base/nct_crc"}
+meta = {kind = "records", rec = "/data2/hunt-lab/hexmap/inputs/monet104/records/nct_crc.rec", off = "/data2/hunt-lab/hexmap/inputs/monet104/records/nct_crc.off", label = "tc"}
 
 [[collections]]
 key = "rxrx3"
@@ -195,8 +207,11 @@ role = "addition"
 colour = "#3f7fd4"
 description = "Cell Painting images of HUVEC cells under gene knockouts (CRISPR) and compounds (Recursion RxRx3-core)."
 home = "https://www.rxrx.ai/rxrx3"
-licence = "The source states both CC BY-NC-SA 4.0 and a Recursion non-commercial end-user licence agreement (not read)"
-licence_status = "unclear"
+licence = "CC BY-NC-SA 4.0 per the rxrx.ai comparison table; the same page names a Recursion Non-Commercial End User License Agreement"
+licence_url = "https://www.rxrx.ai/rxrx3"
+attribution = "Fay et al. (2023), RxRx3: Phenomics Map of Biology, bioRxiv 2023.02.07.527350 (the format the source asks for)"
+noncommercial = true
+licence_status = "accepted for the public release by the owner on 2026-11-29 (the source terms leave it unclear)"
 commercial_ok = false
 credit = "Recursion Pharmaceuticals, RxRx3-core; Fay et al. (2023), RxRx3: Phenomics Map of Biology, bioRxiv 2023.02.07.527350"
 missing = "Concentration units are not stated in the table (values as published)."
@@ -204,9 +219,9 @@ send_to_api = false
 fields = [{key = "pt", label = "perturbation type", link = false}, {key = "g", label = "gene", link = false}, {key = "tr", label = "treatment", link = false},
           {key = "co", label = "concentration", link = false}, {key = "ct", label = "cell type", link = false}, {key = "ex", label = "experiment", link = false},
           {key = "pl", label = "plate", link = false}, {key = "we", label = "well", link = false}, {key = "wt", label = "well type", link = false}]
-vectors = {kind = "npy", files = ["/data2/hunt-lab/hexmap/world104/work/adds/rxrx3/pca768.f16.npy"]}
-thumbs = {kind = "blob", blob = "/data2/hunt-lab/hexmap/world104/thumbs/rxrx3.blob", offsets = "/data2/hunt-lab/hexmap/world104/thumbs/rxrx3.offsets.u64", encode = "copy"}
-meta = {kind = "records", rec = "/data2/hunt-lab/hexmap/work/info104/rxrx3.rec", off = "/data2/hunt-lab/hexmap/work/info104/rxrx3.off", label = "pt"}
+vectors = {kind = "npy", files = ["/data2/hunt-lab/hexmap/inputs/monet104/vectors/rxrx3.f16.npy"]}
+thumbs = {kind = "hexstore", dir = "/data2/hunt-lab/hexmap/stores/monet104-base/rxrx3"}
+meta = {kind = "records", rec = "/data2/hunt-lab/hexmap/inputs/monet104/records/rxrx3.rec", off = "/data2/hunt-lab/hexmap/inputs/monet104/records/rxrx3.off", label = "pt", label_more = ["g"]}
 
 [[collections]]
 key = "prelinger"
@@ -216,17 +231,20 @@ role = "addition"
 colour = "#e8d36a"
 description = "Frames from educational, industrial and amateur films of the Prelinger Archives at the Internet Archive."
 home = "https://archive.org/details/prelinger"
-licence = "Varies by film: some are public domain or carry a Creative Commons Public Domain Dedication, many do not (Prelinger Archives: \"DO NOT ASSUME that all Prelinger Archives films are in the public domain\"); not checked film by film"
-licence_status = "unclear"
+licence = "Rights vary by film: many carry a Creative Commons Public Domain Dedication, some are in copyright or orphan works (\"DO NOT ASSUME that all Prelinger Archives films are in the public domain\")"
+licence_url = "https://www.panix.com/~footage/prelarch.html"
+attribution = "Prelinger Archives, Internet Archive"
+noncommercial = false
+licence_status = "accepted for the public release by the owner on 2026-11-29 (the source terms leave it unclear)"
 commercial_ok = false
 credit = "Prelinger Archives, Internet Archive"
 missing = "Date present for about 80% of films."
 send_to_api = true
 fields = [{key = "t", label = "film title", link = false}, {key = "y", label = "date", link = false}, {key = "ts", label = "frame time in the film (s)", link = false},
           {key = "l", label = "film on archive.org", link = true}, {key = "id", label = "archive.org identifier", link = false}]
-vectors = {kind = "npy", files = ["/data2/hunt-lab/hexmap/world104/work/adds/prelinger/pca768.f16.npy"]}
-thumbs = {kind = "blob", blob = "/data2/hunt-lab/hexmap/world104/thumbs/prelinger.blob", offsets = "/data2/hunt-lab/hexmap/world104/thumbs/prelinger.offsets.u64", encode = "copy"}
-meta = {kind = "records", rec = "/data2/hunt-lab/hexmap/work/info104/prelinger.rec", off = "/data2/hunt-lab/hexmap/work/info104/prelinger.off", label = "t"}
+vectors = {kind = "npy", files = ["/data2/hunt-lab/hexmap/inputs/monet104/vectors/prelinger.f16.npy"]}
+thumbs = {kind = "hexstore", dir = "/data2/hunt-lab/hexmap/stores/monet104-base/prelinger"}
+meta = {kind = "records", rec = "/data2/hunt-lab/hexmap/inputs/monet104/records/prelinger.rec", off = "/data2/hunt-lab/hexmap/inputs/monet104/records/prelinger.off", label = "t"}
 
 [[collections]]
 key = "gz2"
@@ -236,8 +254,11 @@ role = "addition"
 colour = "#9b7be0"
 description = "SDSS galaxy images with morphology from Galaxy Zoo 2 volunteer votes (as packaged by mwalmsley/gz2)."
 home = "https://data.galaxyzoo.org/"
-licence = "CC BY-NC-SA 4.0 as packaged (mwalmsley/gz2); the SDSS image policy allows use for any purpose with credit (CC BY): which governs these cutouts is unresolved"
-licence_status = "unclear"
+licence = "CC BY-NC-SA 4.0 as packaged (mwalmsley/gz2); SDSS images: \"used for any purpose, provided that you maintain the image credits\" (CC BY)"
+licence_url = "https://huggingface.co/datasets/mwalmsley/gz2"
+attribution = "Galaxy Zoo 2, Willett et al. 2013 (\"please cite this paper\"); images: Sloan Digital Sky Survey"
+noncommercial = true
+licence_status = "accepted for the public release by the owner on 2026-11-29 (the source terms leave it unclear)"
 commercial_ok = false
 credit = "Galaxy Zoo 2 (Willett et al. 2013) and the Sloan Digital Sky Survey; images via mwalmsley/gz2"
 missing = "No SDSS object id in the tables on this machine, so no SkyServer link. Vote shares only for the 166,850 train images."
@@ -245,9 +266,9 @@ send_to_api = false
 fields = [{key = "m", label = "morphology", link = false}, {key = "fs", label = "share of votes: smooth", link = false},
           {key = "ff", label = "share of votes: features or disk", link = false}, {key = "fe", label = "share of votes: edge-on", link = false},
           {key = "fa", label = "share of votes: star or artefact", link = false}]
-vectors = {kind = "npy", files = ["/data2/hunt-lab/hexmap/world104/work/adds/gz2/pca768.f16.npy"]}
-thumbs = {kind = "blob", blob = "/data2/hunt-lab/hexmap/world104/thumbs/gz2.blob", offsets = "/data2/hunt-lab/hexmap/world104/thumbs/gz2.offsets.u64", encode = "copy"}
-meta = {kind = "records", rec = "/data2/hunt-lab/hexmap/work/info104/gz2.rec", off = "/data2/hunt-lab/hexmap/work/info104/gz2.off", label = "m"}
+vectors = {kind = "npy", files = ["/data2/hunt-lab/hexmap/inputs/monet104/vectors/gz2.f16.npy"]}
+thumbs = {kind = "hexstore", dir = "/data2/hunt-lab/hexmap/stores/monet104-base/gz2"}
+meta = {kind = "records", rec = "/data2/hunt-lab/hexmap/inputs/monet104/records/gz2.rec", off = "/data2/hunt-lab/hexmap/inputs/monet104/records/gz2.off", label = "m"}
 
 [[collections]]
 key = "nih_cxr"
@@ -257,17 +278,20 @@ role = "addition"
 colour = "#5fd4a0"
 description = "Frontal chest X-rays with up to 14 text-mined finding labels (NIH Clinical Center)."
 home = "https://nihcc.app.box.com/v/ChestXray-NIHCC"
-licence = "NIH Clinical Center: \"There are no restrictions on the use of the NIH chest x-ray images\" (as quoted by a mirror; NIH's own page was not readable); cite the paper and acknowledge the NIH Clinical Center"
-licence_status = "unclear"
+licence = "\"There are no restrictions on the use of the NIH chest x-ray images\" (NIH Clinical Center, as quoted by a mirror of its README)"
+licence_url = "https://nihcc.app.box.com/v/ChestXray-NIHCC"
+attribution = "Acknowledge the NIH Clinical Center as the data provider; cite Wang et al., ChestX-ray8, CVPR 2017; link https://nihcc.app.box.com/v/ChestXray-NIHCC"
+noncommercial = false
+licence_status = "accepted for the public release by the owner on 2026-11-29 (the source terms leave it unclear)"
 commercial_ok = false
 credit = "NIH Clinical Center (data provider); Wang et al., ChestX-ray8, CVPR 2017"
 missing = "Patient age and sex are in the tables for 55,305 of 100,908 images; the other 45,603 were taken without them."
 send_to_api = true
 fields = [{key = "fi", label = "finding labels", link = false}, {key = "vp", label = "view position", link = false},
           {key = "ag", label = "patient age", link = false}, {key = "sx", label = "patient sex", link = false}]
-vectors = {kind = "npy", files = ["/data2/hunt-lab/hexmap/world104/work/adds/nih_cxr/pca768.f16.npy"]}
-thumbs = {kind = "blob", blob = "/data2/hunt-lab/hexmap/world104/thumbs/nih_cxr.blob", offsets = "/data2/hunt-lab/hexmap/world104/thumbs/nih_cxr.offsets.u64", encode = "copy"}
-meta = {kind = "records", rec = "/data2/hunt-lab/hexmap/work/info104/nih_cxr.rec", off = "/data2/hunt-lab/hexmap/work/info104/nih_cxr.off", label = "fi"}
+vectors = {kind = "npy", files = ["/data2/hunt-lab/hexmap/inputs/monet104/vectors/nih_cxr.f16.npy"]}
+thumbs = {kind = "hexstore", dir = "/data2/hunt-lab/hexmap/stores/monet104-base/nih_cxr"}
+meta = {kind = "records", rec = "/data2/hunt-lab/hexmap/inputs/monet104/records/nih_cxr.rec", off = "/data2/hunt-lab/hexmap/inputs/monet104/records/nih_cxr.off", label = "fi"}
 
 [[collections]]
 key = "quickdraw"
@@ -277,13 +301,16 @@ role = "addition"
 colour = "#f2f2f2"
 description = "28 px drawings made in the Google Quick, Draw! game, the first 1,500 of each of 345 words."
 home = "https://github.com/googlecreativelab/quickdraw-dataset"
-licence = "CC BY 4.0"
+licence = "CC BY 4.0 (Creative Commons Attribution 4.0 International)"
+licence_url = "https://creativecommons.org/licenses/by/4.0/"
+attribution = "This data made available by Google, Inc. under the Creative Commons Attribution 4.0 International license (Quick, Draw! dataset)"
+noncommercial = false
 licence_status = "clear"
 commercial_ok = true
 credit = "Google Creative Lab, Quick, Draw! dataset (CC BY 4.0)"
 missing = "Country and \"recognised\" are not in the bitmap files used here (they are in the ndjson files, not downloaded)."
 send_to_api = true
 fields = [{key = "wd", label = "word drawn", link = false}, {key = "n", label = "drawing number in the word's file", link = false}]
-vectors = {kind = "npy", files = ["/data2/hunt-lab/hexmap/world104/work/adds/quickdraw/pca768.f16.npy"]}
-thumbs = {kind = "blob", blob = "/data2/hunt-lab/hexmap/world104/thumbs/quickdraw.blob", offsets = "/data2/hunt-lab/hexmap/world104/thumbs/quickdraw.offsets.u64", encode = "copy"}
-meta = {kind = "records", rec = "/data2/hunt-lab/hexmap/work/info104/quickdraw.rec", off = "/data2/hunt-lab/hexmap/work/info104/quickdraw.off", label = "wd"}
+vectors = {kind = "npy", files = ["/data2/hunt-lab/hexmap/inputs/monet104/vectors/quickdraw.f16.npy"]}
+thumbs = {kind = "hexstore", dir = "/data2/hunt-lab/hexmap/stores/monet104-base/quickdraw"}
+meta = {kind = "records", rec = "/data2/hunt-lab/hexmap/inputs/monet104/records/quickdraw.rec", off = "/data2/hunt-lab/hexmap/inputs/monet104/records/quickdraw.off", label = "wd"}

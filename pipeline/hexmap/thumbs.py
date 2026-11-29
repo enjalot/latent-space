@@ -3,7 +3,8 @@
 ref = store << 28 | shard << 14 | row        store = collection index in the config (0..15); shard, row < 16,384
 files: <out>/stores/<map name>/<key>/{shard:04d}.blob and {shard:04d}.offsets.u64 (u64, rows + 1)
 
-A collection whose thumbnails already are such a store (`kind = "store"`) is used as it is. Every other source is
+A collection whose thumbnails already are such a store (`kind = "store"`: any sharded store with shard/row arrays;
+`kind = "hexstore"`: a folder this pipeline wrote, rows in shard order) is used as it is. Every other source is
 written into a new store: bytes copied (`encode = "copy"`) or re-encoded to WebP (`encode = "webp"`, longest side px),
 shards closed at `shard_rows` rows or `shard_mib` MiB, whichever comes first.
 """
@@ -62,6 +63,15 @@ def write_store(cfg, coll, n_rows, threads=8):
         np.save(work / 'payload.u32.npy', pay.astype(np.uint32)); np.save(work / 'has.npy', has)
         rec = dict(key=coll.key, kind='existing', px=int(spec.get('px', t['px'])), url=spec['url'], offsets_url=spec['offsets_url'],
                    local_blob=spec['blob'], local_offsets=spec['offsets'], rows=int(n_rows), missing=int((~has).sum()))
+        done.write_text(json.dumps(rec, indent=1)); return rec
+    if spec.get('kind') == 'hexstore':                       # a store this pipeline wrote earlier, used in place
+        d = Path(spec['dir']); offs = sorted(d.glob('*.offsets.u64')); pay = []; has = []
+        for k, f in enumerate(offs):
+            o = np.fromfile(f, '<u8'); pay.append((np.uint32(k) << np.uint32(14)) | np.arange(len(o) - 1, dtype=np.uint32)); has.append(np.diff(o) > 0)
+        pay = np.concatenate(pay); has = np.concatenate(has); assert len(pay) == n_rows, f'{coll.key}: store has {len(pay)} rows, vectors {n_rows}'
+        np.save(work / 'payload.u32.npy', pay); np.save(work / 'has.npy', has)
+        rec = dict(key=coll.key, kind='written', encode='in place', px=int(spec.get('px', t['px'])), dir=str(d), shards=len(offs), rows=int(n_rows),
+                   bytes=int(sum((d / f.name.replace('.offsets.u64', '.blob')).stat().st_size for f in offs)), missing=int((~has).sum()))
         done.write_text(json.dumps(rec, indent=1)); return rec
     encode = spec.get('encode', 'webp' if spec.get('kind') == 'files' else 'copy')
     src = open_thumbs(spec); assert len(src) >= n_rows, f'{coll.key}: thumbnail source has {len(src)} rows, vectors {n_rows}'

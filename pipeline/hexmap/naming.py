@@ -1,5 +1,7 @@
 """Cluster and family names. `[naming] order` lists the sources tried, first that answers wins, per cluster:
 
+  file         names saved by `python -m hexmap export-names` (`names_file`, `names_file_update`), by cluster id: for
+               rebuilding the same map without its earlier bundles.
   carry        names of an earlier bundle (`carry_from`; `carry_from_update` for the update target) by membership: the earlier cluster holding most of this
                cluster's pictures, when it holds at least `carry_min_share` (0.5) of them. Free; no model.
   labels       for new clusters of a collection whose records have a `label` field: "<short name>: <two most common labels>".
@@ -162,6 +164,44 @@ Name the whole region for a map seen from far away: two or three plain words, tr
 Reply with JSON only: {{"name": "..."}}"""
 
 
+def dedupe_labels(ctx, out, how, rows_of):
+    """Label-made names that repeat within a collection get the most common value of the collection's next label
+    fields (`meta.label_more`, in order) appended, then a range (numbers) or an ordinal, until every one is distinct."""
+    o, st = rows_of; groups: dict = {}
+    for k in range(ctx['K']):
+        if how[k] == 'labels':
+            groups.setdefault((int(ctx['cluster_collection'][k]), out[k]), []).append(k)
+    for (ci, name), ks in groups.items():
+        if len(ks) < 2:
+            continue
+        c = ctx['collections'][ci]; more = list((c.get('meta') or {}).get('label_more', [])); lab = ctx['labels'][ci]; names = {k: name for k in ks}
+        for field in more:
+            dup = [k for k in ks if sum(names[j] == names[k] for j in ks) > 1]
+            if not dup:
+                break
+            for k in dup:
+                rows = o[st[k]:st[k + 1]]; rows = rows[ctx['coll'][rows] == ci][:4000]; vals = [x for x in lab(ctx['local'][rows], field) if x]
+                if not vals:
+                    continue
+                nums = []
+                for v in vals:
+                    try:
+                        nums.append(float(v))
+                    except ValueError:
+                        nums = None; break
+                if nums:
+                    lo, hi = min(nums), max(nums); add = f'{field} {lo:g}' if lo == hi else f'{field} {lo:g}-{hi:g}'
+                else:
+                    add = Counter(vals).most_common(1)[0][0].replace('_', ' ')
+                names[k] = f'{names[k]}; {add}'
+        rep = {n for n in names.values() if sum(v == n for v in names.values()) > 1}; seen: dict = {}
+        for k in sorted(ks, key=lambda j: -int(ctx['n_per_cluster'][j])):     # what still repeats is numbered, largest first
+            if names[k] in rep:
+                seen[names[k]] = seen.get(names[k], 0) + 1; names[k] = f'{names[k]} {seen[names[k]]}'
+        for k in ks:
+            out[k] = names[k]
+
+
 # ------------------------------------------------------------------ the step
 def name_all(cfg, ctx, reader, work: Path):
     """ctx: K, fam (per cluster), cl_of_row, coll, ident, ref, has, collections (dicts with key/name/short/send_to_api/
@@ -173,6 +213,16 @@ def name_all(cfg, ctx, reader, work: Path):
         out[k], how[k] = name, 'base'; extra[k].update(ex)
     for f, name in (ctx.get('prefill_families') or {}).items():
         fam_out[f], fam_how[f] = name, 'base'
+    nf_path = nm.get('names_file_update') if ctx.get('target') == 'update' else nm.get('names_file')
+    if 'file' in order and nf_path:                          # names saved from an earlier build of this map, by id
+        F = json.loads(Path(nf_path).read_text())
+        for c in F['clusters']:
+            k = int(c['id'])
+            if k < K and out[k] is None:
+                out[k] = c['name']; how[k] = 'file'; extra[k].update({x: c[x] for x in ('name_overlap', 'name_weak', 'name_how') if x in c})
+        for f in F.get('families', []):
+            fam_out.setdefault(int(f['id']), f['name']); fam_how.setdefault(int(f['id']), 'file')
+        log(f'names from {nf_path}: {sum(h == "file" for h in how)}/{K} clusters')
     src = nm.get('carry_from_update') if ctx.get('target') == 'update' else nm.get('carry_from')
     if 'carry' in order and src:
         cc, fc = carry(ctx, Path(src), float(nm.get('carry_min_share', 0.5)))
@@ -202,6 +252,7 @@ def name_all(cfg, ctx, reader, work: Path):
                 top = [w for w, _ in Counter(x for x in lab(ctx['local'][rows]) if x).most_common(2)]
                 if top:
                     out[k] = f"{c.get('short', c['name'])}: " + ', '.join(t.replace('_', ' ') for t in top); how[k] = 'labels'; extra[k]['name_overlap'] = 1.0
+            dedupe_labels(ctx, out, how, rows_of)
         elif src == 'api' and nm.get('api', {}).get('enabled'):
             if not os.environ.get(nm['api'].get('key_env', 'OPENROUTER_KEY')):
                 log(f"naming api: {nm['api'].get('key_env', 'OPENROUTER_KEY')} not set; {len(todo)} clusters left to the next source"); continue

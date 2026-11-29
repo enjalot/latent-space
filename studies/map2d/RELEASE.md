@@ -277,6 +277,16 @@ largest are the member shards (134 MB) and a store shard (67 MB). Cache: objects
 `public, max-age=31536000, immutable` under a new release prefix are covered by the existing `/hunt/` rule; every
 object is under Cloudflare's 512 MB cache limit.
 
+### Decision (2026-11-29): all nine collections go out
+
+The owner accepted the six collections whose terms are unclear (MONET, RxRx1, RxRx3, Prelinger, Galaxy Zoo 2, NIH)
+for the public release on 2026-11-29; Places365 is removed. Each collection's manifest entry (`collections[]` and
+`baked.info.collections`, from `configs/monet104.toml`) now carries the source's licence as the source states it
+(`licence`), its link (`licence_url`), the attribution the source asks for (`attribution`), `credit`,
+`noncommercial` (true for RxRx1, RxRx3, Galaxy Zoo 2) and `licence_status` (`clear`, or "accepted for the public
+release by the owner on 2026-11-29 (the source terms leave it unclear)"). `manifest.credits_contact` holds a
+takedown/contact placeholder for the owner to fill. The table below is the review the decision was taken on.
+
 ### Licence review for public hosting, collection by collection
 
 Read on 2026-11-29 from the sources' own pages (quotes are short). "Thumbnails OK?" means: does the stated text permit
@@ -301,12 +311,15 @@ said "public domain" for Prelinger; `configs/monet104.toml` now carries the word
 
 ### Checklist to go live (in order; every step needs the owner's go-ahead)
 
-1. **Owner:** decide the six unclear collections (MONET, RxRx1, RxRx3, Prelinger per film, Galaxy Zoo 2, NIH; table
-   above). Places365 is out (rebuilt without it). Choose a licence for `latent-basemap`.
+1. Done 2026-11-29: the six unclear collections are accepted, Places365 is out, `latent-basemap` is MIT. **Owner:** fill
+   in the takedown/contact address (`[map] credits_contact` in `configs/monet104.toml`, then `python -m hexmap credits`
+   for both targets).
 2. If a collection is dropped: remove it from `configs/monet104.toml` and run the update target again
    (`python -m hexmap map,layout,stores,names,bundle,bake,info,verify --target update`, about 40 minutes). Local.
-3. The viewer agent accepts `hexmap-2` in `visualizer/hexmap/bundle.js` and points `config.js` at `monet104-base` /
-   `monet104-plus8`. Local.
+3. The viewer agent accepts `hexmap-2` in `visualizer/hexmap/bundle.js`, shows `names_note` and the new credit fields,
+   and sets `visualizer/hexmap/config.js` (or an R2 copy of `config.example-r2.js`): `dataRoot` = the release folder,
+   `defaultBundle: 'monet104-plus8'`, `toggle` = `monet104-base` / `monet104-plus8`, `rewrite` mapping
+   `/hunt-lab/data/monet-thumbs128/` to the R2 MONET store. Local.
 4. `python3 deploy/hexmap/plan.py ...` for the final numbers. Local.
 5. **Owner:** upload the two bundles and `stores/monet104-base/` to R2 under a new `hunt/<release>/` prefix with
    immutable Cache-Control (extend `deploy/r2.py upload` to these folders). Network, cost.
@@ -315,9 +328,11 @@ said "public domain" for Prelinger; `configs/monet104.toml` now carries the word
    public URLs only.
 8. **Owner:** publish the page beside the 3D one (`gh-pages`). Push.
 9. **Owner:** merge `map2d-20261128` into `master` and make `enjalot/latent-space` public. Push, visibility change.
-10. **Owner:** delete what the rebuild replaced when no longer wanted: `monet104-leaf-base` (8.4 GB),
-    `monet104-leaf-surgery` (6.0 GB), `world104/thumbs/` (12.6 GB, including Places365's 7.4 GB), the Places365 raw
-    JPEGs (24 GB) and its work files. Nothing was deleted.
+10. Done 2026-11-29: the replaced bundles and scratch are deleted (75 GiB freed). What a rebuild needs is in
+    `gsv:/data2/hunt-lab/hexmap/inputs/monet104/` (20 GB: the recipe's 104M 2D map, the UMAP top, the eight additions'
+    vectors, per-picture record buffers, the names files); thumbnails of the additions are read from
+    `stores/monet104-base/` in place. MONET's segment C vectors (39.5 GB) were deleted; `hexmap prep` rebuilds them,
+    digest-checked, in the interpreter whose BLAS made the digests.
 
 ## What I did not verify
 
