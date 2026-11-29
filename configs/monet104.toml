@@ -15,7 +15,7 @@ credits_contact = "Takedown requests and contact: https://github.com/enjalot"
 readme = "MONET, all 103,649,675 world rows of the ruler 104M build, leaf layout (one hexagon per 2^20 centroid with rows)."
 
 [recipe]
-basemap = "/home/enjalot/code/latent-basemap-2d"
+basemap = "/home/enjalot/code/latent-basemap"
 # the interpreter the current 104M bundles were placed with (numpy 2.4.4 / OpenBLAS 0.3.31): placement sums are
 # bit-reproducible only with the same BLAS kernels, and the rebuild is compared with those bundles
 python = "/data2/latent-basemap-research/ruler-20261109/env/oct/bin/python"

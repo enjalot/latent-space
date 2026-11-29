@@ -26,6 +26,7 @@ export const DATA = '$DATA';
 export const MONET_THUMBS = '$MONET_THUMBS';
 export const MONET_REFS = 'refs128';
 export const SEARCH = null;
+export const DEFAULT_WORLD = '${DEFAULT_WORLD:-world-monet-104m-voronoi-flat}';
 JS
 STAMP=$(date -u +%Y%m%d%H%M%S); V="$OUT/v/$STAMP"; mkdir -p "$V"
 mv "$OUT"/*.js "$OUT/shared" "$V/"; cp -r "$OUT/assets" "$V/assets"
@@ -39,18 +40,20 @@ cat > "$HEX_CONF" <<JS
 /** Public build ($(git rev-parse --short HEAD), hexmap release $HEX_RELEASE). Written by deploy/build-pages.sh. */
 export default {
   dataRoot: '$HEX_DATA',
-  defaultBundle: 'monet104-plus8',
-  toggle: [
-    { bundle: 'monet104-base', label: 'MONET 103.6M' },
-    { bundle: 'monet104-plus8', label: 'plus 8 collections' },
+  maps: [
+    { id: 'monet104', label: 'MONET 103.6M', bundle: 'monet104-plus8', world3d: 'world-monet-104m-voronoi-flat', world3dLabel: 'MONET 104M in 3D',
+      toggle: [{ bundle: 'monet104-base', label: 'MONET 103.6M' }, { bundle: 'monet104-plus8', label: 'plus 8 collections' }] },
+    { id: 'bl1m', label: 'British Library 1.08M', bundle: 'bl1m', world3d: 'world-v3-voronoi', world3dLabel: 'British Library in 3D' },
   ],
+  defaultMap: 'monet104',
+  world3dUrl: '../',
   rewrite: [['/hunt-lab/data/monet-thumbs128/', '$MONET_THUMBS']],
 };
 JS
 bash visualizer/hexmap/deploy.sh "$OUT/hexmap" "$HEX_CONF" >/dev/null; rm -f "$HEX_CONF"
-# one small link each way between the two maps (added to the built pages only)
+# the 3D page links to the 2D map of the world it shows (built pages only; the hexmap page has its own link, config.world3dUrl)
 LINK='style="position:fixed;right:10px;bottom:8px;z-index:50;font:12px system-ui,sans-serif;color:#cfd6df;background:rgba(10,14,20,.7);padding:3px 8px;border-radius:4px;text-decoration:none"'
-sed -i "s|</body>|<a href=\"./hexmap/\" $LINK>2D hexagon map: MONET 104M →</a></body>|" "$OUT/index.html"
-sed -i "s|</body>|<a href=\"../\" $LINK>← 3D map: British Library</a></body>|" "$OUT/hexmap/index.html"
+TO2D="<a id=\"to2d\" href=\"./hexmap/\" $LINK>2D hexagon map →</a><script>(()=>{const m={'world-v3-voronoi':['bl1m','British Library'],'world-monet-104m-voronoi-flat':['monet104','MONET 104M']},a=document.getElementById('to2d'),d='${DEFAULT_WORLD:-world-monet-104m-voronoi-flat}',u=()=>{const w=new URLSearchParams(location.hash.slice(1)).get('world')||d,x=m[w];a.hidden=!x;if(x){a.href='./hexmap/#map='+x[0];a.textContent='2D hexagon map: '+x[1]+' →';}};u();addEventListener('hashchange',u);})()</script>"
+TO2D="$TO2D" python3 -c "import os, sys; p = sys.argv[1]; s = open(p).read(); open(p, 'w').write(s.replace('</body>', os.environ['TO2D'] + '</body>', 1))" "$OUT/index.html"
 touch "$OUT/.nojekyll"
 echo "built $OUT ($(du -sh "$OUT" | cut -f1), $(find "$OUT" -type f | wc -l) files), data from $DATA"

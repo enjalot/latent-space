@@ -6,10 +6,11 @@ title = "British Library book images (1.08M)"
 out = "/data2/hunt-lab/hexmap"
 work = "/data2/hunt-lab/hexmap/build/bl1m"
 threads = 12
+credits_contact = "Takedown requests and contact: https://github.com/enjalot"
 device = "cpu"
 
 [recipe]
-basemap = "/home/enjalot/code/latent-basemap-2d"
+basemap = "/home/enjalot/code/latent-basemap"
 mode = "build"
 center = true            # SigLIP 2 vectors are a narrow cone (cone score 0.777); the recipe's center step removes it
 top = "umap"
@@ -19,8 +20,10 @@ rows_per_cell = 64
 cells_per_cluster = 110
 
 [naming]
-order = ["placeholder"]
-note = "Region and family names are placeholders (no naming model was run)."
+# a vision model names the regions from contact sheets of their pictures, then the families (a draft each, then one
+# sibling pass); British Library pictures may be sent; spending stops at cap_usd, every call in the ledger
+order = ["api", "placeholder"]
+api = {enabled = true, families = true, model = "anthropic/claude-haiku-5.5", key_env = "OPENROUTER_KEY", cap_usd = 1.0, ledger = "/data2/hunt-lab/hexmap/inputs/bl1m/naming-ledger.jsonl", parallel = 6}
 
 [[collections]]
 key = "bl"
@@ -30,11 +33,19 @@ role = "base"
 colour = "#e0a458"
 description = "Illustrations and pages from 19th-century books digitised by the British Library and released on Flickr."
 home = "https://www.flickr.com/photos/britishlibrary/"
-licence = "No known copyright restrictions (Public Domain Mark; CC0 on the Hugging Face copy), given without warranty"
+licence = "No known copyright restrictions (Flickr Commons; Public Domain Mark), given without warranty"
+licence_url = "https://www.flickr.com/commons/usage/"
+attribution = "British Library (expected practice, not a legal condition, per the dataset card)"
+noncommercial = false
 licence_status = "clear"
 commercial_ok = true
 credit = "British Library, via Flickr Commons"
-fields = [{key = "t", label = "book title", link = false}, {key = "y", label = "year", link = false}, {key = "k", label = "kind", link = false}]
+missing = "Flickr page present for 1,019,200 of 1,080,814 images (the rest have none in the metadata)."
+send_to_api = true
+fields = [{key = "t", label = "book title", link = false}, {key = "au", label = "author", link = false}, {key = "y", label = "year", link = false},
+          {key = "pub", label = "publisher", link = false}, {key = "pl", label = "place of publication", link = false}, {key = "vol", label = "volume", link = false},
+          {key = "p", label = "page", link = false}, {key = "book", label = "British Library record number", link = false}, {key = "f", label = "Flickr page", link = true}]
 vectors = {kind = "npy", files = ["/data/latent-basemap/substrates/bl-siglip2-1m/substrate.f16.npy"]}
 thumbs = {kind = "subset-shards", root = "/data/latent-craft/releases/bl-20260907a/thumbs/bl", subsets = ["covers", "medium", "embellishments", "plates"], encode = "webp"}
-meta = {kind = "table", path = "/data2/hunt-lab/hexmap/inputs/bl1m/bl-meta.parquet", columns = {t = "title", y = "date", k = "image_type"}, label = "k"}
+# records in substrate order from the BL release metadata (configs/prep/bl_records.py)
+meta = {kind = "records", rec = "/data2/hunt-lab/hexmap/inputs/bl1m/records/bl.rec", off = "/data2/hunt-lab/hexmap/inputs/bl1m/records/bl.off"}

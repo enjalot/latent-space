@@ -15,9 +15,9 @@ const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', json:
 mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch({ executablePath: `${cache}/${dir}/chrome-headless-shell-linux64/chrome-headless-shell`, args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
-const errors = [], failed = [], hosts = {}, waterTiles = []; let monetThumbs = 0, release = 0;
+const errors = [], failed = [], hosts = {}; let requests = 0; let monetThumbs = 0, release = 0;
 page.on('pageerror', e => errors.push(String(e.message).slice(0, 200)));
-page.on('response', r => { const u = new URL(r.url()); hosts[u.host] = (hosts[u.host] || 0) + 1; if (u.pathname.startsWith('/monet/thumbs/full-128-20260908a/')) monetThumbs++; if (u.pathname.startsWith('/hunt/')) release++; if (r.status() === 404 && /\/baked\/far[a-z0-9-]*\/\d+\/\d+_\d+\.webp$/.test(u.pathname)) waterTiles.push(u.pathname); else if (r.status() >= 400 && !/\.gz$/.test(u.pathname) && r.request().method() !== 'HEAD') failed.push(`${r.status()} ${r.url()}`); });
+page.on('response', r => { requests++; const u = new URL(r.url()); hosts[u.host] = (hosts[u.host] || 0) + 1; if (u.pathname.startsWith('/monet/thumbs/full-128-20260908a/')) monetThumbs++; if (u.pathname.startsWith('/hunt/')) release++; if (r.status() >= 400) failed.push(`${r.status()} ${r.url()}`); });      // any 4xx/5xx fails: the page asks only for files the bundle lists
 page.on('requestfailed', r => { const t = r.failure()?.errorText || ''; if (!/ABORTED/.test(t) && r.method() !== 'HEAD') failed.push(`${t} ${r.url()}`); });
 if (!site) await page.route(SITE + '**', route => {
   const p = new URL(route.request().url()).pathname.replace('/latent-space/', '').replace(/\/$/, '/index.html') || 'index.html', f = `${DIST}/${p}`;
@@ -37,6 +37,13 @@ try {
     const here = await page.evaluate(() => [...document.querySelectorAll('#ladder .rung')].findIndex(b => b.classList.contains('here')));
     check(here === i || (i === rungs.length - 1 && here >= i - 1), `rung ${i} (${rungs[i]}) reached`); await shot(`rung${i}`);
   }
+  // open water at several zooms: the corners just outside the land, from the whole map down to cell size
+  for (const w of [0.5, 3, 12, 40]) for (const [fx, fy] of [[-0.15, -0.15], [1.15, -0.1], [-0.1, 1.15], [1.1, 1.1], [0.5, -0.2]]) {
+    await page.evaluate(([w, fx, fy]) => { const L = hexmap.B.fits.land; hexmap.setHexW(w, L[0] + fx * (L[2] - L[0]), L[1] + fy * (L[3] - L[1])); }, [w, fx, fy]);
+    await page.waitForTimeout(300); await idle();
+  }
+  check(true, 'panned over open water at 4 zooms, 5 places each');
+  await page.evaluate(() => hexmap.flyTo(hexmap.fitBox(hexmap.B.fits.land, 1.04))); await page.waitForTimeout(1500); await idle();
   await page.evaluate(() => hexmap.setHexW(40)); await idle();
   const cell = await page.evaluate(() => { for (const b of hexmap.G.ready()) return b.orig[0]; return -1; });
   check(cell >= 0, 'cells loaded');
@@ -56,9 +63,17 @@ try {
   const after = await page.evaluate(() => ({ b: hexmap.bundle, ...hexmap.cam }));
   check(after.b !== first && Math.abs(after.cx - before.cx) < 1e-6 && Math.abs(after.k - before.k) < 1e-9, `toggle opens ${after.b} at the same view`);
   check(release > 0, `bundle and stores read from the R2 release (${release} requests)`);
+  // every map of the chooser opens at its whole-map fit, and says so in the hash
+  const maps = await page.evaluate(() => hexmap.maps.map(m => m.id));
+  for (const id of maps.slice(1).concat(maps[0])) {
+    await page.evaluate(id => hexmap.switchMap(id), id); await page.waitForTimeout(1500); await idle(); await shot(`map-${id}`);
+    const st = await page.evaluate(() => ({ b: hexmap.bundle, k: hexmap.cam.k, hash: location.hash, toggle: !document.getElementById('g-version').hidden, adds: !document.getElementById('g-show').hidden }));
+    check(st.hash.includes(`map=${id}`), `map ${id} opens ${st.b} (toggle ${st.toggle ? 'shown' : 'hidden'}, additions controls ${st.adds ? 'shown' : 'hidden'})`);
+    for (const w of [0.5, 12]) { await page.evaluate(w => { const L = hexmap.B.fits.land; hexmap.setHexW(w, L[0] - 0.1 * (L[2] - L[0]), L[1] - 0.1 * (L[3] - L[1])); }, w); await page.waitForTimeout(300); await idle(); }
+  }
   check(monetThumbs > 0, `MONET thumbnails read through the rewrite from the existing store (${monetThumbs} requests)`);
 } catch (e) { check(false, 'unexpected: ' + e.message.split('\n')[0]); }
 check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
 check(failed.length === 0, `no failed requests${failed.length ? ': ' + failed.slice(0, 4).join(' | ') : ''}`);
-console.log(JSON.stringify({ hosts, far_tiles_not_baked_404: waterTiles.length }));   // water-only far tiles are not baked and the manifest lists only their count: the page asks and gets 404
+console.log(JSON.stringify({ requests, failed: failed.length, hosts }));
 await browser.close(); process.exit(bad ? 1 : 0);
