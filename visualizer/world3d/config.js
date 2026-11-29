@@ -16,3 +16,5 @@ export const MONET_THUMBS = useLocal
   : `${R2_ASSETS}/monet/thumbs/full-128-20260908a/shards/`;
 export const MONET_REFS = useLocal ? (use128 ? 'refs128' : 'refs') : 'refs128';
 export const SEARCH = useLocal ? `http://${location.hostname}:8812` : null;
+/** the world opened when the URL names none */
+export const DEFAULT_WORLD = 'world-monet-104m-voronoi-flat';
