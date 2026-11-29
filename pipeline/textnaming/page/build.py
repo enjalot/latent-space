@@ -42,7 +42,7 @@ def main():
         d = dict(dataset=ds, arms=[dict(key=a, label=LABEL.get(a, a)) for a in present], tree=tree, names=names, scores=sc, final=json.loads(fin.read_text()) if fin.exists() else None)
         (OUT / f'data-{ds}.json').write_text(json.dumps(d, separators=(',', ':'))); built.append(ds); print(ds, present, round((OUT / f'data-{ds}.json').stat().st_size / 1e6, 2), 'MB')
     for f in ('index.html', 'naming.js', 'naming.css'): shutil.copy(HERE / f, OUT / f)
-    shutil.copy(HERE.parent.parent.parent / 'visualizer/world3d/gallery.css', OUT / 'gallery.css')
+    shutil.copy(HERE.parent.parent.parent / 'experiments/explainers/gallery.css', OUT / 'gallery.css')
     (OUT / 'datasets.json').write_text(json.dumps(built)); print('wrote', OUT)
 
 

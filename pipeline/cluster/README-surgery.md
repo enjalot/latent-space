@@ -30,7 +30,7 @@ On gsv a full build of the seven-collection run takes about 25 minutes, most of 
 | `interior.py` | interior of a new room: UMAP of its vectors, equal-mass blend, leaves of about 74 images |
 | `surgery_joined_world.py` | the joined-images step alone, for a world a round builder made (superseded by `surgery_world.py`'s `joined` stage) |
 | `pipeline/world3d/build_experiment.py` | the experiment groups |
-| `visualizer/world3d/surgery-view/` | a standalone 3D page that diffs a map before and after an update |
+| `experiments/explainers/surgery-view/` | a standalone 3D page that diffs a map before and after an update |
 
 ## Things to know
 

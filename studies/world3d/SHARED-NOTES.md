@@ -1,5 +1,7 @@
 # Notes for `visualizer/world3d/shared` from the cluster prototype
 
+> Moved here from the viewer folder on 2026-11-29; `visualizer/world3d/shared` is the folder these notes are about.
+
 `visualizer/world3d/shared` is not edited from here. These are things found while building on it, each with the change I
 would make. Nothing below blocks the prototype; every item is wrapped locally.
 

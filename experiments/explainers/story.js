@@ -10,11 +10,11 @@
 import * as THREE from 'three';
 import { createStage } from 'shared/stage.js';
 import { createFlyControls } from 'shared/fly-controls.js';
-import { loadWorld, loadTopAtlas, loadHulls, loadShapes, loadFaceAtlas, loadMapGrid, AUX_ROOT } from './world.js';
-import { createTop } from './top.js';
-import { SCHEMA } from './knobs.js';
+import { loadWorld, loadTopAtlas, loadHulls, loadShapes, loadFaceAtlas, loadMapGrid, AUX_ROOT } from 'world3d/world.js';
+import { createTop } from 'world3d/top.js';
+import { SCHEMA } from 'world3d/knobs.js';
 import { hullOf, growShape, wrapSurface, DIRS } from './membrane.js';
-import { spaceItems } from './spacing.js';
+import { spaceItems } from 'world3d/spacing.js';
 
 const $ = id => document.getElementById(id);
 const fmt = n => Number(n).toLocaleString('en-US');
@@ -235,7 +235,7 @@ function syncHash() {
   pq.set('layout', spaceCfg.start); pq.set('spacer', spaceCfg.mode);
   if (Math.abs(spaceCfg.gap - 1.3) > 1e-3) pq.set('gap', spaceCfg.gap.toFixed(2));
   if (Math.abs(spaceCfg.expand - 1.0) > 1e-3) pq.set('expand', spaceCfg.expand.toFixed(2));
-  $('proto-link').href = `./#${pq.toString()}`;
+  $('proto-link').href = `${$('proto-link').getAttribute('href').split('#')[0]}#${pq.toString()}`;
 }
 function syncMetricsUI() {
   const sp = lastMetrics;

@@ -7,9 +7,9 @@
 import * as THREE from 'three';
 import { createStage } from 'shared/stage.js';
 import { createFlyControls } from 'shared/fly-controls.js';
-import { loadWorld, loadHulls, loadShapes, loadFaceAtlas, loadNames, applyNaming, AUX_ROOT } from './world.js';
+import { loadWorld, loadHulls, loadShapes, loadFaceAtlas, loadNames, applyNaming, AUX_ROOT } from 'world3d/world.js';
 import { DIRS, faceQuad } from './membrane.js';
-import { spaceItems } from './spacing.js';
+import { spaceItems } from 'world3d/spacing.js';
 
 const $ = id => document.getElementById(id);
 const fmt = n => Number(n).toLocaleString('en-US');
@@ -587,7 +587,7 @@ $('hide-ui').onclick = toggleClean;
     expand: SPACE_CFG.expand.toFixed(2),
     gap: SPACE_CFG.gap.toFixed(2),
   });
-  $('proto-link').href = `./#${pq.toString()}`;
+  $('proto-link').href = `${$('proto-link').getAttribute('href').split('#')[0]}#${pq.toString()}`;
 }
 
 /** Frame a layout cleanly on demand (key R), or frame the full spaced extent at startup so all 6 stages stay in view. */

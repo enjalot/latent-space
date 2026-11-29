@@ -9,9 +9,9 @@
  *              air between them and the wall however tight the wrap is; from inside the wrap is plain glass
  *  One WebGL canvas behind the page, one scissored viewport per panel (as shapes.js). */
 import * as THREE from 'three';
-import { loadWorld, loadNames, applyNaming, AUX_ROOT } from './world.js';
+import { loadWorld, loadNames, applyNaming, AUX_ROOT } from 'world3d/world.js';
 import { hullOf, growShape, wrapSurface, DIRS } from './membrane.js';
-import { createShip } from './ship.js';
+import { createShip } from 'world3d/ship.js';
 
 const $ = id => document.getElementById(id);
 const fmt = n => Number(n).toLocaleString('en-US');

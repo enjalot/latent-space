@@ -7,7 +7,7 @@
  *  proto-aux/shapes hull.bin (the closed shape, build_hull.py), proto-aux/map/points.i16.bin (a sample of the whole map).
  *  One WebGL canvas behind the page; each panel is a scissored viewport with its own camera. */
 import * as THREE from 'three';
-import { loadWorld, loadNames, applyNaming, AUX_ROOT } from './world.js';
+import { loadWorld, loadNames, applyNaming, AUX_ROOT } from 'world3d/world.js';
 import { hullOf, growShape, wrapSurface, DIRS } from './membrane.js';
 
 const $ = id => document.getElementById(id);

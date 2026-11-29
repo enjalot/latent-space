@@ -1,8 +1,10 @@
-# visualizer/world3d — the 3D viewer (began as the playable Track CLUSTER prototype)
+# The 3D viewer's design record (began as the playable Track CLUSTER prototype)
 
-> Paths renamed on 2026-11-29: this folder was `proto/cluster/`, `shared/` was `proto/shared/` (now a real folder here),
-> and the data builders (`build_*.py`) moved to [`pipeline/world3d/`](../../pipeline/world3d/). The dated sections below
-> name the builders by file name only; run them from `pipeline/world3d/`.
+> This is the dated record of how `visualizer/world3d/` came to be; the viewer's own README describes it as it is.
+> Paths renamed on 2026-11-29: the viewer was `proto/cluster/`, `shared/` was `proto/shared/`; the data builders
+> (`build_*.py`) are in `pipeline/world3d/` (`build_members.py` in `experiments/explainers/`), the story, shapes and
+> breach pages in `experiments/explainers/`, and `shots.mjs` in `visualizer/world3d/tools/`. Sections below name files
+> by name only.
 
 **Play:** http://gsv.local:8800/hunt-lab/cluster-proto/ (LAN). Sibling for comparison: `/hunt-lab/grid-proto/`.
 

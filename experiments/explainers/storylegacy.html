@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Latent Hunt — from the map to the clusters</title>
-<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="../../visualizer/world3d/style.css">
 <style>
   #steps { position: fixed; left: 10px; right: 10px; bottom: 14px; display: flex; gap: 6px; z-index: 5; flex-wrap: wrap; justify-content: center; }
   #steps button { white-space: nowrap; }
@@ -31,9 +31,10 @@
   }
 </style>
 <script type="importmap">{"imports":{
-  "three":"./shared/vendor/three/three.module.min.js",
-  "three/addons/":"./shared/vendor/three/addons/",
-  "shared/":"./shared/"}}</script>
+  "three":"../../visualizer/world3d/shared/vendor/three/three.module.min.js",
+  "three/addons/":"../../visualizer/world3d/shared/vendor/three/addons/",
+  "shared/":"../../visualizer/world3d/shared/",
+  "world3d/":"../../visualizer/world3d/"}}</script>
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -48,7 +49,7 @@
   <button id="pictures" type="button" class="pill" aria-pressed="false" title="Show the images on the clusters instead of their colours (key T)">pictures</button>
   <a class="pill" href="./shapes.html" style="text-decoration:none" title="Eight clusters, one at a time: how each gets its shape">shapes</a>
   <a class="pill" href="./breach.html" style="text-decoration:none" title="The same eight clusters from outside and breached, with the wrap adjustable">breach</a>
-  <a id="proto-link" class="pill" href="./" style="text-decoration:none">full prototype</a>
+  <a id="proto-link" class="pill" href="../../visualizer/world3d/" style="text-decoration:none">full prototype</a>
 </div>
 <div id="wrapknobs" aria-label="Story controls">
   <div class="ksec">Shrink wrap (stages 4–6)</div>

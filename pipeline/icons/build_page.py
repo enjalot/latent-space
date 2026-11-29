@@ -2,7 +2,7 @@
 
   HF_HOME=/data/hf python pipeline/icons/build_page.py
 
-Copies experiments/text-lab/icons/{index.html, icons.css, icons.js}, the shared visualizer/world3d/gallery.css and the vendored
+Copies experiments/text-lab/icons/{index.html, icons.css, icons.js}, the shared experiments/explainers/gallery.css and the vendored
 three.js; writes data/page.json (panel clusters, every arm's pick, the outlines of every icon shown, scores, survey,
 failures, atlas numbers) and copies the baked atlas (atlas/all). Nothing on the page loads from outside its folder.
 """
@@ -37,7 +37,7 @@ def arm_label(a):
 def main():
     SITE.mkdir(parents=True, exist_ok=True); (SITE / 'data').mkdir(exist_ok=True); (SITE / 'img').mkdir(exist_ok=True)
     for f in ('index.html', 'icons.css', 'icons.js'): shutil.copy(REPO / 'experiments/text-lab/icons' / f, SITE / f)
-    shutil.copy(REPO / 'visualizer/world3d/gallery.css', SITE / 'gallery.css')
+    shutil.copy(REPO / 'experiments/explainers/gallery.css', SITE / 'gallery.css')
     (SITE / 'vendor/three').mkdir(parents=True, exist_ok=True)
     for f in ('three.module.min.js', 'three.core.min.js', 'LICENSE'): shutil.copy(REPO / 'visualizer/world3d/shared/vendor/three' / f, SITE / 'vendor/three' / f)
     icons = []; index = {}
