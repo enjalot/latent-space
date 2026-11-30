@@ -465,10 +465,15 @@ function drawOverlay(v, w, vis) {
     // could land on another, so names whose anchor leaves the view simply leave with it
     if (x < -l.w || x > W + l.w || y < -40 || y > H + 40) continue;
     nNames++;
-    const fam = l.kind === 'family', lh = fam ? 19 : 16 * l.s, y0 = y - (l.lines.length - 1) * lh / 2;
+    const fam = l.kind === 'family', sub = l.kind === 'subfamily', lh = fam ? 19 : (sub ? 17 : 16 * l.s), y0 = y - (l.lines.length - 1) * lh / 2;
     if (fam) {
       ctx.font = `400 15px Georgia, 'Times New Roman', serif`; ctx.letterSpacing = '3px';
       l.lines.forEach((t, i) => { const T = t.toUpperCase(); ctx.lineWidth = 5; ctx.strokeStyle = `rgba(8,11,14,${0.9 * a})`; ctx.strokeText(T, x, y0 + i * lh); ctx.fillStyle = `rgba(246,236,206,${a})`; ctx.fillText(T, x, y0 + i * lh); });
+      ctx.letterSpacing = '0px'; continue;
+    }
+    if (sub) {
+      ctx.font = `500 14px Georgia, 'Times New Roman', serif`; ctx.letterSpacing = '0.8px';
+      l.lines.forEach((t, i) => { ctx.lineWidth = 4.5; ctx.strokeStyle = `rgba(8,11,14,${0.9 * a})`; ctx.strokeText(t, x, y0 + i * lh); ctx.fillStyle = `rgba(240,234,218,${a})`; ctx.fillText(t, x, y0 + i * lh); });
       ctx.letterSpacing = '0px'; continue;
     }
     const c = B.byId.get(l.id), weak = c?.rec ? (c.name_overlap ?? 1) < 0.5 : !!c?.weak;     // baked-3 startup carries the flag
@@ -727,14 +732,14 @@ function buildControls() {
 /** the density legend of a text map: the ramp (manifest.text.ramp, log scale) with a few counts marked on it */
 function buildLegend() {
   const el = $('legend'), r = B.text?.ramp; el.hidden = !r?.stops?.length; if (el.hidden) return;
-  const top = Math.max(2, r.count_p995 || r.count_max || 2), at = n => Math.min(1, Math.max(0, Math.log(n) / Math.log(top)));
+  const top = Math.max(2, r.count_p995 || r.count_max || 2), lo = Math.max(1, r.count_lo || 1), at = n => Math.min(1, Math.max(0, (Math.log(n) - Math.log(lo)) / (Math.log(top) - Math.log(lo))));      // count_lo: where the scale starts (1 on older bundles)
   $('lg-t').textContent = `${nouns()[0].toUpperCase()}${nouns().slice(1)} per cell`;
   $('lg-bar').style.background = `linear-gradient(to right, ${r.stops.map(([p, c]) => `${c} ${(p * 100).toFixed(1)}%`).join(', ')})`;
   // 1, the median and the top of the scale (99.5% of cells hold fewer); a power of ten between them where there is room
-  const ticks = [[1, '1'], [top, `${fmt(top)}${(r.count_max || 0) > top ? '+' : ''}`]];
+  const ticks = [[lo, lo > 1 ? `${fmt(lo)} or fewer` : '1'], [top, `${fmt(top)}${(r.count_max || 0) > top ? '+' : ''}`]];
   const room = n => ticks.every(([m]) => Math.abs(at(m) - at(n)) >= 0.17);
   if (r.count_median > 1 && room(r.count_median)) ticks.push([r.count_median, fmt(r.count_median)]);
-  for (const n of [10, 100, 1000, 10000]) if (n < top && room(n)) ticks.push([n, fmt(n)]);
+  for (const n of [10, 100, 1000, 10000]) if (n > lo && n < top && room(n)) ticks.push([n, fmt(n)]);
   $('lg-ticks').replaceChildren(...ticks.map(([n, label]) => { const t = document.createElement('span'); t.textContent = label; t.style.left = `${(at(n) * 100).toFixed(1)}%`; if (n === r.count_median) t.title = 'the median cell'; return t; }));
   M.legend = ticks.map(t => t[1]);
 }

@@ -249,8 +249,11 @@ except:
   `lod{L}.bin` or `atlas/` exists. A member's `ref` is its row number in the (single) collection; `rep_ref` is the row
   nearest the middle of the cell. The page draws no thumbnails, sheets or previews and requests none.
 - **Colour is density.** A cell's `r, g, b` in `cells.bin` (and so the far pyramid) is its rows-per-cell on
-  `manifest.text.ramp`: `{scale: "log", count_p995, count_max, count_median, stops: [[position, "#rrggbb"], ...]}`,
-  position = `log(count) / log(count_p995)` clipped to 0..1, linear RGB between stops. The page shows the ramp as a
+  `manifest.text.ramp`: `{scale: "log", name, count_lo, count_p995, count_max, count_median, stops: [[position, "#rrggbb"], ...], type}`,
+  position = `(log(count) - log(count_lo)) / (log(count_p995) - log(count_lo))` clipped to 0..1 (`count_lo` = the count
+  2% of cells stay under, 1 when absent), linear RGB between stops. `type: "light"` (or `"dark"`), when present, says
+  every colour of the ramp carries that one colour of type at 4.5:1 or better: the page then writes all cell text in
+  it instead of choosing per cell (ramp `ember`; `[text] ramp`, and `python -m hexmap recolour` for a built bundle). The page shows the ramp as a
   legend and draws cells with the stored colour at every zoom.
 - **Four depths of names.** Families and clusters as above (`labels.json`; cluster names end at `z_thumb`). Then:
   - **Districts** `baked/districts.json` (`.gz`): `{version, z: [z_district, z_cell], font, margin_px, stats,

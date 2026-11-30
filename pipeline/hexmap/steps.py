@@ -132,8 +132,15 @@ def step_stores(cfg, target):
 
 
 def n_rows(cfg, c):
-    from .adapters import open_vectors
-    return len(open_vectors(c.vectors))
+    if c.vectors:
+        from .adapters import open_vectors
+        return len(open_vectors(c.vectors))
+    if c.get('rows') is not None:
+        return int(c.get('rows'))
+    t = c.get('text')
+    if t and t.get('offsets'):
+        return int(Path(t['offsets']).stat().st_size // 8) - 1
+    return int(len(np.load(cfg.work / 'map' / 'layer.f32.npy', mmap_mode='r')))
 
 
 # ------------------------------------------------------------------ assembled rows (names and bundle use it)
@@ -265,7 +272,8 @@ def step_bundle(cfg, target):
         cl_in.append(dict(name=nm['clusters'][k], state='base' if k < K_b else 'new', rep=reps[k], **e))
     cl_rec = WR.cluster_records(cl_in, ccl, cq, cr, cs_start, fam, M.sum(1), K, mix)
     fams = WR.family_records(fam, nm['families'], cl_rec, cq, cr, ccl, int(fam.max()) + 1)
-    text = (dict(noun=cfg.sec('text')['noun']) if cfg.sec('text').get('noun') else True) if TX.is_text(cfg) else False
+    text = {k: cfg.sec('text')[k] for k in ('noun', 'ramp') if cfg.sec('text').get(k)} if TX.is_text(cfg) else False      # {} = a text map with the defaults
+    text = (text or True) if TX.is_text(cfg) else False
     stores = [] if text else [manifest_store(cfg, jload(cfg.work / 'stores' / c.key / 'store.json'), i, out) for i, c in enumerate(cs)]
     rep_from = None
     if target == 'update':
@@ -430,5 +438,6 @@ def step_check(cfg, target):
 STEPS = dict(prep=lambda cfg, t: RC.prep(cfg), map=step_map, layout=step_layout, stores=step_stores, names=step_names, bundle=step_bundle,
              bake=step_bake, info=step_info, facets=step_facets, verify=step_verify, score=step_score,
              celltext=lambda cfg, t: TX.step_celltext(cfg, t), cellnames=lambda cfg, t: TX.step_cellnames(cfg, t),
+             recolour=lambda cfg, t: TX.recolour(cfg, cfg.bundle_dir(t)),
              **{'bake-text': lambda cfg, t: TX.bake_text(cfg, cfg.bundle_dir(t), t)},
              **{'index': step_index, 'export-names': step_export_names, 'check': step_check, 'credits': lambda cfg, t: step_credits(cfg, t)})

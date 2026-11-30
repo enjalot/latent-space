@@ -31,6 +31,7 @@ clusters = 1800
 families = 45
 
 [text]
+ramp = "ember"            # luminance stays low across the scale, so all cell text is light
 # district names carried from the text-worlds naming run (its fine nodes are these 2^15 nodes cut at its own boundaries)
 district_names = {names = "/data2/hunt-lab/text/naming/openalex/final/names.fine.json", rows = "/data2/hunt-lab/text/worlds/openalex/hierarchy/rows.fine.i32.npy", min_share = 0.5}
 # cell text by a text model only for these families (`python -m hexmap cellnames`); every other cell keeps its title terms

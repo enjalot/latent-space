@@ -164,6 +164,7 @@ export function createText(B, G, opts = {}) {
   T.layout = layout;      // checks
 
   /** light or dark type on a cell colour (sRGB bytes): the one with the higher contrast, leaning a little to light type */
+  const ONE = B.manifest.text?.ramp?.type || null;
   const lumOf = (r, g, b) => 0.2126 * (r / 255) ** 2.2 + 0.7152 * (g / 255) ** 2.2 + 0.0722 * (b / 255) ** 2.2;
   const INK = { 0: [250, 246, 236], 1: [12, 15, 18] };
 
@@ -189,7 +190,7 @@ export function createText(B, G, opts = {}) {
         } else if (L.s !== s) { L.ft = `600 ${(L.fs * s).toFixed(2)}px ${FONT}`; L.fc = `500 ${(L.cs * s).toFixed(2)}px ${FONT}`; L.s = s; }
         const cx = (SQ3 * (q + r / 2) - cam.cx) * k + W / 2, cy = (1.5 * r - cam.cy) * k + H / 2;
         if (cx < area.x0 - w || cx > area.x1 + w || cy < area.y0 - k || cy > area.y1 + k) continue;      // under the header or a panel
-        const lit = litOf ? litOf(b, i) : 1, dark = L.lum * lit > 0.24 ? 1 : 0, quiet = lit < 0.3 ? 2 : 0;
+        const lit = litOf ? litOf(b, i) : 1, dark = ONE ? (ONE === 'dark' ? 1 : 0) : L.lum * lit > 0.24 ? 1 : 0, quiet = lit < 0.3 ? 2 : 0;      // a ramp with `type` keeps one colour of type on every cell
         for (const ln of L.lines) put(L.ft, dark, 1 + quiet, ln[0], cx, cy + ln[1] * s);
         put(L.fc, dark, quiet, L.cnt, cx, cy + L.cy * s);
         drawn++; if (L.cut) cut++;

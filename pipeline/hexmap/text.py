@@ -31,7 +31,14 @@ from .hexlib import log
 VERSION = 'text-1'
 S3 = math.sqrt(3.0)
 # rows per cell -> colour: position = log(count) / log(count_p995), clipped to 0..1; linear RGB interpolation between stops
-RAMP = [(0.0, '#1b2440'), (0.25, '#28457a'), (0.5, '#2f7f9b'), (0.75, '#5cbf8f'), (1.0, '#f3e37c')]
+RAMPS = {
+    # dark navy to pale yellow: the widest range, but type must switch between light and dark across it
+    'sea': dict(stops=[(0.0, '#1b2440'), (0.25, '#28457a'), (0.5, '#2f7f9b'), (0.75, '#5cbf8f'), (1.0, '#f3e37c')]),
+    # navy, violet, magenta, red: relative luminance rises from 0.012 to 0.15 only, so light type has a contrast of
+    # at least 4.5:1 on every cell (`type: "light"`: the page writes all cell text in one colour)
+    'ember': dict(stops=[(0.0, '#141a2e'), (0.25, '#2b3a80'), (0.5, '#7a3a98'), (0.75, '#a83a78'), (1.0, '#c04040')], type='light'),
+}
+RAMP = RAMPS['sea']['stops']          # the default (`[text] ramp = "<name>"` picks another)
 Z_DISTRICT = math.log2(14 / S3)      # district names from hexagons 14 CSS px wide (where cluster names stop)
 Z_CELL = math.log2(76 / S3)          # cell text from hexagons 76 CSS px wide
 DISTRICT_FONT = dict(file='DejaVuSans-Bold.ttf', px=11, line=13, pad=4, css='600 11px system-ui, sans-serif; line-height 13px')
@@ -54,17 +61,22 @@ def is_text(cfg) -> bool:
     return cfg.map.get('kind') == 'text'
 
 
-def ramp_rgb(t):
-    """(n,) positions 0..1 -> (n, 3) uint8 along RAMP."""
+def ramp_rgb(t, stops=None):
+    """(n,) positions 0..1 -> (n, 3) uint8 along the stops (default RAMP)."""
+    RAMP = stops or globals()['RAMP']
     t = np.clip(np.asarray(t, np.float64), 0, 1); xs = np.array([s for s, _ in RAMP]); cols = np.array([[int(c[i:i + 2], 16) for i in (1, 3, 5)] for _, c in RAMP], np.float64)
     return np.stack([np.interp(t, xs, cols[:, j]) for j in range(3)], -1).round().astype(np.uint8)
 
 
-def density(counts):
-    """Colour position of every cell and the scale's record for the manifest."""
-    c = np.asarray(counts, np.float64); p995 = float(max(np.percentile(c, 99.5), 2.0)); t = np.log(np.maximum(c, 1)) / math.log(p995)
-    return np.clip(t, 0, 1), dict(scale='log', of='rows per cell', count_p995=p995, count_max=int(c.max()), count_median=float(np.median(c)),
-                                  position='log(count) / log(count_p995), clipped to 0..1', stops=[[s, col] for s, col in RAMP])
+def density(counts, name=None):
+    """Colour position of every cell and the scale's record for the manifest. The scale runs (in log) from the count
+    2% of cells stay under (`count_lo`, at least 1) to the count 99.5% stay under, so it spreads over the counts the map
+    actually has: a map whose cells mostly hold about 100 rows would otherwise sit in the top quarter of the scale."""
+    c = np.asarray(counts, np.float64); name = name or 'sea'; lo = float(max(np.percentile(c, 2), 1.0)); p995 = float(max(np.percentile(c, 99.5), lo * 2, 2.0))
+    t = (np.log(np.maximum(c, 1)) - math.log(lo)) / (math.log(p995) - math.log(lo))
+    return np.clip(t, 0, 1), dict(scale='log', of='rows per cell', count_lo=lo, count_p995=p995, count_max=int(c.max()), count_median=float(np.median(c)),
+                                  position='(log(count) - log(count_lo)) / (log(count_p995) - log(count_lo)), clipped to 0..1', name=name,
+                                  stops=[[s, col] for s, col in RAMPS[name]['stops']], **({'type': RAMPS[name]['type']} if RAMPS[name].get('type') else {}))
 
 
 class Titles:
@@ -320,7 +332,7 @@ Reply with one line per group and nothing else, in the form
 
 
 def _cap(s):
-    s = ' '.join(str(s).split()).strip('"\'. '); return s[:1].upper() + s[1:]
+    s = ' '.join(str(s).split()).strip('"\'. *'); return s[:1].upper() + s[1:]
 
 
 def _api(cfg, w):
@@ -480,7 +492,7 @@ def step_cellnames(cfg, target='base'):
                 log(f'cell names: {str(e)[:160]}'); time.sleep(2); continue
             for m in re.finditer(r'^\s*(\d+)\s*[:.)]\s*(.+?)\s*$', txt, re.M):
                 g = int(m.group(1)) - 1; lab = _cap(m.group(2))
-                if 0 <= g < len(cells) and 2 < len(lab) <= 36:
+                if 0 <= g < len(cells) and 2 < len(lab) <= 48:
                     got[int(cells[g])] = lab
             if len(got) >= 0.8 * len(cells):
                 break
@@ -553,3 +565,22 @@ def bake_text(cfg, bdir: Path, target='base'):
     man = json.loads((bdir / 'manifest.json').read_text()); man['baked']['text'] = {k: v for k, v in rec.items() if k != 'celltext'} | {'index': 'baked/text.json'}
     (bdir / 'manifest.json').write_text(json.dumps(man, indent=1)); index_bundle(bdir)
     log(f"text baked: {stats}, cell text {len(blob) / 2 ** 20:.1f} MiB in {len(blocks)} blocks, {time.monotonic() - t0:.0f}s")
+
+
+# ------------------------------------------------------------------ another colour scale for a built bundle
+def recolour(cfg, bdir: Path):
+    """Rewrites only the cell colours of a built text bundle from `[text] ramp`: cells.bin, the baked cells by block,
+    the far pyramid and manifest.text.ramp. Geometry, names, records and filters are untouched."""
+    from .bake import REC, far_pyramid, frame_H, gz_members, index_bundle, wgz
+    name = cfg.sec('text').get('ramp') or 'sea'; man = json.loads((bdir / 'manifest.json').read_text()); out = bdir / 'baked'; t0 = time.monotonic()
+    c = np.fromfile(bdir / 'cells.bin', REC); pos, ramp = density(c['count'], name); rgb = ramp_rgb(pos, RAMPS[name]['stops'])
+    c['cr'], c['cg'], c['cb'] = rgb[:, 0], rgb[:, 1], rgb[:, 2]; c.tofile(bdir / 'cells.bin'); (bdir / 'cells.bin.gz').write_bytes(gzip.compress(c.tobytes(), 9))
+    J = json.loads((out / 'blocks.json').read_text()); idx = np.frombuffer((out / 'cells.blk.idx').read_bytes(), '<u4'); cblk = c[idx]; wgz(out / 'cells.blk.bin', cblk.tobytes())
+    blob, ranges = gz_members([cblk[b['cells'][0] // 20:(b['cells'][0] + b['cells'][1]) // 20].tobytes() for b in J['blocks']]); (out / J['gz_files']['cells']).write_bytes(blob)
+    for b, r in zip(J['blocks'], ranges):
+        b['gz']['cells'] = r
+    wgz(out / 'blocks.json', json.dumps(J, separators=(',', ':')).encode())
+    clusters = json.loads((bdir / 'clusters.json').read_text()); newc = np.array([cl['state'] == 'new' for cl in clusters])
+    far_pyramid(out, c, newc, frame_H(c), int(man['baked']['far']['levels']) - 1)
+    man['text']['ramp'] = ramp; (bdir / 'manifest.json').write_text(json.dumps(man, indent=1)); index_bundle(bdir)
+    log(f"recoloured {bdir.name} with '{name}': {time.monotonic() - t0:.0f}s")

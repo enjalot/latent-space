@@ -309,7 +309,8 @@ def write_bundle(out: Path, name, cq, cr, ccl, order, starts, pos, ref, coll, ha
     shutil.rmtree(out / 'atlas', ignore_errors=True); ramp = None
     if text:                                                   # a text map: no sheets, colour = rows per cell (hexmap.text)
         from .text import density, ramp_rgb
-        pos01, ramp = density(counts); rgb = ramp_rgb(pos01); jobs = []
+        from .text import RAMPS
+        rname = text.pop('ramp', None) if isinstance(text, dict) else None; pos01, ramp = density(counts, rname); rgb = ramp_rgb(pos01, RAMPS[rname or 'sea']['stops']); jobs = []
     with get_context('fork').Pool(workers) as pool:
         for k, cols in enumerate(pool.imap_unordered(_block_job, jobs, chunksize=4)):
             for ci, c in cols:
