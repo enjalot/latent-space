@@ -6,7 +6,7 @@
                  or build directory with levels/<name>/centroids.npy; `levels`, `top15`, `cos1`, `parents`,
                  `parent_keys` as the recipe's `init` takes them): init, top, chain, rows (no search), rooms.
   "existing"     a finished recipe map directory (`map_dir`: top, chain and rows done): linked/copied, then scaled.
-`top` = "umap" (the recipe's UMAP of the coarsest level) or a (k, 2) .npy of positions made elsewhere.
+`top` = "dreams" (Recipe v2 DREAMS-openTSNE), "umap" (legacy UMAP), or a (k, 2) .npy of positions made elsewhere.
 
 The result is a recipe map directory `<work>/map/` in 2D. After placement one scale factor is applied (world, top,
 layer) so the median ~`target_room_size`-row room has radius `room_radius` (the unit the recipe's frozen update
@@ -141,7 +141,9 @@ def build_map(cfg):
         else:
             raise ValueError(f"[recipe] mode {r['mode']!r}")
         top = r['top']
-        if top == 'umap':
+        if top == 'dreams':
+            run_recipe(cfg, 'top', '--map', m, '--dreams', '--dreams-seed', int(cfg.map['seed']), '--threads', cfg.threads)
+        elif top == 'umap':
             run_recipe(cfg, 'top', '--map', m, '--umap', '--umap-seed', int(cfg.map['seed']))
         else:
             run_recipe(cfg, 'top', '--map', m, '--positions', top)

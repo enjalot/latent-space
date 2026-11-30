@@ -109,7 +109,7 @@ def step_layout(cfg, target):
     coll_of_cent = np.zeros(len(W) - K0, np.int64); island = {}; nf_b = int(B['fam'].max()) + 1
     for s in seq['steps']:
         a = s['centroids_before'] - K0; coll_of_cent[a:a + s['centroids_added']] = s['i']
-        if s['placement'].startswith('outskirt'):
+        if 'outskirt' in s['placement']:
             island[s['i']] = nf_b + len(island)
     Kn = len(u); coll_of_new = np.zeros(Kn, np.int64); np.maximum.at(coll_of_new, ncl_new, coll_of_cent)
     S = float(B['S']); base = dict(cq=B['cq'], cr=B['cr'], ccl=B['ccl'], fam=B['fam'], pre_q=B['pre_q'], pre_r=B['pre_r'], base_mean=B['base_mean'], f=float(B['f']))
@@ -162,7 +162,8 @@ def collections_table(cfg, cs, counts, target):
     seq = jload(cfg.target_work('update') / 'sequence.json', {'steps': []}) if target == 'update' else {'steps': []}
     modes = {s['key']: s['placement'] for s in seq['steps']}; out = []
     for i, c in enumerate(cs):
-        pl = modes.get(c.key); placement = None if c.role == 'base' else ('island' if pl == 'outskirt_new_island' else 'beside an earlier island' if pl == 'outskirt_paired' else 'docked')
+        pl = modes.get(c.key) or ''
+        placement = None if c.role == 'base' else ('island' if 'outskirt_new_island' in pl else 'beside an earlier island' if 'outskirt_paired' in pl else 'docked')
         rec = dict(id=i, key=c.key, name=c.name, n=int(counts[i]), kind='base' if c.role == 'base' else ('far' if placement != 'docked' else 'near'),
                    colour=c.get('colour', '#c8ccd4'), licence=c.get('licence', 'see source'), licence_status=c.get('licence_status', 'unclear'),
                    commercial_ok=bool(c.get('commercial_ok', False)))

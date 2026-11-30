@@ -56,8 +56,8 @@ def _paths(v, base: Path, key=''):
         return v
     if v.startswith('npz:'):
         f, _, arr = v[4:].rpartition(':'); return f'npz:{_paths(f, base, key)}:{arr}'
-    if (key == 'python' and '/' not in v) or (key == 'top' and v == 'umap'):
-        return v                                           # an interpreter on PATH; the recipe's own UMAP top
+    if (key == 'python' and '/' not in v) or (key == 'top' and v in ('umap', 'dreams')):
+        return v                                           # an interpreter on PATH; the recipe's built-in top layout
     return v if v.startswith('/') else str((base / v).resolve())
 
 
