@@ -192,7 +192,7 @@ export function createNear(B, R, opts = {}) {
       }
     }
     N.opened = list;
-    const want = [];
+    const want = [], used = { 128: 0, 256: 0 };
     for (const o of list) {
       if (o.state !== 'ready') continue;
       for (let k = 0; k < o.m.n; k++) {
@@ -200,14 +200,15 @@ export function createNear(B, R, opts = {}) {
         const x = C.x[o.i] + o.pos[k * 2], y = C.y[o.i] + o.pos[k * 2 + 1];
         if (x < v.x0 - 1 || x > v.x1 + 1 || y < v.y0 - 1 || y > v.y1 + 1) continue;
         const other = thumbs.get(`${sz === 256 ? 128 : 256}:${ref}`); if (other) other.used = frame;      // shown until this size arrives
-        if (t) { t.used = frame; continue; }
+        if (t) { t.used = frame; if (t.state === 'ready' || t.state === 'loading') used[sz]++; continue; }
         want.push([ref, sz, (x - v.cx) ** 2 + (y - v.cy) ** 2]);
       }
     }
     const ws = new Set(want.map(w => `${w[1]}:${w[0]}`));
     for (const [key, t] of thumbs) if (t.state === 'loading' && t.used < frame && !ws.has(key)) t.ctrl.abort();
     want.sort((a, b) => a[2] - b[2]);
-    const room = { 128: SETS[128].pages.length * SETS[128].per - 64, 256: SETS[256].pages.length * SETS[256].per - 8 }, k = { 128: 0, 256: 0 };
+    const cap = { 128: SETS[128].pages.length * SETS[128].per - 64, 256: SETS[256].pages.length * SETS[256].per - 8 };
+    const room = { 128: Math.max(0, cap[128] - used[128]), 256: Math.max(0, cap[256] - used[256]) }, k = { 128: 0, 256: 0 };
     let started = 0;
     for (const [ref, sz] of want) { if (tinflight >= (opts.thumbInflight ?? 10)) break; if (k[sz] >= room[sz]) continue; k[sz]++; started++; loadThumb(ref, sz); }
     if (opened.size > 300) for (const [c, o] of opened) if (o.used < frame - 60 && o.state !== 'loading') opened.delete(c);
