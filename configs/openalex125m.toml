@@ -1,0 +1,84 @@
+# OpenAlex 125.1M searchable works (DenseOn 768-d vectors of title + abstract), 2D text hexmap:
+# Built from Phase 3 DREAMS-openTSNE 2D placement (`mode = "existing"`), no LLM naming yet.
+#   python -m hexmap map,layout,celltext,names,bundle,bake,info,facets,verify --config configs/openalex125m.toml
+
+[map]
+name = "openalex125m"
+title = "OpenAlex 125.1M works"
+out = "/content/out/hexmap"
+work = "/content/work/openalex125m"
+threads = 12
+device = "cpu"
+kind = "text"
+credits_contact = "Contact: https://github.com/enjalot"
+readme = "OpenAlex, 125,130,657 searchable works (DenseOn 768-d), 2D DREAMS-openTSNE leaf layout (1,048,576 hexagons), term-based labels (LLM naming deferred)."
+
+[recipe]
+basemap = "/content/src/latent-basemap"
+mode = "existing"
+map_dir = "/content/work/openalex125m/map_v2_2d"
+levels = "15,18,20"
+top = "/content/work/openalex125m/map_v2_2d/top-2d-dreams.npy"
+center = false
+target_room_size = 10000
+room_radius = 0.2306
+scale = "auto"
+
+[layout]
+clusters = 1800
+families = 45
+members_shard_mib = 128
+
+[info]
+file_mib = 64
+
+[text]
+ramp = "ember"            # luminance stays low across the scale, so all cell text is light
+noun = ["work", "works"]
+
+[naming]
+note = "Preliminary term-based labels (cell IDF title terms propagated to districts, clusters, and families); LLM sibling-pass naming deferred."
+subject = "scholarly works (papers, books and theses from the OpenAlex catalogue)"
+order = ["districts"]
+
+[naming.api]
+enabled = false
+
+[[facets]]
+key = "year"
+label = "Year"
+field = "y"
+kind = "number"
+bins = [1950, 1960, 1970, 1980, 1990, 1995, 2000, 2005, 2010, 2015, 2020, 2025]
+
+[[facets]]
+key = "field"
+label = "Field"
+field = "f"
+kind = "category"
+
+[[collections]]
+key = "openalex"
+name = "OpenAlex works"
+short = "OpenAlex"
+role = "base"
+rows = 125130657
+colour = "#7aa6d8"
+description = "All 125,130,657 searchable scholarly works from OpenAlex; vectors of title + abstract by lightonai/DenseOn, from maximerivest/openalex-denseon-embeddings."
+home = "https://openalex.org/"
+licence = "CC0 (OpenAlex data)"
+licence_url = "https://docs.openalex.org/additional-help/faq#how-is-openalex-licensed"
+licence_status = "clear"
+commercial_ok = true
+credit = "OpenAlex; embeddings by Maxime Rivest (maximerivest/openalex-denseon-embeddings)"
+send_to_api = true
+fields = [
+  {key = "t", label = "Title", link = false},
+  {key = "y", label = "Year", link = false},
+  {key = "f", label = "Field", link = false},
+  {key = "tp", label = "Topic", link = false},
+  {key = "ty", label = "Type", link = false},
+  {key = "d", label = "DOI", link = true},
+]
+text = {titles = "/content/work/openalex125m/records/titles.bin", offsets = "/content/work/openalex125m/records/titles.off"}
+meta = {kind = "records", rec = "/content/work/openalex125m/records/openalex.rec", off = "/content/work/openalex125m/records/openalex.off"}

@@ -35,6 +35,8 @@ VOFF = np.array([(1, 1), (0, 2), (-1, 1), (-1, -1), (0, -2), (1, -1)], np.int64)
 EDGE_V = np.array([(((a - 30) % 360 - 30) // 60, ((a + 30) % 360 - 30) // 60) for a in NB_ANGLE], np.int64)
 FONTS = dict(cluster=dict(file='DejaVuSans-Bold.ttf', px=13, line=16, pad=5, tracking=0.0, upper=False,
                           css='600 13px system-ui, sans-serif; line-height 16px'),
+             subfamily=dict(file='DejaVuSerif.ttf', px=14, line=17, pad=6, tracking=0.05, upper=False,
+                            css='500 14px Georgia, serif; letter-spacing 0.05em; line-height 17px'),
              family=dict(file='DejaVuSerif.ttf', px=15, line=19, pad=8, tracking=0.2, upper=True,
                          css='400 15px Georgia, serif; uppercase; letter-spacing 0.2em; line-height 19px'))
 SCREENS = dict(desktop=1440, phone=390)
@@ -529,7 +531,7 @@ def label_fit(lk, labels, zooms):
                 on_other_land=round(float((others > 0.01).mean()), 4), other_mean=round(float(others.mean()), 4))
 
 
-def place_labels(c, clusters, families, screens):
+def place_labels(c, clusters, families, screens, subfamilies=None):
     """baked-7 rules. Clusters: the anchor starts at the centre of mass of the territory's cells (or, when that point is
     not on the territory, its cell nearest to it); the line breaks (1 to 4 lines), the size (100% or 88%) and a small
     anchor shift towards the territory's deepest cell are chosen to fit the land around it (choose_label); a name need
@@ -574,10 +576,56 @@ def place_labels(c, clusters, families, screens):
         else:
             L['z'] = {s: None for s in screens}; L['anchors'] = []
     log(f'labels6: clusters in {time.monotonic() - t:.0f}s')
-    # families
+    # sub-families (optional mid-zoom tier between families and clusters)
     cz = np.array([L['z']['desktop'][0] if L['z']['desktop'] else np.inf for L in labs])
     C = np.array([[L['anchor'][0], L['anchor'][1], L['box'][0], L['box'][1], cz[i]] for i, L in enumerate(labs)])
     mx0, my0, mx1, my1 = xy[:, 0].min() - 1, xy[:, 1].min() - 1, xy[:, 0].max() + 1, xy[:, 1].max() + 1; mcx, mcy = (mx0 + mx1) / 2, (my0 + my1) / 2
+    sl = []
+    if subfamilies:
+        for sf in subfamilies:
+            mem = np.array(sf['clusters'], np.int64); sfz = np.sort(cz[mem])
+            third = sfz[min(len(sfz) - 1, max(0, int(math.ceil(len(sfz) / 3)) - 1))]
+            v = variants3(sf['name'])[:2]; boxes = [measure(tv, 'subfamily') for tv in v]; i = 0 if boxes[0][0] < 220 or len(v) == 1 else 1
+            sb = [math.ceil(boxes[i][0] * 10) / 10, math.ceil(boxes[i][1] * 10) / 10]
+            sw_ = max(sf['bbox'][2] - sf['bbox'][0], 1.0)
+            sl.append(dict(kind='subfamily', id=sf['id'], family=int(sf['family']), text=v[i], anchor=sf['label'], box=sb,
+                           size=sf['n'], width=round(sw_, 2), takeover=float(third), z={}))
+        s_order = sorted(range(len(sl)), key=lambda i: -sl[i]['size'])
+        for sname, sw in screens.items():
+            sh = SCREEN_H[sname]; zw = math.log2(min(sw / (mx1 - mx0), sh / (my1 - my0)))
+            zs_sub = max(zw + (1.0 if sname == 'desktop' else 1.2), -0.6 if sname == 'desktop' else -1.5)
+            S_acc = []
+            for i in s_order:
+                L = sl[i]; ax, ay = L['anchor']; w, h = L['box']
+                zmin = zs_sub; zmax = min(L['takeover'], Z_THUMB)
+                # yield to any overlapping cluster label
+                dx = np.abs(C[:, 0] - ax); dy = np.abs(C[:, 1] - ay); sx = (w + C[:, 2]) / 2 + MARGIN; sy = (h + C[:, 3]) / 2 + MARGIN
+                with np.errstate(divide='ignore'):
+                    zsep = np.log2(np.minimum(np.where(dx > 0, sx / np.maximum(dx, 1e-12), 1e18), np.where(dy > 0, sy / np.maximum(dy, 1e-12), 1e18)))
+                clash = (C[:, 4] < zsep) & (C[:, 4] < zmax)
+                if clash.any():
+                    zmax = min(zmax, max(zmin, float(C[clash, 4].min())))
+                # thin sub-families against already-placed larger sub-families
+                for _pass in range(len(S_acc) + 1):
+                    moved = False
+                    for (bx, by, bw, bh, a0, a1) in S_acc:
+                        if a1 <= zmin or a0 >= zmax:
+                            continue
+                        ddx, ddy = abs(ax - bx), abs(ay - by)
+                        zsp = math.log2(min(((w + bw) / 2 + MARGIN) / ddx if ddx > 0 else 1e18, ((h + bh) / 2 + MARGIN) / ddy if ddy > 0 else 1e18))
+                        if zsp > zmin:
+                            zmin = min(zsp, a1); moved = True
+                    if not moved or zmin >= zmax:
+                        break
+                if zmin + 0.05 < zmax:
+                    S_acc.append((ax, ay, w, h, zmin, zmax))
+                    L['z'][sname] = [math.ceil(zmin * 1e4) / 1e4, math.floor(zmax * 1e4) / 1e4]
+                else:
+                    L['z'][sname] = None
+            log(f'labels6 {sname}: subfamilies start at z {zs_sub:.2f}, {sum(1 for L in sl if L["z"][sname])} of {len(sl)} shown')
+        for L in sl:
+            L.pop('takeover')
+    # families
     fl = []
     for f in families:
         mem = np.array(f['clusters'], np.int64); fz = np.sort(cz[mem]); third = fz[min(len(fz) - 1, max(0, int(math.ceil(len(fz) / 3)) - 1))]
@@ -588,6 +636,13 @@ def place_labels(c, clusters, families, screens):
     order = sorted(range(len(fl)), key=lambda i: -fl[i]['size'])
     for sname, sw in screens.items():
         sh = SCREEN_H[sname]; zw = math.log2(min(sw / (mx1 - mx0), sh / (my1 - my0)))
+        # Build obstacle array from clusters + any shown subfamilies on this screen
+        sub_obs = [[L['anchor'][0], L['anchor'][1], L['box'][0], L['box'][1], L['z'][sname][0]] for L in sl if L['z'].get(sname)]
+        OBS = np.vstack([C, np.array(sub_obs)]) if sub_obs else C
+        sub_z_by_fam: dict = {}
+        for L in sl:
+            if L['z'].get(sname):
+                sub_z_by_fam.setdefault(L['family'], []).append(L['z'][sname][0])
         def accepted_share(z):
             hw, hh = sw / 2 / 2 ** z, sh / 2 / 2 ** z; on = [i for i in order if abs(fl[i]['anchor'][0] - mcx) < hw and abs(fl[i]['anchor'][1] - mcy) < hh]
             acc = []
@@ -605,14 +660,21 @@ def place_labels(c, clusters, families, screens):
         A = []
         for i in order:
             L = fl[i]; ax, ay = L['anchor']; w, h = L['box']
-            zmin = zs; zmax = min(L['takeover'], math.log2(sw / L['width']), Z_THUMB)
-            # cluster names that would overlap: cut the family's end at the first such zoom
-            dx = np.abs(C[:, 0] - ax); dy = np.abs(C[:, 1] - ay); sx = (w + C[:, 2]) / 2 + MARGIN; sy = (h + C[:, 3]) / 2 + MARGIN
+            sf_zs = sorted(sub_z_by_fam.get(L['id'], []))
+            if sf_zs:
+                # Hand off cleanly to this family's sub-families (once half are showing) with zero dead zone
+                takeover_f = sf_zs[min(len(sf_zs) - 1, max(0, int(math.ceil(len(sf_zs) / 2)) - 1))] + 0.15
+                zmax = min(L['takeover'], max(takeover_f, math.log2(sw / L['width'])), Z_THUMB)
+            else:
+                zmax = min(L['takeover'], math.log2(sw / L['width']), Z_THUMB)
+            zmin = zs
+            # sub-family and cluster names that would overlap: cut the family's end at the first such zoom
+            dx = np.abs(OBS[:, 0] - ax); dy = np.abs(OBS[:, 1] - ay); sx = (w + OBS[:, 2]) / 2 + MARGIN; sy = (h + OBS[:, 3]) / 2 + MARGIN
             with np.errstate(divide='ignore'):
                 zsep = np.log2(np.minimum(np.where(dx > 0, sx / np.maximum(dx, 1e-12), 1e18), np.where(dy > 0, sy / np.maximum(dy, 1e-12), 1e18)))
-            clash = (C[:, 4] < zsep) & (C[:, 4] < zmax)
+            clash = (OBS[:, 4] < zsep) & (OBS[:, 4] < zmax)
             if clash.any():
-                zmax = min(zmax, max(zmin, float(C[clash, 4].min())))
+                zmax = min(zmax, max(zmin, float(OBS[clash, 4].min())))
             for (bx, by, bw, bh, a0, a1) in A:           # families among themselves, larger first
                 if a1 <= zmin or a0 >= zmax:
                     continue
@@ -634,6 +696,8 @@ def place_labels(c, clusters, families, screens):
         log(f'labels6 {sname}: families start at z {zs:.2f} (whole map {zw:.2f}), {sum(1 for L in fl if L["z"][sname])} of {len(fl)} shown')
     for L in fl:
         L.pop('takeover')
+    for L in sl:
+        L.pop('family', None)
     def cover(z):
         on = [L for L in labs if L['z']['desktop'] and L['z']['desktop'][0] <= z < L['z']['desktop'][1]]
         return dict(clusters=round(len(on) / K, 4), pictures=round(sum(L['size'] for L in on) / max(sum(L['size'] for L in labs), 1), 4))
@@ -644,8 +708,9 @@ def place_labels(c, clusters, families, screens):
                  lines={n_: sum(1 for L in labs if len(L['text']) == n_) for n_ in (1, 2, 3, 4)},
                  scales={str(s_): sum(1 for L in labs if L.get('scale', 1.0) == s_) for s_ in LABEL_SCALES},
                  fit=label_fit(lk, labs, fit_zooms()),
+                 subfamilies_shown={s: sum(1 for L in sl if L['z'].get(s)) for s in screens} if sl else {},
                  families_shown={s: sum(1 for L in fl if L['z'].get(s)) for s in screens})
-    return fl + labs, bbox, stats
+    return fl + sl + labs, bbox, stats
 
 
 def family_outlines(c, fam_of_cluster, n_fam, margin=6.0, max_v=300, max_parts=3):
@@ -760,7 +825,9 @@ def bake(bdir: Path, workers=8):
                    families=[dict(id=f['id'], name=f['name'], n=f['n'], n_clusters=f['n_clusters']) for f in families])
     wgz(out / 'startup.json', json.dumps(startup, separators=(',', ':')).encode())
     # labels + fits
-    t = time.monotonic(); labs, cbox, label_stats = place_labels(c, clusters, families, SCREENS); timing['labels_s'] = round(time.monotonic() - t, 1)
+    sf_p = bdir / 'subfamilies.json'
+    subfamilies = json.loads(sf_p.read_text()) if sf_p.exists() else None
+    t = time.monotonic(); labs, cbox, label_stats = place_labels(c, clusters, families, SCREENS, subfamilies=subfamilies); timing['labels_s'] = round(time.monotonic() - t, 1)
     t = time.monotonic(); outl = family_outlines(c, fam_of, len(families)); timing['outlines_s'] = round(time.monotonic() - t, 1)
     wgz(out / 'family-outlines.json', json.dumps(dict(version=VERSION, margin_map_units=6.0, families=outl), separators=(',', ':')).encode())
     xy = H.hex_center(q, r); cl = c['cluster'].astype(np.int64); n = np.bincount(cl, minlength=len(clusters))
@@ -789,7 +856,7 @@ def bake(bdir: Path, workers=8):
                                                                                       borders_family='borders.family.gzm'), blocks=blocks), separators=(',', ':')).encode())
     files_list = sorted(str(p.relative_to(bdir)) for p in out.iterdir() if p.is_file())
     size = sum(p.stat().st_size for p in out.rglob('*') if p.is_file())
-    keep = {k: v for k, v in (man.get('baked') or {}).items() if k in ('info', 'text', 'facets')}       # written by later steps: carried over
+    keep = {k: v for k, v in (man.get('baked') or {}).items() if k in ('info', 'text', 'facets', 'facets_joint')}       # written by later steps: carried over
     man['baked'] = dict(version=VERSION, block=BLOCK, locate_cell=LOC, far=dict(frame_half=Hh, levels=tmax + 1, tile_px=TILE,
                                                                                 z_of_level=[round(math.log2(TILE * 2 ** t / (2 * Hh)), 4) for t in range(tmax + 1)],
                                                                                 tiles=fs['tiles'],

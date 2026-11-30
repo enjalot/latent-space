@@ -177,12 +177,14 @@ def write_facets(cfg, bdir: Path, man: dict, colls, records, local_of_ref):
             if c.key not in want or records[ci] is None or not len(m):
                 continue
             rows = np.unique(loc[m]); v = np.full(int(rows.max()) + 1, np.nan); n_raw = 0; n_clean = 0
-            for r, b in zip(rows.tolist(), records[ci].get(rows)):
-                raw = json.loads(b).get(field); y = parse_number(raw)
-                n_raw += raw is not None
-                if y is not None:
-                    v[r] = y; n_clean += 1
-                    clean_raw &= isinstance(raw, int) and raw == y
+            for a in range(0, len(rows), 1 << 18):
+                part = rows[a:a + (1 << 18)]
+                for r, b in zip(part.tolist(), records[ci].get(part)):
+                    raw = json.loads(b).get(field); y = parse_number(raw)
+                    n_raw += raw is not None
+                    if y is not None:
+                        v[r] = y; n_clean += 1
+                        clean_raw &= isinstance(raw, int) and raw == y
             val[m] = v[loc[m]]; per_coll[c.key] = dict(pictures=int(len(m)), raw_values=int(n_raw), parsed=int(n_clean))
         has = ~np.isnan(val); E = edges_for(spec, val[has]); nb = len(E) + 1
         b = np.where(has, np.searchsorted(np.array(E), np.where(has, val, 0), side='right'), nb)   # bin, nb = no value

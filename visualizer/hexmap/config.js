@@ -13,6 +13,7 @@ export default {
       toggle: [{ bundle: 'monet104-base', label: 'MONET 103.6M' }, { bundle: 'monet104-plus8', label: 'plus 8 collections' }] },
     { id: 'bl1m', label: 'British Library 1.08M', bundle: 'bl1m', world3d: 'world-v3-voronoi' },
     { id: 'openalex', label: 'OpenAlex 18.3M', bundle: 'openalex18m', noun: ['work', 'works'] },      // a text map (manifest.kind = "text"): no pictures
+    { id: 'openalex125m', label: 'OpenAlex 125.1M', bundle: 'openalex125m', noun: ['work', 'works'] },
   ],
   defaultMap: 'monet104',
   /** the 3D site (its index.html), for the link to the same data in 3D; null hides the link */

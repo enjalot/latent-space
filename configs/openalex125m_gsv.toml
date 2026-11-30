@@ -1,0 +1,93 @@
+# OpenAlex 125.1M searchable works — gsv Phase 4 build config (0 Colab CUs, 125 GiB RAM, 32 CPUs).
+#   python pipeline/scale/colab_openalex125m/run_phase4_gsv.py
+
+[map]
+name = "openalex125m"
+title = "OpenAlex 125.1M works"
+out = "/data2/hunt-lab/hexmap"
+work = "/data2/hunt-lab/hexmap/build/openalex125m"
+threads = 16
+device = "cpu"
+kind = "text"
+credits_contact = "Contact: https://github.com/enjalot"
+readme = "OpenAlex, 125,130,657 searchable works (DenseOn 768-d), 2D DREAMS-openTSNE leaf layout (1,048,576 hexagons), term-based labels (LLM naming deferred)."
+
+[recipe]
+basemap = "/home/enjalot/code/latent-basemap"
+mode = "existing"
+map_dir = "/data2/hunt-lab/hexmap/build/openalex125m/map_v2_2d"
+levels = "15,18,20"
+top = "/data2/hunt-lab/hexmap/build/openalex125m/map_v2_2d/top-2d-dreams.npy"
+center = false
+target_room_size = 10000
+room_radius = 0.2306
+scale = "auto"
+
+[layout]
+clusters = 1800
+families = 45
+members_shard_mib = 128
+
+[info]
+file_mib = 64
+
+[text]
+ramp = "ember"            # luminance stays low across the scale, so all cell text is light
+noun = ["work", "works"]
+api_cells = 1050000
+api_batch = 40
+api_titles = 6
+api_min_rows = 1
+
+[naming]
+note = "All four tiers (families, sub-families, regions, districts, and cells) named by DeepSeek V4 Flash via sibling-disambiguated prompts."
+subject = "scholarly works (papers, books and theses from the OpenAlex catalogue)"
+order = ["api", "districts"]
+
+[naming.api]
+enabled = true
+model = "deepseek/deepseek-v4-flash"
+key_env = "OPENROUTER_KEY"
+cap_usd = 12.0
+ledger = "/data2/hunt-lab/hexmap/build/openalex125m/naming-ledger.jsonl"
+parallel = 24
+extra_body = {reasoning = {enabled = false}}
+
+[[facets]]
+key = "year"
+label = "Year"
+field = "y"
+kind = "number"
+bins = [1950, 1960, 1970, 1980, 1990, 1995, 2000, 2005, 2010, 2015, 2020, 2025]
+
+[[facets]]
+key = "field"
+label = "Field"
+field = "f"
+kind = "category"
+
+[[collections]]
+key = "openalex"
+name = "OpenAlex works"
+short = "OpenAlex"
+role = "base"
+rows = 125130657
+colour = "#7aa6d8"
+description = "All 125,130,657 searchable scholarly works from OpenAlex; vectors of title + abstract by lightonai/DenseOn, from maximerivest/openalex-denseon-embeddings."
+home = "https://openalex.org/"
+licence = "CC0 (OpenAlex data)"
+licence_url = "https://docs.openalex.org/additional-help/faq#how-is-openalex-licensed"
+licence_status = "clear"
+commercial_ok = true
+credit = "OpenAlex; embeddings by Maxime Rivest (maximerivest/openalex-denseon-embeddings)"
+send_to_api = true
+fields = [
+  {key = "t", label = "Title", link = false},
+  {key = "y", label = "Year", link = false},
+  {key = "f", label = "Field", link = false},
+  {key = "tp", label = "Topic", link = false},
+  {key = "ty", label = "Type", link = false},
+  {key = "d", label = "DOI", link = true},
+]
+text = {titles = "/data2/hunt-lab/hexmap/build/openalex125m/records/titles.bin", offsets = "/data2/hunt-lab/hexmap/build/openalex125m/records/titles.off"}
+meta = {kind = "records", rec = "/data2/hunt-lab/hexmap/build/openalex125m/records/openalex.rec", off = "/data2/hunt-lab/hexmap/build/openalex125m/records/openalex.off"}

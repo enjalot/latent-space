@@ -96,7 +96,9 @@ def verify_baked(bd: Path, render_dir: Path, pair_with: Path | None = None, zoom
         c = ((win[0] - org[0]) * ppu, (win[1] - org[1]) * ppu, (win[2] - org[0]) * ppu, (win[3] - org[1]) * ppu)
         im.crop(tuple(int(v) for v in c)).save(RENDER / f'baked-{name}-borders-{zname}.png')
     # 3. labels at four zooms, desktop window 1440 x 900 centred on that family
-    font_c = ImageFont.truetype(str(FONT_DIR / FONTS['cluster']['file']), FONTS['cluster']['px']); font_f = ImageFont.truetype(str(FONT_DIR / FONTS['family']['file']), FONTS['family']['px'])
+    font_c = ImageFont.truetype(str(FONT_DIR / FONTS['cluster']['file']), FONTS['cluster']['px'])
+    font_s = ImageFont.truetype(str(FONT_DIR / FONTS['subfamily']['file']), FONTS['subfamily']['px'])
+    font_f = ImageFont.truetype(str(FONT_DIR / FONTS['family']['file']), FONTS['family']['px'])
     zs_all = sorted(v for L in labels for s in ('desktop',) if L['z'][s] for v in L['z'][s] if v > -90)
     zlist = list(zooms) if zooms else ([float(np.percentile(zs_all, p)) for p in (5, 35, 60, 85)] if zs_all else [])     # a small map may show no names before thumbnails
     for i, z in enumerate(zlist):
@@ -109,10 +111,10 @@ def verify_baked(bd: Path, render_dir: Path, pair_with: Path | None = None, zoom
             x = (L['anchor'][0] - win[0]) * ppu; y = (L['anchor'][1] - win[1]) * ppu; w, h = L['box']
             if x + w / 2 < 0 or x - w / 2 > W or y + h / 2 < 0 or y - h / 2 > Hh_:
                 continue
-            n_shown += 1; fam_ = L['kind'] == 'family'
-            d.rectangle([x - w / 2, y - h / 2, x + w / 2, y + h / 2], outline=(255, 200, 80) if fam_ else (120, 220, 255))
-            f = FONTS[L['kind']]; ft = font_f if fam_ else font_c
-            sc = 1.0 if fam_ else L.get('scale', 1.0)          # baked-7: cluster names at a baked size
+            n_shown += 1; fam_ = L['kind'] == 'family'; sub_ = L['kind'] == 'subfamily'
+            d.rectangle([x - w / 2, y - h / 2, x + w / 2, y + h / 2], outline=(255, 200, 80) if fam_ else ((220, 210, 150) if sub_ else (120, 220, 255)))
+            f = FONTS[L['kind']]; ft = font_f if fam_ else (font_s if sub_ else font_c)
+            sc = 1.0 if (fam_ or sub_) else L.get('scale', 1.0)          # baked-7: cluster names at a baked size
             if sc != 1.0:
                 ft = ImageFont.truetype(str(FONT_DIR / f['file']), max(1, round(f['px'] * sc)))
             for li, line in enumerate(L['text']):
