@@ -2,13 +2,13 @@
 # Build the public static site (GitHub Pages): the 3D map (visualizer/world3d) at the root and the hexagon map
 # (visualizer/hexmap) at /hexmap/, both reading their data from R2 releases.
 #   deploy/build-pages.sh                       # -> /data2/hunt-lab/pages-dist
-#   RELEASE=20261127a deploy/build-pages.sh     # which R2 release prefix the 3D map reads (hunt/<RELEASE>/)
-#   HEX_RELEASE=hexmap-20261129g                # which R2 release the hexagon map reads (hunt/<HEX_RELEASE>/hexmap/)
+#   RELEASE=20261130a deploy/build-pages.sh     # which R2 release prefix the 3D map reads (hunt/<RELEASE>/)
+#   HEX_RELEASE=hexmap-20261130a                # which R2 release the hexagon map reads (hunt/<HEX_RELEASE>/hexmap/)
 # Same snapshot as visualizer/world3d/deploy.sh (no build step, scripts in a per-build folder so browsers never mix
 # versions), plus a config.js that points at R2 and turns the LAN-only search service off.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-RELEASE=${RELEASE:-20261127a}
+RELEASE=${RELEASE:-20261130a}
 ASSETS=${ASSETS:-https://assets.latent.download}
 DATA=${DATA:-$ASSETS/hunt/$RELEASE/}
 # MONET thumbnails: the 128 px store latent-craft already keeps on R2 (owner's choice, 2026-11-27); the worlds' refs128/ point into it
@@ -36,7 +36,7 @@ mv "$OUT"/*.js "$OUT/shared" "$V/"; cp -r "$OUT/assets" "$V/assets"
 sed -i -E "s#\"\./shared/#\"./v/$STAMP/shared/#g; s#src=\"\./([a-z0-9]+\.js)\"#src=\"./v/$STAMP/\1\"#; s#href=\"\./([a-z]+)\.css\"#href=\"./\1.css?v=$STAMP\"#; s#href=\"/hunt-lab/\"#href=\"./\"#" "$OUT"/*.html
 # the hexagon map at /hexmap/: visualizer/hexmap with a public config.js (bundles and stores on the R2 hexmap release,
 # MONET thumbnails rewritten to the store already in the bucket)
-HEX_RELEASE=${HEX_RELEASE:-hexmap-20261129g}
+HEX_RELEASE=${HEX_RELEASE:-hexmap-20261130a}
 HEX_DATA=${HEX_DATA:-$ASSETS/hunt/$HEX_RELEASE/hexmap/}
 HEX_CONF=$(mktemp /data2/hunt-lab/cache/hexmap-config.XXXXXX.js)
 cat > "$HEX_CONF" <<JS

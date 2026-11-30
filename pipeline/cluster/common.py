@@ -47,7 +47,7 @@ def load_full():
 
 
 def load_coords():
-    return np.load(COORDS3D)
+    return np.load(os.environ.get('HUNT_BL_COORDS3D', str(COORDS3D)))
 
 
 def load_eval():

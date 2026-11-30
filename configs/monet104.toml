@@ -8,33 +8,28 @@
 name = "monet104-base"
 title = "MONET 103.6M"
 out = "/data2/hunt-lab/hexmap"                 # bundles and shared thumbnail stores (served at /hunt-lab/data/hexmap/)
-work = "/data2/hunt-lab/hexmap/build/monet104"
+work = "/data2/hunt-lab/hexmap/build/monet104-v2"
 threads = 20
 device = "cuda"
 credits_contact = "Takedown requests and contact: https://github.com/enjalot"
-readme = "MONET, all 103,649,675 world rows of the ruler 104M build, leaf layout (one hexagon per 2^20 centroid with rows)."
+readme = "MONET, all 103,649,675 world rows built with Recipe v2 (DREAMS-2D top), leaf layout (one hexagon per 2^20 centroid with rows)."
 
 [recipe]
 basemap = "/home/enjalot/code/latent-basemap"
-# the interpreter the current 104M bundles were placed with (numpy 2.4.4 / OpenBLAS 0.3.31): placement sums are
-# bit-reproducible only with the same BLAS kernels, and the rebuild is compared with those bundles
-python = "/data2/latent-basemap-research/ruler-20261109/env/oct/bin/python"
-# "existing": the recipe's own 104M 2D map (init + top + chain + rows from the build's levels, no search), made and
-# checked byte for byte against the campaign by the recipe's acceptance run; mode = "from_levels" with the keys below
-# recomputes the same map (rows: ~44 min on 20 processes)
+python = "/data/venvs/latent-basemap/bin/python"
+# "existing": the Recipe v2 104M 2D map (init + top --dreams + chain + rows from the ruler levels, no search)
 mode = "existing"
-map_dir = "/data2/hunt-lab/hexmap/inputs/monet104/map104-2d"
+map_dir = "/data2/hunt-lab/hexmap/inputs/monet104-v2/map104-v2-2d"
 levels_from = "/data2/latent-basemap-research/ruler-20261109/n/monet-104m"
 levels = "15,18,20"
 top15 = "/data2/latent-basemap-research/ruler-20261109/n/monet-104m/top15-20.i32.npy"
 cos1 = "/data2/latent-basemap-research/ruler-20261109/n/monet-104m/cos1-20.f16.npy"
 parents = "/data2/latent-basemap-research/ruler-20261109/n/monet-104m/graphs.npz"
 parent_keys = "par18_15,par20_18"
-# the 2D UMAP of the 2^15 centroids (umap-learn 0.5.12, seed 0); `top = "umap"` reproduces it with the pinned versions
-top = "/data2/hunt-lab/hexmap/inputs/monet104/top-2d-umap-raw.npy"
+top = "/data2/hunt-lab/hexmap/inputs/monet104-v2/map104-v2-2d/top.npy"
 target_room_size = 10000
 room_radius = 0.2306
-scale = "auto"            # median room radius rule (docs/hexmap-build.md); the campaign used 9.802085798362638
+scale = "auto"            # median room radius rule (docs/hexmap-build.md)
 
 [layout]
 clusters = 1790            # the 3D 104M world's count
@@ -54,11 +49,11 @@ kwargs = {timeout = "none"}
 need_mib = 22000
 
 [naming]
-# names saved from the built bundles (python -m hexmap export-names); new clusters of a changed update fall to labels / api
-order = ["file", "labels", "api", "placeholder"]
-names_file = "/data2/hunt-lab/hexmap/inputs/monet104/names-base.json"
-names_file_update = "/data2/hunt-lab/hexmap/inputs/monet104/names-plus8.json"
-api = {enabled = true, model = "anthropic/claude-haiku-5.5", key_env = "OPENROUTER_KEY", cap_usd = 2.0, ledger = "/data2/hunt-lab/hexmap/build/monet104/naming-ledger.jsonl", parallel = 6}
+# carry matched cluster names from archived v1 bundles (>=50% row overlap), then labels / Haiku api for shifted or new clusters
+order = ["carry", "labels", "api", "placeholder"]
+carry_from = "/data2/hunt-lab/hexmap/archive-v1-umap/monet104-base"
+carry_from_update = "/data2/hunt-lab/hexmap/archive-v1-umap/monet104-plus8"
+api = {enabled = true, families = true, model = "anthropic/claude-haiku-5.5", key_env = "OPENROUTER_KEY", cap_usd = 2.5, ledger = "/data2/hunt-lab/hexmap/build/monet104-v2/naming-ledger.jsonl", parallel = 6}
 
 [score]
 seed = 2026

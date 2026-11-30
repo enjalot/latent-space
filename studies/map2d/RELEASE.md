@@ -5,6 +5,14 @@ published. Data from the trial runs: `gsv:/data2/hunt-lab/hexmap/release-prep/` 
 `plan-104m.json`). Bundles: `generic-bl200k`, `generic-bl1m` under `gsv:/data2/hunt-lab/hexmap/` →
 `http://gsv.local:8800/hunt-lab/hexmap/#bundle=generic-bl1m`.
 
+## Release `hexmap-20261130a` (2026-11-30, staged, awaiting Phase 7 cutover): Recipe v2 (`DREAMS-openTSNE`) partial rebuilds
+
+- **Rebuilt on Recipe v2 (`latent-basemap` tag `recipe-v2`, `FROZEN_RECIPE_V2_SHA256 = 860da7b0...`):**
+  - **`bl1m` (2D):** `top = "dreams"` (`openTSNE 1.0.4`), `16,382` cells, `149` clusters, `12` families, `0` adjacent cluster conflicts, `0` split patches, single-neighbour cells halved (`12 -> 6`), `20/20` info read-back, `$0.035` Haiku naming, global Shepard $\rho$ **`0.4498` vs v1 `0.3088` (`+45.7%`)**, `wide15 = 76.33`, `wide400 = 35.29`, `B15 = 14.13`. Reuses existing 256 px shared store `stores/shared/bl-256`.
+  - **`monet104-base` (2D):** `DREAMS-2D` `map104-v2-2d` (reusing ruler levels/`top15`/parents, zero vector re-search), `1,048,455` cells, `1,790` clusters, `45` families, `0` territory conflicts, `0` split patches, `20/20` info read-back, `wide10000 = 71.59` vs v1 `60.15` (**`+11.44 pt`**), `wide400 = 93.42`, `B15 = 9.63`. Carried `1,123/1,790` cluster names + `31/45` family names from archived v1 (`archive-v1-umap/monet104-base`), Haiku named remaining `664` shifted clusters + `13` families.
+  - **`monet104-plus8` (2D):** Recipe v2 scale-invariant, hubness-aware, mutual-5NN per-component, bitwise-deterministic GPU local surgery across all 8 collections (`bl`, `rxrx1`, `nct_crc`, `rxrx3`, `prelinger`, `gz2`, `nih_cxr`, `quickdraw`): `+28,945` new cells, `+237` new clusters, `7` collection island families, **100% base cells unchanged** (`base_cells_changed_* = 0`, `1,015,194` base cells byte-identical, `1,790/1,790` base cluster borders identical), `0` new cells touching base cells, `20/20` info read-back across all 9 collections. Total MONET naming spend `$0.293`.
+- **R2 Stage:** `hunt/hexmap-20261130a/hexmap/`, `54,623` objects, `26.04 GB`, `$0.39/month` (`484` shared store shards / `13.24 GB` copied server-side from `hexmap-20261129g`; `54,139` rebuilt files / `12.80 GB` uploaded). Old `hexmap-20261129g` untouched until Phase 7 cutover & owner confirmation.
+
 ## Release g (2026-11-29, published, current): the other added collections at 256 px where a source exists
 
 - **Upgraded** (256 px WebP from the 3D surgery world's round-6 blobs, copied byte for byte, `inputs/monet104/thumbs256`;

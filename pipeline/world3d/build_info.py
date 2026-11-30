@@ -93,7 +93,11 @@ def _shard(job):
 
 def monet104(world, workers=24):
     sys.path.insert(0, str(CFG.basemap))
-    from experiments.ruler_20261109 import n1
+    try:
+        from experiments.ruler_20261109 import n1
+    except ImportError:
+        sys.path.insert(0, str(CFG.basemap / 'research/campaigns/2026-11_recipe'))
+        from ruler_20261109 import n1
     t = time.monotonic(); N = CFG.ruler_n; tmp = ROOT / 'work' / 'info104'; tmp.mkdir(parents=True, exist_ok=True)
     rows = np.load(N / 'rows.npy'); sh, lr = n1.global_prov(); s = np.asarray(sh[rows]).astype(np.int64); l = np.asarray(lr[rows]).astype(np.int64); del sh, lr
     o = np.argsort(s, kind='stable'); ss = s[o]; b = np.r_[0, np.flatnonzero(np.diff(ss)) + 1, len(ss)]; n = len(rows)
