@@ -82,7 +82,7 @@ def config(tmp: Path) -> Path:
     [recipe]
     basemap = "{BASEMAP}"
     mode = "build"
-    top = "umap"
+    top = "dreams"
 
     [layout]
     cells_per_cluster = 40

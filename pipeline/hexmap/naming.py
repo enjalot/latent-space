@@ -111,10 +111,21 @@ def api_call(a: dict, kind, gid, text, jpeg=None, max_tokens=600):
     req = urllib.request.Request(a.get('url', 'https://openrouter.ai/api/v1/chat/completions'), body,
                                  {'Content-Type': 'application/json', 'Authorization': f"Bearer {_key(a.get('key_env', 'OPENROUTER_KEY'))}"})
     t = time.monotonic()
-    try:
-        r = json.loads(urllib.request.urlopen(req, timeout=180).read())
-    except urllib.error.HTTPError as e:                         # the body says why (never contains the key)
-        raise RuntimeError(f'naming api: HTTP {e.code}: {e.read()[:300]!r}') from None
+    r = None
+    for attempt in range(4):
+        try:
+            r = json.loads(urllib.request.urlopen(req, timeout=180).read())
+            break
+        except urllib.error.HTTPError as e:                         # the body says why (never contains the key)
+            if e.code in (429, 500, 502, 503, 504) and attempt < 3:
+                time.sleep(2.0 * (2 ** attempt))
+                continue
+            raise RuntimeError(f'naming api: HTTP {e.code}: {e.read()[:300]!r}') from None
+        except (urllib.error.URLError, TimeoutError, OSError):
+            if attempt < 3:
+                time.sleep(2.0 * (2 ** attempt))
+                continue
+            raise
     u = r.get('usage') or {}
     cost = u.get('cost'); cost = cost if cost is not None else u.get('prompt_tokens', 0) * 1e-6 + u.get('completion_tokens', 0) * 5e-6
     with _lock:

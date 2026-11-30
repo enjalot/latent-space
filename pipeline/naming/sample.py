@@ -43,7 +43,11 @@ def monet104():
     import io
     sys.path.insert(0, str(CFG.scope3d)); sys.path.insert(0, str(CFG.basemap))
     from lsvoxel.monet_thumbs import MonetThumbStore
-    from experiments.ruler_20261109 import n1
+    try:
+        from experiments.ruler_20261109 import n1
+    except ImportError:
+        sys.path.insert(0, str(CFG.basemap / 'research/campaigns/2026-11_recipe'))
+        from ruler_20261109 import n1
 
     class Vectors(n1.Pop):                                    # segments A and B only
         def __init__(self):

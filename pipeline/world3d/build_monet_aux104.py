@@ -22,7 +22,11 @@ _P = {}
 
 def prov():
     if not _P:
-        from experiments.ruler_20261109 import n1
+        try:
+            from experiments.ruler_20261109 import n1
+        except ImportError:
+            sys.path.insert(0, str(CFG.basemap / 'research/campaigns/2026-11_recipe'))
+            from ruler_20261109 import n1
         _P['sh'], _P['lr'] = n1.global_prov()
     return _P['sh'], _P['lr']
 

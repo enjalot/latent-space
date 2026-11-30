@@ -4,16 +4,17 @@
 name = "bl1m"
 title = "British Library book images (1.08M)"
 out = "/data2/hunt-lab/hexmap"
-work = "/data2/hunt-lab/hexmap/build/bl1m"
+work = "/data2/hunt-lab/hexmap/build/bl1m-v2"
 threads = 12
 credits_contact = "Takedown requests and contact: https://github.com/enjalot"
-device = "cpu"
+device = "cuda"
 
 [recipe]
 basemap = "/home/enjalot/code/latent-basemap"
+python = "/data/venvs/latent-basemap/bin/python"
 mode = "build"
 center = true            # SigLIP 2 vectors are a narrow cone (cone score 0.777); the recipe's center step removes it
-top = "umap"
+top = "dreams"
 rows_per_cell = 64
 
 [atlas]
@@ -23,10 +24,10 @@ sizes = [32, 96, 192]    # cell sheets; 192 keeps large hexagons sharp on high-d
 cells_per_cluster = 110
 
 [naming]
-# a vision model names the regions from contact sheets of their pictures, then the families (a draft each, then one
-# sibling pass); British Library pictures may be sent; spending stops at cap_usd, every call in the ledger
-order = ["api", "placeholder"]
-api = {enabled = true, families = true, model = "anthropic/claude-haiku-5.5", key_env = "OPENROUTER_KEY", cap_usd = 1.0, ledger = "/data2/hunt-lab/hexmap/inputs/bl1m/naming-ledger.jsonl", parallel = 6}
+# carry matched cluster names from v1 (>=50% overlap), then call Haiku for genuinely new/shifted clusters and families
+order = ["carry", "api", "placeholder"]
+carry_from = "/data2/hunt-lab/hexmap/archive-v1-umap/bl1m"
+api = {enabled = true, families = true, model = "anthropic/claude-haiku-5.5", key_env = "OPENROUTER_KEY", cap_usd = 1.0, ledger = "/data2/hunt-lab/hexmap/build/bl1m-v2/naming-ledger.jsonl", parallel = 6}
 
 # a per-picture value the page can filter on (docs/hexmap-format.md, "Facets"): the book's year of publication.
 # The BL years are already clean integers (5,291 "Unknown" in the source have none), so no clean_field is needed.

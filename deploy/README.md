@@ -36,6 +36,13 @@ The hexagon map (`visualizer/hexmap/`, bundles `monet104-base` and `monet104-plu
 | build | `deploy/build-pages.sh` puts it at `/hexmap/` with a public `config.js` (`HEX_RELEASE`), and a link each way | `pages-dist` |
 | check | `node deploy/check-hexmap.mjs` (build folder, live R2) or `--site` (the live site): every zoom rung, open water at 4 zooms, a book, a picture's information, the toggle, every map of the chooser, MONET thumbnails through the rewrite; fails on any 4xx/5xx | nothing |
 
+Release `hunt/hexmap-20261130a/hexmap/` + `hunt/20261130a/` (staged 2026-11-30, awaiting Phase 7 cutover):
+Recipe v2 (`DREAMS-openTSNE`) partial rebuilds of `bl1m` (2D + `world-v3-voronoi` 3D) and `monet104`
+(`monet104-base` + `monet104-plus8` 2D + `world-monet-104m-voronoi-flat` 3D `1,821` rooms). Hexmap release:
+`54,623` objects, `26.04 GB` (`$0.39/mo`, `484` store shards copied server-side from `hexmap-20261129g`).
+3D release: `32,297` objects, `30.29 GB` (`$0.45/mo`). Superseded `hexmap-20261129g` and `20261127a` remain
+live until Phase 7 cutover and explicit owner deletion confirmation.
+
 Release `hunt/hexmap-20261129g/hexmap/` (current, published 2026-11-29, `gh-pages` 72277ad): as f, with RxRx1,
 NCT-CRC and RxRx3 at 256 px (`stores/monet104-base/<key>-256/`, copied from their sources; their 128 px stores are no
 longer listed), 49,536 objects, 26.05 GB (USD 0.39 a month); 49,269 copied from f, 267 uploaded (4.72 GB). It is the only hexmap release on R2:

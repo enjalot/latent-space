@@ -42,7 +42,11 @@ def _random(*arrs):
 class Vecs:
     """PCA-768 of world rows by storage position (sorted index arrays), read in place through the build's reader."""
     def __init__(self):
-        from experiments.ruler_20261109 import n1
+        try:
+            from experiments.ruler_20261109 import n1
+        except ImportError:
+            sys.path.insert(0, str(CFG.basemap / 'research/campaigns/2026-11_recipe'))
+            from ruler_20261109 import n1
         self.p = n1.Pop(); _random(self.p.head, self.p.tail, self.p.B, self.p.C)
 
     def __getitem__(self, pos):
@@ -72,7 +76,11 @@ def inputs():
 class Thumbs(mw.Thumbs):
     def __init__(self):
         from lsvoxel.monet_thumbs import MonetThumbStore
-        from experiments.ruler_20261109 import n1
+        try:
+            from experiments.ruler_20261109 import n1
+        except ImportError:
+            sys.path.insert(0, str(CFG.basemap / 'research/campaigns/2026-11_recipe'))
+            from ruler_20261109 import n1
         self.s = MonetThumbStore(); self.sh, self.lr = n1.global_prov()
 
 

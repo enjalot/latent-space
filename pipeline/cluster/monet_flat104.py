@@ -33,7 +33,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE)); sys.path.insert(0, str(HERE.parents[1] / 'pipeline' / 'world3d')); sys.path.insert(0, str(CFG.basemap))
 
 N = CFG.ruler_n; ROOT = CFG.cluster; AUX = ROOT / 'proto-aux'
-OUT = ROOT / 'work' / 'e3w104'; OUT.mkdir(parents=True, exist_ok=True)
+OUT = Path(os.environ.get('MONET104_WORK', str(ROOT / 'work' / 'e3w104'))); OUT.mkdir(parents=True, exist_ok=True)
+COORDS3D = Path(os.environ.get('MONET104_COORDS3D', str(N / 'map' / 'coords3d.f32.npy')))
 NAME = 'world-monet-104m-voronoi-flat'; W = ROOT / NAME
 LEAVES = int(os.environ.get('LEAVES104', '293000')); MIN_RATIO = 0.3; SUBS = int(os.environ.get('SUBS104', '2049'))   # 2049 as the 19.3M recipe gives 1,577 here after the merge; 2,400 gives about 1,800
 
@@ -50,7 +51,7 @@ def labels():
     # position to within 1e-4). The first build used the 2^18 leaves as nodes: 10% of rows were more than 0.04 of the map
     # from their leaf's centre and only 62% were nearest their own cluster's centre (2026-11-23).
     t = time.monotonic(); _, leaf18 = np.unique(np.ascontiguousarray(np.load(N / 'top15-20.i32.npy', mmap_mode='r')[:, 0]), return_inverse=True); leaf18 = leaf18.astype(np.int64)
-    P = np.load(N / 'map' / 'coords3d.f32.npy'); K = int(leaf18.max()) + 1
+    P = np.load(COORDS3D); K = int(leaf18.max()) + 1
     mass = np.bincount(leaf18, minlength=K).astype(np.float64); pos = np.stack([np.bincount(leaf18, weights=P[:, j], minlength=K) for j in range(3)], 1) / np.maximum(mass, 1)[:, None]
     assert (mass > 0).all(), 'every 2^18 leaf has rows'; total = mass.sum(); log('nodes', K, 'rows', int(total), round(time.monotonic() - t), 's')
     n1, info1 = R.cut_nodes(dict(arm='D', bal=True), dict(pos=pos, V=None, mass=mass), 150, seed=0); n1 = np.unique(n1, return_inverse=True)[1]; k1 = int(n1.max()) + 1
@@ -122,7 +123,11 @@ def leaves18():
 
 # ---------------------------------------------------------------- thumbnail refs of every row (storage order)
 def thumbs():
-    from experiments.ruler_20261109 import n1
+    try:
+        from experiments.ruler_20261109 import n1
+    except ImportError:
+        sys.path.insert(0, str(CFG.basemap / 'research/campaigns/2026-11_recipe'))
+        from ruler_20261109 import n1
     import build_monet_aux as A
     t = time.monotonic(); rows = np.load(N / 'rows.npy'); sh, lr = n1.global_prov(); s = np.asarray(sh[rows]).astype(np.int64); l = np.asarray(lr[rows]).astype(np.int64)
     o = np.argsort(s, kind='stable'); ss = s[o]; b = np.r_[0, np.flatnonzero(np.diff(ss)) + 1, len(ss)]; off = np.zeros(len(rows), np.uint32); ln = np.zeros(len(rows), np.uint16)
@@ -168,7 +173,7 @@ def _top(job):
 def build(workers):
     from PIL import Image
     mw = _setup(); assert not (W / 'top.json').exists(), f'{NAME} exists: nothing is overwritten'; t = time.monotonic(); info = json.loads((OUT / 'labels.json').read_text())
-    P = np.load(N / 'map' / 'coords3d.f32.npy'); L2 = np.load(OUT / 'l2.i32.npy'); leaf = np.load(OUT / 'leaf.i32.npy'); par2 = np.load(OUT / 'nodes.npz')['parent2']
+    P = np.load(COORDS3D); L2 = np.load(OUT / 'l2.i32.npy'); leaf = np.load(OUT / 'leaf.i32.npy'); par2 = np.load(OUT / 'nodes.npz')['parent2']
     pictures = {int(k): v for k, v in json.loads((OUT / 'pictures.json').read_text()).items()}; has = np.load(OUT / 'ref-len.u16.npy') > 0
     gr = mw.groups_of(L2); total = len(L2); log('groups', len(gr), round(time.monotonic() - t), 's')
     _S.update(mw=mw, P=P, has=has); W.mkdir(parents=True, exist_ok=True)
