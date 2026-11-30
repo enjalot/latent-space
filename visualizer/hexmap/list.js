@@ -19,6 +19,20 @@ export function createList({ root, getB, describe, onClose, getFacet = () => nul
   const linkOf = v => { const s = String(v).trim(); return /^https?:\/\//i.test(s) ? s : /^10\.\d{4,9}\//.test(s) ? 'https://doi.org/' + s : /^doi:/i.test(s) ? 'https://doi.org/' + s.slice(4).trim() : null; };
   const shortLink = u => u.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
   const STEP = 150; let made = 0;
+  /** the source ids of a cell's works (manifest.baked.ids: 5-byte unsigned integers in members order, sharded), or null */
+  async function cellIds(cell, n) {
+    const B = getB(), I = B.manifest?.baked?.ids; if (!I?.shards?.length || !n) return null;
+    const st = await B.memberStart(cell), rb = I.record_bytes || 5, out = new Array(n); let a = st * rb, end = (st + n) * rb, k = 0, base = 0, parts = [];
+    for (const sh of I.shards) {
+      const lo = Math.max(a, base), hi = Math.min(end, base + sh.bytes);
+      if (lo < hi) parts.push(fetch(B.base + sh.file, { headers: { Range: `bytes=${lo - base}-${hi - base - 1}` } }).then(r => { if (r.status !== 206) throw new Error(`ids: HTTP ${r.status}`); return r.arrayBuffer(); }));
+      base += sh.bytes;
+    }
+    const bufs = await Promise.all(parts), all = new Uint8Array(n * rb); let o = 0; for (const b of bufs) { all.set(new Uint8Array(b), o); o += b.byteLength; }
+    if (o !== n * rb) return null;
+    for (; k < n; k++) { const p = k * rb; out[k] = all[p] + all[p + 1] * 256 + all[p + 2] * 65536 + all[p + 3] * 16777216 + all[p + 4] * 4294967296; }
+    return out;
+  }
   function more() {
     if (!open?.recs) return;
     const B = getB(), coll = B.collections[0], F = B.info?.collections?.[coll?.key]?.fields || [];
@@ -34,11 +48,25 @@ export function createList({ root, getB, describe, onClose, getFacet = () => nul
         const text = Array.isArray(v) ? v.join(', ') : String(v), it = document.createElement('span'); it.className = 'l-f';
         const k = document.createElement('span'); k.className = 'k'; k.textContent = f.label || f.key; it.append(k, ' ');
         const href = f.link ? linkOf(text) : null;
-        if (href) { const a = document.createElement('a'); a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = shortLink(href).replace(/^doi\.org\//, ''); it.append(a); }
+        if (href) {
+          const a = document.createElement('a'); a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = shortLink(href).replace(/^doi\.org\//, ''); it.append(a);
+          const smrHome = B.manifest?.search?.smr_home;
+          if (smrHome && !open.ids && /^https?:\/\/doi\.org\//i.test(href)) {      // with ids every work gets its links on the line below
+            const doi = href.replace(/^https?:\/\/doi\.org\//i, '');
+            const sa = document.createElement('a'); sa.href = `${smrHome}/?work=${encodeURIComponent(doi)}`; sa.target = '_blank'; sa.rel = 'noopener noreferrer'; sa.textContent = 'SMR ↗'; sa.title = 'Open on ScienceMadeReadable';
+            it.append(' · ', sa);
+          }
+        }
         else it.append(text);
         m.append(it);
       }
       if (m.childNodes.length) li.append(m);
+      const id = open.ids?.[i], LK = B.manifest?.baked?.ids?.links || [];
+      if (id && LK.length) {                                  // a line of links for every work, whether or not it has a DOI
+        const ln = document.createElement('div'); ln.className = 'l-m l-links';
+        for (const k of LK) { const a = document.createElement('a'); a.href = k.url.replace('{id}', id); a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = `${k.label} ↗`; if (k.title) a.title = k.title; ln.append(a); }
+        li.append(ln);
+      }
       frag.append(li);
     }
     rows.append(frag); made = end;
@@ -61,10 +89,12 @@ export function createList({ root, getB, describe, onClose, getFacet = () => nul
     if (!open) { root.classList.add('open'); root.setAttribute('aria-hidden', 'false'); history.pushState({ hex: 'list' }, '', location.hash); }
     open = { cell, recs: null };
     let recs;
+    const idsP = Promise.resolve().then(() => getB().cellInfo(cell)).then(r => cellIds(cell, r?.length || 0)).catch(() => null);
     try { recs = await getB().cellInfo(cell); } catch (e) { if (g === gen) note.textContent = 'Could not load this cell: ' + e.message; return; }
     if (g !== gen || !open) return;
     if (!recs?.length) { note.textContent = 'No records for this cell.'; return; }
-    open.recs = recs; rows.replaceChildren(); more(); head(cell);        // the header again: the cell's text may have arrived meanwhile
+    const ids = await idsP; if (g !== gen) return;
+    open.recs = recs; open.ids = ids; rows.replaceChildren(); more(); head(cell);        // the header again: the cell's text may have arrived meanwhile
     window.hexmap && (window.hexmap.listShown = { cell, n: recs.length, rows: made });
   }
   function close(fromHistory = false) {

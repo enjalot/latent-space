@@ -856,7 +856,7 @@ def bake(bdir: Path, workers=8):
                                                                                       borders_family='borders.family.gzm'), blocks=blocks), separators=(',', ':')).encode())
     files_list = sorted(str(p.relative_to(bdir)) for p in out.iterdir() if p.is_file())
     size = sum(p.stat().st_size for p in out.rglob('*') if p.is_file())
-    keep = {k: v for k, v in (man.get('baked') or {}).items() if k in ('info', 'text', 'facets', 'facets_joint')}       # written by later steps: carried over
+    keep = {k: v for k, v in (man.get('baked') or {}).items() if k in ('info', 'text', 'facets', 'facets_joint', 'work_locate', 'ids')}       # written by later steps: carried over
     man['baked'] = dict(version=VERSION, block=BLOCK, locate_cell=LOC, far=dict(frame_half=Hh, levels=tmax + 1, tile_px=TILE,
                                                                                 z_of_level=[round(math.log2(TILE * 2 ** t / (2 * Hh)), 4) for t in range(tmax + 1)],
                                                                                 tiles=fs['tiles'],

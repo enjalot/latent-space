@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json.schemastore.org/wrangler",
+  "name": "hexmap-work-locate",
+  "main": "worker.js",
+  "compatibility_date": "2026-11-01",
+  "r2_buckets": [
+    {
+      "binding": "HEXMAP_BUCKET",
+      "bucket_name": "YOUR_HEXMAP_R2_BUCKET"
+    }
+  ],
+  "vars": {
+    "R2_PREFIX": "hexmap-RELEASE/hexmap",
+    "ALLOW_ORIGIN": "*"
+  }
+}

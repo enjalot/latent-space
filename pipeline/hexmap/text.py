@@ -584,3 +584,38 @@ def recolour(cfg, bdir: Path):
     far_pyramid(out, c, newc, frame_H(c), int(man['baked']['far']['levels']) - 1)
     man['text']['ramp'] = ramp; (bdir / 'manifest.json').write_text(json.dumps(man, indent=1)); index_bundle(bdir)
     log(f"recoloured {bdir.name} with '{name}': {time.monotonic() - t0:.0f}s")
+
+
+# ------------------------------------------------------------------ source ids of the rows (links from a cell's list)
+def step_ids(cfg, target='base'):
+    """baked/ids/s<k>.bin: the source id of every member as an unsigned 40-bit integer (5 bytes, little-endian), in
+    members order, in shards of at most 192 MiB; manifest.baked.ids = {record_bytes, shards, links}. Config, on the
+    collection: `ids = {path = "<u64 .npy, one per row>", links = [{label = "OpenAlex", url = "https://openalex.org/W{id}"}]}`.
+    The page reads one range per opened cell (members.idx gives the member offset) and writes each link with {id} filled in."""
+    from .bake import index_bundle
+    from .writer import Members
+    bd = cfg.bundle_dir(target); spec = cfg.base().get('ids')
+    if not spec:
+        log('no `ids` on the collection: nothing to do'); return
+    t0 = time.monotonic(); man = json.loads((bd / 'manifest.json').read_text()); ids = np.load(spec['path'], mmap_mode='r'); M = Members(bd, man)
+    out = bd / 'baked' / 'ids'; out.mkdir(parents=True, exist_ok=True); n = M.n; assert len(ids) == man['n_rows'] == n, (len(ids), man['n_rows'], n)
+    for f in out.glob('s*.bin'):
+        f.unlink()
+    per = (192 * 2 ** 20) // 5; shards = []; step = 1 << 24; buf = []; held = 0; mem_dt = np.dtype([('ref', '<u4'), ('rest', 'V4')])
+
+    def flush(final=False):
+        nonlocal buf, held
+        while held >= per or (final and held):
+            b = np.concatenate(buf) if len(buf) > 1 else buf[0]; part, rest = b[:per], b[per:]
+            f = out / f's{len(shards)}.bin'; f.write_bytes(part.tobytes()); shards.append(dict(file=f'baked/ids/{f.name}', bytes=int(part.size), records=int(part.size // 5)))
+            buf = [rest] if len(rest) else []; held = len(rest)
+    for a in range(0, n, step):
+        b = min(n, a + step); ref = np.frombuffer(M.bytes(a * 8, b * 8), mem_dt)['ref'].astype(np.int64); v = np.asarray(ids)[ref] if False else ids[np.sort(ref)]
+        o = np.argsort(ref, kind='stable'); w = np.empty(len(ref), np.uint64); w[o] = v                  # read the id file in ascending order, then back to members order
+        assert int(w.max()) < 1 << 40
+        b5 = w.astype('<u8').view(np.uint8).reshape(-1, 8)[:, :5].reshape(-1); buf.append(b5.reshape(-1, 5)); held += len(ref); flush()
+    flush(final=True)
+    man = json.loads((bd / 'manifest.json').read_text())
+    man['baked']['ids'] = dict(version='ids-1', record_bytes=5, order='members (record i of the logical file = member i; a cell\'s members start at members.idx[cell] / 8)',
+                              records=int(n), shards=shards, links=list(spec.get('links') or []))
+    (bd / 'manifest.json').write_text(json.dumps(man, indent=1)); index_bundle(bd); log(f'ids: {n:,} in {len(shards)} shards, {time.monotonic() - t0:.0f}s')

@@ -14,6 +14,7 @@ import { createBook } from './book.js';
 import { createText } from './text.js';
 import { createList } from './list.js';
 import { createFacets, rangeText } from './facets.js';
+import { createSearch } from './search.js';
 
 const OPEN_MAX = 91;           // a cell opens into its own pictures on the map up to this many; bigger ones open as a book
 
@@ -160,6 +161,10 @@ let hintShown = true; function hideHint() { if (hintShown) { hintShown = false; 
 
 // ---- picking ---------------------------------------------------------------------------------------------------------
 function pick(sx, sy) {
+  if (SR.hasResults) {
+    const hit = SR.pickAt(sx, sy, x => (x - cam.cx) * cam.k + W / 2, y => (y - cam.cy) * cam.k + H / 2, hexW());
+    if (hit >= 0) { SR.selectResult(hit, true); return; }
+  }
   const [mx, my] = toMap(sx, sy);
   const pic = N.pictureAt(mx, my);
   if (pic) { openBook(pic.o.i, pic.k); return; }
@@ -213,6 +218,13 @@ const list = createList({
 });
 function openList(i) { bookCell = i; M.bookCell = i; dirty = true; tip.hide(); return list.show(i); }
 M.openList = async i => { if (!B.cells.have[i]) await B.cellRecord(i); return openList(i); };
+const SR = createSearch({
+  root: $('g-search'), getB: () => B, flyTo, fitBox,
+  openCell: c => M.openList(c),
+  openPanel: () => { if (!state.panel) { state.panel = true; applyPanel(); } },
+  onChange: () => { dirty = true; },
+  toast,
+});
 /** checks: open cell i's book at its member k (members.bin order) */
 M.openMember = async (i, k) => { if (!B.cells.have[i]) await B.cellRecord(i); bookCell = i; M.bookCell = i; return B.record(B.cells.cluster[i]).catch(() => {}).then(() => book.show(i)).then(() => book.openMember(k)); };
 
@@ -507,6 +519,8 @@ function drawOverlay(v, w, vis) {
       ctx.setLineDash([]);
     }
   }
+  // search results overlay (pins at far/mid zoom, glowing hexagon outlines at near zoom)
+  SR.draw(ctx, sx, sy, cam, W, H, w);
   // the cell under the pointer (desktop) or the book's cell: a hexagon outline
   const mark = (i, colour, lw) => {
     const C = B.cells, cx = sx(C.x[i]), cy = sy(C.y[i]), r = cam.k;
@@ -693,6 +707,23 @@ function buildCredits() {
     for (const n of aboutNodes(c)) { p.append(document.createElement('br'), n.tagName === 'A' ? n : document.createTextNode(n.textContent)); }
     box.append(p);
   }
+  for (const s of B.manifest.search_credits || []) {
+    const p = document.createElement('p'), b = document.createElement('b'); b.textContent = s.name; p.append(b);
+    if (s.description) p.append(document.createElement('br'), document.createTextNode(s.description));
+    if (s.licence) p.append(document.createElement('br'), document.createTextNode(`Licence: ${s.licence}`));
+    if (s.credit) p.append(document.createElement('br'), document.createTextNode(s.credit));
+    const links = [s.home, s.api].filter(Boolean);
+    if (links.length) {
+      p.append(document.createElement('br'));
+      links.forEach((u, i) => {
+        if (i) p.append(document.createTextNode(' · '));
+        const a = document.createElement('a'); a.href = u; a.target = '_blank'; a.rel = 'noopener noreferrer';
+        a.textContent = u.replace(/^https?:\/\//, '').replace(/\/$/, '');
+        p.append(a);
+      });
+    }
+    box.append(p);
+  }
   const n = document.querySelector('#names-note');
   n.textContent = B.manifest.names_note || ''; n.hidden = !n.textContent;      // how this bundle's names were made
 }
@@ -845,7 +876,7 @@ async function load(name) {
   // the far table of facets counted together: fetched in the background once the map is up and idle (never on first paint)
   if (FC.joint) { const nb = B, t0 = performance.now(), tick = () => { if (B !== nb || FC.joint.state !== 'idle') return;
     if ((state.ready && M.idle()) || performance.now() - t0 > 15000) setTimeout(() => { if (B === nb) FC.prepare().catch(() => {}); }, 1200); else setTimeout(tick, 300); }; setTimeout(tick, 300); }
-  buildControls(); M.switchesReady = false; buildSwitches().catch(e => console.error('switches', e)); buildLadder(); hudKey = ''; dirty = true;
+  buildControls(); SR.onBundle(B); M.switchesReady = false; buildSwitches().catch(e => console.error('switches', e)); buildLadder(); hudKey = ''; dirty = true;
 }
 let labelsBy = {}, famHulls = null;
 const NO_NEAR = () => ({ arrays: {}, tex: () => ({}), thumbOn: () => false, bigSize: () => false, geom: null, opened: [], stats: {}, onChange() {}, update: () => 0, pending: () => 0, addBlock() {}, removeBlock() {}, pictureAt: () => null,

@@ -90,4 +90,6 @@ fields = [
   {key = "d", label = "DOI", link = true},
 ]
 text = {titles = "/data2/hunt-lab/hexmap/build/openalex125m/records/titles.bin", offsets = "/data2/hunt-lab/hexmap/build/openalex125m/records/titles.off"}
+# the OpenAlex work id of every row (`python -m hexmap ids`): links on each work of an opened cell
+ids = {path = "/data/openalex-denseon/20261012T073823Z/projection-cohort/work_ids.u64.npy", links = [{label = "OpenAlex", url = "https://openalex.org/W{id}"}, {label = "SMR", url = "https://sciencemadereadable.com/?work=W{id}", title = "Open on ScienceMadeReadable"}]}
 meta = {kind = "records", rec = "/data2/hunt-lab/hexmap/build/openalex125m/records/openalex.rec", off = "/data2/hunt-lab/hexmap/build/openalex125m/records/openalex.off"}

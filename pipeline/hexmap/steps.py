@@ -439,5 +439,6 @@ STEPS = dict(prep=lambda cfg, t: RC.prep(cfg), map=step_map, layout=step_layout,
              bake=step_bake, info=step_info, facets=step_facets, verify=step_verify, score=step_score,
              celltext=lambda cfg, t: TX.step_celltext(cfg, t), cellnames=lambda cfg, t: TX.step_cellnames(cfg, t),
              recolour=lambda cfg, t: TX.recolour(cfg, cfg.bundle_dir(t)),
+             ids=lambda cfg, t: TX.step_ids(cfg, t),
              **{'bake-text': lambda cfg, t: TX.bake_text(cfg, cfg.bundle_dir(t), t)},
              **{'index': step_index, 'export-names': step_export_names, 'check': step_check, 'credits': lambda cfg, t: step_credits(cfg, t)})
