@@ -399,7 +399,7 @@ def step_check(cfg, target):
     r = cfg.sec('recipe')
     for k in ('map_dir', 'levels_from', 'top', 'top15', 'cos1', 'parents'):
         v = r.get(k)
-        if v and v != 'umap':
+        if v and v not in ('umap', 'dreams'):
             out[f'recipe.{k}'] = Path(v).exists()
     nm = cfg.sec('naming')
     for k in ('names_file', 'names_file_update', 'carry_from', 'carry_from_update'):
