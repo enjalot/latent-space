@@ -38,6 +38,8 @@ sed -i -E "s#\"\./shared/#\"./v/$STAMP/shared/#g; s#src=\"\./([a-z0-9]+\.js)\"#s
 # MONET thumbnails rewritten to the store already in the bucket)
 HEX_RELEASE=${HEX_RELEASE:-hexmap-20261130a}
 HEX_DATA=${HEX_DATA:-$ASSETS/hunt/$HEX_RELEASE/hexmap/}
+OA_RELEASE=${OA_RELEASE:-hexmap-20261130b}                # the OpenAlex text map's own release
+OA_DATA=${OA_DATA:-$ASSETS/hunt/$OA_RELEASE/hexmap/}
 HEX_CONF=$(mktemp /data2/hunt-lab/cache/hexmap-config.XXXXXX.js)
 cat > "$HEX_CONF" <<JS
 /** Public build ($(git rev-parse --short HEAD), hexmap release $HEX_RELEASE). Written by deploy/build-pages.sh. */
@@ -47,7 +49,7 @@ export default {
     { id: 'monet104', label: 'MONET 103.6M', bundle: 'monet104-plus8', world3d: 'world-monet-104m-voronoi-flat',
       toggle: [{ bundle: 'monet104-base', label: 'MONET 103.6M' }, { bundle: 'monet104-plus8', label: 'plus 8 collections' }] },
     { id: 'bl1m', label: 'British Library 1.08M', bundle: 'bl1m', world3d: 'world-v3-voronoi' },
-    { id: 'openalex', label: 'OpenAlex 125.1M', bundle: 'openalex125m', noun: ['work', 'works'] },      // a text map: no pictures, no 3D world
+    { id: 'openalex', label: 'OpenAlex 125.1M', bundle: 'openalex125m', noun: ['work', 'works'], dataRoot: '$OA_DATA' },      // a text map in its own release: no pictures, no 3D world
   ],
   defaultMap: 'monet104',
   world3dUrl: '../',

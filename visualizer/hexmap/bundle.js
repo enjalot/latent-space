@@ -5,6 +5,8 @@
 
 import config from './config.js';
 export const DATA_ROOT = config.dataRoot;
+/** where a bundle's folder is: its map's own `dataRoot` in config.maps (a map kept in another release or host), else config.dataRoot */
+export const dataRootOf = name => (config.maps || []).find(m => m.bundle === name || (m.toggle || []).some(t => t.bundle === name))?.dataRoot || DATA_ROOT;
 /** a URL named by a manifest: config.rewrite prefixes first; a relative path is read from the bundle's own folder */
 /** a file named by a manifest: a URL string, or { shards: [{ url, bytes }] }; every URL resolved */
 export const resolveFile = (f, base) => (typeof f === 'string' ? resolveData(f, base) : { ...f, shards: f.shards.map(s => ({ ...s, url: resolveData(s.url, base) })) });
@@ -104,7 +106,7 @@ async function openText(base, manifest) {
 const B0 = {};
 export async function openBundle(name) {
   B0.recordAt = null; B0.recordFile = null; B0.find = null;
-  const base = `${DATA_ROOT}${name}/`;
+  const base = `${dataRootOf(name)}${name}/`;
   const manifest = await getJSON(base + 'manifest.json', 'manifest');
   if (!['hexmap-2', 'hexmap-1'].includes(manifest.format)) throw new Error(`${name}: format ${manifest.format}, not hexmap-2`);
   const bd = manifest.bounds; if (bd && !Array.isArray(bd)) manifest.bounds = [bd.xmin, bd.ymin, bd.xmax, bd.ymax];   // the pipeline writes an object

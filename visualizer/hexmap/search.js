@@ -6,7 +6,7 @@
  *  and each search offers a direct link to the query's full field map on ask.sciencemadereadable.com/map/<q>. */
 
 import config from './config.js';
-import { DATA_ROOT, fetchRange, fetchMaybeGz, resolveData, hexX, hexY } from './bundle.js';
+import { dataRootOf, fetchRange, fetchMaybeGz, resolveData, hexX, hexY } from './bundle.js';
 
 const SMR_DEFAULT = 'https://api.sciencemadereadable.com/api/data';
 const SMR_HOME = 'https://sciencemadereadable.com';
@@ -47,7 +47,7 @@ async function mapLimit(items, limit, fn) {
 
 /** Per-bundle work_id -> { cell, q, r, x, y } locator (lazy-loaded on first search). */
 function createLocator(B) {
-  const base = `${DATA_ROOT}${B.name}/`;
+  const base = `${dataRootOf(B.name)}${B.name}/`;
   const idxRel = B.manifest.baked?.work_locate;
   const workerUrl = config.locateUrl || B.manifest.search?.locate_url || null;
   let metaP = null;

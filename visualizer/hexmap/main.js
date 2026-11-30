@@ -3,7 +3,7 @@
  *  the baked label table. Where data lives and which maps to offer: config.js.
  *  Hash: #bundle=<name>&x=&y=&z=<log2 px per map unit>&show=<0|1|2>&off=<keys>&glow=<0|1|2>&pv=1&fo=1&fc=<facet>:<from>-<to>
  *  window.hexmap exposes state for scripted checks (tools/shots.mjs, test/smoke.mjs). */
-import { openBundle, stats, totalBytes, SQ3, DATA_ROOT } from './bundle.js';
+import { openBundle, stats, totalBytes, SQ3, dataRootOf } from './bundle.js';
 import config from './config.js';
 import { createRenderer } from './gl.js';
 import { createBlocks } from './blocks.js';
@@ -782,7 +782,7 @@ M.maps = MAPS; M.mapOf = mapOf;
 /** the map toggle: the two bundles named in the current map's toggle, when the current bundle is one of them */
 const titles = new Map();
 const titleOf = name => {
-  if (!titles.has(name)) titles.set(name, fetch(`${DATA_ROOT}${name}/manifest.json`).then(r => (r.ok ? r.json() : {})).then(j => j.title || name).catch(() => name));
+  if (!titles.has(name)) titles.set(name, fetch(`${dataRootOf(name)}${name}/manifest.json`).then(r => (r.ok ? r.json() : {})).then(j => j.title || name).catch(() => name));
   return titles.get(name);
 };
 /** the map toggle: the two bundles named in config.toggle, when the current bundle is one of them. A missing label is

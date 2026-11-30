@@ -12,7 +12,7 @@ Everything deployment-specific is in `config.js`:
 
 | key | meaning |
 | --- | --- |
-| `dataRoot` | URL of the folder holding one sub-folder per bundle (ends in `/`) |
+| `dataRoot` | URL of the folder holding one sub-folder per bundle (ends in `/`). A map in `maps` may carry its own `dataRoot` (its bundles live in another release or on another host); it then applies to that map's bundles |
 | `defaultBundle` | bundle opened when the URL names none |
 | `toggle` | `[{ bundle, label }, { bundle, label }]`: the two-way map switch (bundles sharing one frame; the view is kept). `[]` hides it |
 | `rewrite` | `[[from, to], ...]` URL prefixes applied to every URL a manifest names (thumbnail stores, info files) |
