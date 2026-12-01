@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Latent Space — 2D Hexagon Atlas</title>
+<link rel="stylesheet" href="./style.css?v=20261201003501">
+<script>if(location.hostname==='enjalot.github.io'){var s=document.createElement('script');s.async=true;s.src='https://www.googletagmanager.com/gtag/js?id=G-W8EM95KSJZ';document.head.appendChild(s);window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-W8EM95KSJZ');}</script>
+</head>
+<body>
+<canvas id="map" aria-label="Map of images"></canvas>
+<canvas id="overlay" aria-hidden="true"></canvas>
+
+<header id="top">
+  <button id="panel-btn" class="tb icon-btn" aria-controls="bar" aria-expanded="true" title="Show or hide the options"><span class="burger" aria-hidden="true"></span></button>
+  <div id="title" class="maptitle">Image atlas</div>
+  <nav id="hud" class="trail" aria-label="What the view is centred on" aria-live="polite">
+    <span class="part fam"><button id="h-fam" data-fit="home"></button><span id="h-fam-n" class="n"></span></span>
+    <span id="h-sep" class="sep">›</span>
+    <span class="part clu"><button id="h-clu"></button><span id="h-clu-n" class="n"></span></span>
+    <span id="h-sep2" class="sep" hidden>›</span>
+    <span id="h-dis-part" class="part dis" hidden><button id="h-dis"></button><span id="h-dis-n" class="n"></span></span>
+    <span id="h-sep3" class="sep" hidden>›</span>
+    <span id="h-cel-part" class="part cel" hidden><button id="h-cel" data-fit="cell" title="List this cell's works"></button><span id="h-cel-n" class="n"></span></span>
+  </nav>
+  <div class="right"><button id="home" class="tb" aria-label="Whole map" title="Whole map"><svg class="ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span class="lbl">Whole map</span></button><button id="copy" class="tb">Copy link</button></div>
+</header>
+
+<nav id="ladder-box" aria-label="Zoom levels" hidden>
+  <div id="ladder-track"><div id="ladder-mark"></div></div>
+  <div id="ladder"></div>
+  <div id="ladder-next"></div>
+</nav>
+
+<aside id="bar" aria-label="Options">
+  <div id="controls">
+    <div class="group" id="g-search" hidden></div>
+    <div class="group" id="g-map" hidden><div class="label">Map</div><div class="seg" id="maps"></div></div>
+    <div class="group" id="g-version" hidden><div class="label">Collections shown</div><div class="seg" id="version"></div></div>
+    <div class="group" id="g-show" hidden>
+      <div class="label">Show</div>
+      <div class="seg" id="show"><button data-mode="0">Everything</button><button data-mode="1">Light the additions</button></div>
+      <div class="label sub">Collections added later</div>
+      <ul id="colls"></ul>
+    </div>
+    <div class="group" id="g-facets" hidden></div>
+    <div class="group"><div class="label">Zoom guide</div>
+      <div class="seg" id="zoomguide"><button data-zg="0">Off</button><button data-zg="1">On</button></div></div>
+    <div class="group" id="g-previews"><div class="label">Sample pictures over regions before cells show</div>
+      <div class="seg" id="previews"><button data-pv="0">Off</button><button data-pv="1">On</button></div></div>
+    <div class="group"><div class="label">Outline of each family's area</div>
+      <div class="seg" id="famoutline"><button data-fo="0">Off</button><button data-fo="1">On</button></div></div>
+    <div class="group" id="g-glow"><div class="label">Glow between cells</div>
+      <div class="seg" id="glow"><button data-glow="0">None</button><button data-glow="1">Pictures per cell</button><button data-glow="2">How tightly packed</button></div></div>
+    <p class="note" id="names-note"></p>
+    <div class="group row"><button id="credits-btn">Sources and credits</button></div>
+    <div id="credits" hidden></div>
+    <div class="group row"><a id="to3d" hidden>→ 3D version</a></div>
+  </div>
+</aside>
+
+<div id="tag" hidden></div>
+<div id="tip" hidden></div>
+<div id="legend" hidden><div id="lg-t"></div><div id="lg-bar"></div><div id="lg-ticks"></div></div>
+<div id="hint">Scroll or pinch to zoom, drag to move. Click a region to go there, a cell to open it.</div>
+<div id="toast" role="status"></div>
+<div id="book" aria-hidden="true"></div>
+<aside id="list" aria-hidden="true"></aside>
+<div id="loading">Loading the map…</div>
+<script type="module" src="./v/20261201003501/main.js"></script>
+</body>
+</html>
