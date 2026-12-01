@@ -13,10 +13,8 @@ export const AUX_ROOT = DATA_ROOT + 'proto-aux/';
 export const BUNDLES = {
   // British Library: the map-aligned (Voronoi) cut. MONET: one world, the Voronoi cut, flat, with tiles.
   // Older worlds are still on disk and still open by name (#world=<name>); they are only off the list (owner, 2026-11-22).
-  'world-v3-voronoi': 'British Library · map-aligned (Voronoi) cut · 138 clusters · refined interiors · keeps 77.5% of true neighbours together',
-  'world-monet-104m-voronoi-flat': 'MONET 103.6M · map-aligned (Voronoi) cut on the 2^20 centroids · 1,790 clusters, flat · tiles',
-  // the local-surgery campaign (latent-labs/research/campaigns/local-surgery-20261123): 81 new rooms of seven non-MONET image sets inserted into the MONET 19.3M map
-  'surgery-r6-e3dbal-flat': 'MONET 19.3M + 7 out-of-distribution collections · experimental (local surgery, round 6) · 86 new rooms, near-novel ones beside their neighbours and far-novel ones on islands outside the map · arrivals that joined existing rooms are in them',
+  'world-v3-voronoi': 'British Library · map-aligned (Voronoi) cut · 146 clusters · refined interiors · DREAMS-3D basemap',
+  'world-monet-104m-voronoi-flat': 'MONET 103.6M · map-aligned (Voronoi) cut on the 2^20 centroids · 1,821 clusters, flat · tiles',
 };
 /** the MONET worlds, in the order the N key cycles them (same place kept where it can be) */
 export const MONET_WORLDS = ['world-monet-104m-voronoi-flat'];

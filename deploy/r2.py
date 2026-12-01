@@ -20,8 +20,7 @@ AUX = 'cluster/proto-aux'
 SIDECARS = ['faces', 'map', 'names', 'shapes', 'info', 'tiles', 'experiment', 'story', 'members']
 WORLDS = {                                          # world -> thumbnail source
     'world-v3-voronoi': 'bl',
-    'world-monet-104m-voronoi-flat': 'monet',       # thumbnails: the 128 px store already on R2 (monet/thumbs/full-128-20260908a/, latent-craft's);
-    'surgery-r6-e3dbal-flat': 'monet',              #   only the refs into it (refs128/, deploy/refs128.py) are sent. This one also has its own thumbs-*.blob
+    'world-monet-104m-voronoi-flat': 'monet',       # thumbnails: the 128 px store already on R2 (monet/thumbs/full-128-20260908a/, latent-craft's); only refs128/ are sent
 }
 PUBLIC = 'https://assets.latent.download/'
 CACHE = 'public, max-age=31536000, immutable'
