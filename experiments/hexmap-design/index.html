@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en" data-fixtures="../data/hexmap-design/fixture/">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hexmap design study</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header id="top">
+  <h1>Hexmap design study</h1>
+  <div class="seg" id="fx" role="group" aria-label="Pictures">
+    <button data-v="monet" title="MONET: web photographs and illustrations">Photos</button><button data-v="bl1m" title="British Library: 19th-century line engravings">Engravings</button>
+  </div>
+  <label class="sel">Theme <select id="theme" aria-label="Theme"></select></label>
+  <div id="cmp" class="chips" role="group" aria-label="Compare themes"></div>
+  <span class="grow"></span>
+  <button id="copylink" title="A link to this view, with the themes shown, the switches and your pins">Copy link</button>
+</header>
+
+<main id="study">
+  <section id="stage">
+    <div id="tabs" role="tablist" hidden></div>
+    <div id="panes"></div>
+    <div id="loading">Loading the fixture…</div>
+    <div id="status" aria-live="polite">&nbsp;</div>
+    <div id="zoombar">
+      <button id="zout" class="icon" title="Zoom out (key -, shift for a whole step)" aria-label="Zoom out">−</button>
+      <div id="slider-wrap">
+        <div id="slider-marks"></div>
+        <input type="range" id="zoom" min="0" max="1000" step="1" aria-label="Zoom: hexagon width on screen">
+        <div id="slider-scale"><span style="left:0%">0.5</span><span style="left:10.4%">1</span><span style="left:20.7%">2</span><span style="left:31.1%">4</span><span style="left:41.5%">8</span><span style="left:51.9%">16</span><span style="left:62.2%">32</span><span style="left:72.6%">64</span><span style="left:83%">128</span><span style="left:93.3%">256</span></div>
+      </div>
+      <button id="zin" class="icon" title="Zoom in (key +, shift for a whole step)" aria-label="Zoom in">+</button>
+      <output id="wread" title="Hexagon width on screen, CSS px">–</output>
+      <button id="pin" title="Pin this view with a note (key P)">Pin this</button>
+    </div>
+    <div id="presets"></div>
+    <p id="fx-note" class="dim"></p>
+  </section>
+
+  <aside id="side">
+    <details open><summary>Show</summary>
+      <div id="switches"></div>
+      <div class="row"><span class="lbl">Pixels</span><div class="seg small" id="dpr"><button data-v="1">1x</button><button data-v="2">2x</button><button data-v="device">This screen</button></div></div>
+      <p id="dpr-note" class="dim fixed2"></p>
+      <div class="row"><label class="lbl" for="cvd">Colour vision</label><select id="cvd"><option value="none">as is</option><option value="protan">protanopia</option><option value="deutan">deuteranopia</option><option value="tritan">tritanopia</option><option value="grey">greyscale</option></select></div>
+      <p class="dim">Draw time <span id="perf" class="num">–</span>. Keys: + and − zoom, arrows pan, 1 to 6 presets, P pins.</p>
+    </details>
+    <details open><summary>Tweak <span id="tw-theme"></span> <span id="tw-state" class="dim"></span></summary>
+      <div id="tweaks"></div>
+      <div class="row"><button id="copyjson" class="small">Copy theme JSON</button><button id="reset" class="small">Reset</button><button id="reload" class="small" title="Read themes/&lt;id&gt;.js again after editing it">Reload theme file</button></div>
+      <textarea id="copybox" hidden rows="6"></textarea>
+    </details>
+    <details open><summary>Pins</summary>
+      <div id="pinlist"></div>
+      <div class="row"><button id="export" class="small">Export</button><label class="btn small">Import<input type="file" id="import" accept="application/json,.json" hidden></label><label class="small"><input type="checkbox" id="starter" checked> Designer's pins</label></div>
+    </details>
+    <details open><summary>Legends</summary><div id="legends"></div></details>
+  </aside>
+</main>
+
+<section id="timeline-sec">
+  <div class="tl-head"><h2>Timeline: what is drawn at each zoom</h2>
+    <label class="small"><input type="checkbox" id="stack" checked> Stack the themes shown</label>
+    <span class="dim">Band height = how strongly the layer shows. Hover a band for its rule; drag a ▾ stop or a keyframe dot to move it; click to zoom there.</span></div>
+  <div id="timeline-wrap"><div id="timeline"></div><div id="tl-tip" hidden></div></div>
+</section>
+
+<section id="about">
+  <h2>The directions</h2>
+  <div id="cards"></div>
+</section>
+
+<section id="contact">
+  <h2>Contact sheets</h2>
+  <p class="dim">Each theme at six zooms, drawn headless at 2x (Linux, so system fonts fall back to DejaVu; the bundled Source fonts are exact), on both kinds of pictures. Photos: whole patch, 2.7, 6, 14, 40 and 300 px. Engravings (a smaller patch): 2.7, 6, whole patch (about 14 px), 40, 120 and 300 px. Regenerate with <code>node shots.mjs --sheet</code>.</p>
+  <div id="sheets"></div>
+</section>
+
+<section id="questions">
+  <h2>Decisions for you</h2>
+  <ol id="qlist"></ol>
+</section>
+
+<div id="toast" hidden></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <!-- colour-vision simulation, Machado, Oliveira and Fernandes (2009), severity 1, in linear RGB -->
+  <filter id="cvd-protan" color-interpolation-filters="linearRGB"><feColorMatrix type="matrix" values="0.152286 1.052583 -0.204868 0 0  0.114503 0.786281 0.099216 0 0  -0.003882 -0.048116 1.051998 0 0  0 0 0 1 0"/></filter>
+  <filter id="cvd-deutan" color-interpolation-filters="linearRGB"><feColorMatrix type="matrix" values="0.367322 0.860646 -0.227968 0 0  0.280085 0.672501 0.047413 0 0  -0.011820 0.042940 0.968881 0 0  0 0 0 1 0"/></filter>
+  <filter id="cvd-tritan" color-interpolation-filters="linearRGB"><feColorMatrix type="matrix" values="1.255528 -0.076749 -0.178779 0 0  -0.078411 0.930809 0.147602 0 0  0.004733 0.691367 0.303900 0 0  0 0 0 1 0"/></filter>
+  <filter id="cvd-grey" color-interpolation-filters="linearRGB"><feColorMatrix type="saturate" values="0"/></filter>
+</svg>
+<script type="module" src="./app.js"></script>
+<script type="module" src="./notes.js"></script>
+</body>
+</html>
