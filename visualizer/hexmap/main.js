@@ -15,6 +15,7 @@ import { createText } from './text.js';
 import { createList } from './list.js';
 import { createFacets, rangeText } from './facets.js';
 import { createSearch } from './search.js';
+import { createAudio } from './audio.js';
 
 const OPEN_MAX = 91;           // a cell opens into its own pictures on the map up to this many; bigger ones open as a book
 
@@ -30,12 +31,12 @@ const nouns = () => noun()[1], things = n => many(n, ...noun());
 
 const canvas = $('map'), over = $('overlay'), ctx = over.getContext('2d');
 const R = createRenderer(canvas);
-let B = null, G = null, N = null, PV = null, FAR = null, TXT = null, FC = null, O = [0, 0];      // G: the block manager (cell lookups); TXT: a text map's names and cell text; FC: facet filters (facets.js)
+let B = null, G = null, N = null, PV = null, FAR = null, TXT = null, FC = null, AUD = null, O = [0, 0];      // G: the block manager (cell lookups); TXT: a text map's names and cell text; FC: facet filters (facets.js); AUD: audio waveforms/Opus (audio.js)
 let W = innerWidth, H = innerHeight; const DPR = Math.min(devicePixelRatio || 1, 3);      // full device resolution up to 3x (it was capped at 2: blurry on 3x phones)
 const cam = { cx: 0, cy: 0, k: 1 };
 const state = { mode: 0, off: new Set(), glow: 1, previews: false, famOutline: false, guide: false, panel: true, ready: false, hover: null };
 let dirty = true, anim = null;
-const M = window.hexmap = { cam, state, stats, cpu: [], frames: [], get B() { return B; }, get N() { return N; }, get G() { return G; }, get PV() { return PV; }, get FAR() { return FAR; }, get TXT() { return TXT; }, get FC() { return FC; } };
+const M = window.hexmap = { cam, state, stats, cpu: [], frames: [], get B() { return B; }, get N() { return N; }, get G() { return G; }, get PV() { return PV; }, get FAR() { return FAR; }, get TXT() { return TXT; }, get FC() { return FC; }, get AUD() { return AUD; } };
 
 function resize() {
   W = innerWidth; H = innerHeight; R.resize(W, H, DPR);
@@ -169,7 +170,7 @@ function pick(sx, sy) {
   const pic = N.pictureAt(mx, my);
   if (pic) { openBook(pic.o.i, pic.k); return; }
   const c = G.cellAt(mx, my); if (c < 0) return;
-  if (hexW() >= 14) { if (B.text) openList(c); else openBook(c); return; }
+  if (hexW() >= 14) { if (AUD) AUD.click(c, TXT?.of(c)?.text || ''); if (B.text) openList(c); else openBook(c); return; }
   const cl = B.byId.get(B.cells.cluster[c]); if (cl) flyTo(fitBox(cl.box, 1.4));
 }
 M.pick = pick;
@@ -206,6 +207,11 @@ const pathButton = (text, cls, fn) => { const b = document.createElement('button
 const districtView = d => ({ cx: d.x, cy: d.y, k: Math.min(2 ** B.text.zCell * 0.85, Math.max(textRungs()[3].w / SQ3, 2 ** (d.z_min ?? B.text.zDistrict) * 1.25)) });
 const list = createList({
   root: $('list'), getB: () => B, getFacet: () => (facetOn() ? FC.active : null),
+  getAudio: () => AUD, getG: () => G,
+  onJumpCell: c => {
+    if (B?.cells?.have?.[c]) { cam.cx = B.cells.x[c]; cam.cy = B.cells.y[c]; changed(); }      // the camera is in the cells' coordinates (O is the renderer's origin only)
+    M.openList(c);
+  },
   describe: i => {
     const C = B.cells, cl = B.byId.get(C.cluster[i]), f = cl && B.famById.get(cl.family), t = TXT?.of(i), path = [], sep = () => document.createTextNode(' › ');
     const narrowClose = () => { if (narrow()) list.close(); };
@@ -504,6 +510,7 @@ function drawOverlay(v, w, vis) {
     const litOf = fa ? (b, i) => { const sh = b.facShare && b.facV === FC.version ? b.facShare[i] : 0; if (!(sh > 0)) return 0; const t = Math.min(1, Math.max(0, (sh - 0.02) / (hi - 0.02))); return Math.max(0.42, t * t * (3 - 2 * t)); } : null;
     M.cellTextShown = z >= zc ? TXT.drawCells(ctx, cam, W, H, Math.min(1, 0.35 + (z - zc) / 0.1), FA, litOf) : 0;
   }
+  if (AUD) AUD.draw(ctx, G, cam, W, H, O);
   // family outlines (switch): baked locate index closed and smoothed per family, from the families rung through regions
   if (state.famOutline && famHulls) {
     const fa = Math.min(1, Math.max(0, (w - famW * 0.75) / (famW * 0.25))) * (1 - Math.min(1, Math.max(0, (w - 12) / 6)));
@@ -532,31 +539,102 @@ function drawOverlay(v, w, vis) {
   let tipCell = -1;
   if (state.hover && w >= 14 && !book.open) {
     const [mx, my] = toMap(...state.hover), c = G.cellAt(mx, my);
-    if (c >= 0 && TXT) { mark(c, 'rgba(240,194,90,0.95)', 2); if (c !== bookCell) tipCell = c; }      // the opened cell's works are in the list already
-    else if (c >= 0) { mark(c, 'rgba(240,194,90,0.95)', 2); tagText = cellLine(c); tag.style.transform = `translate(${Math.round(state.hover[0] + 14)}px, ${Math.round(state.hover[1] + 12)}px)`; }
+    if (c >= 0) {
+      mark(c, 'rgba(240,194,90,0.95)', 2);
+      if (c !== bookCell) tipCell = c;
+    }
   }
   if (tipCell >= 0 && !gesture) tip.show(tipCell, state.hover[0], state.hover[1]); else tip.hide();
+  if (AUD) AUD.hover(!gesture && tipCell >= 0 ? tipCell : -1, tipCell >= 0 ? (TXT?.of(tipCell)?.text || '') : '');
   if (bookCell >= 0) mark(bookCell, '#f0c25a', 2.5);
   if (tag.textContent !== tagText) tag.textContent = tagText; tag.hidden = !tagText;
 }
 function cellLine(c) {
-  const n = B.cells.count[c], what = facetOn() ? `${facInText(c)} of ${many(n, 'picture')} in ${FC.active.text}` : many(n, 'picture');
+  const n = B.cells.count[c], what = facetOn() ? `${facInText(c)} of ${things(n)} in ${FC.active.text}` : things(n);
   return `${what} · ${n <= OPEN_MAX ? 'click to open, or zoom in' : 'click to open the book'}`;
 }
-// ---- the tooltip of a text map: the cell's text, its count, district › region, and its first titles ----------------
+// ---- hover tooltip: text maps show titles; picture maps show a 3x2 contact sheet + top species/titles --------------
 const titleKey = () => { const F = B.info?.collections?.[B.collections[0]?.key]?.fields || []; return (F.find(f => f.key === 't') || F.find(f => !f.link) || { key: 't' }).key; };
+const TIP_INAT = /^(https?:\/\/inaturalist-open-data\.s3\.amazonaws\.com\/photos\/\d+\/)original(\.[a-zA-Z0-9]+)$/;
+const tipUrlCandidates = rec => {
+  if (!rec) return [];
+  const raw = typeof rec.u === 'string' && /^https?:\/\//.test(rec.u) ? rec.u : typeof rec.url === 'string' && /^https?:\/\//.test(rec.url) ? rec.url : '';
+  if (!raw) return [];
+  const out = [], add = u => { if (u && !out.includes(u)) out.push(u); };
+  const m = raw.match(TIP_INAT); if (m) add(`${m[1]}small${m[2]}`);
+  if (location.protocol === 'https:' && raw.startsWith('http://')) add('https://' + raw.slice(7));
+  add(raw);
+  return out;
+};
 const tip = (() => {
-  const el = $('tip'), SHOW = 4; let cur = -1, timer = 0, recs = null, failed = false, sig = '', size = [0, 0];
+  const el = $('tip'), SHOW = 4, PIC_SLOTS = 6;
+  let cur = -1, timer = 0, recs = null, failed = false, sig = '', size = [0, 0], picGen = 0, picUrls = [], picGrid = null, picCell = -1;
   const div = (cls, text) => { const d = document.createElement('div'); d.className = cls; d.textContent = text; return d; };
-  function render(c) {
+  const clearPicUrls = () => { for (const u of picUrls) URL.revokeObjectURL(u); picUrls = []; };
+  const fillExt = (img, urls, g) => {
+    let idx = 0;
+    const step = () => {
+      if (g !== picGen || idx >= urls.length) { img.onload = img.onerror = null; img.removeAttribute('src'); return; }
+      img.referrerPolicy = 'no-referrer'; img.decoding = 'async';
+      img.onload = () => { img.onload = img.onerror = null; if (g === picGen) img.parentNode?.classList.add('in'); };
+      img.onerror = () => { idx++; step(); };
+      img.src = urls[idx];
+    };
+    step();
+  };
+  async function loadPicSheet(c, gridEl, g) {
+    const nb = B;
+    try {
+      const m = await nb.members(c);
+      if (B !== nb || cur !== c || g !== picGen) return;
+      const loc = [], ext = [];
+      for (let k = 0; k < m.n; k++) (nb.refPlace(m.ref[k]) ? loc : ext).push(k);
+      const want = Math.min(PIC_SLOTS, m.n);
+      const picked = [...loc.slice(0, want)];
+      if (picked.length < want) {
+        const stride = Math.max(1, Math.floor(ext.length / Math.max(1, want - picked.length)));
+        for (let j = 0; j < ext.length && picked.length < want; j += stride) picked.push(ext[j]);
+      }
+      gridEl.classList.toggle('single', want === 1);
+      gridEl.replaceChildren();
+      const slots = picked.map(k => {
+        const box = document.createElement('div'); box.className = 'tp-thumb';
+        const img = document.createElement('img'); img.alt = '';
+        box.append(img); gridEl.append(box);
+        return { k, ref: m.ref[k], img, local: !!nb.refPlace(m.ref[k]) };
+      });
+      size = [el.offsetWidth, el.offsetHeight];
+      // 1) Local WebP thumbnails immediately in parallel
+      for (const s of slots) {
+        if (!s.local) continue;
+        nb.fetchThumb(s.ref).then(b => {
+          if (!b || B !== nb || cur !== c || g !== picGen) return;
+          const u = URL.createObjectURL(b); picUrls.push(u);
+          s.img.onload = () => { if (g === picGen) s.img.parentNode?.classList.add('in'); };
+          s.img.src = u;
+        }).catch(() => {});
+      }
+      // 2) Fill remaining non-local contact-sheet slots from baked/info/ external URLs
+      const needExt = slots.filter(s => !s.local);
+      if (needExt.length && nb.info) {
+        const r = recs || await nb.cellInfo(c).catch(() => null);
+        if (B !== nb || cur !== c || g !== picGen) return;
+        for (const s of needExt) {
+          const urls = tipUrlCandidates(r?.[s.k]);
+          if (urls.length) fillExt(s.img, urls, g);
+        }
+      }
+    } catch {}
+  }
+  function renderText(c) {
+    el.classList.remove('pic-tip');
     const C = B.cells, n = C.count[c], t = TXT.of(c), cl = B.byId.get(C.cluster[c]);
     const fa = facetOn() ? FC.active : null;
-    const s = `${B.name}|${c}|${t ? t.text : '?'}|${recs ? recs.length : failed ? 'x' : '-'}|${fa ? FC.version + ':' + facIn(c) : 0}`; if (s === sig) return; sig = s;
+    const s = `T|${B.name}|${c}|${t ? t.text : '?'}|${recs ? recs.length : failed ? 'x' : '-'}|${fa ? FC.version + ':' + facIn(c) : 0}`; if (s === sig) return; sig = s;
     const hits = fa && recs ? recs.filter(r => fa.inRange(r)).length : fa ? facIn(c) : 0;
     const out = [div('tp-t', t ? t.text || 'This cell' : '…'), div('tp-m', [fa ? `${hits === null ? '…' : fmt(hits)} of ${things(n)} in ${fa.text}` : things(n), [t?.district?.name, cl?.name].filter(Boolean).join(' › ')].filter(Boolean).join(' · '))];
     if (recs) {
       const k = titleKey(), show = recs.length <= SHOW + 1 ? recs.length : SHOW, ol = document.createElement('ol'); ol.className = 'tp-l';
-      // with a filter on, the works inside it come first and the others are dimmed
       const order = fa ? [...recs.filter(r => fa.inRange(r)), ...recs.filter(r => !fa.inRange(r))] : recs;
       for (let i = 0; i < show; i++) { const li = document.createElement('li'); li.textContent = order[i]?.[k] || 'Untitled'; if (fa && !fa.inRange(order[i])) li.className = 'out'; ol.append(li); }
       out.push(ol, div('tp-x', recs.length > show ? `and ${fmt(recs.length - show)} more · click for the list` : 'click for the list'));
@@ -564,20 +642,55 @@ const tip = (() => {
     el.replaceChildren(...out); el.hidden = false; size = [el.offsetWidth, el.offsetHeight];
     M.tip = { cell: c, text: t?.text ?? null, titles: recs ? recs.slice(0, SHOW + 1).map(r => r?.[titleKey()]) : null };
   }
-  /** the cell's records: at once when they are on hand, else after the pointer has rested on it a moment; a reply is
-   *  shown only if the pointer is still on the cell it was asked for */
+  function renderPic(c) {
+    el.classList.add('pic-tip');
+    const C = B.cells, n = C.count[c], cl = B.byId.get(C.cluster[c]), fam = cl ? B.famById.get(cl.family) : null;
+    const fa = facetOn() ? FC.active : null;
+    const s = `P|${B.name}|${c}|${recs ? recs.length : failed ? 'x' : '-'}|${fa ? FC.version + ':' + facIn(c) : 0}`;
+    if (s === sig) return; sig = s;
+    const k = titleKey();
+    let headTitle = cl?.name || 'This cell';
+    let topLabels = [];
+    if (recs?.length) {
+      const seen = new Set();
+      for (const r of recs) {
+        const v = (r?.[k] || '').trim();
+        if (v && !seen.has(v)) { seen.add(v); topLabels.push(v); if (topLabels.length >= 3) break; }
+      }
+      if (topLabels.length) headTitle = topLabels[0];
+    }
+    const metaParts = [fa ? `${facInText(c)} of ${things(n)} in ${fa.text}` : things(n), [fam?.name, cl?.name].filter(Boolean).join(' › ')].filter(Boolean);
+    if (picCell !== c || !picGrid) {
+      clearPicUrls(); picGen++; picCell = c;
+      picGrid = document.createElement('div'); picGrid.className = 'tp-grid';
+      const slotsN = Math.min(PIC_SLOTS, Math.max(1, n));
+      if (slotsN === 1) picGrid.classList.add('single');
+      for (let i = 0; i < slotsN; i++) { const b = document.createElement('div'); b.className = 'tp-thumb'; picGrid.append(b); }
+      const g = picGen;
+      setTimeout(() => { if (cur === c && g === picGen) loadPicSheet(c, picGrid, g); }, B.cellInfoCached(c) ? 0 : 110);
+    }
+    const out = [div('tp-t', headTitle), div('tp-m', metaParts.join(' · ')), picGrid];
+    if (topLabels.length > 1) out.push(div('tp-taxa', topLabels.slice(1).join(' · ')));
+    out.push(div('tp-x', `click to browse all ${things(n)}`));
+    el.replaceChildren(...out); el.hidden = false; size = [el.offsetWidth, el.offsetHeight];
+    M.tip = { cell: c, kind: 'pic', titles: topLabels };
+  }
   function fetchFor(c) {
     const nb = B;
-    B.cellInfo(c).then(r => { if (B !== nb || cur !== c) return; recs = r || []; dirty = true; }).catch(() => { if (B === nb && cur === c) { failed = true; dirty = true; } });
+    if (!nb.info) return;
+    nb.cellInfo(c).then(r => { if (B !== nb || cur !== c) return; recs = r || []; dirty = true; }).catch(() => { if (B === nb && cur === c) { failed = true; dirty = true; } });
   }
   return {
     show(c, x, y) {
-      if (c !== cur) { cur = c; recs = null; failed = false; clearTimeout(timer); if (B.cellInfoCached(c)) fetchFor(c); else timer = setTimeout(() => { if (cur === c) fetchFor(c); }, 140); }
-      render(c);
+      if (c !== cur) {
+        cur = c; recs = null; failed = false; clearTimeout(timer);
+        if (B.info) { if (B.cellInfoCached(c)) fetchFor(c); else timer = setTimeout(() => { if (cur === c) fetchFor(c); }, 120); }
+      }
+      if (TXT) renderText(c); else renderPic(c);
       const [w, h] = size, px = x + 16 + w > W - 8 ? Math.max(8, x - 14 - w) : x + 16, py = y + 18 + h > H - 8 ? Math.max(topBar() + 4, y - 12 - h) : y + 18;
       el.style.transform = `translate(${Math.round(px)}px, ${Math.round(py)}px)`;
     },
-    hide() { if (cur < 0) return; cur = -1; sig = ''; recs = null; clearTimeout(timer); el.hidden = true; M.tip = null; },
+    hide() { if (cur < 0) return; cur = -1; picCell = -1; picGrid = null; sig = ''; recs = null; picGen++; clearPicUrls(); clearTimeout(timer); el.hidden = true; M.tip = null; },
   };
 })();
 function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
@@ -725,7 +838,7 @@ function buildCredits() {
     box.append(p);
   }
   const n = document.querySelector('#names-note');
-  n.textContent = B.manifest.names_note || ''; n.hidden = !n.textContent;      // how this bundle's names were made
+  n.textContent = B.manifest.names_note || B.manifest.naming_note || ''; n.hidden = !n.textContent;      // how this bundle's names were made
 }
 $('credits-btn').addEventListener('click', () => { const c = $('credits'); c.hidden = !c.hidden; $('credits-btn').textContent = c.hidden ? 'Sources and credits' : 'Hide sources'; });
 function buildControls() {
@@ -842,11 +955,23 @@ function setPreviews(on) {
 }
 $('famoutline').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { state.famOutline = b.dataset.fo === '1'; sync(); changed(); } });
 $('previews').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setPreviews(b.dataset.pv === '1'); });
+const crosshairBtn = $('audio-crosshair');
+function syncCrosshairBtn(st) {
+  if (!crosshairBtn) return;
+  crosshairBtn.hidden = !AUD;
+  const on = !!st?.crosshairEnabled;
+  crosshairBtn.classList.toggle('on', on);
+  crosshairBtn.setAttribute('aria-pressed', String(on));
+}
+if (crosshairBtn) {
+  crosshairBtn.addEventListener('click', () => { if (AUD) AUD.toggleCrosshair(); });
+}
 async function load(name) {
   const nb = await openBundle(name);
   if (!nb.baked) throw new Error('this map needs baking (pipeline: bake.py), the page reads baked bundles only');
-  N?.dispose(); PV?.dispose(); G?.dispose(); FAR?.dispose(); TXT?.dispose(); book.close(); list.close(); tip.hide();
-  B = nb; M.bundle = B.name; PV = null; TXT = null;
+  N?.dispose(); PV?.dispose(); G?.dispose(); FAR?.dispose(); TXT?.dispose(); AUD?.dispose(); book.close(); list.close(); tip.hide();
+  B = nb; M.bundle = B.name; PV = null; TXT = null; AUD = null;
+  syncCrosshairBtn(null);
   const b = B.fits.land; O = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; R.setOrigin(O);
   labelsBy = { desktop: B.labels.filter(l => (l.set || 'desktop') === 'desktop'), phone: B.labels.filter(l => (l.set || 'desktop') === 'phone') };
   if (!labelsBy.phone.length) labelsBy.phone = labelsBy.desktop;
@@ -856,6 +981,12 @@ async function load(name) {
   N = B.text ? NO_NEAR() : createNear(B, R, phone ? { layersSmall: 32, layersBig: 6, sheetBytes: 96e6, pages: 2, bigPages: 1, inflight: 3, thumbInflight: 8 } : {});
   N.geom = G; N.onChange = () => { dirty = true; };
   if (B.text) { TXT = createText(B, G, { blocks: phone ? 12 : 24, R, O }); TXT.onChange = () => { dirty = true; hudKey = ''; list.refresh(); }; }
+  AUD = createAudio(B, () => { dirty = true; }, {
+    getLabel: c => TXT?.of(c)?.text || '',
+    isDrawerOpen: () => !!list.open,
+    onStateChange: st => { syncCrosshairBtn(st); list.syncAudio(); },
+  });
+  syncCrosshairBtn(AUD?.getState());
     G.onLoad = blk => { N.addBlock(blk); PV?.addBlock(blk); facetToBlock(blk); dirty = true; };
   FC?.dispose(); R.dropTex(shareTex?.tex); shareTex = null;
   // over the cell budget: the worker also makes a share picture of the land (about one texel per hexagon, capped) for the far view

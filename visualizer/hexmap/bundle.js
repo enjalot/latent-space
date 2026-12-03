@@ -222,11 +222,9 @@ export async function openBundle(name) {
   // cached while its book is open, so stepping through pictures does not refetch.
   const I = manifest.baked?.info || null;
   B.info = I ? { collections: I.collections || {} } : null;
-  // A text map reads a cell's record on hover as well as when its list opens, and neighbouring cells sit together in
-  // cells.bin, so there the index is read in pages of 256 cells (4 KiB) and more records are kept.
-  const cellInfo = new Map(), isText = manifest.kind === 'text', IPAGE = 256, infoPages = new Map(), infoKeep = isText ? 96 : 8;
+  // Hover cards on both text and picture maps read neighbouring cells' info records, so keep paged index and cache warm.
+  const cellInfo = new Map(), isText = manifest.kind === 'text', IPAGE = 256, infoPages = new Map(), infoKeep = isText ? 96 : 48;
   const infoIndex = async (cell, signal) => {
-    if (!isText) { const ix = await getBuf(base + (I.cells || 'baked/info/cells.bin'), 'info', signal, [cell * 16, cell * 16 + 16]); return ix ? new DataView(ix) : null; }
     const p = Math.floor(cell / IPAGE);
     if (!infoPages.has(p)) {
       const pr = getBuf(base + (I.cells || 'baked/info/cells.bin'), 'info', undefined, [p * IPAGE * 16, Math.min(C.n, (p + 1) * IPAGE) * 16]);
@@ -274,7 +272,11 @@ export async function openBundle(name) {
   const fill = (t, v) => t.replace(/\{(\w+)(?::0?(\d+)d)?\}/g, (_, k, w) => (w ? String(v[k]).padStart(+w, '0') : String(v[k])));
   B.refPlace = ref => {
     const s = stores.get(ref >>> 28); if (!s) return null;
-    if (s.kind === 'sharded') { const v = { shard: (ref >>> 14) & 0x3FFF, row: ref & 0x3FFF }; return { blob: fill(s.blob, v), offsets: fill(s.offsets, v), row: v.row, px: s.px }; }
+    if (s.kind === 'sharded') {
+      const v = { shard: (ref >>> 14) & 0x3FFF, row: ref & 0x3FFF };
+      if (s.shards != null && v.shard >= s.shards) return null;
+      return { blob: fill(s.blob, v), offsets: fill(s.offsets, v), row: v.row, px: s.px };
+    }
     const f = x => (typeof x === 'string' ? fill(x, {}) : x);      // single-blob stores may be sharded files
     return { blob: f(s.blob), offsets: f(s.offsets), row: ref & 0x0FFFFFFF, px: s.px };
   };

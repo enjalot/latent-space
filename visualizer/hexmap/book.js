@@ -44,18 +44,91 @@ export function createBook({ root, getB, describe, onStep, onClose, getLit = () 
     if (!viewer.hidden) { depth = 1; closeViewer(true); } else { depth = 0; close(true); }
   });
 
-  // thumbnails: a small queue, newest book only
+  // image URL helper for sparse-thumb maps (e.g. TreeOfLife 233M, ReLAION 514M): when a member has no local WebP in
+  // the representative store, fall back to its external image URL (`u` / `url` / `image_url`) from baked/info/.
+  const INAT_ORIG = /^(https?:\/\/inaturalist-open-data\.s3\.amazonaws\.com\/photos\/\d+\/)original(\.[a-zA-Z0-9]+)$/;
+  const isHttpUrl = s => typeof s === 'string' && (s.startsWith('https://') || s.startsWith('http://'));
+  const imgUrlCandidates = (rec, mode = 'card') => {
+    if (!rec) return [];
+    const raw = isHttpUrl(rec.u) ? rec.u : isHttpUrl(rec.url) ? rec.url : isHttpUrl(rec.image_url) ? rec.image_url : '';
+    if (!raw) return [];
+    const out = [], add = u => { if (u && !out.includes(u)) out.push(u); };
+    const m = raw.match(INAT_ORIG);
+    if (m) {
+      if (mode === 'card') { add(`${m[1]}small${m[2]}`); add(`${m[1]}medium${m[2]}`); }
+      else { add(`${m[1]}medium${m[2]}`); add(`${m[1]}large${m[2]}`); }
+    }
+    // on HTTPS pages try upgrading plain http:// museum/herbarium links first so browsers do not block mixed content
+    if (location.protocol === 'https:' && raw.startsWith('http://')) add('https://' + raw.slice(7));
+    add(raw);
+    return out;
+  };
+  const labelOf = rec => {
+    if (!rec) return '';
+    const t = rec.t || rec.title || rec.sn || rec.caption || '';
+    const sn = rec.sn && rec.sn !== t ? rec.sn : '';
+    return t ? (sn ? `${t} · ${sn}` : String(t)) : '';
+  };
+  const loadExternalImg = (img, urls, { onOk, onFail } = {}) => {
+    let idx = 0;
+    const next = () => {
+      if (idx >= urls.length) { img.onload = img.onerror = null; img.removeAttribute('src'); onFail?.(); return; }
+      img.referrerPolicy = 'no-referrer'; img.decoding = 'async';
+      img.onload = () => { img.onload = img.onerror = null; onOk?.(); };
+      img.onerror = () => { idx++; next(); };
+      img.src = urls[idx];
+    };
+    next();
+  };
+
+  // thumbnails: a small queue, newest book only (local WebPs first, else lazy external URL from cellInfo)
   let gen = 0, busy = 0; const queue = [];
   // newest requests first; a card that has left the view by the time its turn comes is skipped (it asks again when it returns)
   const near = el => { const g = grid.getBoundingClientRect(), r = el.getBoundingClientRect(); return r.bottom > g.top - 600 && r.top < g.bottom + 600; };
-  const pump = () => { while (busy < 6 && queue.length) { const j = queue.pop(); if (j.gen !== gen) continue;
+  const setCardCaption = (card, rec) => {
+    if (!card || !rec) return;
+    const lbl = labelOf(rec); if (!lbl) return;
+    let el = card.querySelector('.card-lbl');
+    if (!el) { el = document.createElement('span'); el.className = 'card-lbl'; card.append(el); }
+    el.textContent = lbl; card.title = lbl;
+  };
+  const pump = () => { while (busy < 8 && queue.length) { const j = queue.pop(); if (j.gen !== gen) continue;
     const card = j.img.parentNode; if (card && !near(card)) { card.dataset.loaded = ''; continue; } busy++;
-    getB().fetchThumb(j.ref).then(b => { if (b && j.gen === gen) { const u = URL.createObjectURL(b); j.img.src = u; j.img.onload = () => { j.img.parentNode?.classList.add('in'); URL.revokeObjectURL(u); }; } })
-      .catch(() => {}).finally(() => { busy--; pump(); }); } };
+    const done = () => { busy--; pump(); };
+    const B = getB();
+    const tryExternal = async () => {
+      if (j.gen !== gen || !open) return done();
+      let recs = open.recs;
+      if (!recs && open.recsP) recs = await open.recsP.catch(() => null);
+      if (j.gen !== gen || !open) return done();
+      const rec = recs?.[j.k];
+      setCardCaption(card, rec);
+      const urls = imgUrlCandidates(rec, 'card');
+      if (!urls.length) { card?.classList.add('noimg'); return done(); }
+      loadExternalImg(j.img, urls, {
+        onOk: () => { if (j.gen === gen) { card?.classList.remove('noimg'); card?.classList.add('in', 'ext'); } done(); },
+        onFail: () => { if (j.gen === gen) card?.classList.add('noimg'); done(); },
+      });
+    };
+    if (B.refPlace(j.ref)) {
+      B.fetchThumb(j.ref).then(b => {
+        if (j.gen !== gen) return done();
+        if (open?.recs?.[j.k]) setCardCaption(card, open.recs[j.k]);
+        if (b) {
+          const u = URL.createObjectURL(b);
+          j.img.onload = () => { j.img.parentNode?.classList.add('in', 'local'); URL.revokeObjectURL(u); done(); };
+          j.img.onerror = () => { URL.revokeObjectURL(u); tryExternal(); };
+          j.img.src = u;
+        } else tryExternal();
+      }).catch(() => tryExternal());
+    } else {
+      tryExternal();
+    }
+  } };
   // thumbnails load as cards come near the view and are released once they are far from it, so a 40,000-picture
   // book scrolled thousands deep keeps only a few hundred decoded images
-  const far = new IntersectionObserver(es => { for (const e of es) if (!e.isIntersecting) { const img = e.target.querySelector('img'); if (img?.src) { img.removeAttribute('src'); e.target.classList.remove('in'); e.target.dataset.loaded = ''; } } }, { root: grid, rootMargin: '2500px' });
-  const io = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting && !e.target.dataset.loaded) { e.target.dataset.loaded = '1'; queue.push({ ref: +e.target.dataset.ref, img: e.target.querySelector('img'), gen }); pump(); } }, { root: grid, rootMargin: '300px' });
+  const far = new IntersectionObserver(es => { for (const e of es) if (!e.isIntersecting) { const img = e.target.querySelector('img'); if (img?.src) { img.onload = img.onerror = null; img.removeAttribute('src'); e.target.classList.remove('in'); e.target.dataset.loaded = ''; } } }, { root: grid, rootMargin: '2500px' });
+  const io = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting && !e.target.dataset.loaded) { e.target.dataset.loaded = '1'; queue.push({ ref: +e.target.dataset.ref, k: +e.target.dataset.k, img: e.target.querySelector('img'), gen }); pump(); } }, { root: grid, rootMargin: '300px' });
   window.hexmap && (window.hexmap.bookImgs = () => grid.querySelectorAll('.card img[src]').length);
 
   async function show(cell) {
@@ -65,12 +138,17 @@ export function createBook({ root, getB, describe, onStep, onClose, getLit = () 
     $('.b-prev').disabled = !d.hasPrev; $('.b-next').disabled = !d.hasNext;
     grid.replaceChildren(); grid.scrollTop = 0;
     if (!open) { root.classList.add('open'); root.setAttribute('aria-hidden', 'false'); history.pushState({ hex: 'book' }, '', location.hash); depth = 1; }
-    open = { cell, list: null, made: 0 };
+    const B = getB();
+    const recsP = B.info ? B.cellInfo(cell).catch(() => null) : Promise.resolve(null);
+    open = { cell, list: null, made: 0, recs: null, recsP };
+    recsP.then(r => { if (g !== gen || !open) return; open.recs = r; for (const c of grid.children) { const rec = r?.[+c.dataset.k]; if (rec) setCardCaption(c, rec); } });
     let m;
-    try { m = await getB().members(cell); } catch (e) { grid.textContent = 'Could not load: ' + e.message; return; }
+    try { m = await B.members(cell); } catch (e) { grid.textContent = 'Could not load: ' + e.message; return; }
     if (g !== gen) return;
-    const ord = Array.from({ length: m.n }, (_, k) => k).sort((a, b) => m.slot[a] - m.slot[b] || a - b);   // similar pictures together
-    open.all = ord.map(k => ({ ref: m.ref[k], coll: m.coll[k], k }));
+    // Pin members that have locally stored thumbnails first (e.g. 12 representative 256px WebPs), preserving slot order inside each group
+    const hasLocal = k => (B.refPlace(m.ref[k]) ? 0 : 1);
+    const ord = Array.from({ length: m.n }, (_, k) => k).sort((a, b) => hasLocal(a) - hasLocal(b) || m.slot[a] - m.slot[b] || a - b);
+    open.all = ord.map(k => ({ ref: m.ref[k], coll: m.coll[k], k, local: !hasLocal(k) }));
     // additions in this cell, by collection; are they one run in the book's order? (reported to the page)
     const by = new Map(); let first = -1, last = -1;
     open.all.forEach((it, i) => { if (!it.coll) return; by.set(it.coll, (by.get(it.coll) || 0) + 1); if (first < 0) first = i; last = i; });
@@ -108,14 +186,14 @@ export function createBook({ root, getB, describe, onStep, onClose, getLit = () 
     if (!open?.list) return;
     const end = Math.min(open.list.length, open.made + STEP);
     for (let i = open.made; i < end; i++) {
-      const it = open.list[i], c = document.createElement('div'); c.className = 'card' + (it.coll ? ' added' : ''); c.dataset.ref = it.ref; c.dataset.coll = it.coll;
+      const it = open.list[i], c = document.createElement('div'); c.className = 'card' + (it.coll ? ' added' : '') + (it.local ? ' has-local' : ''); c.dataset.ref = it.ref; c.dataset.coll = it.coll; c.dataset.k = it.k;
       if (it.coll) c.style.setProperty('--c', getB().collections.find(x => x.id === it.coll)?.colour || '#888');
       if (sheet.classList.contains('lit') && hitOf(getLit(), it)) c.classList.add('hit');
-      c.append(document.createElement('img')); c.onclick = () => openViewer(i); grid.append(c); io.observe(c); far.observe(c);
+      c.append(document.createElement('img')); if (open.recs?.[it.k]) setCardCaption(c, open.recs[it.k]); c.onclick = () => openViewer(i); grid.append(c); io.observe(c); far.observe(c);
     }
     open.made = end;
   }
-  let rescan = 0; grid.addEventListener('scroll', () => { clearTimeout(rescan); rescan = setTimeout(() => { for (const c of grid.querySelectorAll('.card:not([data-loaded="1"])')) if (near(c)) { c.dataset.loaded = '1'; queue.push({ ref: +c.dataset.ref, img: c.querySelector('img'), gen }); } pump(); }, 120); }, { passive: true });
+  let rescan = 0; grid.addEventListener('scroll', () => { clearTimeout(rescan); rescan = setTimeout(() => { for (const c of grid.querySelectorAll('.card:not([data-loaded="1"])')) if (near(c)) { c.dataset.loaded = '1'; queue.push({ ref: +c.dataset.ref, k: +c.dataset.k, img: c.querySelector('img'), gen }); } pump(); }, 120); }, { passive: true });
   grid.addEventListener('scroll', () => { if (open && open.made < (open.list?.length || 0) && grid.scrollTop + grid.clientHeight > grid.scrollHeight - 900) more(); }, { passive: true });
 
   let vAt = 0, vGen = 0;
@@ -158,12 +236,26 @@ export function createBook({ root, getB, describe, onStep, onClose, getLit = () 
   function openViewer(i) {
     if (!open?.list) return;
     if (viewer.hidden) { viewer.hidden = false; history.pushState({ hex: 'viewer' }, '', location.hash); depth = 2; }
-    vAt = i; const g = ++vGen, it = open.list[i], img = viewer.querySelector('img'); img.removeAttribute('src');
-    const c = getB().collections.find(x => x.id === it.coll);
+    vAt = i; const g = ++vGen, it = open.list[i], img = viewer.querySelector('img'); img.onload = img.onerror = null; img.removeAttribute('src');
+    const B = getB(), c = B.collections.find(x => x.id === it.coll);
     viewer.querySelector('figcaption').textContent = `${(i + 1).toLocaleString('en-US')} of ${open.list.length.toLocaleString('en-US')}`;
-    // the large picture: up to twice its store's size in CSS px (a 256 px thumbnail 512, never under the old 440)
-    const spx = getB().refPlace?.(it.ref)?.px || 128; viewer.style.setProperty('--vmax', `${Math.max(440, 2 * spx)}px`);
-    getB().fetchThumb(it.ref).then(b => { if (b && g === vGen) { img.src = URL.createObjectURL(b); } });
+    // the large picture: up to twice its store's size in CSS px (a 256 px thumbnail 512, never under 440; external URLs 560)
+    const place = B.refPlace?.(it.ref);
+    const spx = place?.px || 256; viewer.style.setProperty('--vmax', `${Math.max(440, 2 * spx)}px`);
+    const loadExt = async () => {
+      if (g !== vGen || !open) return;
+      const rec = open.recs?.[it.k] ?? await (open.recsP ? open.recsP.then(r => r?.[it.k]) : B.fetchInfo(open.cell, it.k)).catch(() => null);
+      if (g !== vGen) return;
+      const urls = imgUrlCandidates(rec, 'viewer');
+      if (urls.length) loadExternalImg(img, urls);
+    };
+    if (place) {
+      B.fetchThumb(it.ref).then(b => {
+        if (g !== vGen) return;
+        if (b) { const u = URL.createObjectURL(b); img.onload = () => URL.revokeObjectURL(u); img.src = u; }
+        else loadExt();
+      }).catch(() => loadExt());
+    } else loadExt();
     showInfo(it, c, g);
     window.hexmap && (window.hexmap.viewerAt = i);
   }

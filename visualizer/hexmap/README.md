@@ -56,7 +56,7 @@ default ("Zoom guide" in the options); without it, the trail says at cell zoom w
 ## Filters (facets)
 
 A map whose manifest lists facets (`manifest.baked.facets`, baked-8: the British Library year on `bl1m`, year and
-field of study on `openalex18m`) gets one control per facet in the options. Maps without facets show nothing.
+field of study on `openalex125m`) gets one control per facet in the options. Maps without facets show nothing.
 
 - A number facet: a two-handle range over its bins with the map-wide totals as a histogram behind it, the chosen
   range written out, and Clear. A category facet: its values with their totals, each a switch (one or several), and
@@ -65,7 +65,7 @@ field of study on `openalex18m`) gets one control per facet in the options. Maps
   the additions" (the same ramp and dimming, applied after the cell is drawn); cells with nothing inside are dimmed.
   With additions lit too, a cell's light is the product of the two.
 - **Several facets at once are counted exactly** when the bundle has a joint table (`manifest.baked.facets_joint`,
-  joint-1; `openalex18m`): a cell's light is its works matching every filter over its works, so a lit cell always
+  joint-1; `openalex125m`): a cell's light is its works matching every filter over its works, so a lit cell always
   holds at least one such work and a cell with none is unlit. Two tables, and none of the per-facet tables nor
   `cells.bin`:
   - the far table (`joint.far.bin.gz`, 4.3 MB; exact counts per coarse hexagon of about 16 cells) is fetched by the
@@ -88,7 +88,7 @@ field of study on `openalex18m`) gets one control per facet in the options. Maps
 - Far tiles cannot carry an arbitrary selection. A map whose cells all fit the cell budget (700,000 desktop, 250,000
   phone) draws real cells at every zoom while a filter is on. A larger map lights its far tiles from a share picture
   of the land (2,048 px, 1,024 px on a phone) with the same ramp: from the joint far table, or else splatted by
-  `facet-worker.js` from `cells.bin` and the per-facet tables (on `openalex18m` that path would fetch year 4.6 MB,
+  `facet-worker.js` from `cells.bin` and the per-facet tables (on the earlier 18.3M OpenAlex build that path would fetch year 4.6 MB,
   field 5.4 MB and `cells.bin.gz` 11 MB); cells are lit exactly once they are drawn.
 - On a text map a cell is fully lit at twice the selection's map-wide share (at most the usual 20%) and any match at
   all lights it to 42%, so a thin selection still shows where it is and a match never looks like none.
@@ -145,7 +145,7 @@ device scale 2 with far tiles arriving late, and fails if any frame changes much
 luminance difference over the centre, scale-compensated; limit 8 and 3x the median + 3). The synthetic map is too flat
 to show a flicker, so add real bundles with `HEXMAP_SWEEP=monet104-plus8,bl1m` (folders under `HEXMAP_DATA`).
 `HEXMAP_FACETS=bl1m` checks a filter on a picture map (lit count against the manifest's totals, every cell drawn, the
-book's count in range, Clear). `HEXMAP_TEXT=openalex18m` (folders under `HEXMAP_DATA`) adds the text-map checks (with
+book's count in range, Clear). `HEXMAP_TEXT=openalex125m` (folders under `HEXMAP_DATA`) adds the text-map checks (with
 the bundle's filters, alone and combined, the far share picture, the hash and the list's marking when it has facets): every rung reached, nothing about
 pictures requested, district names and cell text drawn, a hover showing titles, a click listing the cell's works.
 `tools/sweep.mjs <url> [dpr] [w0] [w1] [steps] [far delay ms]` runs the same sweep on a served page.

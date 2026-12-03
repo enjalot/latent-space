@@ -14,8 +14,11 @@ export function createNear(B, R, opts = {}) {
   // slot 1); one larger size at a time is chosen by the hexagon's width in device pixels (slot 2). Larger sizes get
   // layers by a byte budget (a 192 px sheet is 3072 px square, 37.7 MB), and the array of a size no longer chosen is
   // deleted, so texture memory stays at the small array plus one budgeted array.
-  const SIZES = [...(B.atlas.sizes || [32, 96])].sort((a, b) => a - b), SMALL = SIZES[0];
-  const sheetBytes = px => (BLK * px) ** 2 * 4, budget = opts.sheetBytes ?? 192e6;
+  const MAX_TEX = R.maxTex || 4096;
+  const SIZES = [...(B.atlas.sizes || [32, 96])].filter(px => px * BLK <= MAX_TEX).sort((a, b) => a - b);
+  if (!SIZES.length) SIZES.push(32);
+  const SMALL = SIZES[0];
+  const sheetBytes = px => (BLK * px) ** 2 * 4, budget = opts.sheetBytes ?? 288e6;
   const layersFor = px => Math.max(1, Math.min(R.maxLayers, px === SMALL ? (opts.layersSmall ?? 64) : Math.min(opts.layersBig ?? 10, Math.floor(budget / sheetBytes(px)))));
   const blockCells = new Map(), dirtyBlocks = new Set(), loaded = new Set();
   const arrays = {}, sheets = {}, free = {};
@@ -145,14 +148,29 @@ export function createNear(B, R, opts = {}) {
     best.pts.sort((a, b) => mort(a[2] + 64, a[3] + 64) - mort(b[2] + 64, b[3] + 64));
     layouts.set(m, best); return best;
   }
+  const isSparseStore = (B.manifest?.thumb_stores?.stores || []).some(s => s.kind === 'sharded' && s.shards != null && s.shards * 16384 < (B.manifest?.n_rows || 0));
   function openCell(i) {
     const o = { state: 'loading', used: frame, i };
     opened.set(i, o); pinflight++;
     B.members(i).then(m => {
-      const ord = Array.from({ length: m.n }, (_, k) => k).sort((a, b) => m.slot[a] - m.slot[b] || a - b);
-      const lay = layoutFor(m.n), P = lay.pts.length;
-      o.m = m; o.s = lay.s; o.pos = new Float32Array(m.n * 2);
-      ord.forEach((k, rank) => { const p = lay.pts[Math.floor(rank * P / m.n)]; o.pos[k * 2] = p[0]; o.pos[k * 2 + 1] = p[1]; });
+      // On sparse-thumb maps (e.g. 12 representative thumbs per cell), tile only the locally stored thumbs inside the
+      // hexagon so deep zoom shows a crisp 12-picture mosaic with zero blank squares while click opens the full book.
+      let useM = m, origK = null;
+      if (isSparseStore) {
+        const loc = [];
+        for (let k = 0; k < m.n; k++) if (B.refPlace(m.ref[k])) loc.push(k);
+        if (loc.length > 0 && loc.length < m.n) {
+          const kCap = Math.min(loc.length, opts.openMax ?? 91);
+          const pick = loc.slice(0, kCap);
+          useM = { n: pick.length, ref: new Uint32Array(pick.length), coll: new Uint8Array(pick.length), slot: new Uint8Array(pick.length) };
+          for (let j = 0; j < pick.length; j++) { const k = pick[j]; useM.ref[j] = m.ref[k]; useM.coll[j] = m.coll[k]; useM.slot[j] = m.slot[k]; }
+          origK = pick;
+        }
+      }
+      const ord = Array.from({ length: useM.n }, (_, k) => k).sort((a, b) => useM.slot[a] - useM.slot[b] || a - b);
+      const lay = layoutFor(useM.n), P = lay.pts.length;
+      o.m = useM; o.origK = origK; o.s = lay.s; o.pos = new Float32Array(useM.n * 2);
+      ord.forEach((k, rank) => { const p = lay.pts[Math.floor(rank * P / useM.n)]; o.pos[k * 2] = p[0]; o.pos[k * 2 + 1] = p[1]; });
       o.state = 'ready';
     }).catch(e => { o.state = 'error'; console.warn('members', e.message); })
       .finally(() => { pinflight--; N.onChange(); });
@@ -184,7 +202,7 @@ export function createNear(B, R, opts = {}) {
       for (let r = rmin; r <= rmax; r++) {
         const qa = Math.floor(v.x0 / SQ3 - r / 2) - 1, qb = Math.ceil(v.x1 / SQ3 - r / 2) + 1;
         for (let q = qa; q <= qb; q++) {
-          const c = g.at(q, r) - 1; if (c < 0 || C.count[c] > (opts.openMax ?? 91)) continue;   // bigger cells open as a book
+          const c = g.at(q, r) - 1; if (c < 0 || (!isSparseStore && C.count[c] > (opts.openMax ?? 91))) continue;   // dense big cells open as a book; sparse cells open their 12 rep thumbs
           let o = opened.get(c);
           if (!o) { if (pinflight >= 4) continue; openCell(c); o = opened.get(c); }
           o.used = frame; list.push(o);
@@ -237,7 +255,7 @@ export function createNear(B, R, opts = {}) {
     for (const o of N.opened) {
       if (o.state !== 'ready') continue;
       const h = o.s / 2; if (Math.abs(x - C.x[o.i]) > 1 || Math.abs(y - C.y[o.i]) > 1) continue;
-      for (let k = 0; k < o.m.n; k++) if (Math.abs(x - C.x[o.i] - o.pos[k * 2]) <= h && Math.abs(y - C.y[o.i] - o.pos[k * 2 + 1]) <= h) return { o, k };
+      for (let k = 0; k < o.m.n; k++) if (Math.abs(x - C.x[o.i] - o.pos[k * 2]) <= h && Math.abs(y - C.y[o.i] - o.pos[k * 2 + 1]) <= h) return { o, k: o.origK ? o.origK[k] : k };
     }
     return null;
   };
