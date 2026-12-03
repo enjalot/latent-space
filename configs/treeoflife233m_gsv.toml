@@ -9,7 +9,7 @@ work = "/data2/hunt-lab/hexmap/build/treeoflife233m"
 threads = 16
 device = "cpu"
 credits_contact = "Contact: https://github.com/enjalot"
-readme = "TreeOfLife-200M-Embeddings (233,055,986 biodiversity images, BioCLIP 2 768-d, CC0-1.0), 2D Recipe v2 DREAMS-openTSNE layout (1,048,576 hexagons), representative-only cell thumbnails, multi-rank taxonomic facets and names."
+readme = "TreeOfLife-200M-Embeddings (233,055,986 biodiversity images, BioCLIP 2 768-d, CC0-1.0), 2D Recipe v2 DREAMS-openTSNE layout (1,048,576 hexagons), representative-only cell thumbnails, multi-rank taxonomic facets, region names from the pictures."
 
 [recipe]
 basemap = "/home/enjalot/code/latent-basemap-worktrees/recipe-v2-20261129"
@@ -40,9 +40,10 @@ stores_dir = "/data2/hunt-lab/hexmap/stores/treeoflife233m"
 file_mib = 64
 
 [naming]
-note = "All tiers (45 families, ~220 sub-families, 1,800 regions) named automatically from majority TreeOfLife taxonomy (common name, family, order, class, phylum, kingdom)."
+note = "Names from the pictures (2026-12-03, pipeline/hexmap/visionnames.py): regions by Claude Haiku 5.5 from 32 pictures spread across each region, with the taxonomy shares of the sampled pictures as a hint, then scored on 16 held-out pictures (one redraft below half; names still below half are marked weak); sub-families and families by Claude Sonnet 5.5 from their regions' names and a sheet of pictures, all families made distinct in one pass over the map; repeated names told apart by Claude Sonnet 5.5. The earlier automatic names are kept as name_old."
 subject = "living organisms across the Tree of Life"
-order = ["labels", "placeholder"]
+order = ["file", "labels", "placeholder"]
+names_file = "/data2/hunt-lab/hexmap/build/treeoflife233m/names-vision.json"
 
 [[facets]]
 key = "kingdom"

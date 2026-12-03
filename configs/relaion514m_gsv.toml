@@ -40,9 +40,10 @@ stores_dir = "/data2/hunt-lab/hexmap/stores/relaion514m"
 file_mib = 64
 
 [naming]
-note = "All tiers (50 families, ~250 sub-families, 2,400 regions) named automatically via TF-IDF URL slug semantics across sampled photographs per region."
+note = "Names from the pictures (2026-12-03, pipeline/hexmap/visionnames.py): regions by Claude Haiku 5.5 from 32 pictures spread across each region, with the cleaned words and sites of the sampled pictures' web addresses as a hint, then scored on 16 held-out pictures (one redraft below half; names still below half are marked weak); sub-families and families by Claude Sonnet 5.5 from their regions' names and a sheet of pictures, all families made distinct in one pass over the map; repeated names told apart by Claude Sonnet 5.5. The earlier automatic names are kept as name_old."
 subject = "natural photographs across ReLAION-Natural 514M"
-order = ["labels", "placeholder"]
+order = ["file", "labels", "placeholder"]
+names_file = "/data2/hunt-lab/hexmap/build/relaion514m/names-vision.json"
 
 [[facets]]
 key = "natural_score"
