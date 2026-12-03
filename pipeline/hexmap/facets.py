@@ -80,14 +80,14 @@ def clean_records(recs: list, field: str, clean_field: str) -> list:
     return out
 
 
-def _category(spec, bdir, colls, records, mem, coll, loc, cell_of, nc):
+def _category(spec, bdir, colls, records, n_mem, coll, loc, cell_of, nc):
     """A label per picture (record field `field`): per cell the pictures with each value, most common values first."""
-    key = spec['key']; field = spec['field']; want = set(spec.get('collections') or [c.key for c in colls]); code = np.full(len(mem), -1, np.int64); names: dict = {}
+    key = spec['key']; field = spec['field']; want = set(spec.get('collections') or [c.key for c in colls]); code = np.full(n_mem, -1, np.int32); names: dict = {}
     for ci, c in enumerate(colls):
         m = np.flatnonzero(coll == ci)
         if c.key not in want or records[ci] is None or not len(m):
             continue
-        rows = np.unique(loc[m]); v = np.full(int(rows.max()) + 1, -1, np.int64)
+        rows = np.unique(loc[m]); v = np.full(int(rows.max()) + 1, -1, np.int32)
         for a in range(0, len(rows), 1 << 18):
             part = rows[a:a + (1 << 18)]
             for r, b in zip(part.tolist(), records[ci].get(part)):
@@ -95,13 +95,17 @@ def _category(spec, bdir, colls, records, mem, coll, loc, cell_of, nc):
                 if x not in (None, ''):
                     v[r] = names.setdefault(str(x), len(names))
         code[m] = v[loc[m]]
+        del v, rows
     cnt_v = np.bincount(code[code >= 0], minlength=len(names)); order = np.argsort(-cnt_v, kind='stable'); mx = int(spec.get('max_values', 64)); labels = list(names)
-    remap = np.empty(len(names) + 1, np.int64); vals = [labels[i] for i in order[:mx]]; remap[order[:mx]] = np.arange(len(vals))
+    remap = np.empty(len(names) + 1, np.uint16); vals = [labels[i] for i in order[:mx]]; remap[order[:mx]] = np.arange(len(vals), dtype=np.uint16)
     if len(order) > mx:
         remap[order[mx:]] = len(vals); vals.append('Other')
-    nv = len(vals); remap[-1] = nv; b = remap[code]                                   # code -1 -> the no-value column
-    _BINS[key] = (b.astype(np.int64), nv + 1)
-    cnt = np.zeros((nc, nv + 1), np.int64); np.add.at(cnt, (cell_of, b), 1); tbl = np.minimum(cnt, 65535).astype('<u2'); rel = f'baked/facets/{key}.bin'
+    nv = len(vals); remap[-1] = nv; b = remap[code]; del code                         # code -1 -> the no-value column
+    _BINS[key] = (b.astype(np.uint8 if nv + 1 <= 256 else np.uint16, copy=False), nv + 1)
+    cnt = np.zeros((nc, nv + 1), np.int64)
+    for a in range(0, n_mem, 1 << 22):
+        np.add.at(cnt, (cell_of[a:a + (1 << 22)], b[a:a + (1 << 22)]), 1)
+    tbl = np.minimum(cnt, 65535).astype('<u2'); rel = f'baked/facets/{key}.bin'
     (bdir / rel).write_bytes(tbl.tobytes()); (bdir / (rel + '.gz')).write_bytes(gzip.compress(tbl.tobytes(), 6, mtime=0)); tot = cnt.sum(0)
     log(f'facet {key}: {nv} values, {int(tot[nv]):,} of {int(tot.sum()):,} pictures without a value')
     return dict(label=spec.get('label', key), kind='category', field=field, value_field=field, values=vals, collections=sorted(want), file=rel, dtype='<u2',
@@ -126,10 +130,11 @@ def write_joint(bdir: Path, keys, cell_of, nc):
     (u16 code, u16 count) pairs; joint.far.bin(.gz): the same counts summed over level-2 coarse hexagons, for the far view."""
     from . import hexlib as H
     from .bake import gz_members
-    radix = [int(_BINS[k][1]) for k in keys]; code = np.zeros(len(cell_of), np.int64); mul = 1
+    radix = [int(_BINS[k][1]) for k in keys]; code = np.zeros(len(cell_of), np.uint16); mul = 1
     for k, r in zip(keys, radix):
-        code += _BINS[k][0] * mul; mul *= r
-    assert mul <= 65536, f'facets together: {mul} combinations do not fit 16 bits; set facets_joint = false'
+        assert mul * r <= 65536, f'facets together: {mul * r} combinations do not fit 16 bits; set facets_joint = false'
+        code += _BINS[k][0].astype(np.uint16) * np.uint16(mul); mul *= r
+    _BINS.clear()
     npair, pc, pn = _pairs(cell_of, code, nc); start = np.r_[0, np.cumsum(npair)]; out = bdir / 'baked' / 'facets'
     blocks = json.loads((bdir / 'baked' / 'blocks.json').read_text())['blocks']; idx = np.frombuffer((bdir / 'baked' / 'cells.blk.idx').read_bytes(), '<u4'); parts = []
     pair = np.empty(len(pc), np.dtype([('code', '<u2'), ('n', '<u2')])); pair['code'] = pc; pair['n'] = np.minimum(pn, 65535)
@@ -163,15 +168,15 @@ def write_facets(cfg, bdir: Path, man: dict, colls, records, local_of_ref):
     if not specs:
         man['baked'].pop('facets', None); return facets
     out.mkdir(parents=True, exist_ok=True)
-    M = Members(bdir, man); mem = M.all(); nc = len(M.idx) - 1
-    cell_of = np.repeat(np.arange(nc), np.diff(M.idx) // MEM.itemsize)
-    coll = mem['coll'].astype(np.int64); loc = local_of_ref(mem['ref'], coll)
+    M = Members(bdir, man); mem = M.all(); nc = len(M.idx) - 1; n_mem = len(mem)
+    cell_of = np.repeat(np.arange(nc, dtype=np.int32), np.diff(M.idx) // MEM.itemsize)
+    coll = np.array(mem['coll'], dtype=np.uint8, copy=True); loc = local_of_ref(mem['ref'], coll); del mem
     for spec in specs:
         key = spec['key']; field = spec['field']; kind = spec.get('kind', 'number'); assert kind in ('number', 'category'), f'facet {key}: kind {kind!r}'
         if kind == 'category':
-            facets[key] = _category(spec, bdir, colls, records, mem, coll, loc, cell_of, nc); continue
+            facets[key] = _category(spec, bdir, colls, records, n_mem, coll, loc, cell_of, nc); continue
         want = set(spec.get('collections') or [c.key for c in colls])
-        val = np.full(len(mem), np.nan); clean_raw = True; per_coll = {}
+        val = np.full(n_mem, np.nan); clean_raw = True; per_coll = {}
         for ci, c in enumerate(colls):
             m = np.flatnonzero(coll == ci)
             if c.key not in want or records[ci] is None or not len(m):
@@ -188,7 +193,7 @@ def write_facets(cfg, bdir: Path, man: dict, colls, records, local_of_ref):
             val[m] = v[loc[m]]; per_coll[c.key] = dict(pictures=int(len(m)), raw_values=int(n_raw), parsed=int(n_clean))
         has = ~np.isnan(val); E = edges_for(spec, val[has]); nb = len(E) + 1
         b = np.where(has, np.searchsorted(np.array(E), np.where(has, val, 0), side='right'), nb)   # bin, nb = no value
-        _BINS[key] = (b.astype(np.int64), nb + 1)
+        _BINS[key] = (b.astype(np.uint8 if nb + 1 <= 256 else np.uint16, copy=False), nb + 1)
         cnt = np.zeros((nc, nb + 1), np.int64); np.add.at(cnt, (cell_of, b), 1)
         tbl = np.minimum(cnt, 65535).astype('<u2'); rel = f'baked/facets/{key}.bin'
         (bdir / rel).write_bytes(tbl.tobytes()); (bdir / (rel + '.gz')).write_bytes(gzip.compress(tbl.tobytes(), 6, mtime=0))

@@ -1,0 +1,102 @@
+# TreeOfLife-233M (Rung 1 of 2B scaling ladder) — gsv CPU-only Phase 4 build config (0 local GPU, 0 Colab CUs).
+#   python pipeline/scale/colab_treeoflife233m/run_phase4_gsv.py
+
+[map]
+name = "treeoflife233m"
+title = "TreeOfLife 233M (BioCLIP 2)"
+out = "/data2/hunt-lab/hexmap"
+work = "/data2/hunt-lab/hexmap/build/treeoflife233m"
+threads = 16
+device = "cpu"
+credits_contact = "Contact: https://github.com/enjalot"
+readme = "TreeOfLife-200M-Embeddings (233,055,986 biodiversity images, BioCLIP 2 768-d, CC0-1.0), 2D Recipe v2 DREAMS-openTSNE layout (1,048,576 hexagons), representative-only cell thumbnails, multi-rank taxonomic facets and names."
+
+[recipe]
+basemap = "/home/enjalot/code/latent-basemap-worktrees/recipe-v2-20261129"
+mode = "existing"
+map_dir = "/data2/hunt-lab/hexmap/build/treeoflife233m/map_v2_2d"
+levels = "15,18,20"
+top = "/data2/hunt-lab/hexmap/build/treeoflife233m/map_v2_2d/top-2d-dreams.npy"
+center = false
+target_room_size = 15000
+room_radius = 0.2306
+scale = "auto"
+
+[layout]
+clusters = 1800
+families = 45
+members_shard_mib = 128
+
+[atlas]
+sizes = [32, 96, 256]
+
+[thumbs]
+px = 256
+shard_mib = 64
+shard_rows = 16384
+stores_dir = "/data2/hunt-lab/hexmap/stores/treeoflife233m"
+
+[info]
+file_mib = 64
+
+[naming]
+note = "All tiers (45 families, ~220 sub-families, 1,800 regions) named automatically from majority TreeOfLife taxonomy (common name, family, order, class, phylum, kingdom)."
+subject = "living organisms across the Tree of Life"
+order = ["labels", "placeholder"]
+
+[[facets]]
+key = "kingdom"
+label = "Kingdom"
+field = "k"
+kind = "category"
+max_values = 8
+
+[[facets]]
+key = "phylum"
+label = "Phylum"
+field = "p"
+kind = "category"
+max_values = 20
+
+[[facets]]
+key = "img_type"
+label = "Image type"
+field = "it"
+kind = "category"
+max_values = 12
+
+[[facets]]
+key = "source"
+label = "Source"
+field = "ds"
+kind = "category"
+max_values = 8
+
+[[collections]]
+key = "treeoflife"
+name = "TreeOfLife-200M"
+short = "TreeOfLife"
+role = "base"
+rows = 233055986
+colour = "#68b684"
+description = "233,055,986 biological organism images from GBIF, iNaturalist, EOL, BIOSCAN, and FathomNet embedded with BioCLIP 2 (imageomics/TreeOfLife-200M-Embeddings)."
+home = "https://huggingface.co/datasets/imageomics/TreeOfLife-200M-Embeddings"
+licence = "CC0-1.0 (embeddings & catalog metadata)"
+licence_status = "clear"
+commercial_ok = true
+credit = "Imageomics Institute / TreeOfLife-200M-Embeddings (BioCLIP 2)"
+send_to_api = false
+fields = [
+  {key = "t", label = "Organism", link = false},
+  {key = "sn", label = "Scientific name", link = false},
+  {key = "k", label = "Kingdom", link = false},
+  {key = "p", label = "Phylum", link = false},
+  {key = "c", label = "Class", link = false},
+  {key = "o", label = "Order", link = false},
+  {key = "f", label = "Family", link = false},
+  {key = "it", label = "Image type", link = false},
+  {key = "ds", label = "Source", link = false},
+  {key = "u", label = "Image URL", link = true},
+]
+thumbs = {kind = "hexstore", dir = "/data2/hunt-lab/hexmap/stores/treeoflife233m/treeoflife", px = 256}
+meta = {kind = "records", rec = "/data2/hunt-lab/hexmap/build/treeoflife233m/records/treeoflife.rec", off = "/data2/hunt-lab/hexmap/build/treeoflife233m/records/treeoflife.off"}

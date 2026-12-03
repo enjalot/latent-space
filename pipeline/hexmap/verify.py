@@ -82,9 +82,9 @@ def base_unchanged(base: Path, upd: Path):
 
 def info_check(cfg, target, bdir, n=20):
     from .info import read_back
-    from .steps import colls, records_for
+    from .steps import _ref_rows, colls, records_for
     man = json.loads((bdir / 'manifest.json').read_text()); idx, mem = _members_old(bdir); cell = np.repeat(np.arange(len(idx) - 1), np.diff(idx))
-    rng = np.random.default_rng(7); res = {}; cs = colls(cfg, target)
+    rng = np.random.default_rng(7); res = {}; cs = colls(cfg, target); local_of_ref = _ref_rows(cfg, cs)
     for ci, c in enumerate(cs):
         R = records_for(cfg, c)
         if R is None:
@@ -92,17 +92,16 @@ def info_check(cfg, target, bdir, n=20):
         cand = np.flatnonzero(mem['coll'] == ci)
         if not len(cand):
             res[c.key] = dict(checked=0); continue
-        text = cfg.map.get('kind') == 'text'                    # a text map's ref is the row itself
-        if not text:
-            pay = np.load(cfg.work / 'stores' / c.key / 'payload.u32.npy').astype(np.int64); o = np.argsort(pay); ps = pay[o]
+        picks = rng.choice(cand, min(n, len(cand)), replace=False)
+        rows = local_of_ref(mem['ref'][picks], mem['coll'][picks])
         ok = 0; bad = []
-        for mbr in rng.choice(cand, min(n, len(cand)), replace=False).tolist():
+        for mbr, row in zip(picks.tolist(), rows.tolist()):
             got = read_back(bdir, man, int(cell[mbr]), int(mbr - idx[cell[mbr]]))
-            row = int(mem['ref'][mbr]) if text else int(o[np.searchsorted(ps, int(mem['ref'][mbr]) & ((1 << 28) - 1))]); exp = json.loads(R.get([row])[0])
+            exp = json.loads(R.get([row])[0])
             ok += got == exp
             if got != exp and len(bad) < 2:
                 bad.append(dict(member=mbr, got=got, expected=exp))
-        res[c.key] = dict(checked=min(n, len(cand)), match=ok, mismatches=bad)
+        res[c.key] = dict(checked=len(picks), match=ok, mismatches=bad)
     return res
 
 

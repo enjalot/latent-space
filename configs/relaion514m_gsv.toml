@@ -1,0 +1,82 @@
+# ReLAION-Natural-514M (Rung 3 of 2B scaling ladder) — gsv CPU-only Phase 4 build config (0 local GPU, 0 Colab CUs).
+#   python pipeline/scale/colab_relaion514m/run_phase4_gsv.py
+
+[map]
+name = "relaion514m"
+title = "ReLAION-Natural 514M (CLIP ViT-H/14)"
+out = "/data2/hunt-lab/hexmap"
+work = "/data2/hunt-lab/hexmap/build/relaion514m"
+threads = 16
+device = "cpu"
+credits_contact = "Contact: https://github.com/enjalot"
+readme = "ReLAION-Natural-514M (514,367,913 natural photographs, CLIP ViT-H/14 768-d, CC-BY-4.0, Roth & Hebart CCN 2025), 2D Recipe v2 DREAMS-openTSNE + 1,024-bucket 3-neighbor halo nested-4m layout (2,097,152 hexagons), representative-only cell thumbnails."
+
+[recipe]
+basemap = "/home/enjalot/code/latent-basemap-worktrees/recipe-v2-20261129"
+mode = "existing"
+map_dir = "/data2/hunt-lab/hexmap/build/relaion514m/map_v2_2d"
+levels = "15,18,21"
+top = "/data2/hunt-lab/hexmap/build/relaion514m/map_v2_2d/top-2d-dreams.npy"
+center = false
+target_room_size = 24000
+room_radius = 0.2306
+scale = "auto"
+
+[layout]
+clusters = 2400
+families = 50
+members_shard_mib = 128
+
+[atlas]
+sizes = [32, 96, 256]
+
+[thumbs]
+px = 256
+shard_mib = 64
+shard_rows = 16384
+stores_dir = "/data2/hunt-lab/hexmap/stores/relaion514m"
+
+[info]
+file_mib = 64
+
+[naming]
+note = "All tiers (50 families, ~250 sub-families, 2,400 regions) named automatically via TF-IDF URL slug semantics across sampled photographs per region."
+subject = "natural photographs across ReLAION-Natural 514M"
+order = ["labels", "placeholder"]
+
+[[facets]]
+key = "natural_score"
+label = "Naturalness"
+field = "ns"
+kind = "category"
+max_values = 6
+
+[[facets]]
+key = "domain"
+label = "Source host"
+field = "d"
+kind = "category"
+max_values = 24
+
+[[collections]]
+key = "relaion"
+name = "ReLAION-Natural-514M"
+short = "ReLAION-Natural"
+role = "base"
+rows = 514367913
+colour = "#6ca8dc"
+description = "514,367,913 natural photographs filtered from ReLAION-2B (natural_score > 0.7) and embedded with CLIP ViT-H/14 (andropar/relaion2b-natural-embeddings, Roth & Hebart CCN 2025)."
+home = "https://huggingface.co/datasets/andropar/relaion2b-natural-embeddings"
+licence = "CC-BY-4.0 (embeddings & metadata)"
+licence_status = "clear"
+commercial_ok = true
+credit = "Roth & Hebart (CCN 2025) / LAION-Natural Embeddings (CLIP ViT-H/14)"
+send_to_api = false
+fields = [
+  {key = "t", label = "Photo", link = false},
+  {key = "ns", label = "Naturalness", link = false},
+  {key = "d", label = "Source host", link = false},
+  {key = "u", label = "Image URL", link = true},
+]
+thumbs = {kind = "hexstore", dir = "/data2/hunt-lab/hexmap/stores/relaion514m/relaion", px = 256}
+meta = {kind = "records", rec = "/data2/hunt-lab/hexmap/build/relaion514m/records/relaion.rec", off = "/data2/hunt-lab/hexmap/build/relaion514m/records/relaion.off"}

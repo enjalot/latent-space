@@ -77,11 +77,17 @@ def _spread(v):
     return v
 
 
-def member_order(row_cell, nc, pos, n_base=None):
-    """Rows sorted by cell, then base before arrivals (rows >= n_base), then Morton order of their 2D positions over the
-    bounding box of their (cell, part). Returns (order int64, starts int64 (nc + 1))."""
+def member_order(row_cell, nc, pos, n_base=None, has=None):
+    """Rows sorted by cell, then base before arrivals (rows >= n_base), then locally-stored thumbnails first when
+    `has` is sparse (e.g. 12 representative previews per cell), then Morton order of their 2D positions over the
+    bounding box of their group. Returns (order int64, starts int64 (nc + 1))."""
     n = len(row_cell); part = np.zeros(n, np.int64) if n_base is None else (np.arange(n) >= n_base).astype(np.int64)
-    g = row_cell.astype(np.int64) * 2 + part; o = np.argsort(g, kind='stable'); gs = g[o]
+    g = row_cell.astype(np.int64) * 2 + part
+    if has is not None:
+        h = np.asarray(has, dtype=bool)
+        if not bool(h.all()):
+            g = g * 2 + (~h).astype(np.int64)
+    o = np.argsort(g, kind='stable'); gs = g[o]
     st = np.flatnonzero(np.r_[True, gs[1:] != gs[:-1]]); P = np.asarray(pos, np.float64)[o]
     lo = np.minimum.reduceat(P, st, axis=0); hi = np.maximum.reduceat(P, st, axis=0); grp = np.repeat(np.arange(len(st)), np.diff(np.r_[st, n]))
     s = np.maximum(hi - lo, 1e-12)[grp]; q = np.minimum(((P - lo[grp]) / s * 65535).astype(np.uint64), np.uint64(65535))
@@ -280,7 +286,9 @@ def write_bundle(out: Path, name, cq, cr, ccl, order, starts, pos, ref, coll, ha
     base_rows: rows < base_rows are base pictures (representative and packing come from them when a cell has any).
     rep_from: (n_cells_prefix, rep_ref, rgb, packing) copied for the first cells (update bundles keep base cells)."""
     out.mkdir(parents=True, exist_ok=True); t0 = time.monotonic(); nc = len(cq)
-    counts = np.diff(starts); assert counts.min() >= 1 and counts.max() < 65536, (counts.min(), counts.max())
+    counts = np.diff(starts); assert counts.min() >= 1, (counts.min(), counts.max())
+    if counts.max() >= 65536:
+        log(f'note: {int((counts >= 65536).sum())} ultra-dense cells exceed uint16 (max={int(counts.max()):,}); clamping cells.bin count to 65535 (members.idx stays exact)')
     rows_sorted = order; cell_of = np.repeat(np.arange(nc), counts)
     isb = np.ones(len(order), bool) if base_rows is None else rows_sorted < base_rows
     P = np.asarray(pos, np.float64)[rows_sorted]
@@ -322,7 +330,7 @@ def write_bundle(out: Path, name, cq, cr, ccl, order, starts, pos, ref, coll, ha
     rec = np.zeros(nc, REC)
     assert np.abs(cq).max() < 32768 and np.abs(cr).max() < 32768 and len(clusters) < 65536
     newc = np.array([c['state'] == 'new' for c in clusters])
-    rec['q'] = cq; rec['r'] = cr; rec['cluster'] = ccl; rec['count'] = counts; rec['rep_ref'] = rep_ref
+    rec['q'] = cq; rec['r'] = cr; rec['cluster'] = ccl; rec['count'] = np.minimum(counts, 65535); rec['rep_ref'] = rep_ref
     rec['cr'], rec['cg'], rec['cb'] = rgb[:, 0], rgb[:, 1], rgb[:, 2]
     rec['flags'] = (arr > 0) * 1 | newc[ccl] * 2; rec['arrival'] = np.clip(np.round(255 * arr / counts), 0, 255); rec['coll'] = dom; rec['packing'] = packing
     rec.tofile(out / 'cells.bin')

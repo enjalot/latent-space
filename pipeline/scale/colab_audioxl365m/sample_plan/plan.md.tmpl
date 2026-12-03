@@ -1,0 +1,249 @@
+# LAION-Audio-XL hexmap: preview fetch plan
+
+Companion to `audit.md`. This is analysis only: no audio was downloaded. The liveness checks below used 362 requests
+(the limit was 400): HEAD or 16-byte ranged GETs, and YouTube oEmbed only.
+
+## 1. Fetch-risk ranking, with evidence
+
+The liveness sample took first-choice candidates at random within each class. The rates are **small-sample
+estimates**, with Wilson 95 % intervals.
+
+{{liveness_table}}
+
+Ranking (risk = rot + blocking + rate limiting; cost in bytes is listed separately):
+
+1. **Hosted `noncommercial` parquet (HF).**
+   - Evidence: 5/5 HEAD 200, and all 640 noncommercial files answered ranged reads in stage 2.
+   - Risk: no rot, no rate limit.
+   - Size: 24,573 empty cells.
+   - Cost is bytes. The packer reads whole files; reading only the needed row groups takes 9,288–10,492 row-group
+     reads of about 29 MB each, roughly 270–300 GB from HF.
+2. **HF tar shards that exist.**
+   - Only `laion/synthetic_vocal_bursts` (2/2). multilingual-in-the-wild was 0/8 (404) and laions_got_talent 0/1.
+   - Size: 22,343 cells. They need 192 tars of about 650 MB (about 125 GB), or a tar-header index and range reads.
+   - No rot, but the audio is synthetic vocal bursts.
+3. **Institutional per-clip endpoints.**
+   - Evidence: xeno-canto 15/15, Jamendo 15/15, archive.org 13/15 (two 404s).
+   - Size: 11,930 cells come first from here (16,496 hold such rows).
+   - Three hosts; plan at 1 request/s per host.
+4. **Direct web-file URLs**, almost all from Common Crawl.
+   - Evidence: Common Crawl bulk 65/80 (81 %), CommonCrawlAudio1/2 23/25 (92 %), other direct files 10/15 (67 %).
+   - Failure modes: DNS gone, 403, 404/410, and HTML instead of audio.
+   - Size: the only large non-YouTube pool, 258,194 cells first coverable here.
+   - Risk is a long tail of 61,242 hosts. The median host gets 1 request, but 27 hosts get more than 1,000 (table in
+     section 4).
+   - `clips-media-assets2.twitch.tv` (7,848 planned requests) returned 403 twice and was dropped. Treat it as dead.
+5. **YouTube, by id + timestamp.**
+   - Evidence: YouTube bulk 80/90 exist (89 %), BVD 30/30, other YouTube-based sets 25/30 (83 %).
+   - Rot is about the same as web files. YouTube goes last because of load and rate limiting, and because it must
+     carry 67 % of the empty cells.
+   - oEmbed 200 does not prove that a download works (see assumptions).
+
+**Excluded (not fetchable per clip as listed):**
+
+- `hf_file` paths: 0/25. Emilia is gated (403 ×19), and other repos answered 404 for the path.
+- BVD tars: in manually gated repos, under non-matching paths.
+- Every `page` source: Zenodo/Kaggle/OpenSLR releases, Common Voice, Freesound without an API key, DOI pages.
+
+**What should change in the starting guess:**
+
+- (a) is right but covers only 2.5 % of the gap.
+- (b) is right but even smaller.
+- (c) rots much less than feared (about 81 %), and it is the only big non-YouTube lever (27 % of the gap).
+- (d) is not riskier on rot. It is last because of load. Video reuse cuts that load by about 3×.
+
+## 2. How candidates are scored (`candidates.parquet`)
+
+For a row r in an empty cell c (all terms in [0, 1]):
+
+```
+rep   = Phi((cos1[r] - mean_c(cos1)) / std_c(cos1))      # centrality in the cell; cos1 = cosine of the row to its centroid
+tax   = 1 if tax_l1[r] == the cell's majority tax_l1 else 0
+dur   = 1 if clip >= 3 s, 0.7 if 2-3 s, 0.3 if < 2 s, 0.6 unknown       # clip = end - start (or hosted duration)
+sil   = 1 - silence_pct            (0.7 if unknown)
+Q     = 0.5 rep + 0.2 tax + 0.15 dur + 0.15 sil
+score = p(class, source) * (0.4 + 0.6 Q) - load + reuse
+load  = 0.10 YouTube, 0.02 web file, 0 otherwise
+reuse = 0.03 * min(3, other empty cells the same YouTube video can serve)
+```
+
+`p(class, source)` is the liveness rate of the row's stratum: YouTube bulk / BVD / other, Common Crawl / CCA1-2 /
+other, xeno-canto / archive.org / Jamendo, per repo for the HF classes, and 1.0 for hosted. Rows whose (class, source)
+measured below 5 % are not candidates.
+
+Pool: every non-YouTube row of the cell (24.3M non-YouTube rows were read from links), plus the YouTube rows with
+`rep ≥ 0.85` or a medoid rank.
+
+List: up to 3 non-YouTube candidates (distinct media items; the best row of each non-YouTube class first, then by
+score). Then YouTube candidates (distinct videos) up to 5. A cell's shared-plan video (section 5) is always among them.
+
+`rank` = try order: stage (1 hosted NC, 2 HF tar, 3 institutional, 4 web file, 5 YouTube), then the shared-video
+pick, then score. `score_rank` keeps the pure score order. Other useful columns:
+
+- `p_success`, `p_low`, `p_high`, `stage`, `fetch_class`, `host`;
+- `media` (hash of `media_id`, so rows can be grouped by video);
+- for hosted rows, `file`, `row_group` and `row_in_file` (a `{rev}` placeholder sits in their URL; revision
+  `5c72bdde800619432e362862e5b08a225712e469`).
+
+Totals: 4,627,970 candidates for 960,804 of the 966,896 empty cells. The other 6,092 have no fetchable row (3,727)
+or none that passed the pool filter.
+
+URLs are stored raw. Percent-encode them before requesting: spaces and non-ASCII in archive.org and web paths broke 14
+of the first-pass checks.
+
+## 3. Staged plan for one clip per cell
+
+"Expected requests" counts each candidate attempt weighted by the chance that the cell is still empty when it is
+reached. Coverage assumes independent failures. The low–high range uses the Wilson bounds of each stratum.
+
+{{stages_table}}
+
+Coverage after S6 depends on retries:
+
+- Every candidate tried (up to 5): {{cov_all5}}.
+- Only the first candidate of each stage: {{cov_first}}.
+
+The true value is probably between those, and lower if YouTube downloads fail more often than oEmbed suggests.
+**Without YouTube the ceiling is about 36 % of cells** (377,607; 34.2–36.8 %).
+
+## 4. Requests per host (whole plan, tier order; `tables/requests_per_host.csv`)
+
+| host | expected requests | stage |
+|---|---:|---|
+{{host_rows}}
+
+- 61,247 hosts get at least one request; the web stage spreads 287k requests over 61,242 of them.
+- 27 web hosts exceed 1,000 requests and 239 exceed 100. At 1 request/s per host the biggest
+  (`audio-ssl.itunes.apple.com`, 32,823) takes about 9 h serially.
+- The web pool includes adult hosts (for example `cdn1.watchmygf.me`, 3,183). A host denylist is worth adding.
+- YouTube: 738k cell attempts, but only about **159k distinct videos expected** under the shared plan (next section).
+- huggingface.co: 24,573 hosted-row reads (batchable into 9.3–10.5k row-group reads) plus about 21k tar-member reads
+  out of 192 tars.
+
+## 5. YouTube load
+
+| measure | value |
+|---|---:|
+{{yt_rows}}
+
+Sharing works because many videos contribute clips to several empty cells. Each eligible cell may take any of its YouTube
+rows within 0.05 score of its best one, and picks the video that the most cells can use (4 rounds). This cuts the
+videos needed for the 645,104 YouTube-only cells from 488,221 to 150,457 (−69 %). For all 937,860 cells with a
+YouTube list it cuts them from 685,032 to 227,809 (−67 %).
+
+Weighted by the chance that a cell is still empty after S1–S4 (662,652 expected cells), the expected distinct videos
+drop from 500,864 to 159,312 (−68 %).
+
+Concentration is high: 1,000 videos serve 103,652 cells, and 19,150 videos serve half of all YouTube-listed cells.
+The top video serves 539 cells. These are long videos: the median span between the first and last needed segment is
+1,940 s.
+
+To keep bytes down, download segments only (one video page per video, several `--download-sections`). When a
+heavily shared video fails, many cells fail together. Each cell keeps up to four other candidates for that case.
+
+## 6. Proposed fetch order and coverage
+
+| stage | what | cells newly covered (expected) | cumulative cells with a clip | % of map |
+|---|---|---:|---:|---:|
+| 0 | today | – | 79,831 | 7.6 % |
+{{order_rows}}
+
+Pilots:
+
+- **YouTube pilot A**: 3,000 random cells (2,893 videos). It measures download success given oEmbed 200, throughput
+  and the throttling threshold before committing to the rest.
+- **Pilot B**: the 1,000 most-shared videos, which serve 103,652 cells (9.9 % of the map) in one go. It tests
+  multi-section downloads.
+- Run S1–S3 at full speed. Run S4 with a per-host limit of 1 request/s and drop a host at the first 403/429 burst.
+
+## 7. District quilts
+
+### Districts holding ≥N clips after each per-cell stage
+
+{{districts_table}}
+
+### Fetch needed for a quilt of K clips per district
+
+Each district is filled with its free (packed) clips first, then from the lowest-risk tier, one clip per cell.
+`hosted_os_extra` is a second clip from a cell that already has one (hosted open/sharealike rows, no rot), used only
+when other cells are lacking. "Expected requests" = clips / p of the tier. YouTube videos are counted after sharing
+within the district.
+
+{{quilts_table}}
+
+### Per-cell vs per-district
+
+{{compare_table}}
+
+`district_candidates.parquet`: up to 15 per district (478,940 rows, 32,754 districts). Packed clips come first, then
+one candidate per cell (each empty cell's lowest-risk candidate), plus extra hosted rows from packed cells last.
+
+Spread ranking is greedy. Each pick maximises `value + 0.6 · spread`, where:
+
+- `value` = p − load (free clips get 10, so they always come first);
+- `spread` = min hex distance to earlier picks ÷ district diameter, + 0.2 if its `tax_l3` is new + 0.1 if its
+  `tax_l1` is new;
+- a second clip from an already-used cell is pushed behind every other cell.
+
+Measured on the first K picks against K random candidate cells of the same district:
+
+| K | mean pairwise hex distance ÷ diameter (ranked / random) | distinct tax_l3 (ranked / random) |
+|---|---:|---:|
+| 4 | 0.54 / 0.41 | 3.01 / 2.94 |
+| 6 | 0.48 / 0.41 | 4.27 / 4.01 |
+| 10 | 0.43 / 0.41 | 6.37 / 5.96 |
+
+The spread gain is real at K = 4–6 and small at K = 10. Free clips are fixed wherever they are, and tier priority
+outranks spread.
+
+Pool caveat: the district plan does not need the medoids. It uses the same all-rows pool as the per-cell plan. With
+medoids only, a 6-clip non-YouTube quilt would be reachable in 6,923 districts instead of 18,791.
+
+## 8. Recommendation
+
+What the data shows:
+
+- **District first, then cells** gives the most coverage per unit of fetch risk.
+- A 6-clip quilt needs 151,537 clips: 16 % of the per-cell plan's 966,896. It takes about 172k requests and 30.7k
+  YouTube videos (19 % of the 159k the per-cell plan needs). It is expected to complete 32,409 of 32,760 districts.
+- 18,969 of those districts complete without YouTube, from about 90k non-YouTube clips.
+- At K = 4 the fetch is 95,508 clips and 20.2k videos, for 32,615 districts (21,377 without YouTube).
+- Every quilt clip except the 3,714 `hosted_os_extra` clips also fills an empty cell (about 148k cells, taking cell
+  coverage from 7.6 % to about 21.7 %). Nothing is wasted if per-cell filling continues afterwards in the stage order
+  of section 6.
+- One clip per cell everywhere needs YouTube for two-thirds of the map: about 159k videos with sharing (501k
+  without), and about 1.08M requests in all. Without YouTube it stops at about 36 % of cells.
+
+Suggested order:
+
+1. District quilts at K = 4–6 from S1–S4 tiers.
+2. YouTube pilot A (3,000 cells) to measure real download success.
+3. YouTube for the remaining quilt slots (about 31k videos at K = 6).
+4. Then per-cell S1–S4 for the rest.
+5. Then shared-video YouTube, most-shared videos first.
+
+## 9. Assumptions not verified
+
+- **YouTube downloadability.** oEmbed 200 means the video exists and is public. It does not show that yt-dlp can
+  fetch it without bot checks, age or geo gates, or throttling. The throttling threshold for 160k–500k videos is
+  unknown. The 3,000-cell pilot exists to measure this.
+- **HEAD 200 ≠ playable audio.**
+  - Content types in the web sample: audio/* 66 %, video/mp4|webm 18 %, text/html 12 % (counted as dead), and a few
+    json/xml/plain (counted alive).
+  - Decode success, DRM (`audio/x-m4p` on iTunes previews) and expiring signed URLs were not tested.
+- **Independence.** The 99 % "all candidates" figure assumes a cell's 5 candidates fail independently. They share
+  hosts and, for YouTube, sometimes videos.
+- **Sample size and spread.**
+  - Strata of 5–90 requests.
+  - Heavy web hosts were not sampled in proportion: iTunes 7 checks for 33k planned requests; twitch 1 check, dead.
+  - 102 of 61k web hosts were touched.
+- **Gated and moved HF data.**
+  - Emilia (`amphion/Emilia-Dataset`, 33.7k empty cells with `hf_file` rows) answered 403 because the token has not
+    accepted its gate. Its paths may still not exist (the repo stores tars).
+  - laions_got_talent was tested once (404).
+  - BVD-A repos need manual approval for academic, non-commercial use. That is an owner decision, not something this
+    audit requested.
+- **Hosted noncommercial decode rate** is assumed to equal the packer's success on open/sharealike. Not measured here.
+- **Captions.** 1,450,883 candidates show a `tax_l3` path instead of a caption: there was no local caption, and the
+  links `short_caption` column was not read (8.6 GB).
+- **Video sharing assumes segment downloads.** Without them, the most-shared videos are hours long.

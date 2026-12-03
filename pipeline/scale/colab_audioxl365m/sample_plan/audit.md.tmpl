@@ -1,0 +1,150 @@
+# LAION-Audio-XL hexmap: audio preview audit
+
+Built 2026-12-02 by `pipeline/scale/colab_audioxl365m/sample_plan/` (scripts `s1`–`s6`). No audio was downloaded.
+Numbers come from `tables/plan.json`, `tables/*_audit.csv` and `liveness.json` in this folder.
+
+## Headline
+
+- 1,046,727 cells; **79,831 have a clip today (7.6 %); 966,896 do not.**
+- Of the 966,896 empty cells, only **315,700 (32.7 %) contain any row that can be fetched without YouTube.** **647,469
+  (67.0 %) can only be served by YouTube**, and 3,727 have no fetchable row at all (landing pages and releases only).
+- The first stage you guessed, hosted `noncommercial` audio, is the safest source but a small one. Its 984,734 on-map
+  rows sit in 40,682 cells, and only **24,573** of those are empty today (2.5 % of the gap).
+- BVD is not a separate host: **98 % of BVD rows are YouTube ids with timestamps.** The other 2 % point into
+  manually gated Hugging Face repos (`laion/BVD-A-*`, academic/non-commercial access on request), under paths that do
+  not match `media_id`.
+- The sample does not support "YouTube last because of rot". YouTube ids still resolve at about the same rate as
+  Common Crawl files (89 % vs 81 %, small samples). YouTube's real costs are rate limiting and the share of the plan
+  it has to carry. The share is cut by **video reuse**: there are 13.9 clips per video on average, and choosing
+  candidates that share videos needs **68 % fewer distinct videos** (159k expected instead of 501k).
+- **The medoid pool is too narrow for this job.** In 260,765 of the 315,700 empty cells that hold non-YouTube rows
+  (83 %), none of the ten medoids is a non-YouTube row. 891,471 empty cells have ten YouTube medoids. So the plan
+  reads URL, timestamps and silence for **every** row from `links` (a 16.3 GiB range-read of 7 columns; see "Start/end
+  times" below), not only the medoids.
+
+## How the numbers were made
+
+- Row to cell: `cell_of_cent[top15[row]]`. Check: all 79,831 packed ids in `opus_meta.json.gz` map onto exactly the 79,831
+  bundle cells whose waveform is non-zero.
+- Local facets were joined from `links` only (4,098,228 map rows have `src_id = 0`). Those are the hosted rows. Stage
+  2 read `audio_id, source_dataset, license, duration, silence_pct, tax_l1, short_caption` from all 2,195 hosted
+  parquets by range: 4,364,118 hosted clips, 4,077,249 of them on the map (noncommercial 984,734; open 2,101,686;
+  sharealike 990,829).
+- Stage 1 range-read `audio_id, start, end, media_id, url, silence_pct, source_type` from all 384 `links` parquets:
+  16.3 GiB and 29,730 requests to the HF CDN. 360,860,938 of 361,593,816 links rows are on the map; the rest are not
+  embedded.
+- Fetch class of each row:
+  - `hosted_nc` / `hosted_os`: audio inside the HF parquet.
+  - `youtube`: the URL is a YouTube watch URL; the id is in `media_id`.
+  - `web_file`: `url == media_id` and is an http(s) file URL.
+  - `hf_file` / `hf_tar`: an HF dataset repo, with a file path or a tar/zip member as `media_id`.
+  - `inst_file`: a per-clip page with a known file endpoint (xeno-canto `/<id>/download`, archive.org
+    `/download/<item>/<path>`, Jamendo `storage.jamendo.com/?trackid=`).
+  - `page`: a landing page or a release only (Zenodo, Kaggle, OpenSLR, Common Voice, DOI, Freesound without an API
+    key, gated BVD tars).
+
+## Fetch classes (all rows)
+
+| class | rows | cells present | cells where it is the only class | empty cells present | empty cells, only class |
+|---|---:|---:|---:|---:|---:|
+{{class_rows}}
+
+"Fetchable" in this audit means a (class, source) pair whose measured liveness is at least 5 %. That excludes:
+
+- all `hf_file` rows (0/25 alive);
+- the `hf_tar` repos that answered 404 (multilingual-in-the-wild 0/8, laions_got_talent 0/1);
+- `page` rows.
+
+With that rule, empty cells per first fetchable tier:
+
+| first tier available | empty cells | cumulative | % of empty |
+|---|---:|---:|---:|
+{{tier_rows}}
+
+## Per source (top 40 by rows; full table `tables/sources_audit.csv`, 434 sources)
+
+"Cells where only source" means the source is the only one present in the cell. "URL kind" is the share of the
+source's rows per fetch class.
+
+{{sources_table}}
+
+## Per licence (top 30; full table `tables/licences_audit.csv`)
+
+{{licences_table}}
+
+The licence field is mostly a property of the source: CC-BY-3.0 is YouTube bulk, see-source covers Common Crawl and the
+YouTube-based academic sets, and LAION-BVD terms cover BVD. The one-licence-only cells are therefore the YouTube-only cells
+(435,799 cells hold nothing but CC-BY-3.0 rows).
+
+## Licence and terms per source (from `sources.csv`)
+
+These are flagged, not dropped (the owner's stance is fair use plus takedown). The list covers every source with at
+least 10,000 rows on the map, plus every source whose credit line mentions restrictive terms. Flags are a regex over
+the `attribution` text (non-commercial, academic, research only, redistribution, terms of use).
+
+- Explicit non-commercial or academic-only terms:
+  - BVD (LAION-BVD terms: non-commercial scientific research only).
+  - The Tampere TAU/TUT sets (LicenseRef-Tampere-NC).
+  - BBC Sound Effects (RemArc: non-commercial, research use only).
+  - WavCaps and AudioCaps (academic only).
+  - All CC BY-NC sources in the `noncommercial` config.
+- Redistribution limits: AdobeAuditionSFX (Adobe licence), NatureLM_AnimalSoundArchive, Kaggle uploader grants.
+- YouTube (bulk) is CC-BY-3.0 because the uploader chose YouTube's CC option. The YouTube-based academic sets (AudioSet,
+  VGGSound, Kinetics, YouTube-8M, AudSem, AutoACD) are "see source": the audio stays under the uploader's terms.
+
+{{terms_lines}}
+
+## Start/end times
+
+`medoid_records.parquet` has no start/end. The `links` config does, as columns `start` and `end`. Each column is
+about 6 MiB per file, so `audio_id + start + end` is about 7 GB across all 384 files.
+
+Candidates are spread over every row group of every file (YouTube rows of one video sit together inside a file, but
+cells do not). Fetching start/end per candidate would therefore cost the same as reading the whole columns.
+
+So the plan read the columns once for all rows. Map-row-order arrays are kept under `rows/`:
+
+- `start.f32.npy`, `end.f32.npy` (seconds);
+- `silence.u8.npy` (silence_pct × 200; 255 = unknown);
+- `media.u64.npy` (hash of `media_id`);
+- `kind.u8.npy`;
+- `ytid.S11.npy` (YouTube ids);
+- `rows/nonyt/*.parquet` (url, media_id and source_type for the 24.3M non-YouTube rows).
+
+A fetch job should read these instead of going back to HF. The hosted rows carry file, row group and row-in-file
+instead (`rows/hosted.parquet`).
+
+One gap remains. Candidates outside the medoid set have no `short_caption` locally: 1,450,883 of 4,627,970
+candidates use their `tax_l3` path as a caption stand-in. Filling them needs the `short_caption` column (about 22 MiB
+per links file, 8.6 GB in all).
+
+## Medoid pool vs. the whole cell
+
+| measure | value |
+|---|---:|
+{{medoid_rows}}
+
+Conclusion: the medoid pool is about 95 % YouTube, the same as the cells themselves. But a cell's few non-YouTube rows
+are rarely central enough to be medoids. A non-YouTube-first plan has to look at all rows of a cell, and this one does.
+At district level the gap is the same. Counting free clips plus non-YouTube cells, districts that reach K:
+
+| K | from medoids only | from all rows |
+|---|---:|---:|
+| 4 | 8,848 | 21,285 |
+| 6 | 6,923 | 18,791 |
+| 10 | 4,605 | 14,819 |
+
+So the district plan does not remove the problem by itself: a district has about 320 medoid rows, but they are mostly
+YouTube. Using all rows does remove it.
+
+## Districts today
+
+32,760 districts (cells per district: median 30, 5th percentile 12, 95th percentile 57; 887 districts have fewer than 10
+cells). Districts that already hold at least N playable clips from the 79,831 packed cells:
+
+| ≥1 | ≥3 | ≥5 | ≥10 |
+|---:|---:|---:|---:|
+| {{d_now}} |
+
+So without any fetching, a 4–6-clip quilt is possible today in 4,214–5,863 districts (13–18 %). Per-stage district
+counts and the fetch needed per quilt size are in `plan.md`.
