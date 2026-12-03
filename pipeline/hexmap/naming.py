@@ -105,8 +105,9 @@ def api_call(a: dict, kind, gid, text, jpeg=None, max_tokens=600):
         if spent(ledger) >= float(a['cap_usd']) * 0.95:
             raise RuntimeError(f"naming api: spending cap {a['cap_usd']} USD reached (ledger {ledger})")
     content = [{'type': 'text', 'text': text}]
-    if jpeg:
-        content.append({'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,' + base64.standard_b64encode(jpeg).decode()}})
+    for j in ([jpeg] if isinstance(jpeg, (bytes, bytearray)) else (jpeg or [])):          # one picture, or a list of them
+        if j:
+            content.append({'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,' + base64.standard_b64encode(j).decode()}})
     body = json.dumps(dict(model=a['model'], max_tokens=max_tokens, messages=[{'role': 'user', 'content': content}], usage={'include': True}, **(a.get('extra_body') or {}))).encode()
     req = urllib.request.Request(a.get('url', 'https://openrouter.ai/api/v1/chat/completions'), body,
                                  {'Content-Type': 'application/json', 'Authorization': f"Bearer {_key(a.get('key_env', 'OPENROUTER_KEY'))}"})
