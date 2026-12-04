@@ -26,7 +26,12 @@ export const ROWS = [
   { id: 'pictures', label: 'Pictures in cell', s: L => L.pictures?.opacity, props: ['opacity'] },
   { id: 'familyLabel', label: 'Family names', s: (L, w, th, F) => (L.familyLabel?.opacity || 0) * (L.familyLabel?.useBaked && F ? bakedFamilies(F, w) : 1), props: ['opacity', 'size', 'readout'] },
   { id: 'regionLabel', label: 'Region names', s: L => L.regionLabel?.opacity, props: ['opacity', 'size', 'halo', 'plate', 'readout'] },
-  { id: 'cellTag', label: 'Cell tag', s: L => L.cellTag?.opacity, props: ['opacity', 'coords'] },
+  { id: 'districtLabel', label: 'District names', s: L => L.districtLabel?.opacity, props: ['opacity', 'size'] },
+  { id: 'cellLabel', label: 'Cell label', s: L => L.cellLabel?.opacity, props: ['opacity', 'content', 'size'] },
+  { id: 'cellTitles', label: 'Cell titles', s: L => L.cellTitles?.opacity, props: ['opacity', 'size'] },
+  { id: 'clip', label: 'Clip mark', s: L => L.clip?.opacity, props: ['opacity', 'content'] },
+  { id: 'playing', label: 'Playing', s: L => L.playing?.opacity, props: ['opacity'] },
+  { id: 'cellTag', label: 'Count pill', s: L => L.cellTag?.opacity, props: ['opacity', 'size', 'coords'] },
 ];
 /** the strongest baked family-name envelope at w (the renderer's rule) */
 function bakedFamilies(F, w) {

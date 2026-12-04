@@ -14,12 +14,15 @@ export async function loadFixture(base) {
   const n = cells.q.length, F = { base, man, n, geo };
   F.q = Int16Array.from(cells.q); F.r = Int16Array.from(cells.r); F.reg = Uint8Array.from(cells.reg); F.count = Uint16Array.from(cells.n);
   F.x = new Float32Array(n); F.y = new Float32Array(n); F.col = new Uint8Array(n * 3); F.cw = new Float32Array(n); F.sel = new Float32Array(n); F.share = new Float32Array(n);
-  F.fam = new Uint8Array(n); F.at = new Map();
+  F.fam = new Uint8Array(n); F.at = new Map(); F.kind = man.kind || 'pictures';
+  F.cwProd = new Float32Array(n); F.cwMap = new Float32Array(n);
   const P = Math.log1p(man.count.p995_bundle), facet = man.highlight.kind === 'facet';
+  const LLO = Math.log(man.count.lo || 1), LSPAN = Math.max(1e-6, Math.log(man.count.hi || man.count.p995_bundle) - LLO);
   for (let i = 0; i < n; i++) {
     F.x[i] = SQ3 * (F.q[i] + F.r[i] / 2); F.y[i] = 1.5 * F.r[i];
     const c = cells.rgb[i]; F.col[i * 3] = c >> 16; F.col[i * 3 + 1] = (c >> 8) & 255; F.col[i * 3 + 2] = c & 255;
-    F.cw[i] = Math.min(1, Math.log1p(F.count[i]) / P);       // the production density scale (block-worker.js)
+    F.cwProd[i] = Math.min(1, Math.log1p(F.count[i]) / P);       // the production picture scale (block-worker.js)
+    F.cwMap[i] = Math.min(1, Math.max(0, (Math.log(Math.max(1, F.count[i])) - LLO) / LSPAN));      // the shared scale: the map's own 2nd..99.5th percentile
     F.fam[i] = man.regions[F.reg[i]].family;
     const sh = cells.hl[i] / 255; F.share[i] = sh;
     // production lighting: additions lit by smoothstep(2%, 20%) of the cell, any arrival lights it to 0.55 (gl.js);
@@ -38,8 +41,11 @@ export async function loadFixture(base) {
   F.regionCount = man.regions.map(() => 0); for (let i = 0; i < n; i++) F.regionCount[F.reg[i]] += F.count[i];
   F.familyCount = man.families.map(f => f.regions.reduce((a, r) => a + F.regionCount[r], 0));
   // thumbnails: one 32 px sheet, 96 px pages (loaded now: a fixture is small)
-  F.t32 = await loadImg(base + man.thumbs['32'].files[0]);
-  F.t96 = await Promise.all(man.thumbs['96'].files.map(f => loadImg(base + f)));
+  F.cw = F.cwMap;
+  F.text = cells.t || null; F.district = cells.d ? Int16Array.from(cells.d) : null; F.wf = cells.wf || null; F.titles = null;
+  if (F.kind !== 'pictures') F.titlesP = fetch(base + 'titles.json').then(r => r.json()).then(t => { F.titles = t; }).catch(() => {});
+  F.t32 = man.thumbs?.['32'] ? await loadImg(base + man.thumbs['32'].files[0]) : null;
+  F.t96 = man.thumbs?.['96'] ? await Promise.all(man.thumbs['96'].files.map(f => loadImg(base + f))) : [];
   F.members = new Map();
   for (const [k, m] of Object.entries(man.members)) F.members.set(+k, { ...m, img: null, layout: layoutFor(m.n) });
   F.loadMembers = () => Promise.all([...F.members.values()].map(m => m.img ? m.img : loadImg(base + m.file).then(im => (m.img = im)))).catch(e => console.warn(e));
@@ -91,10 +97,13 @@ export function cellColour(theme, L, F, i, hlOn) {
   else if (src === 'density') c = ramp(theme.density.stops, F.cw[i]);
   else c = colOf(theme, src, i, F).slice(0, 3);
   const sat = f.saturation ?? 1; if (sat !== 1) { const g = lum(c); c = mixRGB([g, g, g], c, sat); }
+  if (f.lumFloor) { const l = lum(c), fl = f.lumFloor * 255; if (l < fl) { const g = fl / Math.max(l, 6); c = [Math.min(255, c[0] * g), Math.min(255, c[1] * g), Math.min(255, c[2] * g)]; } }
+  if (f.lumCeil) { const l = lum(c), cl = f.lumCeil * 255; if (l > cl) { const g = cl / l; c = [c[0] * g, c[1] * g, c[2] * g]; } }      /* light mode: pale pictures kept a step darker than the land */
   if (f.tint && f.tintMix) c = mixRGB(c, rgb(f.tint), f.tintMix);
   const dOp = d?.opacity ?? 0;
   if (d && d.fill && dOp) c = mixRGB(c, ramp(theme.density.stops, F.cw[i]), d.fill * dOp);
   if (d && d.tone && dOp) { const f = 1 + d.tone * dOp * 1.5 * (0.75 - F.cw[i]); /* print tone: lighter below 0.75 (the typical cell), darker above */ c = [Math.min(255, c[0] * f), Math.min(255, c[1] * f), Math.min(255, c[2] * f)]; }
+  if (d && d.fade && dOp) c = mixRGB(c, rgb(theme.palette.land), d.fade * dOp * (1 - F.cw[i]));      /* light mode: sparse cells fade into the land */
   if (d && d.light && dOp) { const cl = 1 + ((0.42 + 0.58 * F.cw[i]) - 1) * d.light * dOp; c = [c[0] * cl, c[1] * cl, c[2] * cl]; }
   if (hlOn && h && h.opacity > 0) {
     const sel = 1 - (1 - F.sel[i]) * h.opacity;
@@ -103,6 +112,20 @@ export function cellColour(theme, L, F, i, hlOn) {
     if (h.glow && F.sel[i] > 0) c = mixRGB(c, rgb(h.litColor || theme.palette.accent), h.glow * F.sel[i] * h.opacity);
   }
   return c;
+}
+
+/** a dashed stroke anchored in map space: the dash is a power-of-two length in map units, the level whose on-screen length
+ *  is nearest the theme's dash (px); between two levels both are drawn, cross-faded. The phase starts at each path's
+ *  start, so dashes neither crawl along the line nor change length continuously while zooming. (Called under the map
+ *  transform; `draw(alpha)` strokes the paths.) */
+function mapDashed(ctx, dash, k, alpha, draw) {
+  if (!dash || !dash.length) { ctx.setLineDash([]); draw(alpha); return; }
+  const period = dash.reduce((a, b) => a + b, 0), l2 = Math.log2(period / k), n0 = Math.floor(l2), t = l2 - n0;
+  for (const [n, a] of [[n0, 1 - t], [n0 + 1, t]]) {
+    if (a < 0.02) continue; const unit = 2 ** n / period;
+    ctx.setLineDash(dash.map(d => d * unit)); ctx.lineDashOffset = 0; draw(alpha * a);
+  }
+  ctx.setLineDash([]);
 }
 
 let SCRATCH = null;
@@ -159,7 +182,11 @@ function farRaster(theme, F, hlOn) {
 
 // ---- the frame -----------------------------------------------------------------------------------------------------------
 /** draw fixture F under theme at view v = { cx, cy, w (hexagon px), W, H (CSS px), dpr }; o = { highlight, labels, thumbs } */
+/** the density scale a theme reads: production's picture scale (Current on picture maps) or the shared map scale */
+export const useScale = (F, theme) => { F.cw = theme.density?.scale === 'production' && F.kind === 'pictures' ? F.cwProd : F.cwMap; };
+
 export function draw(ctx, F, theme, v, o = {}) {
+  useScale(F, theme);
   const { W, H, dpr } = v, w = v.w, k = w / SQ3, L = resolve(theme, w), hlOn = !!o.highlight;
   const sx = x => (x - v.cx) * k + W / 2, sy = y => (y - v.cy) * k + H / 2;
   const toMap = () => ctx.setTransform(k * dpr, 0, 0, k * dpr, (W / 2 - v.cx * k) * dpr, (H / 2 - v.cy * k) * dpr);
@@ -193,18 +220,24 @@ export function draw(ctx, F, theme, v, o = {}) {
   if (CO && CO.opacity > 0.005) {
     toMap(); ctx.lineJoin = 'round';
     if (CO.width > 0) { ctx.lineWidth = 2 * CO.width / k; ctx.strokeStyle = css(CO.color, CO.opacity * (CO.alpha ?? 1)); ctx.stroke(F.allLand); }
-    const nR = Math.round(CO.ripples || 0);
-    if (nR > 0) {
-      // water lines: rings at fixed screen distances from the coast, drawn outermost first on a scratch canvas (each
-      // ring's inside is cut away before the next smaller ring is drawn), then laid over the water
+    // contours: at fixed distances from the coast in map units (doubling), each shown while it is contourMinPx to
+    // contourMaxPx from the coast on screen and fading at both ends, fainter further out. Nothing is placed in screen
+    // units, so nothing slides across the water while zooming: a contour grows with the map, then fades.
+    const D = (CO.contours || []).map(d => {
+      const px = d * k, lo = CO.contourMinPx ?? 3, hi = CO.contourMaxPx ?? 40;
+      const a = smooth(lo, lo * 1.6, px) * (1 - smooth(hi / 1.6, hi, px)) * (1 - 0.55 * smooth(lo, hi, px));
+      return [d, a * (CO.contourAlpha ?? 0.3)];
+    }).filter(([, a]) => a > 0.004).sort((x, y) => y[0] - x[0]);
+    if (D.length) {
       const S = scratch(ctx.canvas.width, ctx.canvas.height), s = S.getContext('2d');
       s.setTransform(1, 0, 0, 1, 0, 0); s.clearRect(0, 0, S.width, S.height);
       s.setTransform(k * dpr, 0, 0, k * dpr, (W / 2 - v.cx * k) * dpr, (H / 2 - v.cy * k) * dpr); s.lineJoin = 'round';
-      for (let j = nR; j >= 1; j--) {
-        const off = (CO.rippleStart ?? 2) + (j - 1) * (CO.rippleGap ?? 4), rw = CO.rippleWidth ?? 0.8;
-        s.globalCompositeOperation = 'source-over'; s.lineWidth = (2 * off + rw) / k;
-        s.strokeStyle = css(CO.rippleColor || CO.color, (CO.rippleAlpha ?? 0.5) * (1 - (j - 1) / (nR + 0.5))); s.stroke(F.allLand);
-        s.globalCompositeOperation = 'destination-out'; s.lineWidth = (2 * off - rw) / k; s.strokeStyle = '#000'; s.stroke(F.allLand);
+      const lw = (CO.contourWidth ?? 0.8) / k, col = CO.contourColor || CO.color;
+      for (const [d, a] of D) {      // outermost first; a line's inside is cut away before the next one in is drawn
+        s.globalCompositeOperation = 'source-over'; s.strokeStyle = css(col, a);
+        if (CO.contourStyle === 'band') { s.lineWidth = 2 * d; s.stroke(F.allLand); continue; }      // tone bands: they add up toward the coast
+        s.lineWidth = 2 * d + lw; s.stroke(F.allLand);
+        s.globalCompositeOperation = 'destination-out'; s.lineWidth = Math.max(0, 2 * d - lw); s.strokeStyle = '#000'; s.stroke(F.allLand);
       }
       s.globalCompositeOperation = 'source-over';
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = CO.opacity; ctx.drawImage(S, 0, 0); ctx.globalAlpha = 1;
@@ -254,7 +287,7 @@ export function draw(ctx, F, theme, v, o = {}) {
       const x = sx(F.x[i]), y = sy(F.y[i]), c = cellColour(theme, L, F, i, hlOn);
       ctx.fillStyle = rgbStr(c, fillA); ctx.beginPath(); tilePath(ctx, x, y, Ri, rad); ctx.fill();
     }
-    if (thumbA > 0.005 && Ri > 2) {
+    if (thumbA > 0.005 && Ri > 2 && F.t32) {
       const mat = Math.max(0, T.inset || 0), Rt = Math.max(1, Ri - mat / 0.8660254), dev = 2 * Rt * dpr;
       const use96 = dev > 34, side = 2 * Rt, trad = T.radius ?? rad;
       const sat = T.saturation ?? 1, dl = (D.light || 0) * (D.opacity ?? 1) * (T.countLight ?? 1);
@@ -326,10 +359,8 @@ export function draw(ctx, F, theme, v, o = {}) {
     });
     if (RB.width > 0) {
       if (RB.casing > 0) { ctx.lineWidth = (RB.width + 2 * RB.casing) / k; ctx.strokeStyle = css(RB.casingColor || pal.water, RB.opacity * (RB.casingOpacity ?? 0.6)); ctx.stroke(F.allLand); }
-      ctx.lineWidth = RB.width / k; ctx.setLineDash(RB.dash ? RB.dash.map(d => d / k) : []);
-      if (RB.color === 'family') F.regionPath.forEach((p, r) => { ctx.strokeStyle = css(pal.families[F.man.regions[r].family], RB.opacity); ctx.stroke(p); });
-      else { ctx.strokeStyle = css(RB.color || '#ffffff', RB.opacity); ctx.stroke(F.allLand); }
-      ctx.setLineDash([]);
+      ctx.lineWidth = RB.width / k;
+      mapDashed(ctx, RB.dash, k, RB.opacity, a => { if (RB.color === 'family') F.regionPath.forEach((p, r) => { ctx.strokeStyle = css(pal.families[F.man.regions[r].family], a); ctx.stroke(p); }); else { ctx.strokeStyle = css(RB.color || '#ffffff', a); ctx.stroke(F.allLand); } });
     }
     toScreen();
   }
@@ -338,8 +369,8 @@ export function draw(ctx, F, theme, v, o = {}) {
     toMap(); ctx.lineJoin = 'round';
     F.countryPath.forEach((p, f) => {
       if (FB.casing > 0) { ctx.setLineDash([]); ctx.lineWidth = (FB.width + 2 * FB.casing) / k; ctx.strokeStyle = css(FB.casingColor || pal.water, FB.opacity * (FB.casingOpacity ?? 0.5)); ctx.stroke(p); }
-      ctx.lineWidth = FB.width / k; ctx.setLineDash(FB.dash ? FB.dash.map(d => d / k) : []);
-      ctx.strokeStyle = css(FB.color === 'family' ? pal.families[f] : (FB.color || '#ffffff'), FB.opacity); ctx.stroke(p);
+      ctx.lineWidth = FB.width / k;
+      mapDashed(ctx, FB.dash, k, FB.opacity, a => { ctx.strokeStyle = css(FB.color === 'family' ? pal.families[f] : (FB.color || '#ffffff'), a); ctx.stroke(p); });
     });
     ctx.setLineDash([]); toScreen();
   }
@@ -397,8 +428,15 @@ function waterTexture(ctx, Wt, v, k, W, H) {
     ctx.globalAlpha = 1; return;
   }
   if (t === 'paper') {
-    const p = ctx.createPattern(paperTile(), 'repeat'); p.setTransform(new DOMMatrix([0.5, 0, 0, 0.5, ((W / 2 - v.cx * k) % 128), ((H / 2 - v.cy * k) % 128)]));
-    ctx.globalAlpha = a; ctx.fillStyle = p; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; return;
+    // anchored to the map: the tile is a power-of-two size in map units, the level nearest 128 px on screen, cross-faded
+    // with the next, so the grain neither slides nor swims while zooming
+    const l2 = Math.log2(128 / k), n0 = Math.floor(l2), t = l2 - n0;
+    for (const [n, wt] of [[n0, 1 - t], [n0 + 1, t]]) {
+      if (wt < 0.02) continue; const sc = 2 ** n * k / 256;
+      const p = ctx.createPattern(paperTile(), 'repeat'); p.setTransform(new DOMMatrix([sc, 0, 0, sc, W / 2 - v.cx * k, H / 2 - v.cy * k]));
+      ctx.globalAlpha = a * wt; ctx.fillStyle = p; ctx.fillRect(0, 0, W, H);
+    }
+    ctx.globalAlpha = 1; return;
   }
   if (t === 'scan') {
     ctx.fillStyle = Wt.textureColor || '#ffffff'; ctx.globalAlpha = a;
@@ -464,6 +502,9 @@ function drawLabels(ctx, theme, L, F, v, sx, sy, k, hlOn, vis, Ri) {
   // names are thinned against each other, most pictures first (production bakes this per zoom; a patch's own anchors need it live)
   const placed = [], free = (x, y, bw, bh) => { const b = [x - bw / 2 - 3, y - bh / 2 - 3, x + bw / 2 + 3, y + bh / 2 + 3]; if (placed.some(p => b[0] < p[2] && b[2] > p[0] && b[1] < p[3] && b[3] > p[1])) return false; placed.push(b); return true; };
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+  // cell level first (names are drawn over it): count pills, a text cell's words and titles, audio marks
+  drawCellText(ctx, theme, L, F, v, sx, sy, k, hlOn, vis, Ri);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.letterSpacing = '0px';
   // family names
   const FL = L.familyLabel;
   if (FL && FL.opacity > 0.01) for (const fam of [...F.man.families].sort((a, b) => F.familyCount[b.i] - F.familyCount[a.i])) {
@@ -507,30 +548,193 @@ function drawLabels(ctx, theme, L, F, v, sx, sy, k, hlOn, vis, Ri) {
     }
     shown++;
   }
-  // cell tags (count, coordinates)
-  const CT = L.cellTag;
-  if (CT && CT.opacity > 0.01 && vis.length < 1500) {
-    const size = CT.size || 11; setFont(ctx, CT, fonts.tag, size);
-    for (const i of vis) {
-      if (CT.skipOpened !== false && (L.pictures?.opacity || 0) > 0.5 && F.members.get(i)?.img) continue;
-      const x = sx(F.x[i]), y = sy(F.y[i]), pos = CT.position || 'bottom';
-      const t = CT.format === 'pad' ? String(F.count[i]).padStart(3, '0') : CT.format === 'words' ? `${fmt(F.count[i])} pictures` : fmt(F.count[i]);
-      const lines = CT.coords ? [t, `${F.q[i]}:${F.r[i]}`] : [t];
-      const lh = size * 1.2, tw = Math.max(...lines.map(s => ctx.measureText(s).width)) + 2 * (CT.padX ?? 4), th = lines.length * lh + 2 * (CT.padY ?? 1.5);
-      let tx = x, ty = y + Ri * 0.58;
-      if (pos === 'top') ty = y - Ri * 0.58; else if (pos === 'center') ty = y;
-      else if (pos === 'corner') { tx = x - Ri * 0.866 + tw / 2 + Ri * 0.12; ty = y - Ri * 0.32 + th / 2; ctx.textAlign = 'center'; }
-      plate(ctx, CT, tx, ty, tw, th, CT.opacity);
-      textBlock(ctx, CT, lines, tx, ty, size, CT.opacity, (hlOn && L.highlight?.opacity > 0 && F.sel[i] >= 0.5 && CT.litColor) ? CT.litColor : CT.color);
-    }
+  // district names (text and audio maps): under region names in the hierarchy, thinned against them
+  const DL = L.districtLabel;
+  if (DL && DL.opacity > 0.01 && F.man.districts?.length) for (const d of [...F.man.districts].sort((a, b) => b.n - a.n)) {
+    if (d.z_min === null || d.z_min === undefined) continue;
+    const a = DL.opacity * fadeIn(w, SQ3 * 2 ** d.z_min, 1.25); if (a < 0.02) continue;
+    const x = sx(d.anchor[0]), y = sy(d.anchor[1]); if (x < -200 || x > v.W + 200 || y < -60 || y > v.H + 60) continue;
+    const size = DL.size || 11, lines = d.lines.map(t => (DL.upper ? t.toUpperCase() : t));
+    setFont(ctx, DL, fonts.region, size);
+    const lh = size * (DL.lineHeight || 1.2), bw = Math.max(...lines.map(t => ctx.measureText(t).width)) + 2 * (DL.padX ?? 5), bh = lines.length * lh + 2 * (DL.padY ?? 2);
+    if (a > 0.3 && !free(x, y, bw, bh)) continue;
+    plate(ctx, DL, x, y, bw, bh, a); textBlock(ctx, DL, lines, x, y, size, a); shown++;
   }
   ctx.letterSpacing = '0px';
   return shown;
 }
 
+// ---- the cell level: count pill, text cells, audio cells --------------------------------------------------------------
+/** counts as people read them: 999, 1.2K, 12K, 1.2M */
+export const shortCount = n => (n < 1000 ? String(n) : n < 9950 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K' : n < 1e6 ? Math.round(n / 1000) + 'K' : (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M');
+const FUNC = new Set(['of', 'and', 'the', 'in', 'for', 'on', 'to', 'a', 'an', 'by', 'with', 'at', 'from', '&', 'ed.', 'eds', 'eds.', 'de', 'la', 'et']);
+/** the key words of a label: from its first segment (before " · ", ": ", "; " or ", "), the two longest words that are
+ *  not function words, in their own order (the longest word is the best cheap guess at the topic: "Early Greek
+ *  philosophy texts" gives "Greek philosophy", not "Early Greek"); `n` = 1 gives the longest alone */
+export function keyWords(t, n = 2) {
+  const seg = String(t || '').split(/\s+·\s+|:\s+|;\s+|,\s+/)[0];
+  const w = seg.split(/\s+/).map(x => x.replace(/^[("'\[]+|[,.;:)"'\]]+$/g, '')).filter(x => x && !FUNC.has(x.toLowerCase()));
+  const keep = new Set(w.map((x, i) => [x.length, -i, i]).sort((a, b) => b[0] - a[0] || b[1] - a[1]).slice(0, n).map(a => a[2]));
+  return w.filter((x, i) => keep.has(i)).join(' ');
+}
+let MW = new Map();
+const mw = (ctx, s) => { const key = ctx.font + '|' + ctx.letterSpacing + '|' + s; let v = MW.get(key); if (v === undefined) { if (MW.size > 80000) MW = new Map(); v = ctx.measureText(s).width; MW.set(key, v); } return v; };
+/** half the width of a pointy-top hexagon of circumradius R at height y from its middle */
+const hexHalf = (y, R) => { y = Math.abs(y); return y <= R / 2 ? SQ3 / 2 * R : SQ3 * Math.max(0, R - y); };
+/** cut a string with an ellipsis to fit `room` px (ctx.font set) */
+function cutTo(ctx, s, room) {
+  if (mw(ctx, s) <= room) return s;
+  let t = s; while (t.length > 1 && mw(ctx, t + '…') > room) t = t.slice(0, -1).replace(/[\s,;:·/(&-]+$/, '');
+  return t.length > 1 ? t + '…' : '';
+}
+/** Lay words out inside a hexagon of circumradius R, centred on height yc, padded by `pad` from its edge, each line as
+ *  wide as the hexagon at the line's narrower edge (lines shorter toward the tips). The fewest lines (up to maxLines)
+ *  that hold every word without breaking one; else the deepest block that fits, its last line cut with an ellipsis.
+ *  Never hyphenated. Returns { lines: [[text, y]], cut } or null when not even one short line fits. */
+function layoutWords(ctx, words, R, pad, yc, lh, maxLines, minRoom) {
+  const sp = mw(ctx, ' ');
+  let last = null;
+  for (let n = 1; n <= maxLines; n++) {
+    const top = yc - n * lh / 2, rooms = [];
+    for (let i = 0; i < n; i++) rooms.push(2 * Math.min(hexHalf(top + i * lh, R), hexHalf(top + (i + 1) * lh, R)) - 2 * pad);
+    if (rooms.some(r => r < minRoom)) break;
+    const lines = []; let wi = 0, ok = true;
+    for (let i = 0; i < n && wi < words.length; i++) {
+      let line = '', lw = 0;
+      while (wi < words.length) { const ww = mw(ctx, words[wi]), need = lw ? lw + sp + ww : ww; if (need <= rooms[i]) { line = lw ? line + ' ' + words[wi] : words[wi]; lw = need; wi++; } else break; }
+      if (!lw) { ok = false; break; }      // a word wider than its line: this block does not work
+      lines.push(line);
+    }
+    last = { n, top, rooms, ok };
+    if (ok && wi >= words.length) return { lines: lines.map((t, i) => [t, top + (i + 0.5) * lh]), cut: false };
+  }
+  if (!last) return null;
+  // the deepest block that fits: fill it, the last line takes the rest of the words and is cut with an ellipsis
+  const { n, top, rooms } = last, lines = []; let wi = 0;
+  for (let i = 0; i < n && wi < words.length; i++) {
+    if (i === n - 1) { lines.push(cutTo(ctx, words.slice(wi).join(' '), rooms[i])); wi = words.length; break; }
+    let line = '', lw = 0;
+    while (wi < words.length) { const ww = mw(ctx, words[wi]), need = lw ? lw + sp + ww : ww; if (need <= rooms[i]) { line = lw ? line + ' ' + words[wi] : words[wi]; lw = need; wi++; } else break; }
+    if (!lw) { lines.push(cutTo(ctx, words[wi], rooms[i])); wi++; } else lines.push(line);
+  }
+  const out = lines.filter(Boolean).map((t, i) => [t, top + (i + 0.5) * lh]);
+  return out.length ? { lines: out, cut: true } : null;
+}
+/** the audio map's spectral-centroid colours (production audio.js): low = amber, middle = mint, high = sky */
+function centroidColour(u8, a) {
+  const t = (u8 ?? 128) / 255; let r, g, b;
+  if (t < 0.5) { const s = t * 2; r = 245 + (52 - 245) * s; g = 158 + (211 - 158) * s; b = 11 + (153 - 11) * s; } else { const s = (t - 0.5) * 2; r = 52 + 4 * s; g = 211 - 22 * s; b = 153 + 95 * s; }
+  return `rgba(${r | 0},${g | 0},${b | 0},${a})`;
+}
+
+function drawCellText(ctx, theme, L, F, v, sx, sy, k, hlOn, vis, Ri) {
+  const fonts = theme.fonts || {}, w = v.w;
+  const CT = L.cellTag, CL = L.cellLabel, TI = L.cellTitles, CP = L.clip, PL = L.playing;
+  const pillOn = CT && CT.opacity > 0.01 && vis.length < 1500 && Ri >= 20;
+  const labelOn = CL && CL.opacity > 0.01 && F.text && vis.length < 1500;
+  const titlesOn = TI && TI.opacity > 0.01 && F.titles && vis.length < 400;
+  const clipOn = CP && CP.opacity > 0.01 && F.wf;
+  // the clip under the crosshair (the view's centre): the nearest cell with a clip within four cells
+  let playing = -1;
+  if (clipOn && PL && PL.opacity > 0.01) {
+    const c0 = cellAt(F, v, v.W / 2, v.H / 2); let best = 1e9;
+    for (const i of vis) { if (!F.wf[i]) continue; const d = Math.hypot(F.x[i] - v.cx, F.y[i] - v.cy); if (d < best && d < 7) { best = d; playing = i; } }
+    if (c0 >= 0 && F.wf[c0]) playing = c0;
+  }
+  // pill geometry: bottom centre, centre at 0.66 R; height at most 0.3 R so its top stays below half way
+  const pillSize = CT?.size || 11, pillH = pillSize * 1.2 + 2 * (CT?.padY ?? 1.2), pillY = Ri * 0.66, pillFits = pillOn && pillH <= Ri * 0.32 + 0.5;
+  const pad = Math.max(3, Ri * 0.12);
+  for (const i of vis) {
+    if (CT?.skipOpened !== false && (L.pictures?.opacity || 0) > 0.5 && F.members.get(i)?.img) continue;
+    const x = sx(F.x[i]), y = sy(F.y[i]);
+    // audio: the clip mark (a dot, a 6-bar or a 32-bar waveform) and the playing state
+    let waveTop = null;
+    if (clipOn && F.wf[i] && w >= (CP.dotFrom || 5)) {
+      const wf = F.wf[i], nb = wf.length - 1, isP = i === playing, col = CP.color === 'centroid' ? null : CP.color;
+      const fill = a => (col ? css(col, a) : centroidColour(wf[nb], a));
+      ctx.globalAlpha = 1;
+      if (CP.content === 'dot') {
+        const r = Math.max(1.2, Math.min(4.5, w * 0.13));
+        ctx.fillStyle = isP ? css(PL.color, CP.opacity) : fill(0.9 * CP.opacity); ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.fill();
+      } else {
+        const full = CP.content === 'full', nBars = full ? nb : 6, span = (full ? 0.68 : 0.54) * w, step = span / nBars, bw = Math.max(1, step * (full ? 0.72 : 0.62));
+        const maxH = full ? Math.min(w * 0.16, 30) : Math.min(w * 0.2, 12), baseY = y + (labelOn && CL.position === 'upper' ? (full ? -Ri * 0.02 : Ri * 0.16) : Ri * 0.05);
+        waveTop = baseY + maxH / 2;
+        for (let b = 0; b < nBars; b++) {
+          const amp = wf[full ? b : Math.min(nb - 1, Math.floor((b + 0.5) * nb / nBars))] / 255, h = Math.max(1.5, amp * maxH);
+          ctx.fillStyle = isP ? (b / nBars <= 0.4 ? css(PL.color, CP.opacity) : css(PL.color, 0.4 * CP.opacity)) : fill(0.88 * CP.opacity);
+          ctx.fillRect(x - span / 2 + b * step + (step - bw) / 2, baseY - h / 2, bw, h);
+        }
+      }
+      if (isP && PL.opacity > 0.01) { ctx.strokeStyle = css(PL.color, PL.opacity); ctx.lineWidth = PL.ring || 2; ctx.beginPath(); hexPath(ctx, x, y, Math.max(2, Ri - (PL.ring || 2) / 2)); ctx.stroke(); }
+    }
+    // a text cell's words
+    let labelBottom = null;
+    if (labelOn && Ri >= 14) {
+      const size = CL.size || 11, lh = size * (CL.lineHeight || 1.18), t = F.text[i];
+      ctx.font = `${CL.weight || 600} ${size}px ${fonts.cell || fonts.region}`; ctx.letterSpacing = '0px';
+      const titles = titlesOn && F.titles?.[i]?.length;
+      let yc = 0, maxL = Ri < 50 ? 3 : 4;
+      if (CL.position === 'upper') { yc = -Ri * 0.42; maxL = 2; }
+      else if (titles) { maxL = 2; yc = -Ri * 0.58 + lh; }
+      else if (pillFits && CT.opacity > 0.3) yc = -Ri * 0.1;
+      let lay = null;
+      if (CL.content === 'key') {      // one line: the two key words, else the single longest, else nothing (never a cut word)
+        for (const kw of [keyWords(t, 2), keyWords(t, 1)]) { if (!kw) continue; lay = layoutWords(ctx, [kw], Ri, pad, yc, lh, 1, size * 2); if (lay && !lay.cut) break; lay = null; }
+      }
+      else {
+        lay = layoutWords(ctx, String(t || '').split(/\s+/).filter(Boolean), Ri, pad, yc, lh, maxL, size * 2.4);
+        // a label cut inside its first words reads worse than its key words ("Pia…" vs "Piano"): fall back to them
+        if (lay?.cut && lay.lines.length <= 2 && lay.lines[lay.lines.length - 1][0].replace('…', '').trim().split(/\s+/).pop().length < 5) {
+          lay = null; for (const kw of [keyWords(t, 2), keyWords(t, 1)]) { if (!kw) continue; lay = layoutWords(ctx, [kw], Ri, pad, yc, lh, 1, size * 2); if (lay && !lay.cut) break; lay = null; }
+        }
+      }
+      if (lay) {
+        ctx.fillStyle = css(CL.color || '#fff', CL.opacity); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        for (const [s2, dy] of lay.lines) ctx.fillText(s2, x, y + dy);
+        labelBottom = lay.lines[lay.lines.length - 1][1] + lh / 2;
+        if (CL.count === 'line') {      // production: the count under the text, smaller and quieter
+          const cs = Math.max(8.5, size * 0.8); ctx.font = `500 ${cs}px ${fonts.cell || fonts.region}`; ctx.fillStyle = css(CL.color || '#fff', CL.opacity * 0.68);
+          ctx.fillText(fmt(F.count[i]), x, y + labelBottom + size * 0.2 + cs * 0.62);
+        }
+      }
+      // the first titles under the label, one line each, cut with an ellipsis, above the pill
+      if (titles && labelBottom !== null) {
+        const ts = TI.size || 10.5, tlh = ts * 1.28; ctx.font = `${TI.weight || 400} ${ts}px ${fonts.cell || fonts.region}`;
+        let ty = Math.max(labelBottom, waveTop ?? -1e9) + ts * 0.9; const stop = (pillFits ? pillY - pillH / 2 : Ri * 0.8) - 3, max = TI.max || 4;
+        ctx.fillStyle = css(TI.color || CL.color, TI.opacity * 0.92);
+        for (let j = 0; j < Math.min(max, F.titles[i].length) && ty + tlh / 2 <= stop; j++, ty += tlh) {
+          const room = 2 * Math.min(hexHalf(ty - tlh / 2, Ri), hexHalf(ty + tlh / 2, Ri)) - 2 * pad; const s3 = cutTo(ctx, F.titles[i][j], room);
+          if (s3) ctx.fillText(s3, x, y + ty);
+        }
+      }
+    }
+    // the count pill
+    if (pillFits) {
+      ctx.font = `${CT.weight || 600} ${pillSize}px ${fonts.tag}`; ctx.letterSpacing = `${(CT.tracking || 0) * pillSize}px`;
+      const n = F.count[i], c0 = CT.format === 'short' ? shortCount(n) : CT.format === 'pad' ? String(n).padStart(3, '0') : fmt(n), room = 2 * hexHalf(pillY + pillH / 2, Ri) - 4;
+      let t = CT.coords ? `${c0} · ${F.q[i]}:${F.r[i]}` : c0, tw = mw(ctx, t) + 2 * (CT.padX ?? 5);
+      if (tw > room) { t = c0; tw = mw(ctx, t) + 2 * (CT.padX ?? 5); }      // coordinates go first when the foot is too narrow
+      const ty = y + pillY;
+      if (tw > room) continue;      // not even the count fits: leave it out
+      plate(ctx, { ...CT, plateRadius: Math.min(CT.plateRadius ?? 8, pillH / 2) }, x, ty, tw, pillH, CT.opacity);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.globalAlpha = CT.opacity;
+      ctx.fillStyle = (hlOn && L.highlight?.opacity > 0 && F.sel[i] >= 0.5 && CT.litColor) ? CT.litColor : (CT.color || '#fff'); ctx.fillText(t, x, ty + 0.5); ctx.globalAlpha = 1;
+    }
+  }
+  ctx.letterSpacing = '0px'; ctx.globalAlpha = 1;
+  // the crosshair (audio): thin hairlines through the view's centre on a contrasting backing, a gap around the centre
+  if (clipOn && PL && PL.opacity > 0.01 && PL.crosshair !== false) {
+    const cx0 = v.W / 2, cy0 = v.H / 2, g = Math.max(14, Math.min(44, w * 0.72));
+    const cross = (c, lw) => { ctx.strokeStyle = c; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(0, cy0); ctx.lineTo(cx0 - g, cy0); ctx.moveTo(cx0 + g, cy0); ctx.lineTo(v.W, cy0); ctx.moveTo(cx0, 0); ctx.lineTo(cx0, cy0 - g); ctx.moveTo(cx0, cy0 + g); ctx.lineTo(cx0, v.H); ctx.stroke(); ctx.beginPath(); ctx.arc(cx0, cy0, g, 0, 6.2832); ctx.stroke(); };
+    cross(css(PL.backing || '#000000', 0.35 * PL.opacity), 3); cross(css(PL.cross || PL.color, 0.55 * PL.opacity), 1);
+  }
+}
+
 /** one legend cell: cell i of F drawn at (x, y) with circumradius R as the theme draws it at zoom w, its highlight
  *  forced to `sel` (null: highlights off) and its count position forced to `cw` (null: its own) */
 export function legendCell(ctx, F, theme, i, x, y, R, w, { sel = null, cw = null, thumb = true } = {}) {
+  useScale(F, theme);
   const L = resolve(theme, w), s0 = F.sel[i], c0 = F.cw[i];
   if (sel !== null) F.sel[i] = sel; if (cw !== null) F.cw[i] = cw;
   const hlOn = sel !== null, gap = L.gap?.width || 0, Ri = R - gap / 2 / 0.866, rad = (L.fill?.radius || 0) * R / (w / SQ3);
@@ -538,7 +742,7 @@ export function legendCell(ctx, F, theme, i, x, y, R, w, { sel = null, cw = null
   if (gap > 0.05) { ctx.fillStyle = css(L.land?.color && L.land.color[0] === '#' ? L.land.color : theme.palette.land); ctx.beginPath(); hexPath(ctx, x, y, R); ctx.fill(); }
   ctx.fillStyle = rgbStr(cellColour(theme, L, F, i, hlOn)); ctx.beginPath(); tilePath(ctx, x, y, Ri, rad); ctx.fill();
   const T = L.thumb || {};
-  if (thumb && T.opacity > 0.01) {
+  if (thumb && T.opacity > 0.01 && F.t96.length) {
     const mat = T.inset || 0, Rt = Ri - mat / 0.866, side = 2 * Rt;
     if (mat > 0.05 && T.matColor) { ctx.fillStyle = T.matColor; ctx.beginPath(); tilePath(ctx, x, y, Ri, rad); ctx.fill(); }
     ctx.save(); ctx.beginPath(); tilePath(ctx, x, y, Rt, T.radius ?? rad); ctx.clip(); ctx.globalAlpha = T.opacity;

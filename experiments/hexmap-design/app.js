@@ -2,14 +2,18 @@
  *  presets, pins, the timeline, the tweak panel, legends and switches. Rendering: render.js; zoom rules: keyframes.js;
  *  themes: themes/*.js. */
 import { THEME_IDS, loadTheme } from './themes/index.js';
-import { loadFixture, draw, cellAt, cellColour, legendCell } from './render.js';
+import { loadFixture, draw, cellAt, cellColour, legendCell, useScale, shortCount } from './render.js';
 import { SQ3, W_MIN, W_MAX, toU, fromU, resolve, isKF, points, refOf, css, ramp } from './keyframes.js';
 import { createTimeline } from './timeline.js';
 import { STARTER_PINS } from './pins-starter.js';
 
 const $ = id => document.getElementById(id);
 const DATA = new URL(document.documentElement.dataset.fixtures || '../data/hexmap-design/fixture/', location.href).href;
-const FIXTURES = { monet: { label: 'Photos', long: 'MONET photos' }, bl1m: { label: 'Engravings', long: 'British Library engravings' } };
+const FIXTURES = { monet: { label: 'Photos', long: 'MONET photos' }, bl1m: { label: 'Engravings', long: 'British Library engravings' }, openalex: { label: 'Text', long: 'OpenAlex works' }, audio: { label: 'Audio', long: 'LAION-Audio-XL clips' } };
+/** the two modes of the design system, and the round-1 references */
+const LABEL = { 'deep-field': 'Deep field (dark)', atlas: 'Atlas (light)', current: 'Current (production)', board: 'Board (round 1)', 'atlas-dark': 'Atlas dark (round 1)' };
+const TWIN = { 'deep-field': 'atlas', atlas: 'deep-field' };
+const nameOf = id => LABEL[id] || base[id]?.name || id;
 const KEY_PINS = 'hexmap-design.pins.v1', KEY_TW = 'hexmap-design.tweaks.v1', KEY_HIDE = 'hexmap-design.hidden-starters.v1';
 const fmt = n => Math.round(n).toLocaleString('en-US');
 const fmtW = w => (w < 10 ? w.toFixed(w < 2 ? 2 : 1) : w < 100 ? w.toFixed(1) : Math.round(w)) + ' px';
@@ -17,7 +21,7 @@ const clone = o => JSON.parse(JSON.stringify(o));
 const phone = () => innerWidth < 760;
 
 // ---- state ------------------------------------------------------------------------------------------------------------
-const S = { fx: 'monet', panes: ['current'], tab: 0, active: 'current', w: 4, cx: 0, cy: 0, region: null, highlight: false, labels: true, thumbs: true,
+const S = { fx: 'monet', panes: ['deep-field'], tab: 0, active: 'deep-field', colour: 'density', w: 4, cx: 0, cy: 0, region: null, highlight: false, labels: true, thumbs: true,
   legend: true, dpr: 'device', cvd: 'none', stack: true, starters: true };
 const base = {}, themes = {}; let overrides = {};
 const fixtures = {}; let F = null;
@@ -29,7 +33,11 @@ const setPath = (o, path, v) => { const ks = path.split('.'), last = ks.pop(); c
 const scaleVal = (v, m) => (isKF(v) ? v.map(p => [p[0], typeof p[1] === 'number' ? p[1] * m : p[1], ...p.slice(2)]) : typeof v === 'number' ? v * m : v);
 let version = 0;
 function build(id) {
-  const t = clone(base[id]);
+  const t = clone(base[id]), kind = F?.kind || 'pictures';
+  // what this kind of map changes (text, audio), or the picture-colour option on a picture map
+  const apply = o => { for (const [path, v] of Object.entries(o || {})) setPath(t, path, v === undefined ? v : clone(v)); };
+  if (kind !== 'pictures') apply(t.kinds?.[kind]);
+  else if (S.colour === 'picture') apply(t.variants?.picture);
   for (const [path, o] of Object.entries(overrides[id] || {})) {
     if (o.kind === 'scale') setPath(t, path, scaleVal(getPath(base[id], path), o.value));
     else if (o.kind === 'stop') { const cur = getPath(t, path); setPath(t, path, typeof cur === 'object' && cur ? { ...cur, w: o.value } : o.value); }
@@ -52,11 +60,11 @@ function buildPanes() {
     attachInput(p); return p;
   });
   const tabs = $('tabs'); tabs.replaceChildren();
-  S.panes.forEach((id, j) => { const b = document.createElement('button'); b.role = 'tab'; b.textContent = base[id].name; b.onclick = () => { S.tab = j; layoutTabs(); }; tabs.append(b); });
+  S.panes.forEach((id, j) => { const b = document.createElement('button'); b.role = 'tab'; b.textContent = nameOf(id); b.onclick = () => { S.tab = j; layoutTabs(); }; tabs.append(b); });
   layoutTabs(); resize();
 }
 function layoutTabs() {
-  S.tab = Math.min(S.tab, S.panes.length - 1);
+  S.tab = Math.max(0, Math.min(S.tab, S.panes.length - 1));
   panes.forEach((p, j) => p.el.classList.toggle('off', phone() && S.panes.length > 1 && j !== S.tab));
   [...$('tabs').children].forEach((b, j) => b.setAttribute('aria-selected', j === S.tab));
   $('tabs').hidden = !(phone() && S.panes.length > 1); resize();
@@ -108,13 +116,19 @@ function fit(box, margin = 0.08) {
 }
 const regionNow = () => (S.region ?? F.man.focus_region);
 const regionCentre = r => { const l = F.man.regions[r].label; return l ? { cx: l.anchor[0], cy: l.anchor[1] } : { cx: F.man.regions[r].centre[0], cy: F.man.regions[r].centre[1] }; };
-const memberCell = () => { const ks = [...F.members.keys()]; return ks[0]; };
+const memberCell = () => {
+  if (F.kind === 'pictures') return [...F.members.keys()][0];
+  // a text or audio cell worth reading: in the chosen region, a long label (audio: one with a clip), many works
+  let best = 0, bs = -1; const r = regionNow();
+  for (let i = 0; i < F.n; i++) { if (F.reg[i] !== r || (F.kind === 'audio' && !F.wf[i])) continue; const s = (F.text?.[i]?.length || 0) * 2 + Math.log(F.count[i]); if (s > bs) { bs = s; best = i; } }
+  return best;
+};
 const PRESETS = [
   { id: 'patch', label: 'Whole patch', key: '1', view: () => fit(F.box) },
   { id: 'family', label: 'One family', key: '2', view: () => fit(F.familyBox[F.man.regions[regionNow()].family]) },
   { id: 'region', label: 'One region', key: '3', view: () => fit(F.regionBox[regionNow()], 0.12) },
   { id: 'cells', label: 'Cells', key: '4', view: () => ({ ...regionCentre(regionNow()), w: 9 }) },
-  { id: 'thumbs', label: 'Thumbnails', key: '5', view: () => ({ ...regionCentre(regionNow()), w: 56 }) },
+  { id: 'thumbs', label: 'Thumbnails', key: '5', view: () => (F.kind === 'pictures' ? { ...regionCentre(regionNow()), w: 56 } : (() => { const i = memberCell(); return { cx: F.x[i], cy: F.y[i], w: 90 }; })()) },
   { id: 'inside', label: 'Inside a cell', key: '6', view: () => { const i = memberCell(); return { cx: F.x[i], cy: F.y[i], w: 300 }; } },
 ];
 function zoomAbout(f, px, py, p) {
@@ -141,7 +155,8 @@ function hoverAt(p, x, y) {
   const i = cellAt(F, { cx: S.cx, cy: S.cy, w: S.w, W: p.W, H: p.H }, x, y);
   if (i < 0) { $('status').textContent = ' '; return; }
   const reg = F.man.regions[F.reg[i]], fam = F.man.families[reg.family], hl = F.man.highlight;
-  $('status').textContent = `${fam.name} › ${reg.name} · cell ${F.q[i]}:${F.r[i]} · ${fmt(F.count[i])} pictures · ${hl.short}: ${Math.round(F.share[i] * 100)}%${F.members.has(i) ? ' · opens into its pictures' : ''}`;
+  const nn = F.man.noun?.[1] || 'pictures';
+  $('status').textContent = `${fam.name} › ${reg.name} · cell ${F.q[i]}:${F.r[i]} · ${fmt(F.count[i])} ${nn}` + (F.text ? ` · "${F.text[i]}"${F.wf ? (F.wf[i] ? ' · has a clip' : ' · no clip') : ''}` : ` · ${hl.short}: ${Math.round(F.share[i] * 100)}%${F.members.has(i) ? ' · opens into its pictures' : ''}`);
 }
 
 // ---- controls ---------------------------------------------------------------------------------------------------------------
@@ -162,7 +177,7 @@ addEventListener('keydown', e => {
 });
 function buildPresets() {
   const el = $('presets'); el.replaceChildren();
-  for (const p of PRESETS) { const b = document.createElement('button'); b.textContent = p.label; b.title = `${p.label} (key ${p.key})`; b.onclick = () => setView(p.view()); el.append(b); }
+  for (const p of PRESETS) { const b = document.createElement('button'); b.textContent = p.id === 'thumbs' && F.kind !== 'pictures' ? 'Labels' : p.label; b.title = `${p.label} (key ${p.key})`; b.onclick = () => setView(p.view()); el.append(b); }
   const sel = document.createElement('select'); sel.id = 'region'; sel.title = 'The region the presets centre on';
   F.man.regions.forEach(r => { const o = document.createElement('option'); o.value = r.i; o.textContent = r.name + (r.state === 'new' ? ' (added)' : ''); sel.append(o); });
   sel.value = regionNow(); sel.onchange = () => { S.region = +sel.value; setView(regionCentre(S.region)); };
@@ -173,23 +188,28 @@ function syncSeg(id, val) { for (const b of $(id).querySelectorAll('button')) b.
 $('fx').addEventListener('click', e => { const b = e.target.closest('button'); if (b) openFixture(b.dataset.v); });
 async function openFixture(name, keepView = false) {
   S.fx = name; syncSeg('fx', name); $('loading').hidden = false;
-  try { F = fixtures[name] ??= await loadFixture(DATA + name + '/'); }
+  try { F = fixtures[name] ??= await loadFixture(DATA + name + '/'); F.titlesP?.then(() => { dirty = true; }); }
   catch (e) { $('loading').textContent = 'Could not load the fixture: ' + e.message; throw e; }
   $('loading').hidden = true; F.loadMembers().then(() => { dirty = true; });
   if (S.region !== null && S.region >= F.man.regions.length) S.region = null;
+  for (const id of THEME_IDS) build(id);
+  document.body.dataset.kind = F.kind;
   buildPresets(); if (!keepView) setView(PRESETS[0].view(), false);
-  $('fx-note').textContent = `${F.man.title}. ${F.n.toLocaleString('en-US')} cells; pictures per cell ${F.man.count.min} to ${F.man.count.max} (median ${F.man.count.median}). Highlight here: ${F.man.highlight.label}. ${F.members.size} cells carry their own pictures for the innermost zoom (the others keep their thumbnail).`;
+  const nn = F.man.noun?.[1] || 'pictures', c = F.man.count;
+  $('fx-note').textContent = `${F.man.title}. ${F.n.toLocaleString('en-US')} cells; ${nn} per cell ${c.min} to ${shortCount(c.max)} (median ${c.median}); the shared density scale runs from ${Math.round(c.lo)} to ${Math.round(c.hi)} (this map's 2nd and 99.5th percentile). `
+    + (F.kind === 'pictures' ? `Highlight here: ${F.man.highlight.label}. ${F.members.size} cells carry their own pictures for the innermost zoom (the others keep their thumbnail).`
+      : F.kind === 'audio' ? `${F.wf.filter(Boolean).length} of ${F.n} cells (${Math.round(100 * F.wf.filter(Boolean).length / F.n)}%) hold a playable clip; the crosshair at the centre picks the clip that plays. No highlight.` : 'Each cell has its own label and titles. No highlight.');
   changed(true); hashSoon();
 }
 // theme picker and compare
 function buildThemeControls() {
   const sel = $('theme'); sel.replaceChildren();
-  for (const id of THEME_IDS) { const o = document.createElement('option'); o.value = id; o.textContent = base[id].name; sel.append(o); }
+  for (const id of THEME_IDS) { const o = document.createElement('option'); o.value = id; o.textContent = nameOf(id); sel.append(o); }
   sel.value = S.active; sel.onchange = () => { S.active = sel.value; if (S.panes.length === 1) S.panes = [S.active]; else if (!S.panes.includes(S.active)) S.panes[0] = S.active; buildPanes(); changed(true); };
   const cmp = $('cmp'); cmp.replaceChildren();
   for (const id of THEME_IDS) {
     const l = document.createElement('label'); l.className = 'chip'; l.style.setProperty('--c', base[id].accent);
-    l.innerHTML = `<input type="checkbox" value="${id}"><span>${base[id].name}</span>`; cmp.append(l);
+    l.innerHTML = `<input type="checkbox" value="${id}"><span>${nameOf(id)}</span>`; cmp.append(l);
     l.querySelector('input').onchange = e => {
       const on = e.target.checked; let list = S.panes.filter(x => x !== id); if (on) list.push(id);
       if (!list.length) list = [id]; if (list.length > 4) list = list.slice(-4);
@@ -197,7 +217,16 @@ function buildThemeControls() {
     };
   }
 }
+/** light / dark: swap each mode for its twin at the same view */
+$('mode').onclick = () => {
+  const has = S.panes.some(id => TWIN[id]);
+  S.panes = has ? S.panes.map(id => TWIN[id] || id) : [S.active === 'atlas' ? 'deep-field' : 'atlas'];
+  S.panes = S.panes.filter((id, j) => S.panes.indexOf(id) === j); S.active = TWIN[S.active] || S.panes[0];
+  buildPanes(); changed(true);
+};
 function syncThemeControls() {
+  const dark = S.panes.includes('deep-field') && !S.panes.includes('atlas'), light = S.panes.includes('atlas') && !S.panes.includes('deep-field');
+  $('mode').textContent = dark ? 'Light mode' : light ? 'Dark mode' : 'Light / dark';
   $('theme').value = S.active;
   for (const i of $('cmp').querySelectorAll('input')) i.checked = S.panes.includes(i.value);
 }
@@ -213,10 +242,12 @@ function buildSwitches() {
   $('stack').onchange = e => { S.stack = e.target.checked; changed(true); };
   $('dpr').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.dpr = b.dataset.v; resize(); changed(); });
   $('cvd').onchange = e => { S.cvd = e.target.value; changed(); };
+  $('colour').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.colour = b.dataset.v; for (const id of THEME_IDS) build(id); changed(true); });
 }
 function syncSwitches() {
   for (const i of $('switches').querySelectorAll('input')) i.checked = !!S[i.dataset.k];
-  $('stack').checked = S.stack; syncSeg('dpr', S.dpr); $('cvd').value = S.cvd;
+  $('stack').checked = S.stack; syncSeg('dpr', S.dpr); syncSeg('colour', S.colour); $('cvd').value = S.cvd;
+  $('colour-row').hidden = F?.kind !== 'pictures';
   panesEl.style.filter = S.cvd === 'none' ? '' : `url(#cvd-${S.cvd})`;
   const d = dprNow();
   $('dpr-note').textContent = S.dpr === 'device' ? `Drawing at this screen's density (${d}x).` : d === 1
@@ -227,7 +258,8 @@ function syncSwitches() {
 // ---- tweak panel ------------------------------------------------------------------------------------------------------------
 function buildTweaks() {
   const id = S.active, t = base[id], el = $('tweaks'); el.replaceChildren(); $('tw-theme').textContent = t.name;
-  for (const tw of t.tweaks || []) {
+  if (F?.kind === 'pictures' && t.variants?.picture) { const r = document.createElement('div'); r.className = 'tw'; r.innerHTML = `<label>Colour source</label><div class="seg small" style="grid-column: span 2"><button data-v="density">Density</button><button data-v="picture">Pictures</button></div>`; r.querySelectorAll('button').forEach(b => { b.setAttribute('aria-pressed', b.dataset.v === S.colour); b.onclick = () => { S.colour = b.dataset.v; for (const id2 of THEME_IDS) build(id2); changed(true); }; }); el.append(r); }
+  for (const tw of (t.tweaks || []).filter(tw => !tw.kinds || tw.kinds.includes(F?.kind || 'pictures'))) {
     const o = overrides[id]?.[tw.path], cur = tw.kind === 'scale' ? (o?.value ?? 1) : tw.kind === 'stop' ? (o?.value ?? (typeof getPath(t, tw.path) === 'object' ? getPath(t, tw.path).w : getPath(t, tw.path))) : (o?.value ?? getPath(t, tw.path));
     const row = document.createElement('div'); row.className = 'tw';
     const show = v => (tw.kind === 'scale' ? `x ${(+v).toFixed(2)}` : tw.kind === 'stop' ? fmtW(+v) : (+v).toFixed(2));
@@ -258,7 +290,8 @@ function legendSample(th) {
 }
 /** density: the theme's own colour for counts across the range, at a far, a middle and (if shown) a near zoom */
 function drawDensityLegend(c, th, W, H, compact = false) {
-  const g = c.getContext('2d'), P = Math.log1p(F.man.count.p995_bundle), i0 = legendSample(th);
+  useScale(F, th);
+  const g = c.getContext('2d'), P = Math.log1p(F.man.count.p995_bundle), i0 = legendSample(th), prodScale = th.density?.scale === 'production' && F.kind === 'pictures';
   if (!compact) g.clearRect(0, 0, W, H); g.font = `11px system-ui, sans-serif`; g.textBaseline = 'middle';
   const zooms = compact ? [[Math.min(S.w, 14), '']] : [[2.69, 'far'], [9, 'mid']];
   const fams = th.layers.fill?.source === 'family' && !compact ? F.man.families.map(f => f.i) : [null];
@@ -269,7 +302,7 @@ function drawDensityLegend(c, th, W, H, compact = false) {
     if (!compact) { g.fillStyle = '#9a9a9a'; g.fillText(name, 2, y + (fams.length * (bar + 1)) / 2); }
     for (const f of fams) {
       const sv = F.fam[i0], sc = F.col.slice(i0 * 3, i0 * 3 + 3);
-      if (f !== null) F.fam[i0] = f; if (th.layers.fill?.source === 'mean') { F.col[i0 * 3] = F.col[i0 * 3 + 1] = F.col[i0 * 3 + 2] = 150; }
+      if (f !== null) F.fam[i0] = f; if (th.layers.fill?.source === 'mean' && th.id === 'current') { F.col[i0 * 3] = F.col[i0 * 3 + 1] = F.col[i0 * 3 + 2] = 150; }
       for (let x = 0; x < bw; x++) { const t = x / (bw - 1), cw0 = F.cw[i0]; F.cw[i0] = t; const col = cellColour(th, L, F, i0, false); F.cw[i0] = cw0; g.fillStyle = `rgb(${col[0] | 0},${col[1] | 0},${col[2] | 0})`; g.fillRect(x0 + x, y, 1, bar); }
       F.fam[i0] = sv; F.col.set(sc, i0 * 3); y += bar + 1;
     }
@@ -284,7 +317,10 @@ function drawDensityLegend(c, th, W, H, compact = false) {
   }
   // count ticks
   g.fillStyle = compact ? '#fff' : '#bdbdbd'; g.textAlign = 'center';
-  for (const n of th.density.legendCounts || [10, 30, 100, 300]) { const t = Math.min(1, Math.log1p(n) / P), x = x0 + t * (bw - 1); g.fillRect(x, y - 2, 1, 3); g.fillText(n >= 1000 ? fmt(n) : String(n), Math.min(W - 12, Math.max(x0 + 6, x)), y + 7); }
+  // the shared scale: ticks at fixed positions, labelled with this map's own counts there; production's picture scale: fixed counts
+  const ticks = prodScale ? (Array.isArray(th.density.legendCounts) ? th.density.legendCounts : [10, 30, 100, 300]).map(n => [Math.min(1, Math.log1p(n) / P), n])
+    : [0, 0.25, 0.5, 0.75, 1].map(t => [t, Math.exp(Math.log(F.man.count.lo) + t * (Math.log(F.man.count.hi) - Math.log(F.man.count.lo)))]);
+  for (const [t, n] of ticks) { const x = x0 + t * (bw - 1); g.fillRect(x, y - 2, 1, 3); g.fillText((t === 0 && !prodScale ? '≤' : t === 1 && !prodScale ? '≥' : '') + shortCount(Math.round(n)), Math.min(W - 14, Math.max(x0 + 8, x)), y + 7); }
   g.textAlign = 'left'; y += 14;
   // pips
   if (th.density.pips && !compact) {
@@ -310,21 +346,21 @@ function buildLegends() {
   const el = $('legends'); el.replaceChildren();
   for (const id of S.panes) {
     const th = themes[id], box = document.createElement('div'); box.className = 'legend';
-    box.innerHTML = `<div class="lg-h" style="border-color:${th.accent}">${th.name}</div><div class="lg-l">${th.density.label}</div><canvas class="lg-d"></canvas><div class="lg-l">${th.highlight.label}</div><canvas class="lg-h2"></canvas><p class="check">Checked: ${th.density.check} ${th.highlight.check}</p>`;
+    box.innerHTML = `<div class="lg-h" style="border-color:${th.accent}">${nameOf(id)}</div><div class="lg-l">${th.density.label}${th.density.scale === 'map' || F.kind !== 'pictures' ? ` <span title="${(th.density.scaleNote || '').replace(/"/g, '&quot;')}">(shared scale: ${F.man.noun?.[1] || 'pictures'} per cell on this map)</span>` : ''}</div><canvas class="lg-d"></canvas><div class="lg-l">${th.highlight.label}</div><canvas class="lg-h2"></canvas><p class="check">Checked: ${th.density.check} ${th.highlight.check}</p>`;
     el.append(box);
     const d = box.querySelector('.lg-d'), h = box.querySelector('.lg-h2'), W = 280, r = devicePixelRatio || 1;
     d.width = W * r; d.height = 120 * r; d.style.width = W + 'px'; d.getContext('2d').scale(r, r);
     const used = drawDensityLegend(d, th, W, 120); d.style.height = used + 'px'; d.height = used * r; d.getContext('2d').scale(r, r); drawDensityLegend(d, th, W, used);
     h.width = W * r; h.height = 64 * r; h.style.width = W + 'px'; h.style.height = '64px'; h.getContext('2d').scale(r, r);
-    drawHighlightLegend(h, th, W, Math.max(S.w, 40));
+    if (F.man.highlight.kind === 'none' || !F.t96.length) { h.hidden = true; box.querySelectorAll('.lg-l')[1].hidden = true; } else drawHighlightLegend(h, th, W, Math.max(S.w, 40));
   }
 }
 function drawPaneLegend(p, th) {
   p.lg.hidden = !S.legend; if (!S.legend) return;
   const W = 190, H = 40, r = dprNow(); if (p.lg.width !== W * r) { p.lg.width = W * r; p.lg.height = H * r; p.lg.style.width = W + 'px'; p.lg.style.height = H + 'px'; }
-  const g = p.lg.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(0,0,0,0.55)'; g.beginPath(); g.roundRect(0, 0, W, H, 6); g.fill();
+  const g = p.lg.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(8,10,12,0.86)'; g.beginPath(); g.roundRect(0, 0, W, H, 6); g.fill();
   drawDensityLegend(p.lg, th, W, H, true);
-  g.font = '10px system-ui, sans-serif'; g.fillStyle = '#ddd'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(`pictures per cell, at ${fmtW(Math.min(S.w, 14))}`, 8, 8);
+  g.font = '10px system-ui, sans-serif'; g.fillStyle = '#ddd'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(`${F.man.noun?.[1] || 'pictures'} per cell, at ${fmtW(Math.min(S.w, 14))}`, 8, 8);
 }
 
 // ---- pins -------------------------------------------------------------------------------------------------------------------
@@ -346,9 +382,10 @@ $('pin').onclick = addPin;
 async function goPin(id) {
   const p = allPins().find(x => x.id === id) || userPins.find(x => x.id === id) || STARTER_PINS.find(x => x.id === id); if (!p) return;
   if (p.fx && p.fx !== S.fx) await openFixture(p.fx, true);      // a pin made on the other pictures
+  if (p.state?.colour && p.state.colour !== S.colour) { S.colour = p.state.colour; for (const id of THEME_IDS) build(id); }
   if (p.theme !== '*' && base[p.theme]) S.tab = Math.max(0, S.panes.indexOf(p.theme));
   if (p.theme !== '*' && base[p.theme] && !S.panes.includes(p.theme)) { if (S.panes.length === 1) S.panes = [p.theme]; else S.panes[S.panes.length - 1] = p.theme; S.active = p.theme; buildPanes(); syncThemeControls(); }
-  Object.assign(S, { highlight: false }, p.state || {});      // a pin says whether highlights were on
+  Object.assign(S, { highlight: false }, p.state || {}); if (!p.state?.colour && S.colour !== 'density' && F.kind === 'pictures') { S.colour = 'density'; for (const id of THEME_IDS) build(id); }      // a pin says whether highlights were on
   setView({ w: p.w, cx: p.cx, cy: p.cy }); changed(true);
   document.querySelectorAll('.pinrow').forEach(r => r.classList.toggle('cur', r.dataset.id === id));
 }
@@ -403,7 +440,7 @@ function hashOf(withPins) {
   p.set('theme', S.active); if (S.panes.length > 1 || S.panes[0] !== S.active) p.set('cmp', S.panes.join(','));
   p.set('fx', S.fx); p.set('w', S.w.toFixed(3)); p.set('x', S.cx.toFixed(2)); p.set('y', S.cy.toFixed(2));
   if (S.highlight) p.set('hl', 1); if (!S.labels) p.set('lab', 0); if (!S.thumbs) p.set('th', 0); if (S.dpr !== 'device') p.set('dpr', S.dpr); if (S.cvd !== 'none') p.set('cvd', S.cvd);
-  if (S.region !== null) p.set('reg', S.region);
+  if (S.region !== null) p.set('reg', S.region); if (S.colour === 'picture') p.set('col', 'pic');
   if (withPins && userPins.length) p.set('pins', b64(JSON.stringify(userPins)));
   return '#' + p.toString();
 }
@@ -417,7 +454,7 @@ function readHash() {
   if (h.get('fx') && FIXTURES[h.get('fx')]) S.fx = h.get('fx');
   for (const [k, key] of [['w', 'w'], ['x', 'cx'], ['y', 'cy']]) if (h.get(k) !== null && isFinite(+h.get(k))) v[key] = +h.get(k);
   S.highlight = h.get('hl') === '1'; S.labels = h.get('lab') !== '0'; S.thumbs = h.get('th') !== '0'; S.dpr = h.get('dpr') || 'device'; S.cvd = h.get('cvd') || 'none';
-  S.region = h.get('reg') !== null ? +h.get('reg') : null;
+  S.region = h.get('reg') !== null ? +h.get('reg') : null; S.colour = h.get('col') === 'pic' ? 'picture' : 'density';
   if (h.get('pins')) { try { mergePins(JSON.parse(unb64(h.get('pins')))); } catch (e) { console.warn('pins in link', e); } }
   return v;
 }
@@ -448,9 +485,9 @@ new ResizeObserver(() => { if (F) renderTimeline(); }).observe($('timeline'));
 function buildCards() {
   const el = $('cards'); el.replaceChildren();
   for (const id of THEME_IDS) {
-    const t = base[id]; if (id === 'atlas-dark') continue;
+    const t = base[id]; if (id === 'atlas-dark' || id === 'board') continue;
     const c = document.createElement('article'); c.className = 'card'; c.style.borderColor = t.accent;
-    c.innerHTML = `<h3>${t.name} <span class="dim">· ${t.short}</span></h3><p></p><dl><dt>What it is for</dt><dd></dd><dt>What it costs</dt><dd></dd><dt>Porting to the WebGL page</dt><dd></dd></dl>`;
+    c.innerHTML = `<h3>${nameOf(id)}</h3><p></p><dl><dt>What it is for</dt><dd></dd><dt>What it costs</dt><dd></dd><dt>Porting to the WebGL page</dt><dd></dd></dl>`;
     c.querySelector('p').textContent = t.intent; const dd = c.querySelectorAll('dd'); dd[0].textContent = t.rationale?.for || ''; dd[1].textContent = t.rationale?.costs || ''; dd[2].textContent = t.rationale?.port || '';
     el.append(c);
   }

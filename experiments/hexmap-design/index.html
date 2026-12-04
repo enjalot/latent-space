@@ -10,8 +10,9 @@
 <header id="top">
   <h1>Hexmap design study</h1>
   <div class="seg" id="fx" role="group" aria-label="Pictures">
-    <button data-v="monet" title="MONET: web photographs and illustrations">Photos</button><button data-v="bl1m" title="British Library: 19th-century line engravings">Engravings</button>
+    <button data-v="monet" title="MONET: web photographs and illustrations">Photos</button><button data-v="bl1m" title="British Library: 19th-century line engravings">Engravings</button><button data-v="openalex" title="OpenAlex: scholarly works, a text map">Text</button><button data-v="audio" title="LAION-Audio-XL: sound clips, an audio map">Audio</button>
   </div>
+  <button id="mode" title="Swap Deep field (dark) and Atlas (light) at the same view">Light / dark</button>
   <label class="sel">Theme <select id="theme" aria-label="Theme"></select></label>
   <div id="cmp" class="chips" role="group" aria-label="Compare themes"></div>
   <span class="grow"></span>
@@ -42,6 +43,7 @@
   <aside id="side">
     <details open><summary>Show</summary>
       <div id="switches"></div>
+      <div class="row" id="colour-row"><span class="lbl">Cell colour</span><div class="seg small" id="colour"><button data-v="density">Density</button><button data-v="picture">Pictures' own colour</button></div></div>
       <div class="row"><span class="lbl">Pixels</span><div class="seg small" id="dpr"><button data-v="1">1x</button><button data-v="2">2x</button><button data-v="device">This screen</button></div></div>
       <p id="dpr-note" class="dim fixed2"></p>
       <div class="row"><label class="lbl" for="cvd">Colour vision</label><select id="cvd"><option value="none">as is</option><option value="protan">protanopia</option><option value="deutan">deuteranopia</option><option value="tritan">tritanopia</option><option value="grey">greyscale</option></select></div>
@@ -74,7 +76,7 @@
 
 <section id="contact">
   <h2>Contact sheets</h2>
-  <p class="dim">Each theme at six zooms, drawn headless at 2x (Linux, so system fonts fall back to DejaVu; the bundled Source fonts are exact), on both kinds of pictures. Photos: whole patch, 2.7, 6, 14, 40 and 300 px. Engravings (a smaller patch): 2.7, 6, whole patch (about 14 px), 40, 120 and 300 px. Regenerate with <code>node shots.mjs --sheet</code>.</p>
+  <p class="dim">The two modes and production at six zooms on all four kinds of map, drawn headless at 2x (Linux: production's system fonts fall back to DejaVu; the bundled Source fonts are exact). Photos: whole patch, 2.7, 6, 14, 40, 300 px. Engravings (a smaller patch): 2.7, 6, whole patch, 40, 120, 300 px. Text and audio: whole patch, 20, 40, 80, 160, 300 px. Then the colour-source variants side by side. Regenerate with <code>node shots.mjs --sheet</code> (and <code>--col picture</code>); check for crawling with <code>node sweep.mjs</code>.</p>
   <div id="sheets"></div>
 </section>
 

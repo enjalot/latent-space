@@ -3,7 +3,9 @@
 import sys
 from PIL import Image, ImageDraw, ImageFont
 
-out, files = sys.argv[1], sys.argv[2:]
+VAR = '--variants' in sys.argv
+args = [a for a in sys.argv[1:] if a != '--variants']
+out, files = args[0], args[1:]
 ims = [Image.open(f).convert('RGB') for f in files]
 h = 560
 ims = [im.resize((round(im.width * h / im.height), h), Image.LANCZOS) for im in ims]
@@ -15,8 +17,8 @@ try: font = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
 except OSError: font = ImageFont.load_default()
 for j, (f, im) in enumerate(zip(files, ims)):
     x, y = (j % cols) * (cw + gap), (j // cols) * (h + top)
-    z = f.replace('-hl.png', '.png').rsplit('-', 1)[-1].replace('.png', '')
-    d.text((x + 6, y + 5), 'whole patch' if z == 'patch' else f'hexagons {z} px', fill=(220, 214, 200), font=font)
+    pic = '-pic' in f; z = f.replace('-pic', '').replace('-hl.png', '.png').rsplit('-', 1)[-1].replace('.png', '')
+    d.text((x + 6, y + 5), ('whole patch' if z == 'patch' else f'hexagons {z} px') + (", colour: the pictures' own" if pic else ', colour: density' if '--variants' in sys.argv[0:1] or VAR else ''), fill=(220, 214, 200), font=font)
     sheet.paste(im, (x, y + top))
 sheet.save(out, optimize=True)
 print('wrote', out, sheet.size)

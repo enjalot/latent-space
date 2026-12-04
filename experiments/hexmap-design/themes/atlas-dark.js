@@ -1,5 +1,5 @@
 /** Atlas dark: the same map as atlas.js at night. Only colours change; every zoom rule is inherited. */
-import atlas from './atlas.js';
+import atlas from './atlas-round1.js';      // the round-1 Atlas, frozen: this dark twin is a reference now
 
 const clone = o => JSON.parse(JSON.stringify(o));
 const t = clone(atlas);

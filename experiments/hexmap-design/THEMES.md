@@ -1,5 +1,12 @@
 # Writing a theme
 
+**Round 2 (2026-12-04):** the two themes going forward are one design system, `themes/system.js`, in two modes:
+`deep-field.js` (dark) and `atlas.js` (light). `system(M)` builds the whole theme (stops, layers, keyframe positions,
+what a text or audio map changes, the picture-colour option) from a mode object `M` that holds only palette and
+character (fonts, plates or halos, texture, frames). To change when something happens, edit `system.js`, and both
+modes follow; to change how it looks in one mode, edit that mode's file. A third mode is a third `system({...})` call.
+`current.js` (production), `board.js` and `atlas-dark.js` (round-1 references) are standalone objects in the format below.
+
 A theme is one file, `themes/<id>.js`, exporting a plain object. List its id in `themes/index.js`. The renderer
 (`render.js`) and the timeline (`timeline.js`) both read it through `keyframes.js`, so what the timeline shows is what
 is drawn. Edit the file, press **Reload theme file** on the page; or tweak on the page and **Copy theme JSON** back
@@ -15,6 +22,27 @@ a keyframe list `[[at, value], ...]`:
 - Values interpolate linearly in log(w) between keyframes and hold flat outside them. Numbers and colours
   (`'#rrggbb'`, `'#rrggbbaa'`) interpolate; anything else (a string, a boolean, a dash array) is held until the next
   keyframe: a swap. For a hard switch use two keyframes, `[['busy*0.999', 4.5], ['busy', 0]]`.
+
+## Kinds of map and variants
+
+- `kinds: { text: {...}, audio: {...} }`: what a text or audio map changes, as `{ 'dotted.path': value }`; applied by the
+  page when such a fixture is open (before your tweaks).
+- `variants: { picture: {...} }`: the same, applied on picture maps when Cell colour = the pictures' own colour.
+
+## The rules every theme keeps
+
+- **Nothing crawls.** Anything placed along or across the map is in map units: coast contours sit at fixed map
+  distances (`coast.contours`) and fade in and out by their on-screen distance; dashes (`mapDash`, the default for
+  every dashed border) are power-of-two lengths in map units with a cross-fade between levels and their phase counted
+  from each line's start; grids and paper step between power-of-two map sizes. Check with `node sweep.mjs`.
+- **Shared density.** `density.scale: 'map'` (the default): position = (log count - log lo) / (log hi - log lo) with lo,
+  hi the map's own 2nd and 99.5th percentile (production's text-map rule); `'production'` = log1p(count) /
+  log1p(p995), production's picture rule (Current only). One ramp per mode, the same for pictures, text and audio.
+- **One ink per mode.** A ramp that text sits on is capped in luminance so one type colour has 4.5:1 or more on every
+  cell (dark: L* 43 at most under ice type; light: L* 72 at least under dark type).
+- **Count pill**: bottom centre, centre at 0.66 R, height at most 0.3 R (never over the middle of a picture),
+  abbreviated (`format: 'short'`: 999, 1.2K, 12K, 1.2M), opaque with a hairline in the other tone; extra content
+  (coordinates) is dropped first when the foot is too narrow.
 
 ## Top level
 
@@ -53,7 +81,15 @@ CSS px on screen.
 | `thumb` | the representative picture: `inset` (mat px), `matColor`, `radius`, `saturation`, `tint` + `tintMix`, `countLight` (0 turns off count brightness on pictures), `frame`, `frameColor`, `frameOpacity` |
 | `pictures` | a cell's own pictures (from 230 px, cells of 91 pictures or fewer; 8 cells per fixture carry them): `gap`, `radius`, `bg` |
 | `familyLabel`, `regionLabel` | `size`, `weight`, `italic`, `upper`, `tracking` (em), `lineHeight`, `color`, `halo` (px), `haloColor`, `plate` (opacity), `plateColor`, `plateRadius`, `plateLine`, `plateLineColor`, `plateDouble`, `plateRule` (a bar on the left), `padX`, `padY`, `readout` (opacity of a counts line), `readoutSize`, `readoutColor`, `useBaked` (families: the baked zoom range per name; regions: the baked later start of thinned names). Wraps and anchors are always the baked ones; names are thinned against each other, most pictures first |
-| `cellTag` | text on each cell: `size`, `weight`, `color`, `litColor`, `position` (`bottom` · `top` · `center` · `corner`), `format` (plain · `pad` · `words`), `coords`, plate properties as above |
+| `cellTag` | the count pill: `size`, `weight`, `color`, `litColor`, `format` (`short` · plain · `pad`), `coords`, `padX`, `padY`, plate properties as above |
+| `districtLabel` | district names on text and audio maps (baked anchors, thinned under region names): label properties as above |
+| `cellLabel` | a text or audio cell's own words: `content` (`key`: the two longest words of the label's first part on one line · `full`: the whole label wrapped to the hexagon, never hyphenated, cut with an ellipsis), `position` (`upper` for audio, above the waveform), `size`, `weight`, `color`, `lineHeight`, `count: 'line'` (production: the count under the text) |
+| `cellTitles` | the first titles or captions under the label: `size`, `weight`, `color`, `max` |
+| `clip` | audio: `content` (`dot` · `mini` 6 bars · `full` 32 bars), `dotFrom`, `color` (a colour or `centroid`) |
+| `playing` | audio, the clip under the crosshair: `color`, `ring` (px), `cross`, `backing` |
+| `coast` (round 2) | `contours` (map units, e.g. doubling 0.375 .. 24), `contourStyle` (`line` · `band`), `contourColor`, `contourAlpha`, `contourWidth`, `contourMinPx`, `contourMaxPx` |
+| `fill` (round 2) | also `lumFloor` (dark: lift dark colours to this share of white), `lumCeil` (light: cap pale colours) |
+| `density` (round 2) | also `fade` (light: sparse cells fade toward the land) |
 
 ## Porting notes (Canvas 2D here, WebGL2 in production)
 

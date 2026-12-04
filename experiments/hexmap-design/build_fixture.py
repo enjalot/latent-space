@@ -18,6 +18,9 @@ atlas/{32,96}/ sheets, members.idx + members shards, the thumbnail stores, baked
                   between families) as closed loops on the hexagon corner lattice
   thumbs/32.webp, thumbs/96-<page>.webp     every cell's representative, cropped from the bundle's atlas sheets
   members/<cell>.webp                       the member pictures of a few cells (the innermost zoom), one sheet per cell
+  (text and audio maps, manifest.kind "text" in the bundle: no thumbnails; cells.json adds each cell's text `t` and its
+  district `d`, audio also its waveform `wf` (32 bins + spectral centroid, null without a playable clip); titles.json
+  holds the first titles or captions of every cell; the manifest lists the patch's districts)
 
 Thumbnails and member sheets stay out of git (they live under /data2/hunt-lab/hexmap-design/fixture/).
 """
@@ -47,6 +50,12 @@ FIXTURES = {
         highlight=dict(kind='facet', facet='year', range=[1860, 1880], label='Pictures published 1860 to 1879 (the year filter)',
                        short='Published 1860-1879'),
         members_near=(143, 128), focus=143),
+    'openalex': dict(
+        bundle='/data2/hunt-lab/hexmap/openalex125m', title='OpenAlex 125.1M: a patch of 7 regions of history, politics and law',
+        clusters=[90, 196, 365, 513, 1023, 1495, 1667], highlight=None, focus=513),
+    'audio': dict(
+        bundle='/data2/hunt-lab/hexmap/audioxl365m', title='LAION-Audio-XL 365M: a patch of 7 regions of piano and music-box sounds',
+        clusters=[50, 303, 318, 460, 698, 1516, 1523], highlight=None, focus=698),
 }
 
 
@@ -157,8 +166,10 @@ def members_of(bundle, man, cell):
 
 def build(name, spec, out_root):
     t0 = time.time(); bundle = spec['bundle']; out = os.path.join(out_root, name)
-    os.makedirs(os.path.join(out, 'thumbs'), exist_ok=True); os.makedirs(os.path.join(out, 'members'), exist_ok=True)
     man = json.load(open(os.path.join(bundle, 'manifest.json')))
+    kind = 'audio' if man.get('baked', {}).get('audio_opus') else 'text' if man.get('kind') == 'text' else 'pictures'
+    os.makedirs(out, exist_ok=True)
+    if kind == 'pictures': os.makedirs(os.path.join(out, 'thumbs'), exist_ok=True); os.makedirs(os.path.join(out, 'members'), exist_ok=True)
     C = np.fromfile(os.path.join(bundle, 'cells.bin'), DT)
     CL = json.load(open(os.path.join(bundle, 'clusters.json'))); FA = json.load(open(os.path.join(bundle, 'families.json')))
     LB = json.load(open(os.path.join(bundle, 'baked/labels.json')))
@@ -174,10 +185,15 @@ def build(name, spec, out_root):
     fam_of = {f: i for i, f in enumerate(fam_ids)}
     lab = {(l['kind'], l['id']): l for l in LB['labels']}
     count_p995 = man['baked']['far'].get('meta', {}).get('count_p995') or float(np.percentile(C['n'], 99.5))
+    # the shared density scale: the map's own 2nd and 99.5th percentile of count per cell (production's text-map rule)
+    ramp = (man.get('text') or {}).get('ramp') or {}
+    count_lo = float(ramp.get('count_lo') or np.percentile(C['n'], 2)); count_hi = float(ramp.get('count_p995') or np.percentile(C['n'], 99.5))
 
     # highlight share per cell, 0..255
     hl = spec['highlight']
-    if hl['kind'] == 'additions':
+    if hl is None:
+        share = np.zeros(n, np.int32); holds = np.zeros(n, np.int32); hl = dict(kind='none', label='No highlight on this map', short='')
+    elif hl['kind'] == 'additions':
         share = P['arr'].astype(np.int32); holds = (P['fl'] & 1).astype(np.int32)
     else:
         f = man['baked']['facets'][hl['facet']]; E = f['edges']; nb = len(E) + 1
@@ -191,6 +207,47 @@ def build(name, spec, out_root):
                  rgb=[(int(a) << 16) | (int(b) << 8) | int(c) for a, b, c in zip(P['R'], P['G'], P['B'])],
                  fl=P['fl'].tolist(), arr=P['arr'].tolist(), coll=P['coll'].tolist(), hl=share.tolist(), holds=holds.tolist(),
                  ref=P['ref'].tolist())
+
+    # text and audio: each cell's own text and district (baked/celltext.gzm by block), its first titles (baked/info),
+    # and for audio its waveform (baked/waveforms.bin.gz)
+    districts, titles = [], None
+    if kind != 'pictures':
+        import gzip, zlib
+        BJ = json.load(open(os.path.join(bundle, 'baked/blocks.json'))); TJ = json.load(open(os.path.join(bundle, 'baked/text.json')))
+        BS = BJ.get('block', 128); blocks = BJ['blocks']; by_key = {(b['bq'], b['br']): (j, b) for j, b in enumerate(blocks)}
+        want = {(int(q) // BS, int(r) // BS) for q, r in zip(P['q'], P['r'])}
+        tmap, dmap = {}, {}
+        for key in want:
+            j, b = by_key[key]
+            with open(os.path.join(bundle, 'baked/cells.blk.idx'), 'rb') as f:
+                f.seek(b['idx'][0]); orig = np.frombuffer(f.read(b['idx'][1]), '<u4')
+            o, ln = TJ['celltext']['blocks'][j]
+            with open(os.path.join(bundle, 'baked/celltext.gzm'), 'rb') as f:
+                f.seek(o); jt = json.loads(zlib.decompress(f.read(ln), 31))
+            for k2, ci in enumerate(orig.tolist()): tmap[ci] = jt['t'][k2]; dmap[ci] = jt['d'][k2]
+        cells['t'] = [tmap.get(int(c), '') for c in sel]; cells['d'] = [dmap.get(int(c), -1) for c in sel]
+        DJ = json.load(open(os.path.join(bundle, 'baked/districts.json')))['districts']
+        used = sorted({d for d in cells['d'] if d >= 0})
+        dloc = {d: i for i, d in enumerate(used)}
+        for d in used:
+            r0 = DJ[d]; districts.append(dict(i=dloc[d], id=d, name=r0['name'], lines=r0['text'], anchor=r0['anchor'], box=r0['box'], n=r0['n'], n_cells=r0['n_cells'], z_min=r0['z_min']))
+        cells['d'] = [dloc.get(d, -1) for d in cells['d']]
+        inf = man['baked']['info']; IX = np.fromfile(os.path.join(bundle, inf['cells']), np.dtype([('f', '<u2'), ('r', '<u2'), ('len', '<u4'), ('off', '<u8')]))
+        titles = []
+        for c in sel:
+            e = IX[int(c)]
+            if not e['len']: titles.append([]); continue
+            with open(os.path.join(bundle, inf['files'][int(e['f'])]), 'rb') as f:
+                f.seek(int(e['off'])); lines = zlib.decompress(f.read(int(e['len'])), 31).decode().splitlines()
+            titles.append([str(json.loads(ln).get('t', ''))[:140] for ln in lines[:5]])
+        if kind == 'audio':
+            ac = man['baked']['audio_opus']; stride = ac['waveform_stride']; nb = ac['n_bins']
+            W = np.frombuffer(gzip.open(os.path.join(bundle, ac['waveforms'])).read(), np.uint8)
+            wf = []
+            for c in sel:
+                row = W[int(c) * stride:(int(c) + 1) * stride]
+                wf.append(row.tolist() if len(row) == stride and row[:nb].any() else None)
+            cells['wf'] = wf
 
     # regions, families, labels
     regions = []
@@ -224,7 +281,7 @@ def build(name, spec, out_root):
     # representative thumbnails from the atlas sheets (production's own sheets: what the page shows)
     thumbs = {}
     sheets = {}
-    for px in (32, 96):
+    for px in ((32, 96) if kind == 'pictures' else ()):
         cols = 64 if px == 32 else 32; per = cols * cols if px != 32 else 10 ** 9
         pages = []
         for k in range(n):
@@ -249,10 +306,11 @@ def build(name, spec, out_root):
         sheets = {k: v for k, v in sheets.items() if k[0] != px}
 
     # members: a focus cell of the added / chosen region beside its neighbour region, and a few cells around it
-    st = Stores(bundle, man); at = {(cells['q'][k], cells['r'][k]): k for k in range(n)}
-    a_reg, b_reg = reg_of[spec['members_near'][0]], reg_of[spec['members_near'][1]]
+    at = {(cells['q'][k], cells['r'][k]): k for k in range(n)}
+    st = Stores(bundle, man) if kind == 'pictures' else None
+    a_reg, b_reg = (reg_of[spec['members_near'][0]], reg_of[spec['members_near'][1]]) if kind == 'pictures' else (-1, -1)
     best = None
-    for k in range(n):
+    for k in (range(n) if kind == 'pictures' else ()):
         if cells['reg'][k] != a_reg or cells['n'][k] > 91: continue
         q, r = cells['q'][k], cells['r'][k]
         for d in range(2, 9):
@@ -290,10 +348,12 @@ def build(name, spec, out_root):
     bx0, by0, bx1, by1 = float(xs.min()), float(ys.min()), float(xs.max()), float(ys.max())
     colls = sorted(set(cells['coll']))
     manifest = dict(
-        format='hexmap-design-fixture-1', name=name, title=spec['title'], source=os.path.basename(bundle),
+        format='hexmap-design-fixture-2', name=name, kind=kind, title=spec['title'], source=os.path.basename(bundle),
+        noun=(man.get('text') or {}).get('noun') or ['picture', 'pictures'], districts=districts,
         built=time.strftime('%Y-%m-%d %H:%M'), n_cells=n, bounds=[bx0, by0, bx1, by1],
         count=dict(min=int(P['n'].min()), median=float(np.median(P['n'])), max=int(P['n'].max()),
-                   p995_bundle=float(count_p995), note='production density ramp: log1p(count) / log1p(p995_bundle), clipped to 1'),
+                   p995_bundle=float(count_p995), lo=count_lo, hi=count_hi,
+                   note='production picture ramp: log1p(count) / log1p(p995_bundle); shared scale (every theme of the design system, and production text maps): (log count - log lo) / (log hi - log lo), lo and hi the whole map\'s 2nd and 99.5th percentile, clipped to 0..1'),
         collections=[dict(id=c['id'], key=c['key'], name=c['name'], colour=c['colour'], kind=c['kind'], placement=c.get('placement'))
                      for c in man['collections'] if c['id'] in colls],
         highlight=hl, regions=regions, families=families, focus_region=reg_of[spec['focus']],
@@ -304,6 +364,7 @@ def build(name, spec, out_root):
     json.dump(manifest, open(os.path.join(out, 'manifest.json'), 'w'), separators=(',', ':'))
     json.dump(cells, open(os.path.join(out, 'cells.json'), 'w'), separators=(',', ':'))
     json.dump(geometry, open(os.path.join(out, 'geometry.json'), 'w'), separators=(',', ':'))
+    if titles is not None: json.dump(titles, open(os.path.join(out, 'titles.json'), 'w'), separators=(',', ':'), ensure_ascii=False)
     sz = {f: os.path.getsize(os.path.join(out, f)) for f in ('manifest.json', 'cells.json', 'geometry.json')}
     print(f'{name}: {n} cells, {len(ids)} regions, {len(fam_ids)} families, {len(members)} cells with members '
           f'({sum(m["n"] for m in members.values())} pictures), {sz}, {time.time() - t0:.1f}s')
