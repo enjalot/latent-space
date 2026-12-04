@@ -94,7 +94,8 @@ export function createBook({ root, getB, describe, onStep, onClose, getLit = () 
   };
   const pump = () => { while (busy < 8 && queue.length) { const j = queue.pop(); if (j.gen !== gen) continue;
     const card = j.img.parentNode; if (card && !near(card)) { card.dataset.loaded = ''; continue; } busy++;
-    const done = () => { busy--; pump(); };
+    card?.classList.add('wait');                              // a quiet shimmer while its picture is on the way (from the store or its own site)
+    const done = () => { busy--; card?.classList.remove('wait'); pump(); };
     const B = getB();
     const tryExternal = async () => {
       if (j.gen !== gen || !open) return done();
