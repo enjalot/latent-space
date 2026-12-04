@@ -188,9 +188,14 @@ function syncSeg(id, val) { for (const b of $(id).querySelectorAll('button')) b.
 $('fx').addEventListener('click', e => { const b = e.target.closest('button'); if (b) openFixture(b.dataset.v); });
 async function openFixture(name, keepView = false) {
   S.fx = name; syncSeg('fx', name); $('loading').hidden = false;
-  try { F = fixtures[name] ??= await loadFixture(DATA + name + '/'); F.titlesP?.then(() => { dirty = true; }); }
+  try {
+    F = fixtures[name] ??= await loadFixture(DATA + name + '/'); F.titlesP?.then(() => { dirty = true; });
+    // pictures arrive lazily; a page that fails twice leaves its cells in flat colour, with one quiet note
+    let lgT = 0; F.onChange = () => { dirty = true; clearTimeout(lgT); lgT = setTimeout(buildLegends, 600); };
+    F.onError = url => { console.warn('picture sheet not loaded', url); if (!F.noted) { F.noted = true; toast('Some pictures could not be loaded; their cells show their colour instead.'); } };
+  }
   catch (e) { $('loading').textContent = 'Could not load the fixture: ' + e.message; throw e; }
-  $('loading').hidden = true; F.loadMembers().then(() => { dirty = true; });
+  $('loading').hidden = true;
   if (S.region !== null && S.region >= F.man.regions.length) S.region = null;
   for (const id of THEME_IDS) build(id);
   document.body.dataset.kind = F.kind;
@@ -352,7 +357,7 @@ function buildLegends() {
     d.width = W * r; d.height = 120 * r; d.style.width = W + 'px'; d.getContext('2d').scale(r, r);
     const used = drawDensityLegend(d, th, W, 120); d.style.height = used + 'px'; d.height = used * r; d.getContext('2d').scale(r, r); drawDensityLegend(d, th, W, used);
     h.width = W * r; h.height = 64 * r; h.style.width = W + 'px'; h.style.height = '64px'; h.getContext('2d').scale(r, r);
-    if (F.man.highlight.kind === 'none' || !F.t96.length) { h.hidden = true; box.querySelectorAll('.lg-l')[1].hidden = true; } else drawHighlightLegend(h, th, W, Math.max(S.w, 40));
+    if (F.man.highlight.kind === 'none' || !F.hasThumbs) { h.hidden = true; box.querySelectorAll('.lg-l')[1].hidden = true; } else drawHighlightLegend(h, th, W, Math.max(S.w, 40));
   }
 }
 function drawPaneLegend(p, th) {

@@ -22,7 +22,6 @@ const STOPS = {
   tag: { w: 64, note: 'picture cells carry a count pill' },
   wrap: { w: 72, note: 'text cells show their whole label, wrapped to the hexagon' },
   tagText: { w: 120, note: 'text and audio cells carry a count pill under the label' },
-  coords: { w: 140, note: 'cells carry their grid coordinates (dark mode only)' },
   open: { w: 230, note: 'a cell opens: its pictures, its first titles, or its full waveform' },
 };
 

@@ -41,8 +41,11 @@ a keyframe list `[[at, value], ...]`:
 - **One ink per mode.** A ramp that text sits on is capped in luminance so one type colour has 4.5:1 or more on every
   cell (dark: L* 43 at most under ice type; light: L* 72 at least under dark type).
 - **Count pill**: bottom centre, centre at 0.66 R, height at most 0.3 R (never over the middle of a picture),
-  abbreviated (`format: 'short'`: 999, 1.2K, 12K, 1.2M), opaque with a hairline in the other tone; extra content
-  (coordinates) is dropped first when the foot is too narrow.
+  abbreviated (`format: 'short'`: 999, 1.2K, 12K, 1.2M), opaque with a hairline in the other tone; the count
+  only (no coordinates: they read as noise); left out when even the count does not fit the narrowing foot.
+- **Pictures are optional.** Sheets are at most 1024 px a side, fetched lazily (only pages holding cells in view at a
+  zoom that draws pictures), capped in memory with eviction, tried twice; a cell whose page is missing keeps its flat
+  colour. Start-up needs only the cell tables and the theme files.
 
 ## Top level
 
@@ -81,7 +84,7 @@ CSS px on screen.
 | `thumb` | the representative picture: `inset` (mat px), `matColor`, `radius`, `saturation`, `tint` + `tintMix`, `countLight` (0 turns off count brightness on pictures), `frame`, `frameColor`, `frameOpacity` |
 | `pictures` | a cell's own pictures (from 230 px, cells of 91 pictures or fewer; 8 cells per fixture carry them): `gap`, `radius`, `bg` |
 | `familyLabel`, `regionLabel` | `size`, `weight`, `italic`, `upper`, `tracking` (em), `lineHeight`, `color`, `halo` (px), `haloColor`, `plate` (opacity), `plateColor`, `plateRadius`, `plateLine`, `plateLineColor`, `plateDouble`, `plateRule` (a bar on the left), `padX`, `padY`, `readout` (opacity of a counts line), `readoutSize`, `readoutColor`, `useBaked` (families: the baked zoom range per name; regions: the baked later start of thinned names). Wraps and anchors are always the baked ones; names are thinned against each other, most pictures first |
-| `cellTag` | the count pill: `size`, `weight`, `color`, `litColor`, `format` (`short` · plain · `pad`), `coords`, `padX`, `padY`, plate properties as above |
+| `cellTag` | the count pill: `size`, `weight`, `color`, `litColor`, `format` (`short` · plain · `pad`), `padX`, `padY`, plate properties as above |
 | `districtLabel` | district names on text and audio maps (baked anchors, thinned under region names): label properties as above |
 | `cellLabel` | a text or audio cell's own words: `content` (`key`: the two longest words of the label's first part on one line · `full`: the whole label wrapped to the hexagon, never hyphenated, cut with an ellipsis), `position` (`upper` for audio, above the waveform), `size`, `weight`, `color`, `lineHeight`, `count: 'line'` (production: the count under the text) |
 | `cellTitles` | the first titles or captions under the label: `size`, `weight`, `color`, `max` |

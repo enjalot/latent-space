@@ -16,8 +16,9 @@ atlas/{32,96}/ sheets, members.idx + members shards, the thumbnail stores, baked
                   dominant collection, highlight share (0..255)
   geometry.json   region coasts and family "countries" (family land grown by up to 4 hexagons, split at mid-water
                   between families) as closed loops on the hexagon corner lattice
-  thumbs/32.webp, thumbs/96-<page>.webp     every cell's representative, cropped from the bundle's atlas sheets
-  members/<cell>.webp                       the member pictures of a few cells (the innermost zoom), one sheet per cell
+  thumbs/32-<page>.webp, thumbs/96-<page>.webp   every cell's representative, cropped from the bundle's atlas sheets
+                                                  (pages of at most 1024 px a side: 32 x 32 or 10 x 10 cells)
+  members/<cell>-<page>.webp                      the member pictures of a few cells (the innermost zoom), 8 x 8 per page
   (text and audio maps, manifest.kind "text" in the bundle: no thumbnails; cells.json adds each cell's text `t` and its
   district `d`, audio also its waveform `wf` (32 bins + spectral centroid, null without a playable clip); titles.json
   holds the first titles or captions of every cell; the manifest lists the patch's districts)
@@ -282,7 +283,9 @@ def build(name, spec, out_root):
     thumbs = {}
     sheets = {}
     for px in ((32, 96) if kind == 'pictures' else ()):
-        cols = 64 if px == 32 else 32; per = cols * cols if px != 32 else 10 ** 9
+        # pages of at most 1024 px a side (a phone or Safari refuses to decode much larger images): 32 px slots 32 x 32
+        # per page, 96 px slots 10 x 10
+        cols = 32 if px == 32 else 10; per = cols * cols
         pages = []
         for k in range(n):
             q, r = cells['q'][k], cells['r'][k]; bq, br = q // 16, r // 16
@@ -300,7 +303,7 @@ def build(name, spec, out_root):
             pages[pg].paste(tile, ((s % cols) * px, (s // cols) * px))
         files = []
         for pi, im in enumerate(pages):
-            fn = f'thumbs/{px}.webp' if px == 32 else f'thumbs/{px}-{pi}.webp'
+            fn = f'thumbs/{px}-{pi}.webp'
             im.convert('RGB').save(os.path.join(out, fn), 'WEBP', quality=88, method=5); files.append(fn)
         thumbs[px] = dict(cols=cols, per_page=min(per, n), files=files)
         sheets = {k: v for k, v in sheets.items() if k[0] != px}
@@ -335,15 +338,20 @@ def build(name, spec, out_root):
         for m in rec:
             got = st.read(int(m['ref']))
             imgs.append(got)
-        S = 128; cols = max(1, math.ceil(math.sqrt(len(imgs)))); rows = math.ceil(len(imgs) / cols)
-        sheet = Image.new('RGB', (cols * S, rows * S), (0, 0, 0)); rects = []
+        # 128 px slots, 8 x 8 per page (1024 px a side at most); a rect is [page, x, y, w, h]
+        S, cols, per = 128, 8, 64; pages, rects = [], []
         for i, got in enumerate(imgs):
+            pg, s = divmod(i, per)
+            if pg == len(pages):
+                left = min(per, len(imgs) - pg * per); pages.append(Image.new('RGB', (min(cols, left) * S, math.ceil(left / cols) * S), (0, 0, 0)))
             if not got: rects.append(None); continue
             im, _ = got; im.thumbnail((S, S), Image.LANCZOS)
-            x0 = (i % cols) * S; y0 = (i // cols) * S
-            sheet.paste(im, (x0, y0)); rects.append([x0, y0, im.width, im.height])
-        fn = f'members/{k}.webp'; sheet.save(os.path.join(out, fn), 'WEBP', quality=86, method=5)
-        members[k] = dict(file=fn, n=len(imgs), slot=rec['slot'].tolist(), coll=rec['coll'].tolist(), rects=rects)
+            x0 = (s % cols) * S; y0 = (s // cols) * S
+            pages[pg].paste(im, (x0, y0)); rects.append([pg, x0, y0, im.width, im.height])
+        files = []
+        for pg, sh in enumerate(pages):
+            fn = f'members/{k}-{pg}.webp'; sh.save(os.path.join(out, fn), 'WEBP', quality=86, method=5); files.append(fn)
+        members[k] = dict(files=files, n=len(imgs), slot=rec['slot'].tolist(), coll=rec['coll'].tolist(), rects=rects)
 
     bx0, by0, bx1, by1 = float(xs.min()), float(ys.min()), float(xs.max()), float(ys.max())
     colls = sorted(set(cells['coll']))

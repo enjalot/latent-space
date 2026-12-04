@@ -49,7 +49,7 @@ export default system({
   districtLabel: { size: 9.5, weight: 600, upper: true, tracking: 0.05, color: '#cfeff6', halo: 0, plate: 0.8, plateColor: '#03080cdd', plateRadius: 1, plateRule: 1.5, plateLineColor: '#3d97a8', padX: 5, padY: 2 },
   cellLabel: { size: [[44, 10.5], [120, 12], [300, 13.5]], weight: 600, color: ICE, lineHeight: 1.18 },
   cellTitles: { size: 11, weight: 400, color: ICE, max: 6 },
-  pill: { color: ICE, plateColor: '#03080c', plateLine: 0.7, plateLineColor: '#3d97a8', weight: 600, coords: [[0.5, false], ['coords', true]] },
+  pill: { color: ICE, plateColor: '#03080c', plateLine: 0.7, plateLineColor: '#3d97a8', weight: 600 },
   clip: { color: ICE, dotRadius: 0.15, glyph: 'bars' },
   playing: { color: SIGNAL, ring: 2 },
   pictureVariant: {

@@ -12,7 +12,6 @@ export const QUESTIONS = [
   ['Audio waveforms: the mode\'s ink, or production\'s spectral-centroid colours (amber, mint, sky)?', 'Ink keeps few colours and reads with any density; centroid colour says something about the sound but adds a third palette on top of the density ramp.'],
   ['Is the dark ramp too quiet?', 'It is capped at a mid cyan so light type reads on every cell (5.2:1 at worst). Round 1\'s bright cores were more striking but would force dark type on dense cells, the switching you disliked.'],
   ['Coast contours: as subtle as now, and in both modes?', 'Deep field: sonar lines at 20% alpha; Atlas: tone bands. Both are anchored to the map and cannot crawl. Board\'s water-lines now follow the same rule.'],
-  ['Grid coordinates in the dark mode\'s pill: keep or drop?', 'They are flavour; they drop out whenever the pill would not fit.'],
   ['District names on text and audio maps (20 to 53 px): keep?', 'They carry the area between region names and cell labels, as in production; without them 30 to 44 px has no names at all.'],
 ];
 

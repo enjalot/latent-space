@@ -44,11 +44,30 @@ export async function loadFixture(base) {
   F.cw = F.cwMap;
   F.text = cells.t || null; F.district = cells.d ? Int16Array.from(cells.d) : null; F.wf = cells.wf || null; F.titles = null;
   if (F.kind !== 'pictures') F.titlesP = fetch(base + 'titles.json').then(r => r.json()).then(t => { F.titles = t; }).catch(() => {});
-  F.t32 = man.thumbs?.['32'] ? await loadImg(base + man.thumbs['32'].files[0]) : null;
-  F.t96 = man.thumbs?.['96'] ? await Promise.all(man.thumbs['96'].files.map(f => loadImg(base + f))) : [];
+  // Picture sheets are optional and lazy: a page (at most 1024 px a side) is fetched the first time a cell on it is
+  // drawn at a zoom that shows pictures, decoded pages are capped (least recently drawn evicted), a failed page is tried
+  // once more and then left: its cells keep their flat colour. Start-up needs only the cell tables and the themes.
+  const pages = new Map(); let tick = 0;
+  F.onChange = () => {}; F.onError = () => {}; F.failed = 0;
+  const CAP = { 32: 8, 96: 16, m: 16 };
+  const loadPage = (p, url) => { p.promise = loadImg(url).then(im => { p.img = im; p.state = 'ready'; evict(p.kind); F.onChange(); return im; })
+    .catch(() => { if (++p.tries < 2) return new Promise(r => setTimeout(r, 900)).then(() => loadPage(p, url)); p.state = 'failed'; F.failed++; F.onError(url); return null; }); return p.promise; };
+  const evict = kind => { const ready = [...pages.entries()].filter(([, p]) => p.kind === kind && p.state === 'ready').sort((a, b) => a[1].used - b[1].used);
+    for (let j = 0; j < ready.length - CAP[kind]; j++) pages.delete(ready[j][0]); };
+  /** the decoded page at url, or null (it is then requested; F.onChange fires when it arrives) */
+  F.page = (url, kind) => { let p = pages.get(url); if (!p) { p = { state: 'loading', tries: 0, kind, used: 0 }; pages.set(url, p); loadPage(p, url); } p.used = ++tick; return p.state === 'ready' ? p.img : null; };
+  F.pageP = (url, kind) => { F.page(url, kind); return pages.get(url).promise; };
+  F.pagesNeeded = (px, cells) => { const T = man.thumbs?.[px]; if (!T) return 0; const s = new Set(); for (const i of cells) s.add(Math.floor(i / T.per_page)); return s.size; };
+  F.cap = CAP;
+  /** cell i's representative at px (32 or 96): [image, sx, sy] once its page is here, else null */
+  F.thumb = (px, i) => { const T = man.thumbs?.[px]; if (!T) return null; const pg = Math.floor(i / T.per_page), s = i % T.per_page, im = F.page(base + T.files[pg], px);
+    return im ? [im, (s % T.cols) * px, Math.floor(s / T.cols) * px] : null; };
+  F.hasThumbs = !!man.thumbs?.['32'];
   F.members = new Map();
-  for (const [k, m] of Object.entries(man.members)) F.members.set(+k, { ...m, img: null, layout: layoutFor(m.n) });
-  F.loadMembers = () => Promise.all([...F.members.values()].map(m => m.img ? m.img : loadImg(base + m.file).then(im => (m.img = im)))).catch(e => console.warn(e));
+  for (const [k, m] of Object.entries(man.members)) F.members.set(+k, { ...m, layout: layoutFor(m.n) });
+  /** a member cell's pages, all decoded, or null (requested) */
+  F.memberPages = i => { const m = F.members.get(i); if (!m) return null; const ims = m.files.map(f => F.page(base + f, 'm')); return ims.every(Boolean) ? ims : null; };
+  F.loadMembers = () => Promise.all([...F.members.values()].flatMap(m => m.files.map(f => F.pageP(base + f, 'm'))));
   F.version = Math.random();
   return F;
 }
@@ -287,19 +306,21 @@ export function draw(ctx, F, theme, v, o = {}) {
       const x = sx(F.x[i]), y = sy(F.y[i]), c = cellColour(theme, L, F, i, hlOn);
       ctx.fillStyle = rgbStr(c, fillA); ctx.beginPath(); tilePath(ctx, x, y, Ri, rad); ctx.fill();
     }
-    if (thumbA > 0.005 && Ri > 2 && F.t32) {
+    if (thumbA > 0.005 && Ri > 2 && F.hasThumbs) {
       const mat = Math.max(0, T.inset || 0), Rt = Math.max(1, Ri - mat / 0.8660254), dev = 2 * Rt * dpr;
-      const use96 = dev > 34, side = 2 * Rt, trad = T.radius ?? rad;
+      // 96 px pages when the hexagon is wider than 34 device px and the pages in view fit the cap (else 32 px, evenly softer)
+      const use96 = dev > 34 && F.pagesNeeded('96', vis) <= F.cap[96], side = 2 * Rt, trad = T.radius ?? rad;
       const sat = T.saturation ?? 1, dl = (D.light || 0) * (D.opacity ?? 1) * (T.countLight ?? 1);
       ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
       for (const i of vis) {
         const x = sx(F.x[i]), y = sy(F.y[i]);
-        if (opened && F.members.get(i)?.img) continue;      // drawn as its pictures below
+        let th = use96 ? F.thumb('96', i) : null, tp = 96; if (!th) { th = F.thumb('32', i); tp = 32; }      // 32 px stands in while 96 arrives
+        if (!th) continue;      // not here yet (or failed): the flat colour stays
+        if (opened && F.memberPages(i)) continue;      // drawn as its pictures below
         if (mat > 0.05 && T.matColor) { ctx.globalAlpha = thumbA; ctx.fillStyle = T.matColor; ctx.beginPath(); tilePath(ctx, x, y, Ri, rad); ctx.fill(); }
         ctx.save(); ctx.beginPath(); tilePath(ctx, x, y, Rt, trad); ctx.clip();
         ctx.globalAlpha = thumbA;
-        if (use96) { const per = F.man.thumbs['96'].per_page, pg = Math.floor(i / per), s = i % per; ctx.drawImage(F.t96[pg], (s % 32) * 96, Math.floor(s / 32) * 96, 96, 96, x - side / 2, y - side / 2, side, side); }
-        else ctx.drawImage(F.t32, (i % 64) * 32, Math.floor(i / 64) * 32, 32, 32, x - side / 2, y - side / 2, side, side);
+        ctx.drawImage(th[0], th[1], th[2], tp, tp, x - side / 2, y - side / 2, side, side);
         if (sat < 0.999) { ctx.globalCompositeOperation = 'saturation'; ctx.globalAlpha = thumbA * (1 - sat); ctx.fillStyle = '#808080'; ctx.fillRect(x - side / 2, y - side / 2, side, side); ctx.globalCompositeOperation = 'source-over'; }
         if (T.tint && T.tintMix) { ctx.globalAlpha = thumbA * T.tintMix; ctx.fillStyle = T.tint; ctx.fillRect(x - side / 2, y - side / 2, side, side); }
         if (dl > 0.001) { const cl = 1 + ((0.42 + 0.58 * F.cw[i]) - 1) * dl; ctx.globalAlpha = thumbA * (1 - cl); ctx.fillStyle = '#000'; ctx.fillRect(x - side / 2, y - side / 2, side, side); }
@@ -379,17 +400,17 @@ export function draw(ctx, F, theme, v, o = {}) {
   if (opened && fillA > 0.005) {
     const PI = L.pictures;
     for (const i of vis) {
-      const m = F.members.get(i); if (!m?.img) continue;
+      const m = F.members.get(i), mp = F.memberPages(i); if (!mp) continue;
       const x = sx(F.x[i]), y = sy(F.y[i]);
       ctx.globalAlpha = opened; ctx.fillStyle = PI.bg || pal.land; ctx.beginPath(); tilePath(ctx, x, y, Ri, rad); ctx.fill();
       const lay = m.layout, P = lay.pts.length, s = lay.s * k, g = Math.min(PI.gap ?? 1, s * 0.2);
       const order = Array.from({ length: m.n }, (_, j) => j).sort((a, b) => m.slot[a] - m.slot[b] || a - b);
       order.forEach((j, rank) => {
         const rc = m.rects[j]; if (!rc) return; const p = lay.pts[Math.floor(rank * P / m.n)];
-        const cx = x + p[0] * k, cy = y + p[1] * k, box = s - g, f = box / Math.max(rc[2], rc[3]), dw = rc[2] * f, dh = rc[3] * f;
+        const cx = x + p[0] * k, cy = y + p[1] * k, box = s - g, f = box / Math.max(rc[3], rc[4]), dw = rc[3] * f, dh = rc[4] * f;
         ctx.save();
         if (PI.radius > 0.3) { ctx.beginPath(); ctx.roundRect(cx - dw / 2, cy - dh / 2, dw, dh, Math.min(PI.radius, dw / 4)); ctx.clip(); }
-        ctx.drawImage(m.img, rc[0], rc[1], rc[2], rc[3], cx - dw / 2, cy - dh / 2, dw, dh);
+        ctx.drawImage(mp[rc[0]], rc[1], rc[2], rc[3], rc[4], cx - dw / 2, cy - dh / 2, dw, dh);
         if (hlA > 0.005) { const lit = F.man.highlight.kind === 'additions' ? (m.coll[j] !== 0 ? 1 : 0) : F.sel[i]; dimOverlay(ctx, theme, HL, { sel: [lit] }, 0, opened * hlA, cx - dw / 2, cy - dh / 2, Math.max(dw, dh)); }
         ctx.restore();
       });
@@ -645,7 +666,7 @@ function drawCellText(ctx, theme, L, F, v, sx, sy, k, hlOn, vis, Ri) {
   const pillSize = CT?.size || 11, pillH = pillSize * 1.2 + 2 * (CT?.padY ?? 1.2), pillY = Ri * 0.66, pillFits = pillOn && pillH <= Ri * 0.32 + 0.5;
   const pad = Math.max(3, Ri * 0.12);
   for (const i of vis) {
-    if (CT?.skipOpened !== false && (L.pictures?.opacity || 0) > 0.5 && F.members.get(i)?.img) continue;
+    if (CT?.skipOpened !== false && (L.pictures?.opacity || 0) > 0.5 && F.members.has(i) && F.memberPages(i)) continue;
     const x = sx(F.x[i]), y = sy(F.y[i]);
     // audio: the clip mark (a dot, a 6-bar or a 32-bar waveform) and the playing state
     let waveTop = null;
@@ -713,8 +734,7 @@ function drawCellText(ctx, theme, L, F, v, sx, sy, k, hlOn, vis, Ri) {
     if (pillFits) {
       ctx.font = `${CT.weight || 600} ${pillSize}px ${fonts.tag}`; ctx.letterSpacing = `${(CT.tracking || 0) * pillSize}px`;
       const n = F.count[i], c0 = CT.format === 'short' ? shortCount(n) : CT.format === 'pad' ? String(n).padStart(3, '0') : fmt(n), room = 2 * hexHalf(pillY + pillH / 2, Ri) - 4;
-      let t = CT.coords ? `${c0} · ${F.q[i]}:${F.r[i]}` : c0, tw = mw(ctx, t) + 2 * (CT.padX ?? 5);
-      if (tw > room) { t = c0; tw = mw(ctx, t) + 2 * (CT.padX ?? 5); }      // coordinates go first when the foot is too narrow
+      const t = c0, tw = mw(ctx, t) + 2 * (CT.padX ?? 5);      // the count only (coordinates live in the hover readout)
       const ty = y + pillY;
       if (tw > room) continue;      // not even the count fits: leave it out
       plate(ctx, { ...CT, plateRadius: Math.min(CT.plateRadius ?? 8, pillH / 2) }, x, ty, tw, pillH, CT.opacity);
@@ -742,12 +762,12 @@ export function legendCell(ctx, F, theme, i, x, y, R, w, { sel = null, cw = null
   if (gap > 0.05) { ctx.fillStyle = css(L.land?.color && L.land.color[0] === '#' ? L.land.color : theme.palette.land); ctx.beginPath(); hexPath(ctx, x, y, R); ctx.fill(); }
   ctx.fillStyle = rgbStr(cellColour(theme, L, F, i, hlOn)); ctx.beginPath(); tilePath(ctx, x, y, Ri, rad); ctx.fill();
   const T = L.thumb || {};
-  if (thumb && T.opacity > 0.01 && F.t96.length) {
+  const lth = thumb && T.opacity > 0.01 ? (F.thumb('96', i) ? [F.thumb('96', i), 96] : F.thumb('32', i) ? [F.thumb('32', i), 32] : null) : null;
+  if (lth) {
     const mat = T.inset || 0, Rt = Ri - mat / 0.866, side = 2 * Rt;
     if (mat > 0.05 && T.matColor) { ctx.fillStyle = T.matColor; ctx.beginPath(); tilePath(ctx, x, y, Ri, rad); ctx.fill(); }
     ctx.save(); ctx.beginPath(); tilePath(ctx, x, y, Rt, T.radius ?? rad); ctx.clip(); ctx.globalAlpha = T.opacity;
-    const per = F.man.thumbs['96'].per_page, pg = Math.floor(i / per), s = i % per;
-    ctx.drawImage(F.t96[pg], (s % 32) * 96, Math.floor(s / 32) * 96, 96, 96, x - side / 2, y - side / 2, side, side);
+    ctx.drawImage(lth[0][0], lth[0][1], lth[0][2], lth[1], lth[1], x - side / 2, y - side / 2, side, side);
     if ((T.saturation ?? 1) < 0.999) { ctx.globalCompositeOperation = 'saturation'; ctx.globalAlpha = T.opacity * (1 - T.saturation); ctx.fillStyle = '#808080'; ctx.fillRect(x - side / 2, y - side / 2, side, side); ctx.globalCompositeOperation = 'source-over'; }
     if (hlOn && L.highlight?.opacity > 0) dimOverlay(ctx, theme, L.highlight, F, i, T.opacity * L.highlight.opacity, x - side / 2, y - side / 2, side);
     ctx.restore();
