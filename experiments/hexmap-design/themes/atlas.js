@@ -20,7 +20,7 @@ export default system({
   },
   fonts: { family: SANS, region: SANS, tag: SANS, cell: SANS },
   palette: {
-    water: '#c3d9e6', land: '#f3f0e9', space: '#fcfbf8', ink: TEXT, inkMuted: '#5f6368', accent: ACCENT, line: '#a2977f', coast: '#a2977f',
+    select: '#1a73e8', water: '#c3d9e6', land: '#f3f0e9', space: '#fcfbf8', ink: TEXT, inkMuted: '#5f6368', accent: ACCENT, line: '#a2977f', coast: '#a2977f',
     contour: '#d9e8f0', familyLine: '#9a8f80', wash: '#f6f4ef', families: ['#f3f0e9', '#f3f0e9', '#f3f0e9'],
   },
   // shared density, light: L* 96 to 72, so dark type (#2d3134) has 6:1 or more on every cell

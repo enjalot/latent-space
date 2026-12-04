@@ -43,6 +43,11 @@ a keyframe list `[[at, value], ...]`:
 - **Count pill**: bottom centre, centre at 0.66 R, height at most 0.3 R (never over the middle of a picture),
   abbreviated (`format: 'short'`: 999, 1.2K, 12K, 1.2M), opaque with a hairline in the other tone; the count
   only (no coordinates: they read as noise); left out when even the count does not fit the narrowing foot.
+- **Text and audio cells never list their contents.** The largest state is the full label, the count pill and (audio)
+  the small waveform and playing state; a click outlines the cell (`palette.select`) and opens its titles or clips in
+  the page's side panel.
+- **The coast is always there.** Contours are a nested set at fixed map distances (each level half the last); a level
+  shows while 5 to 44 px from the coast, so two or three lines stay near it at every zoom.
 - **Pictures are optional.** Sheets are at most 1024 px a side, fetched lazily (only pages holding cells in view at a
   zoom that draws pictures), capped in memory with eviction, tried twice; a cell whose page is missing keeps its flat
   colour. Start-up needs only the cell tables and the theme files.

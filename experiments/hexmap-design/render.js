@@ -418,6 +418,16 @@ export function draw(ctx, F, theme, v, o = {}) {
     }
   }
 
+  // 8b. the selected cell (its details are open in the panel): an outline inside the hexagon
+  if (o.selected >= 0 && o.selected !== undefined && o.selected !== null) {
+    const i = o.selected, x = sx(F.x[i]), y = sy(F.y[i]);
+    if (x > -k && x < W + k && y > -k && y < H + k) {
+      ctx.lineJoin = 'round'; const lw = Math.max(1.5, Math.min(3, k * 0.08));
+      ctx.strokeStyle = css(pal.water, 0.7); ctx.lineWidth = lw + 2; ctx.beginPath(); tilePath(ctx, x, y, Math.max(2, Ri - lw / 2), rad); ctx.stroke();
+      ctx.strokeStyle = css(pal.select || pal.ink || '#ffffff', 1); ctx.lineWidth = lw; ctx.beginPath(); tilePath(ctx, x, y, Math.max(2, Ri - lw / 2), rad); ctx.stroke();
+    }
+  }
+
   // 9. density markers (pips) inside cells
   if ((D.markers || 0) * (D.opacity ?? 1) > 0.005 && fillA > 0.005) drawPips(ctx, theme, D, F, vis, sx, sy, k, Ri);
 

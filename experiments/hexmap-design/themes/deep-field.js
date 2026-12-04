@@ -21,7 +21,7 @@ export default system({
   },
   fonts: { family: MONO, region: MONO, tag: MONO, cell: SANS },
   palette: {
-    water: SPACE, land: '#0b171e', space: '#010306', ink: ICE, inkMuted: '#b9dbe3', accent: SIGNAL, line: CYAN, coast: '#8fe6f5',
+    select: '#e6fbff', water: SPACE, land: '#0b171e', space: '#010306', ink: ICE, inkMuted: '#b9dbe3', accent: SIGNAL, line: CYAN, coast: '#8fe6f5',
     contour: CYAN, familyLine: CYAN, wash: '#0a0f13', families: ['#0c3442', '#1a2846', '#2e1f3e'],
   },
   // shared density, dark: L* 7 to 43, so ice type (#e6fbff) has 5.2:1 or more on every cell

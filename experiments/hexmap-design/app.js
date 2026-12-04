@@ -21,7 +21,7 @@ const clone = o => JSON.parse(JSON.stringify(o));
 const phone = () => innerWidth < 760;
 
 // ---- state ------------------------------------------------------------------------------------------------------------
-const S = { fx: 'monet', panes: ['deep-field'], tab: 0, active: 'deep-field', colour: 'density', w: 4, cx: 0, cy: 0, region: null, highlight: false, labels: true, thumbs: true,
+const S = { fx: 'monet', panes: ['deep-field'], tab: 0, active: 'deep-field', colour: 'density', open: -1, w: 4, cx: 0, cy: 0, region: null, highlight: false, labels: true, thumbs: true,
   legend: true, dpr: 'device', cvd: 'none', stack: true, starters: true };
 const base = {}, themes = {}; let overrides = {};
 const fixtures = {}; let F = null;
@@ -91,7 +91,7 @@ function frame() {
   for (const p of panes) {
     if (p.el.classList.contains('off')) continue;
     const ctx = p.cv.getContext('2d'), th = themes[p.id];
-    lastStats[p.id] = draw(ctx, F, th, { cx: S.cx, cy: S.cy, w: S.w, W: p.W, H: p.H, dpr: dprNow() }, { highlight: S.highlight, labels: S.labels, thumbs: S.thumbs });
+    lastStats[p.id] = draw(ctx, F, th, { cx: S.cx, cy: S.cy, w: S.w, W: p.W, H: p.H, dpr: dprNow() }, { highlight: S.highlight, labels: S.labels, thumbs: S.thumbs, selected: S.open });
     p.name.textContent = th.name + (Object.keys(overrides[p.id] || {}).length ? ' (tweaked)' : '');
     p.name.style.borderColor = th.accent;
     drawPaneLegend(p, th);
@@ -137,15 +137,21 @@ function zoomAbout(f, px, py, p) {
   else setView({ w: w1 });
 }
 function attachInput(p) {
-  const pts = new Map(); let pinch = null;
-  p.cv.addEventListener('pointerdown', e => { p.cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.offsetX, e.offsetY]); if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), w: S.w }; } });
+  const pts = new Map(); let pinch = null, down = null;
+  p.cv.addEventListener('pointerdown', e => { p.cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.offsetX, e.offsetY]); down = pts.size === 1 ? [e.offsetX, e.offsetY] : null; if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), w: S.w }; } });
   p.cv.addEventListener('pointermove', e => {
     if (!pts.has(e.pointerId)) { hoverAt(p, e.offsetX, e.offsetY); return; }
     const prev = pts.get(e.pointerId); pts.set(e.pointerId, [e.offsetX, e.offsetY]);
     if (pts.size === 2 && pinch) { const [a, b] = [...pts.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); setView({ w: pinch.w * d / pinch.d }); return; }
     const k = S.w / SQ3; setView({ cx: S.cx - (e.offsetX - prev[0]) / k, cy: S.cy - (e.offsetY - prev[1]) / k });
   });
-  const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; };
+  const up = e => {
+    // a tap or click that did not pan: on a text or audio map it opens the cell's details (pictures open by zooming)
+    if (down && e.type === 'pointerup' && Math.hypot(e.offsetX - down[0], e.offsetY - down[1]) < 5 && F.kind !== 'pictures') {
+      const i = cellAt(F, { cx: S.cx, cy: S.cy, w: S.w, W: p.W, H: p.H }, e.offsetX, e.offsetY); openDetail(i);
+    }
+    down = null; pts.delete(e.pointerId); if (pts.size < 2) pinch = null;
+  };
   p.cv.addEventListener('pointerup', up); p.cv.addEventListener('pointercancel', up);
   p.cv.addEventListener('pointerleave', () => { $('status').textContent = ' '; });
   p.cv.addEventListener('wheel', e => { e.preventDefault(); zoomAbout(Math.pow(2, -e.deltaY / (e.deltaMode ? 8 : 360)), e.offsetX, e.offsetY, p); }, { passive: false });
@@ -153,11 +159,34 @@ function attachInput(p) {
 }
 function hoverAt(p, x, y) {
   const i = cellAt(F, { cx: S.cx, cy: S.cy, w: S.w, W: p.W, H: p.H }, x, y);
+  p.cv.style.cursor = i >= 0 && F.kind !== 'pictures' ? 'pointer' : '';
   if (i < 0) { $('status').textContent = ' '; return; }
   const reg = F.man.regions[F.reg[i]], fam = F.man.families[reg.family], hl = F.man.highlight;
   const nn = F.man.noun?.[1] || 'pictures';
-  $('status').textContent = `${fam.name} › ${reg.name} · cell ${F.q[i]}:${F.r[i]} · ${fmt(F.count[i])} ${nn}` + (F.text ? ` · "${F.text[i]}"${F.wf ? (F.wf[i] ? ' · has a clip' : ' · no clip') : ''}` : ` · ${hl.short}: ${Math.round(F.share[i] * 100)}%${F.members.has(i) ? ' · opens into its pictures' : ''}`);
+  $('status').textContent = `${fam.name} › ${reg.name} · cell ${F.q[i]}:${F.r[i]} · ${fmt(F.count[i])} ${nn}` + (F.text ? ` · "${F.text[i]}"${F.wf ? (F.wf[i] ? ' · has a clip' : ' · no clip') : ''} · click to open its ${F.kind === 'audio' ? 'clips' : 'works'}` : ` · ${hl.short}: ${Math.round(F.share[i] * 100)}%${F.members.has(i) ? ' · opens into its pictures' : ''}`);
 }
+
+// ---- details of a text or audio cell: opened by a click, in a side panel (a bottom sheet on a phone) ------------------
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function openDetail(i) {
+  S.open = F && F.kind !== 'pictures' && i >= 0 ? i : -1; renderDetail(); dirty = true; hashSoon();
+}
+function renderDetail() {
+  const el = $('detail'), i = S.open;
+  if (i < 0 || !F || F.kind === 'pictures') { el.hidden = true; return; }
+  const reg = F.man.regions[F.reg[i]], d = F.district?.[i] >= 0 ? F.man.districts[F.district[i]] : null, audio = F.kind === 'audio', nn = F.man.noun?.[1] || 'works';
+  const items = F.titles?.[i] || [], wf = F.wf?.[i];
+  const bars = wf ? `<svg class="dt-wave" viewBox="0 0 ${(wf.length - 1) * 4} 24" preserveAspectRatio="none">${wf.slice(0, -1).map((a, b) => `<rect x="${b * 4 + 0.6}" y="${12 - Math.max(1, a / 255 * 22) / 2}" width="2.8" height="${Math.max(1, a / 255 * 22)}"/>`).join('')}</svg>` : '';
+  el.innerHTML = `<button class="dt-x" aria-label="Close">×</button>
+    <div class="dt-trail">${esc(reg.name)}${d ? ' › ' + esc(d.name) : ''}</div>
+    <h3 class="dt-h">${esc(F.text[i] || 'This cell')}</h3>
+    <div class="dt-n"><span class="dt-pill">${fmt(F.count[i])} ${esc(nn)}</span>${audio ? (wf ? ' <span class="dt-clip">has a playable clip</span>' : ' <span class="dim">no playable clip here</span>') : ''}</div>
+    ${bars}
+    <ol class="dt-list">${items.map(t => `<li>${audio ? '<span class="dt-play" aria-hidden="true">▶</span>' : ''}<span>${esc(t)}</span></li>`).join('') || '<li class="dim">Loading…</li>'}</ol>
+    <p class="dt-note dim">The fixture holds the first ${items.length} of ${fmt(F.count[i])}; the real panel lists them all, paged${audio ? ', each clip playable' : ', each linked to its record'}. Esc or × closes.</p>`;
+  el.hidden = false; el.querySelector('.dt-x').onclick = () => openDetail(-1);
+}
+addEventListener('keydown', e => { if (e.key === 'Escape' && S.open >= 0) openDetail(-1); });
 
 // ---- controls ---------------------------------------------------------------------------------------------------------------
 const zoomEl = $('zoom');
@@ -197,6 +226,7 @@ async function openFixture(name, keepView = false) {
   catch (e) { $('loading').textContent = 'Could not load the fixture: ' + e.message; throw e; }
   $('loading').hidden = true;
   if (S.region !== null && S.region >= F.man.regions.length) S.region = null;
+  if (S.open >= F.n || F.kind === 'pictures') S.open = -1; F.titlesP?.then(renderDetail); renderDetail();
   for (const id of THEME_IDS) build(id);
   document.body.dataset.kind = F.kind;
   buildPresets(); if (!keepView) setView(PRESETS[0].view(), false);
@@ -253,6 +283,7 @@ function syncSwitches() {
   for (const i of $('switches').querySelectorAll('input')) i.checked = !!S[i.dataset.k];
   $('stack').checked = S.stack; syncSeg('dpr', S.dpr); syncSeg('colour', S.colour); $('cvd').value = S.cvd;
   $('colour-row').hidden = F?.kind !== 'pictures';
+  document.body.dataset.mode = themes[S.active]?.mode || 'dark';
   panesEl.style.filter = S.cvd === 'none' ? '' : `url(#cvd-${S.cvd})`;
   const d = dprNow();
   $('dpr-note').textContent = S.dpr === 'device' ? `Drawing at this screen's density (${d}x).` : d === 1
@@ -390,7 +421,7 @@ async function goPin(id) {
   if (p.state?.colour && p.state.colour !== S.colour) { S.colour = p.state.colour; for (const id of THEME_IDS) build(id); }
   if (p.theme !== '*' && base[p.theme]) S.tab = Math.max(0, S.panes.indexOf(p.theme));
   if (p.theme !== '*' && base[p.theme] && !S.panes.includes(p.theme)) { if (S.panes.length === 1) S.panes = [p.theme]; else S.panes[S.panes.length - 1] = p.theme; S.active = p.theme; buildPanes(); syncThemeControls(); }
-  Object.assign(S, { highlight: false }, p.state || {}); if (!p.state?.colour && S.colour !== 'density' && F.kind === 'pictures') { S.colour = 'density'; for (const id of THEME_IDS) build(id); }      // a pin says whether highlights were on
+  Object.assign(S, { highlight: false, open: -1 }, p.state || {}); renderDetail(); if (!p.state?.colour && S.colour !== 'density' && F.kind === 'pictures') { S.colour = 'density'; for (const id of THEME_IDS) build(id); }      // a pin says whether highlights were on
   setView({ w: p.w, cx: p.cx, cy: p.cy }); changed(true);
   document.querySelectorAll('.pinrow').forEach(r => r.classList.toggle('cur', r.dataset.id === id));
 }
@@ -445,7 +476,7 @@ function hashOf(withPins) {
   p.set('theme', S.active); if (S.panes.length > 1 || S.panes[0] !== S.active) p.set('cmp', S.panes.join(','));
   p.set('fx', S.fx); p.set('w', S.w.toFixed(3)); p.set('x', S.cx.toFixed(2)); p.set('y', S.cy.toFixed(2));
   if (S.highlight) p.set('hl', 1); if (!S.labels) p.set('lab', 0); if (!S.thumbs) p.set('th', 0); if (S.dpr !== 'device') p.set('dpr', S.dpr); if (S.cvd !== 'none') p.set('cvd', S.cvd);
-  if (S.region !== null) p.set('reg', S.region); if (S.colour === 'picture') p.set('col', 'pic');
+  if (S.region !== null) p.set('reg', S.region); if (S.colour === 'picture') p.set('col', 'pic'); if (S.open >= 0) p.set('open', S.open);
   if (withPins && userPins.length) p.set('pins', b64(JSON.stringify(userPins)));
   return '#' + p.toString();
 }
@@ -459,7 +490,7 @@ function readHash() {
   if (h.get('fx') && FIXTURES[h.get('fx')]) S.fx = h.get('fx');
   for (const [k, key] of [['w', 'w'], ['x', 'cx'], ['y', 'cy']]) if (h.get(k) !== null && isFinite(+h.get(k))) v[key] = +h.get(k);
   S.highlight = h.get('hl') === '1'; S.labels = h.get('lab') !== '0'; S.thumbs = h.get('th') !== '0'; S.dpr = h.get('dpr') || 'device'; S.cvd = h.get('cvd') || 'none';
-  S.region = h.get('reg') !== null ? +h.get('reg') : null; S.colour = h.get('col') === 'pic' ? 'picture' : 'density';
+  S.region = h.get('reg') !== null ? +h.get('reg') : null; S.colour = h.get('col') === 'pic' ? 'picture' : 'density'; S.open = h.get('open') !== null ? +h.get('open') : -1;
   if (h.get('pins')) { try { mergePins(JSON.parse(unb64(h.get('pins')))); } catch (e) { console.warn('pins in link', e); } }
   return v;
 }

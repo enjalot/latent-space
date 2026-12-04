@@ -46,6 +46,31 @@ label.sel { display: inline-flex; gap: 6px; align-items: center; color: var(--di
 .pane > canvas:first-child { display: block; touch-action: none; cursor: grab; }
 .pane-name { position: absolute; left: 8px; top: 8px; font-size: 12px; padding: 2px 8px; border-radius: 10px; background: rgba(0, 0, 0, .6); border-left: 3px solid; pointer-events: none; }
 .pane-legend { position: absolute; left: 8px; bottom: 8px; pointer-events: none; }
+#panes-wrap { position: relative; }
+/* the details of a text or audio cell, opened by a click: a side panel over the right of the map (a bottom sheet on a phone) */
+#detail { position: absolute; top: 0; right: 0; bottom: 0; width: min(340px, 42%); overflow-y: auto; padding: 14px 16px; border-radius: 0 8px 8px 0; z-index: 3; font-size: 13px; }
+body[data-mode="dark"] #detail { background: #03080c; border-left: 2px solid #5fd3e6; color: #e6fbff; }
+body[data-mode="dark"] #detail .dt-trail, body[data-mode="dark"] #detail .dt-pill { font-family: 'Source Code Pro', ui-monospace, monospace; text-transform: uppercase; letter-spacing: .06em; }
+body[data-mode="dark"] #detail .dt-trail { color: #5fd3e6; font-size: 11px; }
+body[data-mode="dark"] #detail .dt-pill { background: #03080c; border: 1px solid #3d97a8; }
+body[data-mode="dark"] #detail .dt-wave rect { fill: #e6fbff; } body[data-mode="dark"] #detail .dt-play { color: #ffb547; }
+body[data-mode="dark"] #detail li + li { border-top: 1px solid rgba(95, 211, 230, .18); }
+body[data-mode="light"] #detail { background: #ffffff; color: #2d3134; box-shadow: -1px 0 0 #d9d3c7; font-family: 'Source Sans 3', system-ui, sans-serif; font-size: 14px; }
+body[data-mode="light"] #detail .dt-trail { color: #6f665a; font-size: 12px; }
+body[data-mode="light"] #detail .dt-pill { background: #f3f0e9; border: 1px solid #c9c2b5; }
+body[data-mode="light"] #detail .dt-wave rect { fill: #3c4043; } body[data-mode="light"] #detail .dt-play { color: #1a73e8; }
+body[data-mode="light"] #detail li + li { border-top: 1px solid #ece7dd; }
+body[data-mode="light"] #detail .dim { color: #6f665a; }
+#detail .dt-trail { padding-right: 30px; }
+#detail .dt-x { position: absolute; right: 8px; top: 8px; width: 28px; height: 28px; padding: 0; border-radius: 50%; color: inherit; }
+#detail .dt-h { font-size: 16px; line-height: 1.3; margin: 6px 30px 8px 0; font-family: 'Source Sans 3', system-ui, sans-serif; font-weight: 600; }
+#detail .dt-n { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; }
+#detail .dt-pill { display: inline-block; padding: 1px 8px; border-radius: 9px; font-weight: 600; font-size: 11.5px; }
+#detail .dt-wave { display: block; width: 100%; height: 26px; margin: 10px 0 4px; }
+#detail .dt-list { list-style: none; padding: 0; margin: 10px 0; }
+#detail .dt-list li { display: flex; gap: 8px; padding: 7px 0; line-height: 1.35; }
+#detail .dt-play { flex: none; font-size: 11px; padding-top: 2px; }
+#detail .dt-note { font-size: 11.5px; }
 #loading { position: absolute; left: 30px; top: 30px; padding: 8px 12px; background: var(--panel); border-radius: 8px; }
 #tabs { display: flex; gap: 4px; margin-bottom: 6px; touch-action: pan-y; }
 #tabs button { flex: 1; font-size: 13px; }
@@ -129,6 +154,7 @@ svg.tl .pin { cursor: pointer; } svg.tl .pin line { stroke-width: 1; stroke-dash
   #top { gap: 8px; padding: 6px 10px; } h1 { font-size: 13.5px; } #copylink { display: none; }
   #cmp { order: 5; width: 100%; }
   #panes { height: 62vh; }
+  #detail { top: auto; left: 0; width: auto; height: 55%; border-radius: 12px 12px 0 0; }
   .pane-legend { transform: scale(.85); transform-origin: left bottom; }
   #slider-scale span:nth-child(even) { display: none; }
   #zoombar { gap: 6px; } #wread { width: 56px; }

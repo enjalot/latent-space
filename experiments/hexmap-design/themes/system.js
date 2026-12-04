@@ -10,6 +10,9 @@
 /** shared density: one ramp per mode for every kind of map, over each map's own count range (see `density.scale`) */
 export const SCALE_NOTE = 'Position = (log count - log lo) / (log hi - log lo), clipped to 0..1, where lo and hi are the map\'s own 2nd and 99.5th percentile of count per cell (production\'s text-map rule, now for every map). So a map of 1M cells and one of 16K cells both use the whole ramp for their own typical range; the legend prints each map\'s real counts at the stops.';
 
+/** coast contours: a nested set, each level half the distance of the last, from 24 hexagon radii down to 1/170 */
+const CONTOURS = Array.from({ length: 13 }, (_, i) => +(24 / 2 ** i).toPrecision(4));
+
 const STOPS = {
   hand: { w: 1.92, note: 'far raster hands over to real cells (production; 2x screen)' },
   full: { w: 2.69, note: 'cells fully drawn' },
@@ -18,11 +21,11 @@ const STOPS = {
   thumb: { w: 15, note: 'pictures fade in (picture maps)' },
   pills: { w: 18, note: 'region names move onto plates or pills' },
   districts: { w: 20, note: 'district names (text and audio maps)' },
-  label: { w: 44, note: 'text cells show one or two key words; audio cells a mini waveform' },
+  label: { w: 44, note: 'text cells show one or two key words; audio cells a small waveform' },
   tag: { w: 64, note: 'picture cells carry a count pill' },
   wrap: { w: 72, note: 'text cells show their whole label, wrapped to the hexagon' },
   tagText: { w: 120, note: 'text and audio cells carry a count pill under the label' },
-  open: { w: 230, note: 'a cell opens: its pictures, its first titles, or its full waveform' },
+  open: { w: 230, note: 'a picture cell opens into its pictures (text and audio cells open on click, in a panel)' },
 };
 
 /** count pill: shared rules, mode colours. Shown from `tag` (pictures) or `tagText` (text, audio); bottom centre, its
@@ -48,10 +51,10 @@ export function system(M) {
     layers: {
       water: { color: P.water, ...M.waterTexture, rule: M.waterRule },
       coast: { opacity: 1, width: M.coastGlow ? [[0.5, 2], [20, 3]] : 0, color: P.line, alpha: M.coastGlow || 0,
-        contours: [0.375, 0.75, 1.5, 3, 6, 12, 24], contourStyle: M.contourStyle, contourColor: P.contour, contourAlpha: M.contourAlpha, contourWidth: 0.8,
-        contourMinPx: 3, contourMaxPx: 40,
-        rule: `${M.contourRule} Each contour sits at a fixed distance from the coast in map units (0.375, 0.75, 1.5, 3 ... 24 hexagon radii) and shows while it is 3 to 40 px from the coast on screen, fading in and out by zoom: nothing slides along or across the water as you zoom.`,
-        port: 'Needs a baked distance-to-coast field (a small texture per far tile or per block, in map units); contours are then bands of that distance in the water shader.' },
+        contours: CONTOURS, contourStyle: M.contourStyle, contourColor: P.contour, contourAlpha: M.contourAlpha, contourWidth: 0.8,
+        contourMinPx: 5, contourMaxPx: 44,
+        rule: `${M.contourRule} A nested set at fixed distances from the coast in map units, each level half the last (24 hexagon radii down to 1/170 of one): a level shows while it is 5 to 44 px from the coast on screen, so as you zoom in the outer lines spread and leave while finer ones fade in near the coast. Two or three lines at every zoom, the same weight and opacity on screen, and nothing slides along or across the water.`,
+        port: 'Needs the distance to the coast in map units. Far and middle zoom: a baked distance texture per far tile or per block (the finest level shown at 8 px hexagons is about 0.6 map units, so 0.15-unit texels suffice). Near in the finest levels reach 0.02 map units (5 px at 400 px hexagons): too fine for a texture, so compute it in the water shader from the few coast edges in view (each block\'s baked border segments), which is exact and cheap at those zooms.' },
       familyArea: { opacity: M.familyArea ? [[0.5, M.familyArea], [5, M.familyArea * 0.6], ['thumb', 0]] : 0, fill: 'family',
         rule: M.familyArea ? 'Each family\'s sector (its land grown four cells into the water) as a faint wash, gone as pictures arrive.' : 'No family fill.' },
       familyBorder: { opacity: [[0.5, M.familyBorderOpacity], ['regions', M.familyBorderOpacity * 0.8], ['thumb', 0]], width: M.familyBorderWidth, color: P.familyLine, dash: M.familyDash,
@@ -96,8 +99,7 @@ export function system(M) {
           rule: 'District names (about 30 cells each, baked anchors and thinning) from 20 px, styled like region names but smaller; they hand over to the cells\' own words at 37 to 44 px (never both at full strength).' },
         'layers.cellLabel': { opacity: [['label', 0], ['label*1.15', 1]], content: [['label', 'key'], ['wrap', 'full']], ...M.cellLabel,
           rule: 'The cell\'s label: one or two key words from 44 px, the whole label wrapped to the hexagon from 72 px (lines shorter near the tips, never hyphenated, an ellipsis when it cannot fit), 10.5 to 13 px.' },
-        'layers.cellTitles': { opacity: [['open*0.85', 0], ['open', 1]], ...M.cellTitles,
-          rule: 'From 230 px the cell\'s first titles under its label, one line each, cut with an ellipsis.' },
+        'layers.cellTitles': { opacity: 0, rule: 'Nothing is listed inside a cell at any zoom: a click opens its works in a side panel (round 2b, the owner: "I\'d prefer someone just click in to see details").' },
         'layers.cellTag.opacity': [['tagText*0.8', 0], ['tagText', 1]],
         'layers.cellTag.rule': 'From 120 px the count pill under the label (abbreviated: 1.2K).',
         'layers.thumb.opacity': 0, 'layers.pictures.opacity': 0,
@@ -108,12 +110,11 @@ export function system(M) {
           rule: 'District names from 20 px, handing over to the cells at 37 to 44 px.' },
         'layers.cellLabel': { opacity: [['wrap*0.85', 0], ['wrap', 1]], content: 'full', position: 'upper', ...M.cellLabel,
           rule: 'The cell\'s label (its sound terms) from 72 px, above the waveform.' },
-        'layers.cellTitles': { opacity: [['open*0.85', 0], ['open', 1]], ...M.cellTitles,
-          rule: 'From 230 px the first captions under the waveform.' },
-        'layers.clip': { opacity: 1, content: [[0.5, 'dot'], ['label', 'mini'], ['open', 'full']], dotFrom: 5, ...M.clip,
-          rule: 'Cells holding a playable clip (7.6% on the whole map): a dot from 5 px, a 6-bar waveform from 44 px, the full 32-bin waveform from 230 px. Cells without a clip show no mark.' },
+        'layers.cellTitles': { opacity: 0, rule: 'No captions inside a cell at any zoom: a click opens the cell\'s clips in a side panel.' },
+        'layers.clip': { opacity: 1, content: [[0.5, 'dot'], ['label', 'mini']], dotFrom: 5, ...M.clip,
+          rule: 'Cells holding a playable clip (7.6% on the whole map): a dot from 5 px, a small 6-bar waveform from 44 px, and no larger: the full waveform and the clip list are in the panel a click opens. Cells without a clip show no mark.' },
         'layers.playing': { opacity: [[5, 0], [8, 1]], ...M.playing,
-          rule: 'The clip under the crosshair: a ring in the accent colour, the waveform filled up to the playhead. Motion: the playhead sweeps the bars over 3 s and the ring breathes once per loop; nothing else moves.' },
+          rule: 'The clip under the crosshair: a ring in the accent colour, the small waveform filled up to the playhead. Motion: the playhead sweeps the bars over 3 s and the ring breathes once per loop; nothing else moves.' },
         'layers.cellTag.opacity': [['tagText*0.8', 0], ['tagText', 1]],
         'layers.thumb.opacity': 0, 'layers.pictures.opacity': 0,
       },
