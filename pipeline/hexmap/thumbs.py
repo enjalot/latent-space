@@ -159,7 +159,10 @@ def manifest_store(cfg, rec, store_id, bundle_dir: Path):
         root = cfg.map['url_root']; d = Path(rec['dir'])
         base = (f"{root.rstrip('/')}/{os.path.relpath(d, cfg.out)}/" if root else os.path.relpath(d, bundle_dir) + '/')
         blob, offs = base + '{shard:04d}.blob', base + '{shard:04d}.offsets.u64'; lb, lo = str(d / '{shard:04d}.blob'), str(d / '{shard:04d}.offsets.u64')
-    return dict(id=int(store_id), key=rec['key'], kind='sharded', px=rec['px'], blob=blob, offsets=offs, local_blob=lb, local_offsets=lo)
+    out = dict(id=int(store_id), key=rec['key'], kind='sharded', px=rec['px'], blob=blob, offsets=offs, local_blob=lb, local_offsets=lo)
+    if rec.get('shards') is not None:
+        out['shards'] = int(rec['shards'])
+    return out
 
 
 class Reader:
@@ -171,6 +174,8 @@ class Reader:
     def _f(self, p):
         fd = self.fd.get(p)
         if fd is None:
+            if not os.path.exists(p):
+                return None
             if len(self.fd) > 400:
                 for v in self.fd.values():
                     os.close(v)
@@ -179,6 +184,20 @@ class Reader:
         return fd
 
     def read(self, ref):
-        ref = int(ref); s = self.stores[ref >> STORE_SHIFT]; shard, row = (ref >> 14) & 0x3FFF, ref & 0x3FFF
-        o = np.frombuffer(os.pread(self._f(s['local_offsets'].format(shard=shard)), 16, row * 8), '<u8'); a, b = int(o[0]), int(o[1])
-        return os.pread(self._f(s['local_blob'].format(shard=shard)), b - a, a) if b > a else b''
+        ref = int(ref); s = self.stores.get(ref >> STORE_SHIFT)
+        if s is None:
+            return b''
+        shard, row = (ref >> 14) & 0x3FFF, ref & 0x3FFF
+        if s.get('shards') is not None and shard >= int(s['shards']):
+            return b''
+        fo = self._f(s['local_offsets'].format(shard=shard))
+        if fo is None:
+            return b''
+        raw_o = os.pread(fo, 16, row * 8)
+        if len(raw_o) < 16:
+            return b''
+        o = np.frombuffer(raw_o, '<u8'); a, b = int(o[0]), int(o[1])
+        if b <= a:
+            return b''
+        fb = self._f(s['local_blob'].format(shard=shard))
+        return os.pread(fb, b - a, a) if fb is not None else b''

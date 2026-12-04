@@ -342,5 +342,6 @@ export function createRenderer(canvas) {
   R.dropLines = set => { if (!set) return; gl.deleteBuffer(set.b); gl.deleteVertexArray(set.vao); };
   R.dropLod = lb => { if (!lb) return; gl.deleteBuffer(lb.c); gl.deleteBuffer(lb.s); };
   R.maxLayers = gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS);
+  R.maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE);
   return R;
 }

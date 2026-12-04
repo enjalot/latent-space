@@ -1,0 +1,95 @@
+# LAION-Audio-XL 365M (Rung 2 of 2B scaling ladder) — gsv CPU-only Phase 4 build config (0 local GPU, 0 Colab CUs).
+#   python pipeline/scale/colab_audioxl365m/run_phase4_gsv.py
+
+[map]
+name = "audioxl365m"
+title = "LAION-Audio-XL 365M (CLAP2-M)"
+kind = "text"
+out = "/data2/hunt-lab/hexmap"
+work = "/data2/hunt-lab/hexmap/build/audioxl365m"
+threads = 16
+device = "cpu"
+credits_contact = "Contact: https://github.com/enjalot"
+readme = "LAION-Audio-XL 365M (CLAPNaFlex-v3-M 640-d embeddings + laion-audio-xl metadata & open-licensed 3s 20kbps Opus audio previews + 32-bin acoustic waveforms), 2D Recipe v2 DREAMS-openTSNE layout (1,048,576 hexagons)."
+
+[text]
+noun = ["clip", "clips"]
+ramp = "ember"
+
+[recipe]
+basemap = "/home/enjalot/code/latent-basemap-worktrees/recipe-v2-20261129"
+mode = "existing"
+map_dir = "/data2/hunt-lab/hexmap/build/audioxl365m/map_v2_2d"
+levels = "15,18,20"
+top = "/data2/hunt-lab/hexmap/build/audioxl365m/map_v2_2d/top-2d-dreams.npy"
+center = false
+target_room_size = 22000
+room_radius = 0.2306
+scale = "auto"
+
+[layout]
+clusters = 1800
+families = 45
+members_shard_mib = 128
+
+[info]
+file_mib = 64
+
+[naming]
+note = "All 5 tiers (45 families, ~220 sub-families, 1,800 regions, ~32k districts, ~1M cells) named from LAION-Audio-XL acoustic taxonomy (tax_l1, tax_l3) and medoid captions."
+subject = "sound, speech, music, and environmental audio clips across LAION-Audio-XL"
+order = ["labels", "placeholder"]
+
+[[facets]]
+key = "sound_class"
+label = "Sound class"
+field = "l1"
+kind = "category"
+max_values = 14
+
+[[facets]]
+key = "language"
+label = "Language"
+field = "lg"
+kind = "category"
+max_values = 16
+
+[[facets]]
+key = "duration"
+label = "Duration"
+field = "du"
+kind = "category"
+max_values = 8
+
+[[facets]]
+key = "license"
+label = "License"
+field = "lc"
+kind = "category"
+max_values = 10
+
+[[collections]]
+key = "audioxl"
+name = "LAION-Audio-XL"
+short = "Audio-XL"
+role = "base"
+colour = "#e88b5a"
+description = "365M audio clips embedded with CLAPNaFlex-v3-M (640-d) from laion/laion-audio-xl-embeddings, paired with laion/laion-audio-xl taxonomy, captions, and open-licensed 3-second Opus hover previews."
+home = "https://huggingface.co/datasets/laion/laion-audio-xl-embeddings"
+licence = "Open / CC-BY / CC0 previews from open & sharealike splits; metadata from laion/laion-audio-xl"
+licence_status = "clear"
+commercial_ok = false
+credit = "LAION-Audio-XL (CLAPNaFlex-v3-M 640-d)"
+send_to_api = false
+fields = [
+  {key = "t", label = "Caption / Sound", link = false},
+  {key = "l1", label = "Sound class", link = false},
+  {key = "l3", label = "Sub-class", link = false},
+  {key = "lg", label = "Language", link = false},
+  {key = "du", label = "Duration", link = false},
+  {key = "lc", label = "License", link = false},
+  {key = "ds", label = "Source", link = false},
+  {key = "u", label = "Source URL", link = true},
+]
+meta = {kind = "records", rec = "/data2/hunt-lab/hexmap/build/audioxl365m/records/audioxl.rec", off = "/data2/hunt-lab/hexmap/build/audioxl365m/records/audioxl.off"}
+text = {titles = "/data2/hunt-lab/hexmap/build/audioxl365m/records/titles.bin", offsets = "/data2/hunt-lab/hexmap/build/audioxl365m/records/titles.off"}

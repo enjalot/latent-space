@@ -261,7 +261,7 @@ def step_bundle(cfg, target):
         log(f'bundle {out.name} exists'); return
     A = assemble(cfg, target); L = A['L']; K = A['K']; cs = A['cs']; nm = jload(cfg.target_work(target) / 'names.json')
     cq, cr, ccl, fam = L['cq'], L['cr'], L['ccl'], L['fam']; nc = len(cq)
-    order, starts = WR.member_order(A['row_cell'], nc, A['pos'], n_base=A['n_base'] if target == 'update' else None)
+    order, starts = WR.member_order(A['row_cell'], nc, A['pos'], n_base=A['n_base'] if target == 'update' else None, has=A['has'])
     cs_start = np.r_[0, np.cumsum(np.bincount(ccl, minlength=K))]
     reps = WR.cluster_reps(order, starts, cs_start, A['has'], A['ref'])
     cl_of_row = ccl[A['row_cell']]; M = np.zeros((K, len(cs)), np.int64); np.add.at(M, (cl_of_row, A['coll'].astype(np.int64)), 1)
@@ -319,14 +319,29 @@ def _ref_rows(cfg, cs):
     for i, c in enumerate(cs):                     # payload (shard << 14 | row) -> collection row
         if TX.is_text(cfg):
             break
-        p = np.load(cfg.work / 'stores' / c.key / 'payload.u32.npy').astype(np.int64); o = np.argsort(p); inv.append((p[o], o))
+        p = np.load(cfg.work / 'stores' / c.key / 'payload.u32.npy')
+        # Fast path for large (>268M) representative-only stores: non-rep rows encode 0x80000000 | row_id directly!
+        real_mask = (p & np.uint32(0x80000000)) == 0
+        if not real_mask.all():
+            real_rows = np.flatnonzero(real_mask).astype(np.int64)
+            rp = p[real_rows].astype(np.int64); o = np.argsort(rp); inv.append((rp[o], real_rows[o]))
+        else:
+            p64 = p.astype(np.int64); o = np.argsort(p64); inv.append((p64[o], o))
 
     def local_of_ref(refs, coll):
         if not inv:                                # text map: the ref is the row
             return refs.astype(np.int64)
-        pay = (refs.astype(np.int64) & ((1 << 28) - 1)); out = np.empty(len(refs), np.int64)
-        for ci in np.unique(coll):
-            m = coll == ci; ps, o = inv[int(ci)]; j = np.searchsorted(ps, pay[m]); out[m] = o[j]
+        refs_u = np.asarray(refs, np.uint32)
+        direct = (refs_u & np.uint32(0x80000000)) != 0
+        out = np.empty(len(refs_u), np.int64)
+        if direct.any():
+            out[direct] = (refs_u[direct] & np.uint32(0x7FFFFFFF)).astype(np.int64)
+        rem = ~direct
+        if rem.any():
+            pay = (refs_u[rem].astype(np.int64) & ((1 << 28) - 1))
+            rem_idx = np.flatnonzero(rem); rem_coll = coll[rem]
+            for ci in np.unique(rem_coll):
+                m = rem_coll == ci; ps, o = inv[int(ci)]; j = np.searchsorted(ps, pay[m]); out[rem_idx[m]] = o[j]
         return out
     return local_of_ref
 

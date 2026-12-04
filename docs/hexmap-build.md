@@ -124,8 +124,8 @@ python -m hexmap all --config configs/bl1m.toml
 
 `[map] kind = "text"` builds a map of titled rows: hexagons coloured by rows per cell, names at four depths
 (families, clusters, districts, cells) and the titles of a cell on demand. `python -m hexmap all` then runs
-`map, layout, celltext, names, bundle, bake, info, verify` (no `stores`). Example: `configs/openalex18m.toml`
-(18.3M OpenAlex works from existing levels, CPU only). Code: `pipeline/hexmap/text.py`; format: `docs/hexmap-format.md`,
+`map, layout, celltext, names, bundle, bake, info, verify` (no `stores`). Example: `configs/openalex125m_gsv.toml`
+(125.1M OpenAlex works from an existing 2D placement). Code: `pipeline/hexmap/text.py`; format: `docs/hexmap-format.md`,
 "Text maps".
 
 ```toml
