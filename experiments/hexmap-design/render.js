@@ -328,6 +328,11 @@ export function draw(ctx, F, theme, v, o = {}) {
         ctx.restore(); stats.thumbs++;
       }
       ctx.globalAlpha = 1;
+      if (T.paleFrame > 0) {      // pale pictures (mostly white paper): a darker edge, so they read as tiles and not as holes
+        ctx.lineWidth = T.paleFrame; ctx.strokeStyle = css(T.paleColor || '#888888', thumbA * (T.paleOpacity ?? 0.8)); ctx.beginPath();
+        for (const i of vis) if (0.3 * F.col[i * 3] + 0.59 * F.col[i * 3 + 1] + 0.11 * F.col[i * 3 + 2] > 175) tilePath(ctx, sx(F.x[i]), sy(F.y[i]), Rt - T.paleFrame / 2, trad);
+        ctx.stroke();
+      }
       if (T.frame > 0 && (T.frameOpacity ?? 1) > 0) {      // a line around the picture (inside the mat)
         ctx.lineWidth = T.frame; ctx.strokeStyle = css(T.frameColor || '#ffffff', thumbA * (T.frameOpacity ?? 1)); ctx.beginPath();
         for (const i of vis) tilePath(ctx, sx(F.x[i]), sy(F.y[i]), Rt - T.frame / 2, trad); ctx.stroke();
@@ -646,7 +651,7 @@ function layoutWords(ctx, words, R, pad, yc, lh, maxLines, minRoom) {
     if (i === n - 1) { lines.push(cutTo(ctx, words.slice(wi).join(' '), rooms[i])); wi = words.length; break; }
     let line = '', lw = 0;
     while (wi < words.length) { const ww = mw(ctx, words[wi]), need = lw ? lw + sp + ww : ww; if (need <= rooms[i]) { line = lw ? line + ' ' + words[wi] : words[wi]; lw = need; wi++; } else break; }
-    if (!lw) { lines.push(cutTo(ctx, words[wi], rooms[i])); wi++; } else lines.push(line);
+    if (!lw) { lines.push(cutTo(ctx, words[wi], rooms[i])); wi = words.length; break; } else lines.push(line);      // a cut word ends the label
   }
   const out = lines.filter(Boolean).map((t, i) => [t, top + (i + 0.5) * lh]);
   return out.length ? { lines: out, cut: true } : null;
@@ -702,24 +707,38 @@ function drawCellText(ctx, theme, L, F, v, sx, sy, k, hlOn, vis, Ri) {
     // a text cell's words
     let labelBottom = null;
     if (labelOn && Ri >= 14) {
-      const size = CL.size || 11, lh = size * (CL.lineHeight || 1.18), t = F.text[i];
-      ctx.font = `${CL.weight || 600} ${size}px ${fonts.cell || fonts.region}`; ctx.letterSpacing = '0px';
-      const titles = titlesOn && F.titles?.[i]?.length;
-      let yc = 0, maxL = Ri < 50 ? 3 : 4;
-      if (CL.position === 'upper') { yc = -Ri * 0.42; maxL = 2; }
-      else if (titles) { maxL = 2; yc = -Ri * 0.58 + lh; }
-      else if (pillFits && CT.opacity > 0.3) yc = -Ri * 0.1;
-      let lay = null;
-      if (CL.content === 'key') {      // one line: the two key words, else the single longest, else nothing (never a cut word)
-        for (const kw of [keyWords(t, 2), keyWords(t, 1)]) { if (!kw) continue; lay = layoutWords(ctx, [kw], Ri, pad, yc, lh, 1, size * 2); if (lay && !lay.cut) break; lay = null; }
-      }
-      else {
-        lay = layoutWords(ctx, String(t || '').split(/\s+/).filter(Boolean), Ri, pad, yc, lh, maxL, size * 2.4);
-        // a label cut inside its first words reads worse than its key words ("Pia…" vs "Piano"): fall back to them
-        if (lay?.cut && lay.lines.length <= 2 && lay.lines[lay.lines.length - 1][0].replace('…', '').trim().split(/\s+/).pop().length < 5) {
-          lay = null; for (const kw of [keyWords(t, 2), keyWords(t, 1)]) { if (!kw) continue; lay = layoutWords(ctx, [kw], Ri, pad, yc, lh, 1, size * 2); if (lay && !lay.cut) break; lay = null; }
+      const t = F.text[i], titles = titlesOn && F.titles?.[i]?.length;
+      const lay1 = size => {      // the label laid out at one type size (null when nothing fits)
+        const lh = size * (CL.lineHeight || 1.18);
+        ctx.font = `${CL.weight || 600} ${size}px ${fonts.cell || fonts.region}`; ctx.letterSpacing = '0px';
+        let yc = 0, maxL = Ri < 50 ? 3 : Ri < 90 ? 4 : 5;
+        if (CL.position === 'upper') { yc = -Ri * 0.42; maxL = 2; }
+        else if (titles) { maxL = 2; yc = -Ri * 0.58 + lh; }
+        else if (pillFits && CT.opacity > 0.3) yc = -Ri * 0.1;
+        let lay = null;
+        if (CL.content === 'key') {      // one line: the two key words, else the single longest, else nothing (never a cut word)
+          for (const kw of [keyWords(t, 2), keyWords(t, 1)]) { if (!kw) continue; lay = layoutWords(ctx, [kw], Ri, pad, yc, lh, 1, size * 2); if (lay && !lay.cut) break; lay = null; }
+        } else {
+          lay = layoutWords(ctx, String(t || '').split(/\s+/).filter(Boolean), Ri, pad, yc, lh, maxL, size * 2.4);
+          // a label cut inside its first words reads worse than its key words ("Pia…" vs "Piano"): fall back to them
+          if (lay?.cut && lay.lines.length <= 2 && lay.lines[lay.lines.length - 1][0].replace('…', '').trim().split(/\s+/).pop().length < 5) {
+            lay = null; for (const kw of [keyWords(t, 2), keyWords(t, 1)]) { if (!kw) continue; lay = layoutWords(ctx, [kw], Ri, pad, yc, lh, 1, size * 2); if (lay && !lay.cut) break; lay = null; }
+          }
         }
-      }
+        return lay && { ...lay, size, lh };
+      };
+      // Type size: with readingSize, the largest step from readingSize down to minSize at which the whole label fits
+      // uncut; if none does, minSize with the ellipsis. So as the hexagon grows the type grows only until the label
+      // fits at the reading size and then stays there (never smaller, never larger). Without it: the keyframed size.
+      let lay = null;
+      if (CL.readingSize) {
+        const steps = []; for (let z = CL.readingSize; z >= (CL.minSize || CL.readingSize) - 1e-6; z -= CL.sizeStep || 1) steps.push(+z.toFixed(2));
+        if (steps[steps.length - 1] > (CL.minSize || 0) + 1e-6) steps.push(CL.minSize);
+        for (const z of steps) { const L2 = lay1(z); if (L2 && !L2.cut) { lay = L2; break; } }
+        if (!lay) lay = lay1(CL.minSize || CL.readingSize);
+      } else lay = lay1(CL.size || 11);
+      const size = lay?.size || CL.size || 11, lh = lay?.lh || size * 1.18;
+      if (lay) ctx.font = `${CL.weight || 600} ${size}px ${fonts.cell || fonts.region}`;
       if (lay) {
         ctx.fillStyle = css(CL.color || '#fff', CL.opacity); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         for (const [s2, dy] of lay.lines) ctx.fillText(s2, x, y + dy);
