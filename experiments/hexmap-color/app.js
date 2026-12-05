@@ -5,7 +5,8 @@
  *  Each pane has three canvases: `base` (the map, redrawn only when something other than the hover changes), `gl` (the
  *  2.5D prisms) and `over` (hover, selection, test marker), so a hover costs one small overlay (and the prisms). */
 import { loadFixture, draw, cellAt, shortCount } from './base/render.js';
-import { toU, fromU, W_MIN, W_MAX, SQ3, ramp } from './base/keyframes.js';
+import { toU, fromU, W_MIN, W_MAX, SQ3, ramp, resolve } from './base/keyframes.js';
+import { makeFlatGL, drawFlatGL } from './flatgl.js';
 import deep from './base/themes/deep-field.js';
 import atlas from './base/themes/atlas.js';
 import * as K from './colour.js';
@@ -169,7 +170,7 @@ function layout() {
   const host = $('#panes'); host.innerHTML = '';
   for (const pi of visiblePanes()) {
     const d = document.createElement('div'); d.className = 'pane'; d.dataset.i = pi;
-    d.innerHTML = `<canvas class="base"></canvas><canvas class="gl"></canvas><canvas class="over"></canvas><div class="pane-name"></div><div class="pane-warn" hidden></div>`; host.appendChild(d);
+    d.innerHTML = `<canvas class="base"></canvas><canvas class="gl"></canvas><canvas class="lab"></canvas><canvas class="over"></canvas><div class="pane-name"></div><div class="pane-warn" hidden></div>`; host.appendChild(d);
     bindPane(d);
   }
   const tabs = $('#tabs'); tabs.hidden = !(narrow() && st.n > 1);
@@ -179,30 +180,46 @@ function layout() {
   const f = st.cvd === 'none' ? '' : `url(#cvd-${st.cvd})`; host.style.filter = f; $('#cards').style.filter = f; $('#multiples').style.filter = f;
 }
 function sizeCanvases() {
-  for (const d of $$('.pane')) for (const c of d.querySelectorAll('canvas')) { const W = d.clientWidth, H = d.clientHeight; c.style.width = W + 'px'; c.style.height = H + 'px'; if (!c.classList.contains('gl')) { c.width = Math.round(W * st.dpr); c.height = Math.round(H * st.dpr); } c._fkey = c._tkey = null; }
+  for (const d of $$('.pane')) for (const c of d.querySelectorAll('canvas')) { const W = d.clientWidth, H = d.clientHeight; c.style.width = W + 'px'; c.style.height = H + 'px'; if (!c.classList.contains('gl')) { c.width = Math.round(W * st.dpr); c.height = Math.round(H * st.dpr); } c._fkey = c._tkey = c._key = null; c.style.transform = ''; }
 }
 const qStop = enc => (enc.quietFrom ? enc.quietFrom() : F.kind === 'pictures' ? (st.pics ? 15 : Infinity) : 37);
+/** a gesture is on the map: fingers or a mouse button down, or a wheel tick in the last 180 ms. While it lasts, the
+ *  Canvas 2D layers (water, coast, names, glyphs) are not redrawn: the last settled ones are moved and scaled with CSS
+ *  to follow the view, and only the GPU cells are drawn each frame; they are redrawn once the view settles. */
+let gestureDown = 0, wheelUntil = 0, settleT = 0;
+const gesturing = () => gestureDown > 0 || performance.now() < wheelUntil;
+function noteGesture() { clearTimeout(settleT); settleT = setTimeout(() => { if (!gesturing()) frame(); else noteGesture(); }, 200); }
+/** move a settled 2D layer (drawn at view c._view) to the current view with a CSS transform (no redraw) */
+function follow(c, v) {
+  const o = c._view; if (!o) return false;
+  const a = v.w / o.w, k = v.w / SQ3, tx = v.W / 2 * (1 - a) + (o.cx - v.cx) * k, ty = v.H / 2 * (1 - a) + (o.cy - v.cy) * k;
+  c.style.transformOrigin = '0 0'; c.style.transform = `translate(${tx}px, ${ty}px) scale(${a})`; return true;
+}
+const settle = (c, v) => { c._view = { cx: v.cx, cy: v.cy, w: v.w }; c.style.transform = ''; };
 function drawPane(d) {
   const pi = +d.dataset.i, pane = st.panes[pi]; if (!pane) return;
-  const base = d.querySelector('canvas.base'), glc = d.querySelector('canvas.gl'), over = d.querySelector('canvas.over');
+  const base = d.querySelector('canvas.base'), glc = d.querySelector('canvas.gl'), lab = d.querySelector('canvas.lab'), over = d.querySelector('canvas.over');
   const ctx = base.getContext('2d'), octx = over.getContext('2d'), W = d.clientWidth, H = d.clientHeight, v = { ...st.view, W, H, dpr: st.dpr };
+  const C = coloursFor(pane), enc = C.E.enc, theme = themeFor(st.mode, C.E.P.density === 'edge'), moving = gesturing();
+  if (d._encKey !== C.key + st.thr) {      // the pane's name and failing pairs change only with the encoding
+    d._encKey = C.key + st.thr;
+    const fails = enc.id === 'highlight' ? [] : failingPairs(C.E.pal);
+    d.querySelector('.pane-name').textContent = `${LETTERS[pi]} · ${enc.name}${enc.id !== 'highlight' ? ' · ' + C.E.palName : ''}`;
+    const warn = d.querySelector('.pane-warn'); warn.hidden = !fails.length;
+    if (fails.length) warn.textContent = `${fails.length} pair${fails.length > 1 ? 's' : ''} under ΔE ${st.thr}: ${fails.slice(0, 3).map(([a, b, dd, s]) => `${SC.groups[a].short}/${SC.groups[b].short} ${dd.toFixed(1)}${s === 'none' ? '' : ' ' + s}`).join(', ')}${fails.length > 3 ? '…' : ''}`;
+  }
   let t0 = performance.now();
-  const C = coloursFor(pane), enc = C.E.enc, theme = themeFor(st.mode, C.E.P.density === 'edge');
-  PROF.colours = +(performance.now() - t0).toFixed(1); t0 = performance.now();
-  const fails = enc.id === 'highlight' ? [] : failingPairs(C.E.pal);
-  PROF.fails = +(performance.now() - t0).toFixed(1); t0 = performance.now();
-  d.querySelector('.pane-name').textContent = `${LETTERS[pi]} · ${enc.name}${enc.id !== 'highlight' ? ' · ' + C.E.palName : ''}`;
-  const warn = d.querySelector('.pane-warn'); warn.hidden = !fails.length;
-  if (fails.length) warn.textContent = `${fails.length} pair${fails.length > 1 ? 's' : ''} under ΔE ${st.thr}: ${fails.slice(0, 3).map(([a, b, dd, s]) => `${SC.groups[a].short}/${SC.groups[b].short} ${dd.toFixed(1)}${s === 'none' ? '' : ' ' + s}`).join(', ')}${fails.length > 3 ? '…' : ''}`;
   if (tiltE > 0.001) {
-    glc.hidden = false; d._gl ??= makeGL(glc);
+    glc.hidden = false; lab.hidden = true; base.style.transform = '';
+    d._gl ??= makeGL(glc);
     const hv = heightFn(C), hkey = [st.hsrc, st.hscale, st.hstack, C.key].join('|');
     d._fr = drawExtruded({ base: ctx, glS: d._gl, over: octx }, F, theme, { ...v, tilt: st.tilt * Math.PI / 180 * tiltE, rot: st.rot * Math.PI / 180 * tiltE }, {
       colour: i => [C.arr[i * 3], C.arr[i * 3 + 1], C.arr[i * 3 + 2]], height: hv, segments: segmentsFn(C), hMax: +st.hmax, grow: tiltE,
-      hover: hoverPane === pi || true ? hover : -1, hoverT, select, mode: st.mode, regionNames: st.names, keys: { colour: C.key, height: hkey } });
-    PROF.extrude = +(performance.now() - t0).toFixed(1); base._fkey = null; return;
+      hover, hoverT, select, mode: st.mode, regionNames: st.names, keys: { colour: C.key, height: hkey }, gesture: moving });
+    base._fkey = null; base._view = null; if (moving) noteGesture();
+    PROF.extrude = +(performance.now() - t0).toFixed(2); return;
   }
-  glc.hidden = true; d._fr = null;
+  d._fr = null;
   // over words, pictures or glyphs the colour moves to a ring (or the glyph) and the fill goes quiet: a cross-fade over
   // a zoom range, as is the hand-over from a far colour to a near one (dither -> dominant), so nothing pops
   const tq = +EN.fade(v.w, qStop(enc)).toFixed(3), tn = C.near ? +EN.fade(v.w, enc.nearFrom(), 1.3).toFixed(3) : 0, quiet = tq > 0;
@@ -210,28 +227,44 @@ function drawPane(d) {
   const colourAt = i => { const o = i * 3; let r = A[o], g = A[o + 1], b = A[o + 2]; if (tn > 0) { r += (B[o] - r) * tn; g += (B[o + 1] - g) * tn; b += (B[o + 2] - b) * tn; }
     if (tq > 0) { r += (0.78 * N[o] + 0.22 * r - r) * tq; g += (0.78 * N[o + 1] + 0.22 * g - g) * tq; b += (0.78 * N[o + 2] + 0.22 * b - b) * tq; } return [r, g, b]; };
   const fullAt = i => { const o = i * 3; return tn > 0 ? [A[o] + (B[o] - A[o]) * tn, A[o + 1] + (B[o + 1] - A[o + 1]) * tn, A[o + 2] + (B[o + 2] - A[o + 2]) * tn] : [A[o], A[o + 1], A[o + 2]]; };
-  const bkey = [C.key, tq, tn, v.cx, v.cy, v.w, W, H, st.dpr, theme.version, st.names, st.pics, select, loadTick].join('|');
-  base._tkey = null;
-  if (base._fkey !== bkey) {
-    base._fkey = bkey;
-    draw(ctx, F, theme, v, {
-      highlight: false, labels: st.names, thumbs: st.pics, colour: colourAt, selected: select,
-      overlay: (g, f) => {
-        f.w = v.w;
-        if (quiet && !enc.ownsQuiet && f.Ri > 6) {      // the encoding's colour as a ring inside the edge, over words or pictures
-          const lw = Math.max(2, Math.min(7, f.Ri * EN.TW.ring)); g.lineWidth = lw; g.globalAlpha = tq;
-          for (const i of f.vis) { if (S.dom[i] < 0 && !C.E.iso) continue; const c = fullAt(i); g.strokeStyle = `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`; g.beginPath(); f.tilePath(g, f.sx(F.x[i]), f.sy(F.y[i]), f.Ri - lw / 2, f.rad); g.stroke(); }
-          g.globalAlpha = 1;
-        }
-        if (enc.overlay) enc.overlay(g, f, S, C.E);
-      },
-    });
+  const overlay = (g, f) => {
+    f.w = v.w;
+    if (quiet && !enc.ownsQuiet && f.Ri > 6) {      // the encoding's colour as a ring inside the edge, over words or pictures
+      const lw = Math.max(2, Math.min(7, f.Ri * EN.TW.ring)); g.lineWidth = lw; g.globalAlpha = tq;
+      for (const i of f.vis) { if (S.dom[i] < 0 && !C.E.iso) continue; const c = fullAt(i); g.strokeStyle = `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`; g.beginPath(); f.tilePath(g, f.sx(F.x[i]), f.sy(F.y[i]), f.Ri - lw / 2, f.rad); g.stroke(); }
+      g.globalAlpha = 1;
+    }
+    if (enc.overlay) enc.overlay(g, f, S, C.E);
+  };
+  if (d._fgl === undefined) d._fgl = makeFlatGL(glc);
+  d.style.background = theme.palette.water;      // what shows at the edge of a moved 2D layer during a gesture
+  const gpu = !!d._fgl && !(st.pics && F.kind === 'pictures');
+  if (gpu) {
+    // GPU cells every frame; the 2D layers below (water, coast) and above (glyphs, pills, names) only when settled
+    glc.hidden = false; lab.hidden = false;
+    const L = resolve(theme, v.w), E = L.edge, edgeOn = C.E.P.density === 'edge' && E && E.opacity > 0.005 && E.width > 0.01;
+    drawFlatGL(d._fgl, F, v, { colourKey: [C.key, tq, tn].join('|'), fill: arr => { for (let i = 0; i < F.n; i++) { const c = colourAt(i); arr[i * 4] = c[0]; arr[i * 4 + 1] = c[1]; arr[i * 4 + 2] = c[2]; arr[i * 4 + 3] = 255; } },
+      gap: L.gap?.width ?? 0, rad: L.fill?.radius ?? 0, gapColour: L.land?.color?.[0] === '#' ? L.land.color : theme.palette.space, edge: edgeOn ? { width: E.width, alpha: E.opacity, colour: E.color } : null });
+    const ukey = [v.cx, v.cy, v.w, W, H, st.dpr, theme.version, loadTick].join('|'), lkey = [ukey, C.key, tq, tn, st.names].join('|');
+    if (base._fkey !== ukey) { if (moving && follow(base, v)) { /* settles later */ } else { base._fkey = ukey; draw(ctx, F, theme, v, { layer: 'under', labels: false }); settle(base, v); } }
+    if (lab._key !== lkey) {
+      if (moving && follow(lab, v)) { /* settles later */ }
+      else { lab._key = lkey; const lc = lab.getContext('2d'); lc.setTransform(1, 0, 0, 1, 0, 0); lc.clearRect(0, 0, lab.width, lab.height); draw(lc, F, theme, v, { layer: 'over', labels: st.names, overlay }); settle(lab, v); }
+    }
+    if (moving) noteGesture();
+  } else {
+    glc.hidden = true; lab.hidden = true; base.style.transform = '';
+    const bkey = [C.key, tq, tn, v.cx, v.cy, v.w, W, H, st.dpr, theme.version, st.names, st.pics, loadTick].join('|');
+    if (base._fkey !== bkey) { base._fkey = bkey; draw(ctx, F, theme, v, { highlight: false, labels: st.names, thumbs: st.pics, colour: colourAt, overlay }); }
   }
-  // the overlay: hovered cell (a thin bright outline on a casing, eased in) and the self-test's target
+  PROF.flat = +(performance.now() - t0).toFixed(2);
+  // the overlay: selected and hovered cells (a bright outline on a casing, eased in) and the self-test's target
   octx.setTransform(1, 0, 0, 1, 0, 0); octx.clearRect(0, 0, over.width, over.height); octx.setTransform(st.dpr, 0, 0, st.dpr, 0, 0);
   const k = v.w / SQ3, sx = x => (x - v.cx) * k + W / 2, sy = y => (y - v.cy) * k + H / 2, hexp = (x, y, R) => { octx.beginPath(); for (let c = 0; c < 6; c++) { const a = Math.PI / 180 * (60 * c - 30); c ? octx.lineTo(x + R * Math.cos(a), y + R * Math.sin(a)) : octx.moveTo(x + R * Math.cos(a), y + R * Math.sin(a)); } octx.closePath(); };
-  if (hover >= 0 && !testing) {
-    const x = sx(F.x[hover]), y = sy(F.y[hover]), P = MODES[st.mode].palette, lw = Math.max(1.2, Math.min(2.5, k * 0.07)) * (0.6 + 0.4 * hoverT);
+  const P = MODES[st.mode].palette;
+  for (const [i, strong] of [[select, 1], [testing ? -1 : hover, 0]]) {
+    if (!(i >= 0)) continue;
+    const x = sx(F.x[i]), y = sy(F.y[i]), lw = Math.max(1.2, Math.min(strong ? 3 : 2.5, k * (strong ? 0.09 : 0.07))) * (strong ? 1 : 0.6 + 0.4 * hoverT);
     octx.lineJoin = 'round'; hexp(x, y, Math.max(1.5, k + (k > 4 ? lw * 0.3 : 0.6)));
     octx.strokeStyle = st.mode === 'light' ? 'rgba(255,255,255,.95)' : 'rgba(0,0,0,.85)'; octx.lineWidth = lw + 2.5; octx.stroke();
     octx.strokeStyle = P.select || P.ink; octx.lineWidth = lw; octx.stroke();
@@ -299,29 +332,55 @@ function zoomAt(d, px, py, f) {
   const [mx, my] = screenToMap(d, px, py), w1 = Math.max(W_MIN, Math.min(W_MAX, st.view.w * f)), r = st.view.w / w1;
   st.view.cx = mx + (st.view.cx - mx) * r; st.view.cy = my + (st.view.cy - my) * r; st.view.w = w1; frame(); writeHash();
 }
+/** Gestures, with pointer events only (touch-action: none on the map). Each pointer keeps its own last position. One
+ *  pointer pans; two pinch: the map point under the midpoint at the start stays under the moving midpoint and the zoom is
+ *  the ratio of finger distances, both measured from the gesture's start (no drift). Whenever a pointer goes down or
+ *  lifts, the gesture restarts from the current view and the current positions of the pointers left, so lifting one
+ *  finger turns a pinch into a pan with no movement at the lift, and lifting both leaves the view where it is. No
+ *  snapping, no inertia, no settle animation. The same anchoring holds in 2.5D (screenToMap is the tilted inverse). */
 function bindPane(d) {
-  const cv = d.querySelector('canvas.over'), pts = new Map(), pi = +d.dataset.i; let moved = 0, last = null, pinch = null;
-  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.offsetX, e.offsetY]); moved = 0; last = [e.offsetX, e.offsetY]; if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), w: st.view.w }; } });
+  const cv = d.querySelector('canvas.over'), pts = new Map(), pi = +d.dataset.i; let moved = 0, g = null;
+  const pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const restart = () => {
+    const P = [...pts.values()];
+    if (P.length >= 2) { const [a, b] = P, mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; g = { kind: 'pinch', d0: Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])), w0: st.view.w, anchor: screenToMap(d, mid[0], mid[1]) }; }
+    else if (P.length === 1) g = { kind: 'pan' }; else g = null;
+  };
+  cv.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.button !== 0) return; cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, pos(e)); if (pts.size === 1) moved = 0; gestureDown = pts.size; restart(); });
   cv.addEventListener('pointermove', e => {
-    if (!pts.has(e.pointerId)) { if (e.pointerType === 'mouse') setHover(pick(d, e.offsetX, e.offsetY), e, pi); return; }
-    pts.set(e.pointerId, [e.offsetX, e.offsetY]);
-    if (pinch && pts.size === 2) { const [a, b] = [...pts.values()], dd = Math.hypot(a[0] - b[0], a[1] - b[1]); zoomAt(d, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (pinch.w * dd / pinch.d) / st.view.w); moved += 10; return; }
+    if (!pts.has(e.pointerId)) { if (e.pointerType === 'mouse') setHover(pick(d, ...pos(e)), e, pi); return; }
+    const prev = pts.get(e.pointerId), p = pos(e); pts.set(e.pointerId, p);
     if (testing) return;
-    const dx = e.offsetX - last[0], dy = e.offsetY - last[1]; last = [e.offsetX, e.offsetY]; moved += Math.abs(dx) + Math.abs(dy);
+    if (g?.kind === 'pinch' && pts.size >= 2) {
+      const [a, b] = [...pts.values()], mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], dd = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      st.view.w = Math.max(W_MIN, Math.min(W_MAX, g.w0 * dd / g.d0));
+      const [mx, my] = screenToMap(d, mid[0], mid[1]); st.view.cx += g.anchor[0] - mx; st.view.cy += g.anchor[1] - my;
+      moved += 10; frame(); writeHash(); return;
+    }
+    const dx = p[0] - prev[0], dy = p[1] - prev[1]; moved += Math.abs(dx) + Math.abs(dy);
     if (e.shiftKey && tiltE > 0.5) { st.rot = Math.max(-60, Math.min(60, st.rot + dx * 0.3)); segs(); frame(); writeHash(); return; }
     const [m0x, m0y] = screenToMap(d, 0, 0), [m1x, m1y] = screenToMap(d, dx, dy);
     st.view.cx -= m1x - m0x; st.view.cy -= m1y - m0y; frame(); writeHash();
   });
   const up = e => {
-    pts.delete(e.pointerId); if (pts.size < 2) pinch = null;
-    if (moved < 6 && e.type === 'pointerup' && !testing) {      // a click or a tap: focus a cell (its readout stays), or let go on the water
-      const i = pick(d, e.offsetX, e.offsetY); select = i === select ? -1 : i; hover = e.pointerType === 'mouse' ? i : -1; hoverAt = performance.now();
-      showReadout(select, e, pi); frame();
+    if (!pts.has(e.pointerId)) return;
+    pts.delete(e.pointerId); gestureDown = pts.size; restart(); noteGesture();
+    if (!pts.size && moved < 6 && e.type === 'pointerup' && !testing) {      // a click or a tap: focus a cell (its readout stays), or let go on the water
+      const i = pick(d, ...pos(e)); select = i === select ? -1 : i; hover = e.pointerType === 'mouse' ? i : -1; hoverAt = performance.now();
+      showReadout(select, e, pi);
     }
+    frame();
   };
-  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('lostpointercapture', up);
   cv.addEventListener('pointerleave', () => { if (!pts.size) { hover = -1; if (select < 0) $('#readout').hidden = true; frame(); } });
-  cv.addEventListener('wheel', e => { e.preventDefault(); if (!testing) zoomAt(d, e.offsetX, e.offsetY, Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0018))); }, { passive: false });
+  // wheel and trackpad pinch (ctrl + wheel): zoom about the pointer, never the page
+  cv.addEventListener('wheel', e => {
+    e.preventDefault(); if (testing) return;
+    const k = e.deltaMode ? 0.05 : e.ctrlKey ? 0.01 : 0.0018; wheelUntil = performance.now() + 180; noteGesture();
+    const p = pos(e); zoomAt(d, p[0], p[1], Math.exp(-e.deltaY * k));
+  }, { passive: false });
+  // Safari's own pinch-zoom of the page
+  for (const t of ['gesturestart', 'gesturechange', 'gestureend']) d.addEventListener(t, e => e.preventDefault(), { passive: false });
 }
 function showReadout(i, ev, pi = 0) {
   const R = $('#readout');
@@ -718,4 +777,4 @@ segs(); controls(); renderNotes(); renderTestUI();
 if (st.tilt3d) tiltE = 1;
 await openFixture();
 renderSheets();
-window.study = { st, get F() { return F; }, get S() { return S; }, frame, drawAll, setTilt, ready: true, setView: v => { Object.assign(st.view, v); frame(); }, frameNow: () => drawAll(), K, EN, get lastMs() { return lastMs; }, PROF, setHover: (i, pi = 0) => { hover = i; hoverPane = pi; hoverAt = performance.now() - 200; drawAll(); }, goPin };
+window.study = { st, toMap: (pi, x, y) => screenToMap($$('.pane')[pi], x, y), get F() { return F; }, get S() { return S; }, frame, drawAll, setTilt, ready: true, setView: v => { Object.assign(st.view, v); frame(); }, frameNow: () => drawAll(), K, EN, get lastMs() { return lastMs; }, PROF, setHover: (i, pi = 0) => { hover = i; hoverPane = pi; hoverAt = performance.now() - 200; drawAll(); }, goPin };

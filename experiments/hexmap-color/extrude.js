@@ -131,21 +131,23 @@ export function drawExtruded(layers, F, theme, v, o) {
 
   T0 = tick('project', T0);
   // 1. base: ground and shadows, only when something but the hover changed
-  const B = layers.base, bkey = [F.version, theme.version, v.cx.toFixed(4), v.cy.toFixed(4), w.toFixed(4), W, H, dpr, v.tilt.toFixed(4), v.rot.toFixed(4), (o.grow ?? 1).toFixed(3), o.keys?.height, o.hMax].join('|');
+  const B = layers.base, bkey = [F.version, theme.version, v.cx.toFixed(4), v.cy.toFixed(4), w.toFixed(4), W, H, dpr, v.tilt.toFixed(4), v.rot.toFixed(4), (o.grow ?? 1).toFixed(3), o.keys?.height, o.hMax, !!o.gesture].join('|');
   if (B.canvas._tkey !== bkey) {
     B.canvas._tkey = bkey;
     const S = Math.ceil(Math.hypot(W, H / Math.max(0.35, cp))) + 40, gd = Math.min(dpr, 1.5);
     const gkey = [F.version, theme.version, v.cx.toFixed(4), v.cy.toFixed(4), w.toFixed(4), S, gd].join('|');
     let G = GROUND.get(theme.version);
-    if (!G || G.key !== gkey) {
+    // while a gesture is on, the last ground is reused, moved and scaled (re-rendering coast contours is the costly part)
+    if (!G || (G.key !== gkey && !(o.gesture && G.cv))) {
       const cv = G?.cv || document.createElement('canvas'); cv.width = Math.ceil(S * gd); cv.height = Math.ceil(S * gd);
       drawFlat(cv.getContext('2d'), F, theme, { cx: v.cx, cy: v.cy, w, W: S, H: S, dpr: gd }, { cells: false, labels: false });
-      G = { cv, key: gkey, S }; GROUND.set(theme.version, G); if (GROUND.size > 4) GROUND.delete(GROUND.keys().next().value);
+      G = { cv, key: gkey, S, gd, cx: v.cx, cy: v.cy, k }; GROUND.set(theme.version, G); if (GROUND.size > 4) GROUND.delete(GROUND.keys().next().value);
     }
     T0 = tick('groundRender', T0);
     B.setTransform(dpr, 0, 0, dpr, 0, 0); B.globalAlpha = 1; B.fillStyle = pal.water; B.fillRect(0, 0, W, H);
-    const A00 = ct, A01 = -st, A10 = st * cp, A11 = ct * cp;
-    B.setTransform(A00 * dpr / gd, A10 * dpr / gd, A01 * dpr / gd, A11 * dpr / gd, dpr * (W / 2 - (A00 + A01) * G.S / 2), dpr * (H / 2 - (A10 + A11) * G.S / 2));
+    // ground pixel (u, v) is map point ((u / gd - S / 2) / k0 + cx0, ...); on screen: A . ((x - cx) k) + centre
+    const A00 = ct, A01 = -st, A10 = st * cp, A11 = ct * cp, a = k / G.k, gx = -a * G.S / 2 + (G.cx - v.cx) * k, gy = -a * G.S / 2 + (G.cy - v.cy) * k;
+    B.setTransform(A00 * a * dpr / G.gd, A10 * a * dpr / G.gd, A01 * a * dpr / G.gd, A11 * a * dpr / G.gd, dpr * (W / 2 + A00 * gx + A01 * gy), dpr * (H / 2 + A10 * gx + A11 * gy));
     B.imageSmoothingEnabled = true; B.drawImage(G.cv, 0, 0); B.setTransform(dpr, 0, 0, dpr, 0, 0);
     T0 = tick('groundBlit', T0);
   }

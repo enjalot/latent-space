@@ -1,7 +1,8 @@
 /** COPY for the colour study (experiments/hexmap-color/base/), taken from experiments/hexmap-design at commit 13f1d1d.
  *  Three hooks added, nothing else changed: o.colour(i) replaces a cell's flat colour (the encoding under study);
  *  o.overlay(ctx, frame) draws over the cells before the names; o.cells === false draws only the ground (water, coast,
- *  borders) for the 2.5D view, which extrudes the cells itself.
+ *  borders) for the 2.5D view, which extrudes the cells itself; o.layer = 'under' (water, coast, borders) or 'over'
+ *  (the overlay, pips, pills and names, on a transparent canvas) for the GPU flat map, which draws the cells between them.
  *
  *  render: draws a fixture under a theme with Canvas 2D. Every visual decision comes from the theme (themes/*.js),
  *  resolved at the current zoom by keyframes.js; nothing here knows what any theme looks like.
@@ -265,8 +266,11 @@ export function draw(ctx, F, theme, v, o = {}) {
   const toMap = () => ctx.setTransform(k * dpr, 0, 0, k * dpr, (W / 2 - v.cx * k) * dpr, (H / 2 - v.cy * k) * dpr);
   const toScreen = () => ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const pal = theme.palette, stats = { cells: 0, thumbs: 0, labels: 0 };
+  const layered = o.layer === 'under' || o.layer === 'over', under = o.layer !== 'over', overL = o.layer !== 'under';      // the colour study's layers (GPU cells between them)
   toScreen(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.setLineDash([]); ctx.lineJoin = 'round'; ctx.lineCap = 'butt';
 
+  const FB = L.familyBorder;
+  if (under) {
   // 1. water and its texture
   const Wt = L.water || {};
   ctx.fillStyle = Wt.color || pal.water; ctx.fillRect(0, 0, W, H);
@@ -280,7 +284,6 @@ export function draw(ctx, F, theme, v, o = {}) {
     toScreen();
   }
   // 3. family borders' bands and casing sit under the land too (the line itself is drawn later, over the coast)
-  const FB = L.familyBorder;
   if (FB && FB.opacity > 0.005 && FB.band > 0) {
     toMap(); ctx.lineJoin = 'round';
     F.countryPath.forEach((p, f) => {
@@ -325,10 +328,11 @@ export function draw(ctx, F, theme, v, o = {}) {
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.globalAlpha = FR.opacity;
     ctx.drawImage(R.cv, sx(R.x0), sy(R.y0), R.cv.width * sc, R.cv.height * sc); ctx.globalAlpha = 1;
   }
-  const fillA = o.cells === false ? 0 : (L.fill?.opacity ?? 0), landA = o.cells === false ? 0 : (L.land?.opacity ?? 0);
+  }
+  const fillA = o.cells === false || layered ? 0 : (L.fill?.opacity ?? 0), landA = o.cells === false || layered ? 0 : (L.land?.opacity ?? 0);
   const colourOf = o.colour || (i => cellColour(theme, L, F, i, hlOn));
   const vis = [], mx = k * 1.2;
-  if ((fillA > 0.005 || landA > 0.005) || o.needVis) for (let i = 0; i < F.n; i++) { const x = sx(F.x[i]), y = sy(F.y[i]); if (x > -mx && x < W + mx && y > -mx && y < H + mx) vis.push(i); }
+  if ((fillA > 0.005 || landA > 0.005) || o.needVis || o.layer === 'over') for (let i = 0; i < F.n; i++) { const x = sx(F.x[i]), y = sy(F.y[i]); if (x > -mx && x < W + mx && y > -mx && y < H + mx) vis.push(i); }
   stats.cells = vis.length;
   const gap = Math.max(0, L.gap?.width ?? 0), rad = L.fill?.radius ?? 0;
   // inner circumradius in px: the apothem shrinks by half the gap; with no gap the cells overlap by ~0.45 px (no seams)
@@ -433,7 +437,7 @@ export function draw(ctx, F, theme, v, o = {}) {
 
   // 6. region outlines: an inner band (tint inside each region), then the line
   const RB = L.regionBorder;
-  if (RB && RB.opacity > 0.005) {
+  if (under && RB && RB.opacity > 0.005) {
     toMap(); ctx.lineJoin = 'round';
     if (RB.band > 0) F.regionPath.forEach((p, r) => {
       ctx.save(); ctx.clip(p); ctx.lineWidth = 2 * RB.band / k;
@@ -447,7 +451,7 @@ export function draw(ctx, F, theme, v, o = {}) {
     toScreen();
   }
   // 7. family borders (the line, over coasts)
-  if (FB && FB.opacity > 0.005 && FB.width > 0) {
+  if (under && FB && FB.opacity > 0.005 && FB.width > 0) {
     toMap(); ctx.lineJoin = 'round';
     F.countryPath.forEach((p, f) => {
       if (FB.casing > 0) { ctx.setLineDash([]); ctx.lineWidth = (FB.width + 2 * FB.casing) / k; ctx.strokeStyle = css(FB.casingColor || pal.water, FB.opacity * (FB.casingOpacity ?? 0.5)); ctx.stroke(p); }
@@ -480,7 +484,7 @@ export function draw(ctx, F, theme, v, o = {}) {
   }
 
   // 8b. the selected cell (its details are open in the panel): an outline inside the hexagon
-  if (o.selected >= 0 && o.selected !== undefined && o.selected !== null) {
+  if (!layered && o.selected >= 0 && o.selected !== undefined && o.selected !== null) {
     const i = o.selected, x = sx(F.x[i]), y = sy(F.y[i]);
     if (x > -k && x < W + k && y > -k && y < H + k) {
       ctx.lineJoin = 'round'; const lw = Math.max(1.5, Math.min(3, k * 0.08));
@@ -493,9 +497,9 @@ export function draw(ctx, F, theme, v, o = {}) {
   if ((D.markers || 0) * (D.opacity ?? 1) > 0.005 && fillA > 0.005) drawPips(ctx, theme, D, F, vis, sx, sy, k, Ri);
 
   // 9b. the study's overlay (composition glyphs, outlines, hover state), under the names
-  if (o.overlay && fillA > 0.005) o.overlay(ctx, { sx, sy, k, Ri, vis, L, rad, W, H, dpr, w, tilePath, hexPath });
+  if (o.overlay && (fillA > 0.005 || o.layer === 'over')) o.overlay(ctx, { sx, sy, k, Ri, vis, L, rad, W, H, dpr, w, tilePath, hexPath });
   // 10. names
-  if (o.labels !== false) stats.labels = drawLabels(ctx, theme, L, F, v, sx, sy, k, hlOn, vis, Ri);
+  if (overL && o.labels !== false) stats.labels = drawLabels(ctx, theme, L, F, v, sx, sy, k, hlOn, vis, Ri);
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   return stats;
 }

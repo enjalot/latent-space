@@ -38,7 +38,9 @@ label.sel { display: inline-flex; gap: 6px; align-items: center; color: var(--di
 #panes { display: flex; gap: 6px; height: clamp(360px, 66vh, 860px); }
 .pane { position: relative; flex: 1 1 0; min-width: 0; border-radius: 8px; overflow: hidden; background: #000; }
 .pane canvas { display: block; position: absolute; left: 0; top: 0; }
+.pane canvas.base, .pane canvas.gl, .pane canvas.lab { pointer-events: none; }
 .pane canvas.over { touch-action: none; cursor: grab; }
+#panes, .pane { touch-action: none; overscroll-behavior: contain; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .pane-warn { position: absolute; left: 8px; bottom: 8px; font-size: 11.5px; padding: 2px 8px; border-radius: 3px; background: rgba(60, 10, 10, .86); color: #ffd9c9; border-left: 3px solid #ff7a59; pointer-events: none; max-width: calc(100% - 16px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pane-name { position: absolute; left: 8px; top: 8px; font-size: 12px; padding: 2px 8px; border-radius: 10px; background: rgba(0, 0, 0, .62); color: #fff; border-left: 3px solid var(--accent); border-radius: 3px; pointer-events: none; max-width: calc(100% - 16px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 body[data-mode="light"] .pane-name { background: rgba(255, 255, 255, .9); color: #2d3134; border-left-color: #1a73e8; }

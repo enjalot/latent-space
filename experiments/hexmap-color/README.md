@@ -20,7 +20,7 @@ owner's questions (`notes.js`).
 
 `index.html`, `style.css`, `app.js` (page, panes, legends with isolation and brushing, readout, hash) · `encodings.js`
 (scenario preparation and the encodings, each a small object) · `colour.js` (OKLab/OKLCH, ΔE, CIEDE2000, colour-vision
-simulation, the palettes and the palette optimiser) · `extrude.js` (the 2.5D view: Canvas 2D, painter's order) ·
+simulation, the palettes and the palette optimiser) · `flatgl.js` (the flat map's cells on the GPU) · `extrude.js` (the 2.5D view: WebGL prisms) ·
 `base/` (a **copy** of the first study's `render.js`, `keyframes.js` and the two mode themes, taken at commit 13f1d1d;
 `render.js` gains three hooks: `o.colour`, `o.overlay`, `o.cells === false`) · `build_groups.py` (fixtures) ·
 `notes.js` (recommendation, questions, references, designer's pins) · `shots.mjs` (screenshots), `sheets.mjs` +
@@ -59,11 +59,24 @@ source ~/.nvm/nvm.sh; export PLAYWRIGHT=/data2/hunt-lab/hexmap/tooling
 node shots.mjs --fx monet --modes dark,light --zooms 4,9,30 [--tilt 1] [--st '{"hstack":"stack"}']
 node sheets.mjs && /data2/hunt-lab/cluster/venv/bin/python contact.py     # -> /data2/hunt-lab/hexmap-color/shots/sheets/
 node sweep.mjs [--fx monet --sc months --encs months,dither,texture,composition]   # no residual spikes = nothing crawls or pops
-node perf.mjs --gpu 1 [--n 2] [--fx world --w 5]                                  # frame times, flat and 2.5D, full and hover
+node perf.mjs [--n 2] [--fx world --w 4] [--tilt 1]                                # frame times while wheeling and pinching, settle, hover
+node gesture.mjs                                                                     # pinch, lift one finger, pan, lift, wheel: nothing may jump (flat and 2.5D)
 ```
 
 Headless runs use the GPU (ANGLE on Vulkan, `--use-angle=vulkan --enable-gpu`); the repository's default launch is
 software GL (SwiftShader), in which the 2.5D view is about 100 times slower than in a person's browser.
+
+## Interaction (2026-12-05, round 3)
+
+Flat cells are drawn on the GPU (`flatgl.js`: one instanced quad per cell, the hexagon, gap, rounded corners and density
+frame cut in the fragment shader). Water, coast and borders (below) and glyphs, pills and names (above) are Canvas 2D
+layers redrawn only when the view settles; during a gesture they are moved with a CSS transform. Gestures are pointer
+events only: each pointer keeps its own last position, a pinch is anchored at the map point under the midpoint at its
+start, and the gesture restarts from the current view whenever a finger goes down or lifts (the old code measured the
+remaining finger's first move from the other finger's touch-down point: the jump on release). `gesture.mjs` checks it.
+Main-thread time per frame while wheeling or pinching (RTX 5090, Chromium, 2x): patch 4,906 cells 0.2 to 0.9 ms median
+(p95 under 4.1), whole map 11,118 cells 0.2 to 1.6 ms (p95 11 at most, two 2.5D panes); before: about 60 ms flat on
+the patch. Not run in WebKit.
 
 ## Results so far (2026-12-05)
 
