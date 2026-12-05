@@ -95,6 +95,8 @@ function themeFor(mode, edge) {
   const key = [mode, F.kind, st.pics, edge, F.base].join('|'); if (themeCache.has(key)) return themeCache.get(key);
   const t = JSON.parse(JSON.stringify(MODES[mode]));
   if (F.kind !== 'pictures' && t.kinds?.[F.kind]) for (const [p, v] of Object.entries(t.kinds[F.kind])) setPath(t, p, v);
+  const fams = t.palette.families; t.palette.families = F.man.families.map((_, i) => fams[i % fams.length]);      // the whole map has 52 families; the modes define three
+  if (F.man.coarse_level) setPath(t, 'layers.familyLabel.readout', 0);      // coarse map: one region per family, the count line says nothing
   setPath(t, 'layers.far.opacity', 0); setPath(t, 'layers.fill.opacity', 1); setPath(t, 'layers.land.opacity', 1); setPath(t, 'layers.highlight.opacity', 0);
   if (!st.pics || F.kind !== 'pictures') { setPath(t, 'layers.thumb.opacity', 0); setPath(t, 'layers.pictures.opacity', 0); }
   if (edge) {

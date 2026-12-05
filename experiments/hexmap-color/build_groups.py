@@ -146,9 +146,9 @@ def build_monet(out_root):
              note=f'Simulated on the real map, from where pictures really arrived in this patch. {len(plan)} new territories (real British Library regions; {sum(d <= 3 for d in docked.values())} docked within 3 cells of existing land, {sum(d > 3 for d in docked.values())} islands further out) each land whole in one month: the three largest in March, August and November, the rest in January, June and October. The real pictures added inside existing cells are split between February, April, May, September and December by smooth map-anchored fields, with very different month sizes. July is a thin synthetic sprinkle: 1 to 3 pictures in 40% of existing cells. The original collection is the ground.',
              territories=[dict(region=man['regions'][ri]['name'], month=MONTHS[m], steps_to_land=docked[ri]) for ri, m in plan.items()]),
         dict(id='collections', name='Collections in this patch (real)', kind='unordered', real=True,
-             groups=[dict(key=cols[c]['key'], name=cols[c]['name'], short=cols[c]['key']) for c in present],
-             rest_name='', counts=cnt[:, present], rest=np.zeros(len(sel), np.int64),
-             note='Real: every picture\'s collection, from the bundle\'s members file. The original pool dominates almost every cell; the added collections are a thin minority except in their own territories.'),
+             groups=[dict(key=cols[c]['key'], name=cols[c]['name'], short=cols[c]['key']) for c in present if c],
+             rest_name='original pool', counts=cnt[:, [c for c in present if c]], rest=cnt[:, 0],
+             note='Real: every picture\'s collection, from the bundle\'s members file, with the original pool as the ground. The added collections are a thin minority except in their own territories.'),
         dict(id='added', name='Added pictures against the original (real)', kind='subset', real=True,
              groups=[dict(key='added', name='Added in the update', short='added'), dict(key='original', name='Original collection', short='original')],
              rest_name='', counts=np.stack([cnt[:, 1:].sum(1), cnt[:, 0]], 1), rest=np.zeros(len(sel), np.int64),
@@ -225,9 +225,9 @@ def build_world(out_root, L=4):
     json.dump(cells, open(os.path.join(out, 'cells.json'), 'w'), separators=(',', ':'))
     json.dump(geometry, open(os.path.join(out, 'geometry.json'), 'w'), separators=(',', ':'))
     cols = man['collections']
-    scen = [dict(id='collections', name='Nine collections, the whole map (real)', kind='unordered', real=True,
-                 groups=[dict(key=c['key'], name=c['name'], short=c['key']) for c in cols], rest_name='', counts=G, rest=np.zeros(g, np.int64),
-                 note='Real: every picture\'s collection summed over coarse hexagons of 16 x 16 cells. The original pool is 97.7% of the pictures; seven of the eight added collections are far islands, Prelinger is docked.'),
+    scen = [dict(id='collections', name='Eight added collections on the original, the whole map (real)', kind='unordered', real=True,
+                 groups=[dict(key=c['key'], name=c['name'], short=c['key']) for c in cols[1:]], rest_name='original pool', counts=G[:, 1:], rest=G[:, 0],
+                 note='Real: every picture\'s collection summed over coarse hexagons of 16 x 16 cells. The original pool (97.8% of the pictures) is the ground, not a group: given a colour it would paint the whole map. Seven of the eight added collections are far islands; Prelinger is docked; British Library engravings are also sprinkled through thousands of existing cells.'),
             dict(id='added', name='Added pictures against the original (real)', kind='subset', real=True,
                  groups=[dict(key='added', name='Added in the update', short='added'), dict(key='original', name='Original collection', short='original')],
                  rest_name='', counts=np.stack([G[:, 1:].sum(1), G[:, 0]], 1), rest=np.zeros(g, np.int64), note='Real.')]
