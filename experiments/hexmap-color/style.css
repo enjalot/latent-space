@@ -112,6 +112,11 @@ body[data-mode="light"] #readout .rd-h { color: #6f665a; }
 #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #222; border: 1px solid var(--line); padding: 8px 14px; border-radius: 8px; z-index: 30; }
 
 @media (max-width: 860px) {
+  #pal-ev, .mats, #howmany, #testbox, #rec-body, #sheets { max-width: 100%; overflow-x: auto; }
+  .sw div { width: 64px; }
+  .sizerow canvas { max-width: calc(100vw - 40px); height: auto !important; }
+  #slider-scale span:nth-child(even) { display: none; }
+  #time output { min-width: 0; }
   #study { grid-template-columns: 1fr; }
   #side { border-left: 0; max-height: none; }
   #panes { height: 58vh; }

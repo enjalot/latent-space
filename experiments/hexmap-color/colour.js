@@ -102,9 +102,10 @@ export const NAME_COUNT = 14;
 
 // ---- palettes ---------------------------------------------------------------------------------------------------------
 /** Mode limits: on Deep field's near-black the colours sit between L 0.55 and 0.88 (dark enough to keep light text
- *  legible is not required of fills here: text sits on plates); on Atlas's pale land between 0.48 and 0.80. Both
- *  keep a ΔE_OK of 20 or more from the land and space colours, so no group reads as empty ground. */
-export const BAND = { dark: [0.56, 0.88], light: [0.47, 0.8] };
+ *  legible is not required of fills here: text sits on plates); on Atlas's pale land between 0.45 and 0.75. Both
+ *  keep a ΔE_OK of 20 or more from the land and space colours, so no group reads as empty ground. Atlas tops out at
+ *  0.75: above that a pale group colour (summer yellow) is confused with the pale sand ground (seen in the contact sheets). */
+export const BAND = { dark: [0.56, 0.88], light: [0.45, 0.75] };
 
 /** Tableau 10 (Tableau's 2016 default; the values published by Tableau) */
 export const TABLEAU10 = ['#4e79a7', '#f28e2b', '#e15759', '#76b7b2', '#59a14f', '#edc948', '#b07aa1', '#ff9da7', '#9c755f', '#bab0ac'];

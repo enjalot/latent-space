@@ -7,6 +7,15 @@ Deep field and Atlas, the count pill, the map-anchored coast, nothing crawls, he
 real patches of map are drawn under different **encodings** of subsets: one to four side by side at one view, flat or
 extruded (2.5D), in both modes.
 
+What is on the page: the scenarios with numbers that say why they are hard; nine encodings (dominant hue, ordered month
+palettes, bivariate, value-suppressing, composition glyphs, map-anchored dither, texture, set outlines with names on the
+map, the highlight baseline), each a small object in `encodings.js`; legend hover isolation, brushing, a time scrubber
+with play, small multiples; a 2.5D view (WebGL prisms, single or stacked by group) with hover lift, see-through
+neighbours, drop line and readout; palette evidence (swatches with names, ΔE matrices in four visions, failing pairs that
+light on the map, size strips at 2 to 16 px on both grounds, how many colours a palette can hold); a self-test (which
+group is this?) kept in the browser; pins, a tweak panel with Copy JSON, contact sheets; the recommendation and the
+owner's questions (`notes.js`).
+
 ## Files
 
 `index.html`, `style.css`, `app.js` (page, panes, legends with isolation and brushing, readout, hash) · `encodings.js`
@@ -14,7 +23,8 @@ extruded (2.5D), in both modes.
 simulation, the palettes and the palette optimiser) · `extrude.js` (the 2.5D view: Canvas 2D, painter's order) ·
 `base/` (a **copy** of the first study's `render.js`, `keyframes.js` and the two mode themes, taken at commit 13f1d1d;
 `render.js` gains three hooks: `o.colour`, `o.overlay`, `o.cells === false`) · `build_groups.py` (fixtures) ·
-`shots.mjs` (screenshots) · `deploy.sh`.
+`notes.js` (recommendation, questions, references, designer's pins) · `shots.mjs` (screenshots), `sheets.mjs` +
+`contact.py` (contact sheets), `sweep.mjs` (no-crawl zoom sweep), `perf.mjs` (frame times) · `deploy.sh`.
 
 ## Add an encoding
 
@@ -41,9 +51,25 @@ each scenario is one little-endian u16 file: cells x groups, then a "rest" colum
 - `openalex`: OpenAlex, 6 regions around "Signal Processing & Control" (4,148 cells): nine fields + other (real), twelve
   periods (real), field x period from the exact joint table (real), 2020 and later (real).
 
-## Deploy and screenshots
+## Deploy, screenshots, checks
 
 ```sh
 ./deploy.sh
-source ~/.nvm/nvm.sh; PLAYWRIGHT=/data2/hunt-lab/hexmap/tooling node shots.mjs --fx monet --modes dark,light --zooms 4,9,30 [--tilt 1]
+source ~/.nvm/nvm.sh; export PLAYWRIGHT=/data2/hunt-lab/hexmap/tooling
+node shots.mjs --fx monet --modes dark,light --zooms 4,9,30 [--tilt 1] [--st '{"hstack":"stack"}']
+node sheets.mjs && /data2/hunt-lab/cluster/venv/bin/python contact.py     # -> /data2/hunt-lab/hexmap-color/shots/sheets/
+node sweep.mjs [--fx monet --sc months --encs months,dither,texture,composition]   # no residual spikes = nothing crawls or pops
+node perf.mjs --gpu 1 [--n 2] [--fx world --w 5]                                  # frame times, flat and 2.5D, full and hover
 ```
+
+Headless runs use the GPU (ANGLE on Vulkan, `--use-angle=vulkan --enable-gpu`); the repository's default launch is
+software GL (SwiftShader), in which the 2.5D view is about 100 times slower than in a person's browser.
+
+## Results so far (2026-12-05)
+
+- Hover costs 0.3 to 0.7 ms flat and 0.5 to 2 ms in 2.5D (only the overlay, and in 2.5D the prisms, redraw); a 2.5D
+  pan 1 to 1.3 ms of main thread on 4,906 and 11,118 cells. Flat pan or zoom redraws the map: about 60 ms at 9 px on the
+  4,906-cell patch (the first study's Canvas 2D renderer).
+- No crawl and no pops on any encoding (sweep.mjs, OpenAlex fields and MONET months, 2 to 60 px).
+- Palettes: eight colours hold a worst pair of about ΔE 12 (normal), 10 (protan, deutan), 7 (tritan); twelve hold 8 to
+  10 and 6.6 to 7.5. The best four quarter hues with three lightness steps reach about 4 across all visions.
