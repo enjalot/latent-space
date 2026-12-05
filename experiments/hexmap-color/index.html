@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en" data-fixtures="../data/hexmap-color/fixture/">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hexmap colour study: subsets, overlays, density and 2.5D</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body data-mode="dark">
+<header id="top">
+  <h1>Hexmap colour study</h1>
+  <label class="sel">Map <select id="fx" aria-label="Map">
+    <option value="monet">Photos: MONET patch (additions)</option>
+    <option value="world">Photos: the whole MONET map (coarse)</option>
+    <option value="bl1m">Engravings: British Library</option>
+    <option value="openalex">Text: OpenAlex</option>
+  </select></label>
+  <label class="sel">Question <select id="sc" aria-label="Scenario"></select></label>
+  <button id="mode" title="Swap Deep field (dark) and Atlas (light) at the same view">Light / dark</button>
+  <div class="seg" id="view" role="group" aria-label="Flat or 2.5D"><button data-v="flat">Flat</button><button data-v="tilt">2.5D</button></div>
+  <div class="seg small" id="npanes" role="group" aria-label="Encodings side by side"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button></div>
+  <span class="grow"></span>
+  <button id="copylink" title="A link to this view, with the encodings, switches and pins">Copy link</button>
+</header>
+
+<main id="study">
+  <section id="stage">
+    <div id="tabs" role="tablist" hidden></div>
+    <div id="panes"></div>
+    <div id="loading">Loading the map…</div>
+    <div id="status" aria-live="polite">&nbsp;</div>
+    <div id="zoombar">
+      <button id="zout" class="icon" title="Zoom out (key -)" aria-label="Zoom out">−</button>
+      <div id="slider-wrap">
+        <input type="range" id="zoom" min="0" max="1000" step="1" aria-label="Zoom: hexagon width on screen">
+        <div id="slider-scale"><span style="left:0%">0.5</span><span style="left:10.4%">1</span><span style="left:20.7%">2</span><span style="left:31.1%">4</span><span style="left:41.5%">8</span><span style="left:51.9%">16</span><span style="left:62.2%">32</span><span style="left:72.6%">64</span><span style="left:83%">128</span><span style="left:93.3%">256</span></div>
+      </div>
+      <button id="zin" class="icon" title="Zoom in (key +)" aria-label="Zoom in">+</button>
+      <output id="wread" title="Hexagon width on screen, CSS px">–</output>
+    </div>
+    <div id="tiltbar" hidden>
+      <label>Tilt <input type="range" id="tilt" min="20" max="65" step="1"> <output id="tiltv" class="num"></output></label>
+      <label>Turn <input type="range" id="rot" min="-60" max="60" step="1"> <output id="rotv" class="num"></output></label>
+      <label class="sel">Height <select id="hsrc"><option value="density">items per cell</option><option value="group">items of the lit group(s)</option><option value="dom">items of the dominant group</option></select></label>
+      <label class="sel">Scale <select id="hscale"><option value="log">log (shared density scale)</option><option value="linear">linear, capped at the 99th percentile</option></select></label>
+      <label class="sel">Tallest <select id="hmax"><option value="2">2 hexagons</option><option value="4">4 hexagons</option><option value="8">8 hexagons</option></select></label>
+    </div>
+    <p id="sc-note" class="note"></p>
+    <div id="numbers"></div>
+  </section>
+
+  <aside id="side">
+    <div id="filter" hidden></div>
+    <div id="cards"></div>
+    <details><summary>Show</summary>
+      <div class="row"><label class="switch"><input type="checkbox" id="pics"> Pictures (picture maps)</label><label class="switch"><input type="checkbox" id="names" checked> Names</label></div>
+      <div class="row"><label class="lbl" for="cvd">Colour vision</label><select id="cvd"><option value="none">as is</option><option value="protan">protanopia</option><option value="deutan">deuteranopia</option><option value="tritan">tritanopia</option><option value="grey">greyscale</option></select></div>
+      <div class="row"><span class="lbl">Pixels</span><div class="seg small" id="dpr"><button data-v="1">1x</button><button data-v="2">2x</button></div></div>
+      <p class="dim small">Hover a legend entry to isolate its group (click to keep it). Drag across a month wheel or list to brush a range. On a phone: tap a cell for its breakdown, tap the water to let go. Keys: + and − zoom, arrows pan, T tilts.</p>
+    </details>
+  </aside>
+</main>
+
+<section id="evidence">
+  <h2>Evidence: the palettes in use</h2>
+  <p class="dim">ΔE is ΔE<sub>OK</sub>: 100 x the distance in OKLab. Simulations: Machado, Oliveira and Fernandes (2009) at full severity. Names are a coarse hue-sector heuristic (colour.js), not a naming model.</p>
+  <div id="pal-ev"></div>
+</section>
+
+<div id="readout" hidden></div>
+<div id="toast" hidden></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="cvd-protan" color-interpolation-filters="linearRGB"><feColorMatrix type="matrix" values="0.152286 1.052583 -0.204868 0 0  0.114503 0.786281 0.099216 0 0  -0.003882 -0.048116 1.051998 0 0  0 0 0 1 0"/></filter>
+  <filter id="cvd-deutan" color-interpolation-filters="linearRGB"><feColorMatrix type="matrix" values="0.367322 0.860646 -0.227968 0 0  0.280085 0.672501 0.047413 0 0  -0.011820 0.042940 0.968881 0 0  0 0 0 1 0"/></filter>
+  <filter id="cvd-tritan" color-interpolation-filters="linearRGB"><feColorMatrix type="matrix" values="1.255528 -0.076749 -0.178779 0 0  -0.078411 0.930809 0.147602 0 0  0.004733 0.691367 0.303900 0 0  0 0 0 1 0"/></filter>
+  <filter id="cvd-grey" color-interpolation-filters="linearRGB"><feColorMatrix type="saturate" values="0"/></filter>
+</svg>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
