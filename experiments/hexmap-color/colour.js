@@ -159,7 +159,7 @@ export const ORDERED = {
   seq: { name: 'Multi-hue sequential', note: 'Lightness rises steadily (on Atlas it falls: later = more ink) while the hue turns from blue through green to yellow, as viridis does (van der Walt and Smith 2015), in OKLCH. Order reads at a glance; neighbours differ by only ΔE about 6, below what a small hexagon can show, so it reads as "early or late", not "which month".' },
   cyclic: { name: 'Cyclic hue wheel', note: 'Twelve hues at equal steps of 30 degrees at one lightness and chroma: December meets January. Every month has a different hue name for about half of them, but with lightness constant it vanishes in greyscale, and protan and deutan vision fold the wheel so that pairs months apart collide.' },
   stepped: { name: 'Stepped hue, alternating lightness', note: 'The wheel, with odd months light and even months dark, so two neighbours in time always differ by lightness as well as by hue (a lightness step survives every colour-vision type). The price: lightness no longer means anything, and a dark month next to a light one can read as density.' },
-  quarters: { name: 'Quarters as hue, months as lightness', note: 'Four hues (winter blue, spring green, summer gold, autumn red) and three lightness steps inside each. Two levels to read: which quarter (hue, easy), then early/mid/late (lightness, harder on small hexagons). On a twelve-period ordered scale, the same idea with four eras.' },
+  quarters: { name: 'Quarters as hue, months as lightness', note: 'Four hues (winter blue, spring green, summer yellow, autumn red) and three lightness steps inside each. Two levels to read: which quarter (hue, easy), then early, mid or late (lightness, harder on small hexagons). The four hues were chosen by an exhaustive search (every 15 degrees) for the largest worst pair across normal vision and the three simulations; the best found is about ΔE 4, against 1 for the obvious seasonal hues: still under the line, which is the point: twelve classes cannot be made safe by colour alone. On an ordered twelve-period scale the same idea gives four eras.' },
 };
 export function ordered(kind, n, mode, cyclic) {
   const [L0, L1] = BAND[mode], out = [];
@@ -170,10 +170,12 @@ export function ordered(kind, n, mode, cyclic) {
     else if (kind === 'stepped') out.push(lch(i % 2 ? L0 + 0.02 : L1 - 0.03, i % 2 ? 0.15 : 0.12, (i * 360 / n + 25) % 360));
     else if (kind === 'quarters') {
       const q = Math.floor(i * 4 / n), j = i - Math.round(q * n / 4), m = Math.round((q + 1) * n / 4) - Math.round(q * n / 4);
-      const hue = cyclic ? [255, 145, 85, 30][q] : [255, 145, 85, 30][q];
+      // quarter hues found by search (q.mjs in the study notes): the four hues that, with three lightness steps each,
+      // keep the worst pair largest across normal vision and the three simulations; they happen to keep the seasons
+      const hue = (mode === 'light' ? [285, 180, 90, 15] : [270, 150, 105, 0])[q];
       const steps = m <= 1 ? [0.5] : Array.from({ length: m }, (_, s) => s / (m - 1));
       const u = steps[j] ?? 0.5, L = mode === 'light' ? L1 - (L1 - L0) * u : L0 + (L1 - L0) * u;
-      out.push(lch(L, q === 2 ? 0.15 : 0.13, hue));
+      out.push(lch(L, 0.14, hue));
     }
   }
   return out.map(rgbToHex);

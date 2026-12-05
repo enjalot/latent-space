@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-fixtures="../data/hexmap-color/fixture/">
+<html lang="en" data-fixtures="../data/hexmap-color/fixture/" data-shots="../data/hexmap-color/shots/">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -37,12 +37,15 @@
       </div>
       <button id="zin" class="icon" title="Zoom in (key +)" aria-label="Zoom in">+</button>
       <output id="wread" title="Hexagon width on screen, CSS px">–</output>
+      <button id="pin" title="Pin this view with a note">Pin this</button>
     </div>
+    <div id="time" class="row" hidden></div>
     <div id="tiltbar" hidden>
       <label>Tilt <input type="range" id="tilt" min="20" max="65" step="1"> <output id="tiltv" class="num"></output></label>
       <label>Turn <input type="range" id="rot" min="-60" max="60" step="1"> <output id="rotv" class="num"></output></label>
       <label class="sel">Height <select id="hsrc"><option value="density">items per cell</option><option value="group">items of the lit group(s)</option><option value="dom">items of the dominant group</option></select></label>
       <label class="sel">Scale <select id="hscale"><option value="log">log (shared density scale)</option><option value="linear">linear, capped at the 99th percentile</option></select></label>
+      <label class="sel">Columns <select id="hstack"><option value="single">one colour (the encoding)</option><option value="stack">stacked by group (largest three on top)</option></select></label>
       <label class="sel">Tallest <select id="hmax"><option value="2">2 hexagons</option><option value="4">4 hexagons</option><option value="8">8 hexagons</option></select></label>
     </div>
     <p id="sc-note" class="note"></p>
@@ -52,6 +55,15 @@
   <aside id="side">
     <div id="filter" hidden></div>
     <div id="cards"></div>
+    <details><summary>Pins</summary>
+      <div id="pinlist"></div>
+      <div class="row"><button id="pexport" class="small">Export</button><label class="btn small">Import<input type="file" id="pimport" accept="application/json,.json" hidden></label></div>
+    </details>
+    <details><summary>Tweak</summary>
+      <div id="tweaks"></div>
+      <div class="row"><button id="copyjson" class="small">Copy JSON</button><button id="twreset" class="small">Reset</button></div>
+      <textarea id="copybox" hidden rows="6"></textarea>
+    </details>
     <details><summary>Show</summary>
       <div class="row"><label class="switch"><input type="checkbox" id="pics"> Pictures (picture maps)</label><label class="switch"><input type="checkbox" id="names" checked> Names</label></div>
       <div class="row"><label class="lbl" for="cvd">Colour vision</label><select id="cvd"><option value="none">as is</option><option value="protan">protanopia</option><option value="deutan">deuteranopia</option><option value="tritan">tritanopia</option><option value="grey">greyscale</option></select></div>
@@ -61,15 +73,51 @@
   </aside>
 </main>
 
+<section id="mult-sec">
+  <h2>Small multiples: one map per group</h2>
+  <p class="dim small">Each tiny map is the whole patch with one group lit by its share of the cell, in pane A's colours. Hover one to isolate it on the big map. Twelve maps answer "where is March" without telling twelve colours apart; they cost room and the reader's comparison across maps.</p>
+  <div id="multiples"></div>
+</section>
+
 <section id="evidence">
   <h2>Evidence: the palettes in use</h2>
-  <p class="dim">ΔE is ΔE<sub>OK</sub>: 100 x the distance in OKLab. Simulations: Machado, Oliveira and Fernandes (2009) at full severity. Names are a coarse hue-sector heuristic (colour.js), not a naming model.</p>
+  <p class="dim">ΔE is ΔE<sub>OK</sub>: 100 x the distance in OKLab. Simulations: Machado, Oliveira and Fernandes (2009) at full severity (dichromats; most colour-blind people are milder). Names are a coarse hue-sector heuristic (colour.js), not a naming model.
+   A pair counts as failing under <select id="thr" class="small" aria-label="Threshold"><option value="5">5</option><option value="10">10</option><option value="15">15</option></select> (10 is this study's working line for hexagons 8 px and larger; it is set by eye on the size strips below, not taken from a paper).</p>
   <div id="pal-ev"></div>
+  <h3>How many colours can a palette hold?</h3>
+  <div id="howmany"></div>
+</section>
+
+<section id="test-sec">
+  <h2>Try it: which group is this?</h2>
+  <p class="dim small">Pane A shows a cell in brackets; pick its group from the swatches (or keys 1 to 9, 0 for the tenth). Eight trials per run, on cells where one group holds 60% or more (so there is a right answer). Accuracy and time are kept in this browser, by encoding, palette, mode and size, so encodings can be compared by use.</p>
+  <div id="testbox"></div>
+</section>
+
+<section id="rec">
+  <h2>Recommendation</h2>
+  <div id="rec-body"></div>
+</section>
+
+<section id="questions">
+  <h2>Decisions for you</h2>
+  <ol id="qlist"></ol>
+</section>
+
+<section id="contact">
+  <h2>Contact sheets</h2>
+  <p class="dim small">Every encoding in both modes at five zooms, drawn headless at 2x (<code>node shots.mjs --sheet</code>). Click a sheet for full size.</p>
+  <div id="sheets"></div>
+</section>
+
+<section id="notes">
+  <h2>Notes: what this draws on</h2>
+  <div id="notes-body"></div>
 </section>
 
 <div id="readout" hidden></div>
 <div id="toast" hidden></div>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="patdefs"></defs>
   <filter id="cvd-protan" color-interpolation-filters="linearRGB"><feColorMatrix type="matrix" values="0.152286 1.052583 -0.204868 0 0  0.114503 0.786281 0.099216 0 0  -0.003882 -0.048116 1.051998 0 0  0 0 0 1 0"/></filter>
   <filter id="cvd-deutan" color-interpolation-filters="linearRGB"><feColorMatrix type="matrix" values="0.367322 0.860646 -0.227968 0 0  0.280085 0.672501 0.047413 0 0  -0.011820 0.042940 0.968881 0 0  0 0 0 1 0"/></filter>
   <filter id="cvd-tritan" color-interpolation-filters="linearRGB"><feColorMatrix type="matrix" values="1.255528 -0.076749 -0.178779 0 0  -0.078411 0.930809 0.147602 0 0  0.004733 0.691367 0.303900 0 0  0 0 0 1 0"/></filter>
