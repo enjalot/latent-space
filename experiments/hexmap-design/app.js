@@ -86,7 +86,9 @@ addEventListener('resize', () => layoutTabs());
 let dirty = true, lastStats = {};
 function frame() {
   requestAnimationFrame(frame);
+  if (F?.fading?.()) dirty = true;      // a picture that just arrived is still fading in
   if (!dirty || !F) return; dirty = false;
+  F.beginFrame?.();
   const t0 = performance.now();
   for (const p of panes) {
     if (p.el.classList.contains('off')) continue;
@@ -97,11 +99,21 @@ function frame() {
     drawPaneLegend(p, th);
   }
   $('perf').textContent = `${(performance.now() - t0).toFixed(0)} ms`;
+  sheetsNote();
   $('wread').textContent = fmtW(S.w);
   $('zoom').value = Math.round(toU(S.w) * 1000);
   tl.cursor(S.w);
 }
 requestAnimationFrame(frame);
+
+/** a quiet line under the map while picture sheets load or retry, so loading is not mistaken for a fault */
+function sheetsNote() {
+  const st = F?.pageStats?.(), el = $('sheets-note'); if (!el) return;
+  if (!st) { el.textContent = ''; return; }
+  const parts = []; const n = st.loading + st.queued;
+  if (n) parts.push(`${n} picture sheet${n > 1 ? 's' : ''} loading`); if (st.retrying) parts.push(`${st.retrying} retrying`);
+  el.textContent = parts.join(' · ');
+}
 
 // ---- view ---------------------------------------------------------------------------------------------------------------
 const paneSize = () => { const p = panes.find(p => !p.el.classList.contains('off')) || panes[0]; return [p?.W || 800, p?.H || 500]; };
@@ -221,7 +233,7 @@ async function openFixture(name, keepView = false) {
     F = fixtures[name] ??= await loadFixture(DATA + name + '/'); F.titlesP?.then(() => { dirty = true; });
     // pictures arrive lazily; a page that fails twice leaves its cells in flat colour, with one quiet note
     let lgT = 0; F.onChange = () => { dirty = true; clearTimeout(lgT); lgT = setTimeout(buildLegends, 600); };
-    F.onError = url => { console.warn('picture sheet not loaded', url); if (!F.noted) { F.noted = true; toast('Some pictures could not be loaded; their cells show their colour instead.'); } };
+    F.onError = (url, err) => { console.warn('picture sheet not loaded yet, retrying:', url, err); };
   }
   catch (e) { $('loading').textContent = 'Could not load the fixture: ' + e.message; throw e; }
   $('loading').hidden = true;
@@ -531,12 +543,18 @@ function buildCards() {
 
 // ---- start ------------------------------------------------------------------------------------------------------------------
 (async function start() {
-  for (const id of THEME_IDS) { base[id] = await loadTheme(id); build(id); }
+  // themes are required: each import is tried twice (the LAN server can drop a request under load), then named plainly
+  for (const id of THEME_IDS) {
+    try { base[id] = await loadTheme(id).catch(() => new Promise(r => setTimeout(r, 800)).then(() => loadTheme(id, Date.now()))); }
+    catch (e) { throw new Error(`could not load themes/${id}.js (${e.message}). Reload the page; if it persists the file is missing from the deploy.`); }
+    build(id);
+  }
   const v = readHash();
   buildThemeControls(); buildSwitches(); buildCards(); buildPanes();
   $('starter').checked = S.starters;
-  await openFixture(S.fx, true);
+  await openFixture(S.fx, true).catch(async e => { await new Promise(r => setTimeout(r, 800)); delete fixtures[S.fx]; return openFixture(S.fx, true); });
   setView(v.cx !== undefined && v.cy !== undefined ? v : { ...PRESETS[0].view(), ...(v.w ? { ...regionCentre(regionNow()), w: v.w } : {}) }, false);
   syncThemeControls(); changed(true);
   window.study = { S, themes, get F() { return F; }, setView, goPin, openFixture, ready: true, stats: () => lastStats, PRESETS, frameNow: () => { dirty = true; } };
+  window.__study = { ...window.study, pages: () => F?.pagesDump?.() || [] };      // debug: every picture sheet's state
 })().catch(e => { console.error(e); $('loading').hidden = false; $('loading').textContent = 'Failed to start: ' + e.message; });

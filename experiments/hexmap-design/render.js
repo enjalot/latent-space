@@ -44,24 +44,73 @@ export async function loadFixture(base) {
   F.cw = F.cwMap;
   F.text = cells.t || null; F.district = cells.d ? Int16Array.from(cells.d) : null; F.wf = cells.wf || null; F.titles = null;
   if (F.kind !== 'pictures') F.titlesP = fetch(base + 'titles.json').then(r => r.json()).then(t => { F.titles = t; }).catch(() => {});
-  // Picture sheets are optional and lazy: a page (at most 1024 px a side) is fetched the first time a cell on it is
-  // drawn at a zoom that shows pictures, decoded pages are capped (least recently drawn evicted), a failed page is tried
-  // once more and then left: its cells keep their flat colour. Start-up needs only the cell tables and the themes.
-  const pages = new Map(); let tick = 0;
-  F.onChange = () => {}; F.onError = () => {}; F.failed = 0;
-  const CAP = { 32: 8, 96: 16, m: 16 };
-  const loadPage = (p, url) => { p.promise = loadImg(url).then(im => { p.img = im; p.state = 'ready'; evict(p.kind); F.onChange(); return im; })
-    .catch(() => { if (++p.tries < 2) return new Promise(r => setTimeout(r, 900)).then(() => loadPage(p, url)); p.state = 'failed'; F.failed++; F.onError(url); return null; }); return p.promise; };
-  const evict = kind => { const ready = [...pages.entries()].filter(([, p]) => p.kind === kind && p.state === 'ready').sort((a, b) => a[1].used - b[1].used);
-    for (let j = 0; j < ready.length - CAP[kind]; j++) pages.delete(ready[j][0]); };
-  /** the decoded page at url, or null (it is then requested; F.onChange fires when it arrives) */
-  F.page = (url, kind) => { let p = pages.get(url); if (!p) { p = { state: 'loading', tries: 0, kind, used: 0 }; pages.set(url, p); loadPage(p, url); } p.used = ++tick; return p.state === 'ready' ? p.img : null; };
-  F.pageP = (url, kind) => { F.page(url, kind); return pages.get(url).promise; };
+  // Picture sheets are optional and lazy. A page (at most 1024 px a side) is requested the first time a cell on it is
+  // drawn at a zoom that shows pictures; at most 4 requests run at once (a burst made the LAN server drop some). A page
+  // is fetched as bytes and accepted only when its size matches the manifest exactly (a dropped connection can deliver
+  // a cut file, which a browser decodes as a picture whose lower rows are black) and createImageBitmap has decoded it.
+  // A failure is never final: retried after 1, 3, 10 s, then every 30 s while its cells are on screen, and at once on
+  // `online` or when the tab is shown again. Pages drawn in this or the previous frame are never evicted. Until a
+  // cell's page is ready the cell is drawn as before pictures: its colour, edge and count.
+  const pages = new Map(); let tick = 0, active = 0;
+  F.onChange = () => {}; F.onError = () => {}; F.failed = 0; F.frame = 0;
+  const CAP = { 32: 8, 96: 16, m: 16 }, MAXREQ = 4, BACKOFF = [1000, 3000, 10000, 30000];
+  const expect = {};      // url -> { bytes, size }
+  for (const px of ['32', '96']) { const T = man.thumbs?.[px]; if (T) T.files.forEach((f, j) => { expect[base + f] = { bytes: T.bytes?.[j], size: T.sizes?.[j] }; }); }
+  for (const m of Object.values(man.members || {})) (m.files || []).forEach((f, j) => { expect[base + f] = { bytes: m.bytes?.[j] }; });
+  const decode = async blob => {
+    if (typeof createImageBitmap === 'function') return createImageBitmap(blob);
+    const im = new Image(); im.src = URL.createObjectURL(blob);
+    try { if (im.decode) await im.decode(); else await new Promise((res, rej) => { im.onload = res; im.onerror = rej; }); return im; } finally { setTimeout(() => URL.revokeObjectURL(im.src), 0); }
+  };
+  const fetchPage = async url => {
+    const r = await fetch(url, { cache: 'no-cache' }); if (!r.ok) throw new Error(`${r.status}`);
+    const buf = await r.arrayBuffer(), want = expect[url]?.bytes;
+    if (want && buf.byteLength !== want) throw new Error(`cut short: ${buf.byteLength} of ${want} bytes`);
+    const im = await decode(new Blob([buf], { type: 'image/webp' })), sz = expect[url]?.size;
+    if (sz && (im.width !== sz[0] || im.height !== sz[1])) throw new Error(`decoded ${im.width}x${im.height}, expected ${sz[0]}x${sz[1]}`);
+    return im;
+  };
+  const pump = () => {
+    if (active >= MAXREQ) return;
+    const now = performance.now();
+    const queue = [...pages.entries()].filter(([, p]) => (p.state === 'queued' || (p.state === 'retry' && now >= p.next)) && p.used >= F.frame - 90)      // still wanted (drawn in the last ~1.5 s)
+      .sort((a, b) => b[1].used - a[1].used);
+    for (const [url, p] of queue) { if (active >= MAXREQ) break; start(url, p); }
+  };
+  const start = (url, p) => {
+    p.state = 'loading'; active++;
+    p.promise = fetchPage(url).then(im => { p.img = im; p.state = 'ready'; p.readyAt = performance.now(); p.err = null; evict(p.kind); F.onChange(); return im; })
+      .catch(e => { p.tries++; p.err = String(e.message || e); p.state = 'retry'; p.next = performance.now() + BACKOFF[Math.min(p.tries - 1, BACKOFF.length - 1)]; F.failed++;
+        if (p.tries === 2) F.onError(url, p.err); setTimeout(() => { pump(); F.onChange(); }, BACKOFF[Math.min(p.tries - 1, BACKOFF.length - 1)] + 20); return null; })
+      .finally(() => { active--; pump(); });
+    return p.promise;
+  };
+  const evict = kind => {
+    const ready = [...pages.entries()].filter(([, p]) => p.kind === kind && p.state === 'ready' && p.used < F.frame - 1).sort((a, b) => a[1].used - b[1].used);
+    const total = [...pages.values()].filter(p => p.kind === kind && p.state === 'ready').length;
+    for (let j = 0; j < Math.min(ready.length, total - CAP[kind]); j++) { const p = ready[j][1]; p.img?.close?.(); pages.delete(ready[j][0]); }
+  };
+  const retryAll = () => { for (const p of pages.values()) if (p.state === 'retry') p.next = 0; pump(); };
+  addEventListener('online', retryAll); document.addEventListener('visibilitychange', () => { if (!document.hidden) retryAll(); });
+  /** the decoded page at url, or null (then it is queued; F.onChange fires when it arrives) */
+  F.page = (url, kind) => {
+    let p = pages.get(url);
+    if (!p) { p = { state: 'queued', tries: 0, kind, used: F.frame }; pages.set(url, p); queueMicrotask(pump); }
+    p.used = F.frame; return p.state === 'ready' ? p.img : null;
+  };
+  F.pageP = (url, kind) => { F.page(url, kind); const p = pages.get(url); if (p.state === 'ready') return Promise.resolve(p.img); return new Promise(res => { const t = setInterval(() => { p.used = F.frame; pump(); if (p.state === 'ready') { clearInterval(t); res(p.img); } }, 100); }); };
+  F.fadeOf = (url, ms = 180) => { const p = pages.get(url); return p?.readyAt ? Math.min(1, (performance.now() - p.readyAt) / ms) : 1; };
+  F.beginFrame = () => { F.frame++; };
+  /** loading state for the status line, and a debug dump */
+  F.pageStats = () => { const s = { loading: 0, queued: 0, retrying: 0, ready: 0 }; const fr = F.frame - 90;
+    for (const p of pages.values()) { if (p.state === 'ready') s.ready++; else if (p.used < fr) continue; else if (p.state === 'retry') s.retrying++; else if (p.state === 'queued') s.queued++; else s.loading++; } return s; };
+  F.pagesDump = () => [...pages.entries()].map(([url, p]) => ({ page: url.slice(base.length), state: p.state, tries: p.tries, err: p.err || null, usedFramesAgo: F.frame - p.used }));
+  F.fading = () => { const now = performance.now(); for (const p of pages.values()) if (p.readyAt && now - p.readyAt < 200) return true; return false; };
   F.pagesNeeded = (px, cells) => { const T = man.thumbs?.[px]; if (!T) return 0; const s = new Set(); for (const i of cells) s.add(Math.floor(i / T.per_page)); return s.size; };
   F.cap = CAP;
-  /** cell i's representative at px (32 or 96): [image, sx, sy] once its page is here, else null */
-  F.thumb = (px, i) => { const T = man.thumbs?.[px]; if (!T) return null; const pg = Math.floor(i / T.per_page), s = i % T.per_page, im = F.page(base + T.files[pg], px);
-    return im ? [im, (s % T.cols) * px, Math.floor(s / T.cols) * px] : null; };
+  /** cell i's representative at px (32 or 96): [image, sx, sy, fade] once its page is here, else null */
+  F.thumb = (px, i) => { const T = man.thumbs?.[px]; if (!T) return null; const pg = Math.floor(i / T.per_page), s = i % T.per_page, url = base + T.files[pg], im = F.page(url, px);
+    return im ? [im, (s % T.cols) * px, Math.floor(s / T.cols) * px, F.fadeOf(url)] : null; };
   F.hasThumbs = !!man.thumbs?.['32'];
   F.members = new Map();
   for (const [k, m] of Object.entries(man.members)) F.members.set(+k, { ...m, layout: layoutFor(m.n) });
@@ -315,16 +364,17 @@ export function draw(ctx, F, theme, v, o = {}) {
       for (const i of vis) {
         const x = sx(F.x[i]), y = sy(F.y[i]);
         let th = use96 ? F.thumb('96', i) : null, tp = 96; if (!th) { th = F.thumb('32', i); tp = 32; }      // 32 px stands in while 96 arrives
-        if (!th) continue;      // not here yet (or failed): the flat colour stays
+        if (!th) continue;      // not here yet (or retrying): the cell stays as it is before pictures (colour, edge, count)
+        const ta = thumbA * th[3];      // a picture that just arrived fades in over 180 ms, in its own cell only
         if (opened && F.memberPages(i)) continue;      // drawn as its pictures below
-        if (mat > 0.05 && T.matColor) { ctx.globalAlpha = thumbA; ctx.fillStyle = T.matColor; ctx.beginPath(); tilePath(ctx, x, y, Ri, rad); ctx.fill(); }
+        if (mat > 0.05 && T.matColor) { ctx.globalAlpha = ta; ctx.fillStyle = T.matColor; ctx.beginPath(); tilePath(ctx, x, y, Ri, rad); ctx.fill(); }
         ctx.save(); ctx.beginPath(); tilePath(ctx, x, y, Rt, trad); ctx.clip();
-        ctx.globalAlpha = thumbA;
+        ctx.globalAlpha = ta;
         ctx.drawImage(th[0], th[1], th[2], tp, tp, x - side / 2, y - side / 2, side, side);
-        if (sat < 0.999) { ctx.globalCompositeOperation = 'saturation'; ctx.globalAlpha = thumbA * (1 - sat); ctx.fillStyle = '#808080'; ctx.fillRect(x - side / 2, y - side / 2, side, side); ctx.globalCompositeOperation = 'source-over'; }
-        if (T.tint && T.tintMix) { ctx.globalAlpha = thumbA * T.tintMix; ctx.fillStyle = T.tint; ctx.fillRect(x - side / 2, y - side / 2, side, side); }
-        if (dl > 0.001) { const cl = 1 + ((0.42 + 0.58 * F.cw[i]) - 1) * dl; ctx.globalAlpha = thumbA * (1 - cl); ctx.fillStyle = '#000'; ctx.fillRect(x - side / 2, y - side / 2, side, side); }
-        if (hlA > 0.005) dimOverlay(ctx, theme, HL, F, i, thumbA * hlA, x - side / 2, y - side / 2, side);
+        if (sat < 0.999) { ctx.globalCompositeOperation = 'saturation'; ctx.globalAlpha = ta * (1 - sat); ctx.fillStyle = '#808080'; ctx.fillRect(x - side / 2, y - side / 2, side, side); ctx.globalCompositeOperation = 'source-over'; }
+        if (T.tint && T.tintMix) { ctx.globalAlpha = ta * T.tintMix; ctx.fillStyle = T.tint; ctx.fillRect(x - side / 2, y - side / 2, side, side); }
+        if (dl > 0.001) { const cl = 1 + ((0.42 + 0.58 * F.cw[i]) - 1) * dl; ctx.globalAlpha = ta * (1 - cl); ctx.fillStyle = '#000'; ctx.fillRect(x - side / 2, y - side / 2, side, side); }
+        if (hlA > 0.005) dimOverlay(ctx, theme, HL, F, i, ta * hlA, x - side / 2, y - side / 2, side);
         ctx.restore(); stats.thumbs++;
       }
       ctx.globalAlpha = 1;

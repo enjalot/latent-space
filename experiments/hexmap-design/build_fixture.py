@@ -305,7 +305,10 @@ def build(name, spec, out_root):
         for pi, im in enumerate(pages):
             fn = f'thumbs/{px}-{pi}.webp'
             im.convert('RGB').save(os.path.join(out, fn), 'WEBP', quality=88, method=5); files.append(fn)
-        thumbs[px] = dict(cols=cols, per_page=min(per, n), files=files)
+        # exact byte sizes: the page checks every sheet it receives (a server that drops a connection can deliver a cut
+        # file, which a browser may decode as a picture whose lower rows are black)
+        thumbs[px] = dict(cols=cols, per_page=min(per, n), files=files, bytes=[os.path.getsize(os.path.join(out, f)) for f in files],
+                          sizes=[list(Image.open(os.path.join(out, f)).size) for f in files])
         sheets = {k: v for k, v in sheets.items() if k[0] != px}
 
     # members: a focus cell of the added / chosen region beside its neighbour region, and a few cells around it
@@ -351,7 +354,7 @@ def build(name, spec, out_root):
         files = []
         for pg, sh in enumerate(pages):
             fn = f'members/{k}-{pg}.webp'; sh.save(os.path.join(out, fn), 'WEBP', quality=86, method=5); files.append(fn)
-        members[k] = dict(files=files, n=len(imgs), slot=rec['slot'].tolist(), coll=rec['coll'].tolist(), rects=rects)
+        members[k] = dict(files=files, bytes=[os.path.getsize(os.path.join(out, f)) for f in files], n=len(imgs), slot=rec['slot'].tolist(), coll=rec['coll'].tolist(), rects=rects)
 
     bx0, by0, bx1, by1 = float(xs.min()), float(ys.min()), float(xs.max()), float(ys.max())
     colls = sorted(set(cells['coll']))
