@@ -27,7 +27,7 @@ page.on('pageerror', e => errors.push('PAGEERROR ' + String(e).slice(0, 300)));
 const settle = async () => { await page.evaluate(() => new Promise(r => { window.study.frameNow(); requestAnimationFrame(() => requestAnimationFrame(r)); })); await page.waitForTimeout(120); };
 
 for (const fx of FXS) for (const th of THEMES) {
-  await page.goto(`${URL0}?r=${Date.now()}#theme=${th}&fx=${fx}${HL ? '&hl=1' : ''}${COL === 'picture' ? '&col=pic' : ''}`, { waitUntil: 'load' });
+  await page.goto(`${URL0}?r=${Date.now()}#theme=${th}&fx=${fx}${HL ? '&hl=1' : ''}${COL === 'picture' ? '&col=pic' : COL === 'raw' ? '&col=raw' : ''}`, { waitUntil: 'load' });
   await page.waitForFunction('window.study && window.study.ready && window.study.F', null, { timeout: 60000 });
   await page.evaluate(() => document.fonts.ready);
   await page.evaluate(() => Promise.all([window.study.F.loadMembers(), window.study.F.titlesP]));
@@ -40,10 +40,10 @@ for (const fx of FXS) for (const th of THEMES) {
       else { const v = P[4].view(); s.setView({ cx: v.cx, cy: v.cy, w: +z }); }
     }, z);
     await settle();
-    const f = `${OUT}/${th}-${fx}-${z}${HL ? '-hl' : ''}${COL === 'picture' ? '-pic' : ''}.png`;
+    const f = `${OUT}/${th}-${fx}-${z}${HL ? '-hl' : ''}${COL === 'picture' ? '-pic' : COL === 'raw' ? '-raw' : ''}.png`;
     await page.locator('.pane').first().screenshot({ path: f }); files.push(f);
   }
-  if (arg('sheet', false)) execFileSync('/data2/hunt-lab/cluster/venv/bin/python', [new URL('./contact.py', import.meta.url).pathname, `${OUT}/contact-${th}-${fx}${HL ? '-hl' : ''}${COL === 'picture' ? '-pic' : ''}.png`, ...files], { stdio: 'inherit' });
+  if (arg('sheet', false)) execFileSync('/data2/hunt-lab/cluster/venv/bin/python', [new URL('./contact.py', import.meta.url).pathname, `${OUT}/contact-${th}-${fx}${HL ? '-hl' : ''}${COL === 'picture' ? '-pic' : COL === 'raw' ? '-raw' : ''}.png`, ...files], { stdio: 'inherit' });
   console.log(fx, th, 'ok', JSON.stringify(await page.evaluate(() => window.study.stats())));
 }
 if (arg('page', false)) {

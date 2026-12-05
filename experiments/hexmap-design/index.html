@@ -14,6 +14,7 @@
   </div>
   <button id="mode" title="Swap Deep field (dark) and Atlas (light) at the same view">Light / dark</button>
   <label class="sel">Theme <select id="theme" aria-label="Theme"></select></label>
+  <div class="row" id="colour-row" style="margin:0"><span class="lbl" style="min-width:0">Cell colour</span><div class="seg small" id="colour" role="group" aria-label="Cell colour on picture maps"><button data-v="density">Density</button><button data-v="raw">One colour per cell (raw)</button><button data-v="picture">One colour per cell (tuned for this mode)</button></div></div>
   <div id="cmp" class="chips" role="group" aria-label="Compare themes"></div>
   <span class="grow"></span>
   <button id="copylink" title="A link to this view, with the themes shown, the switches and your pins">Copy link</button>
@@ -37,13 +38,13 @@
       <button id="pin" title="Pin this view with a note (key P)">Pin this</button>
     </div>
     <div id="presets"></div>
+    <p id="colour-note"></p>
     <p id="fx-note" class="dim"></p>
   </section>
 
   <aside id="side">
     <details open><summary>Show</summary>
       <div id="switches"></div>
-      <div class="row" id="colour-row"><span class="lbl">Cell colour</span><div class="seg small" id="colour"><button data-v="density">Density</button><button data-v="picture">Pictures' own colour</button></div></div>
       <div class="row"><span class="lbl">Pixels</span><div class="seg small" id="dpr"><button data-v="1">1x</button><button data-v="2">2x</button><button data-v="device">This screen</button></div></div>
       <p id="dpr-note" class="dim fixed2"></p>
       <div class="row"><label class="lbl" for="cvd">Colour vision</label><select id="cvd"><option value="none">as is</option><option value="protan">protanopia</option><option value="deutan">deuteranopia</option><option value="tritan">tritanopia</option><option value="grey">greyscale</option></select></div>

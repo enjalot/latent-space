@@ -34,6 +34,17 @@ const STOPS = {
  *  in the opposite tone, so it reads the same over light and dark pictures. */
 const PILL = { position: 'bottom', format: 'short', plate: 0.92, plateRadius: 8, padX: 5, padY: 1.2, size: [[64, 10.5], [300, 12]] };
 
+/** one colour per cell, raw: the representative picture's stored mean colour, nothing lifted, capped, desaturated or
+ *  faded by count; only the highlight changes it. Drawn as crisp hexagons at every zoom (no smoothed far raster), with
+ *  no gap until hexagons are large enough for one (6 px). */
+const RAW = {
+  'layers.fill.source': 'mean', 'layers.fill.saturation': 1, 'layers.fill.lumFloor': 0, 'layers.fill.lumCeil': 0, 'layers.fill.tintMix': 0,
+  'layers.density.light': 0, 'layers.density.fade': 0, 'layers.density.fill': 0,
+  'layers.far.opacity': 0, 'layers.fill.opacity': 1, 'layers.land.opacity': 1,
+  'layers.fill.rule': 'One colour per cell, raw: each cell is its representative picture\'s stored mean colour, exactly as production\'s far view draws it, as a crisp hexagon at every zoom (one pixel per cell when a hexagon is a pixel). Count is not in the fill.',
+  'density.label': 'One colour per cell (raw): the fill carries no count',
+};
+
 export function system(M) {
   const P = M.palette;
   return {
@@ -119,7 +130,9 @@ export function system(M) {
         'layers.thumb.opacity': 0, 'layers.pictures.opacity': 0,
       },
     },
-    variants: { picture: M.pictureVariant },
+    // picture maps' colour source: 'picture' = one colour per cell tuned for the mode (round 2), 'raw' = one colour per
+    // cell exactly as stored (production's far view: the map reads as a tiny image, one pixel per cell)
+    variants: { picture: M.pictureVariant, raw: RAW },
     tweaks: [
       { label: 'Gap width', path: 'layers.gap.width', kind: 'scale', min: 0, max: 3, step: 0.05 },
       { label: 'Coast contours', path: 'layers.coast.contourAlpha', kind: 'number', min: 0, max: 0.6, step: 0.01 },

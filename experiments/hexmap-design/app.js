@@ -38,6 +38,7 @@ function build(id) {
   const apply = o => { for (const [path, v] of Object.entries(o || {})) setPath(t, path, v === undefined ? v : clone(v)); };
   if (kind !== 'pictures') apply(t.kinds?.[kind]);
   else if (S.colour === 'picture') apply(t.variants?.picture);
+  else if (S.colour === 'raw') apply(t.variants?.raw);
   for (const [path, o] of Object.entries(overrides[id] || {})) {
     if (o.kind === 'scale') setPath(t, path, scaleVal(getPath(base[id], path), o.value));
     else if (o.kind === 'stop') { const cur = getPath(t, path); setPath(t, path, typeof cur === 'object' && cur ? { ...cur, w: o.value } : o.value); }
@@ -105,6 +106,17 @@ function frame() {
   tl.cursor(S.w);
 }
 requestAnimationFrame(frame);
+
+/** what each colour source keeps and loses, for the mode in view (next to the control) */
+function colourNote() {
+  const el = $('colour-note'); if (!el) return;
+  if (F?.kind !== 'pictures') { el.textContent = ''; return; }
+  const dark = (themes[S.active]?.mode || 'dark') === 'dark', cur = S.active === 'current';
+  el.textContent = cur ? 'Current always shows one colour per cell (production); the choice applies to Deep field and Atlas.'
+    : S.colour === 'density' ? `Density: each cell's colour is how many pictures it holds, on the ${dark ? 'cyan' : 'sand-to-amber'} ramp. Lost: what the pictures look like, until they appear at 15 px.`
+    : S.colour === 'raw' ? `One colour per cell, raw: the representative picture's mean colour exactly as stored (production's far view), crisp, one pixel per cell far out. Lost: count in the fill. ${dark ? 'Count still shows as the brightness of each cell\'s frame from 8 px, and the count pill from 64 px.' : 'Nothing shows count until the count pill at 64 px.'}`
+    : `One colour per cell, tuned for ${dark ? 'dark' : 'light'}: the mean colour ${dark ? 'lifted to a luminance floor so dark pictures do not sink into the black, and dimmed for sparse cells' : 'capped in luminance and desaturated so pale pictures do not vanish into the land, and faded toward the land for sparse cells'}. Kept: count, as ${dark ? 'brightness' : 'strength of colour'} (weaker than with density). Lost: the exact colours.`;
+}
 
 /** a quiet line under the map while picture sheets load or retry, so loading is not mistaken for a fault */
 function sheetsNote() {
@@ -295,6 +307,7 @@ function syncSwitches() {
   for (const i of $('switches').querySelectorAll('input')) i.checked = !!S[i.dataset.k];
   $('stack').checked = S.stack; syncSeg('dpr', S.dpr); syncSeg('colour', S.colour); $('cvd').value = S.cvd;
   $('colour-row').hidden = F?.kind !== 'pictures';
+  colourNote();
   document.body.dataset.mode = themes[S.active]?.mode || 'dark';
   panesEl.style.filter = S.cvd === 'none' ? '' : `url(#cvd-${S.cvd})`;
   const d = dprNow();
@@ -306,7 +319,7 @@ function syncSwitches() {
 // ---- tweak panel ------------------------------------------------------------------------------------------------------------
 function buildTweaks() {
   const id = S.active, t = base[id], el = $('tweaks'); el.replaceChildren(); $('tw-theme').textContent = t.name;
-  if (F?.kind === 'pictures' && t.variants?.picture) { const r = document.createElement('div'); r.className = 'tw'; r.innerHTML = `<label>Colour source</label><div class="seg small" style="grid-column: span 2"><button data-v="density">Density</button><button data-v="picture">Pictures</button></div>`; r.querySelectorAll('button').forEach(b => { b.setAttribute('aria-pressed', b.dataset.v === S.colour); b.onclick = () => { S.colour = b.dataset.v; for (const id2 of THEME_IDS) build(id2); changed(true); }; }); el.append(r); }
+  if (F?.kind === 'pictures' && t.variants?.picture) { const r = document.createElement('div'); r.className = 'tw'; r.innerHTML = `<label>Colour source</label><div class="seg small" style="grid-column: span 2"><button data-v="density">Density</button><button data-v="raw">Raw</button><button data-v="picture">Tuned</button></div>`; r.querySelectorAll('button').forEach(b => { b.setAttribute('aria-pressed', b.dataset.v === S.colour); b.onclick = () => { S.colour = b.dataset.v; for (const id2 of THEME_IDS) build(id2); changed(true); }; }); el.append(r); }
   for (const tw of (t.tweaks || []).filter(tw => !tw.kinds || tw.kinds.includes(F?.kind || 'pictures'))) {
     const o = overrides[id]?.[tw.path], cur = tw.kind === 'scale' ? (o?.value ?? 1) : tw.kind === 'stop' ? (o?.value ?? (typeof getPath(t, tw.path) === 'object' ? getPath(t, tw.path).w : getPath(t, tw.path))) : (o?.value ?? getPath(t, tw.path));
     const row = document.createElement('div'); row.className = 'tw';
@@ -407,6 +420,9 @@ function drawPaneLegend(p, th) {
   p.lg.hidden = !S.legend; if (!S.legend) return;
   const W = 190, H = 40, r = dprNow(); if (p.lg.width !== W * r) { p.lg.width = W * r; p.lg.height = H * r; p.lg.style.width = W + 'px'; p.lg.style.height = H + 'px'; }
   const g = p.lg.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(8,10,12,0.86)'; g.beginPath(); g.roundRect(0, 0, W, H, 6); g.fill();
+  if (S.colour === 'raw' && F.kind === 'pictures' && p.id !== 'current') {      // raw colour: the fill carries no count, so no ramp
+    g.font = '10px system-ui, sans-serif'; g.fillStyle = '#ddd'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText('one colour per cell (raw):', 8, 14); g.fillText('the fill shows no count', 8, 28); return;
+  }
   drawDensityLegend(p.lg, th, W, H, true);
   g.font = '10px system-ui, sans-serif'; g.fillStyle = '#ddd'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(`${F.man.noun?.[1] || 'pictures'} per cell, at ${fmtW(Math.min(S.w, 14))}`, 8, 8);
 }
@@ -488,7 +504,7 @@ function hashOf(withPins) {
   p.set('theme', S.active); if (S.panes.length > 1 || S.panes[0] !== S.active) p.set('cmp', S.panes.join(','));
   p.set('fx', S.fx); p.set('w', S.w.toFixed(3)); p.set('x', S.cx.toFixed(2)); p.set('y', S.cy.toFixed(2));
   if (S.highlight) p.set('hl', 1); if (!S.labels) p.set('lab', 0); if (!S.thumbs) p.set('th', 0); if (S.dpr !== 'device') p.set('dpr', S.dpr); if (S.cvd !== 'none') p.set('cvd', S.cvd);
-  if (S.region !== null) p.set('reg', S.region); if (S.colour === 'picture') p.set('col', 'pic'); if (S.open >= 0) p.set('open', S.open);
+  if (S.region !== null) p.set('reg', S.region); if (S.colour === 'picture') p.set('col', 'pic'); if (S.colour === 'raw') p.set('col', 'raw'); if (S.open >= 0) p.set('open', S.open);
   if (withPins && userPins.length) p.set('pins', b64(JSON.stringify(userPins)));
   return '#' + p.toString();
 }
@@ -502,7 +518,7 @@ function readHash() {
   if (h.get('fx') && FIXTURES[h.get('fx')]) S.fx = h.get('fx');
   for (const [k, key] of [['w', 'w'], ['x', 'cx'], ['y', 'cy']]) if (h.get(k) !== null && isFinite(+h.get(k))) v[key] = +h.get(k);
   S.highlight = h.get('hl') === '1'; S.labels = h.get('lab') !== '0'; S.thumbs = h.get('th') !== '0'; S.dpr = h.get('dpr') || 'device'; S.cvd = h.get('cvd') || 'none';
-  S.region = h.get('reg') !== null ? +h.get('reg') : null; S.colour = h.get('col') === 'pic' ? 'picture' : 'density'; S.open = h.get('open') !== null ? +h.get('open') : -1;
+  S.region = h.get('reg') !== null ? +h.get('reg') : null; S.colour = h.get('col') === 'pic' ? 'picture' : h.get('col') === 'raw' ? 'raw' : 'density'; S.open = h.get('open') !== null ? +h.get('open') : -1;
   if (h.get('pins')) { try { mergePins(JSON.parse(unb64(h.get('pins')))); } catch (e) { console.warn('pins in link', e); } }
   return v;
 }

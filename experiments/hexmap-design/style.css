@@ -89,6 +89,7 @@ body[data-mode="light"] #detail .dim { color: #6f665a; }
 #presets { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
 #presets select { max-width: 260px; }
 #fx-note { font-size: 12.5px; margin: 8px 0 0; }
+#colour-note { font-size: 12.5px; margin: 8px 0 0; min-height: 2.9em; color: #d8d1c2; }
 
 /* side */
 #side { border-left: 1px solid var(--line); padding: 6px 12px 20px; font-size: 13px; max-height: calc(64vh + 200px); overflow-y: auto; }
