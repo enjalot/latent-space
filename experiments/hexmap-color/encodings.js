@@ -59,6 +59,8 @@ export const TW_SPEC = [
   ['chromaFloor', 'Chroma of a mixed cell', 0, 1, 0.01], ['purLo', 'Mixed below (purity)', 0.1, 0.8, 0.01], ['purHi', 'Pure from (purity)', 0.5, 1, 0.01],
   ['ring', 'Ring width (of radius)', 0.04, 0.3, 0.01], ['patternPx', 'Pattern spacing px', 5, 20, 0.5], ['outline', 'Set outline px', 0.5, 5, 0.1],
   ['glyphFrom', 'Glyphs from (hex px)', 10, 80, 1], ['ditherTo', 'Dither up to (hex px)', 4, 40, 1]];
+/** a cross-fade over a zoom range ending at `stop` (log scale), so nothing pops: 0 below stop / f, 1 from stop */
+export const fade = (w, stop, f = 1.25) => smooth(Math.log(stop / f), Math.log(stop), Math.log(Math.max(1e-6, w)));
 export const strength = c => (c <= 0 ? 0 : Math.max(TW.floor, smooth(TW.litLo, TW.litHi, c)));
 /** purity of the dominant group as a 0..1 certainty: 0 when the top group holds under 35% of the cell, 1 from 90% */
 export const purityT = s => smooth(TW.purLo, TW.purHi, s);
@@ -197,12 +199,12 @@ export const composition = {
   carries: { 'glyph areas': 'every group\'s share of the cell (from the "Glyphs from" zoom)', hue: 'which group (each slice in its own colour)', fill: 'below that zoom: the dominant group, as in "Dominant group as hue"' },
   sacrifices: 'Needs room: a pie in a 20 px hexagon is a speck, and twelve slices are unreadable at any size beyond "many". Angles are read less exactly than lengths (the bar is better for comparing; the pie better for "about half").',
   note: 'Shows mixing instead of hiding it, at the zoom where there is room. Below that the cell falls back to its dominant group, so the map works at every zoom.',
-  legend: 'list', quietFrom: () => TW.glyphFrom,
+  legend: 'list', quietFrom: () => TW.glyphFrom, ownsQuiet: true,
   groupColour: (g, S, E) => E.pal[g],
   colour: (i, S, E) => dominant.colour(i, S, { ...E, P: { ...E.P, share: 'chroma', density: 'off' } }),
   overlay(g, f, S, E) {
-    if (f.w < TW.glyphFrom) return;
-    const R = f.Ri * 0.86, P = E.P;
+    const ga = fade(f.w, TW.glyphFrom); if (ga < 0.01) return;
+    g.globalAlpha = ga; const R = f.Ri * 0.86, P = E.P;
     for (const i of f.vis) {
       const ps = parts(i, S, P.of); if (!ps.length) continue;
       const x = f.sx(E.F.x[i]), y = f.sy(E.F.y[i]);
@@ -212,6 +214,7 @@ export const composition = {
       else if (P.glyph === 'pips') { const r = Math.max(2, Math.min(6, f.Ri * 0.1)), n = ps.length, cols = Math.min(n, 6), step = r * 2.7; ps.forEach(([k], j) => { const cx = x + ((j % cols) - (cols - 1) / 2) * step, cy = y + Math.floor(j / cols) * step; g.fillStyle = E.mode === 'light' ? '#ffffff' : '#03080c'; g.beginPath(); g.arc(cx, cy, r + 1.3, 0, 7); g.fill(); g.fillStyle = rgbS(E.pal[k]); g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill(); }); }
       else if (P.glyph === 'ring') { const lw = Math.max(2.5, f.Ri * 0.16); g.lineWidth = lw; let a = -Math.PI / 2; for (const [k, s] of ps) { g.strokeStyle = rgbS(E.pal[k]); g.beginPath(); g.arc(x, y, f.Ri * 0.78 - lw / 2, a, a + s * 2 * Math.PI - 0.03); g.stroke(); a += s * 2 * Math.PI; } }
     }
+    g.globalAlpha = 1;
   },
 };
 
@@ -225,10 +228,10 @@ export const dither = {
   carries: { 'hue frequency': 'each group\'s share of the area, read at a distance as a texture', hue: 'one group per cell, sampled', fill: 'above "Dither up to": the cell\'s own dominant group (so a close look is never a lie)' },
   sacrifices: 'Any single small cell: its colour is a sample, not its content. The map looks grainy (on purpose); a reader who points at one cell must use the readout.',
   note: 'Halftoning applied to categories. Dense mixtures become visible (a sprinkled month shows as a sprinkle) where "dominant" hides them entirely. Fixed thresholds on the lattice, not random per frame, so it never flickers or crawls.',
-  legend: 'list',
+  legend: 'list', nearFrom: () => TW.ditherTo,
   groupColour: (g, S, E) => E.pal[g],
+  near: (i, S, E) => dominant.colour(i, S, { ...E, P: { ...E.P, share: 'none', density: 'off' } }),
   colour(i, S, E) {
-    if (E.w >= TW.ditherTo) return dominant.colour(i, S, { ...E, P: { ...E.P, share: 'none', density: 'off' } });
     const F = E.F, G = S.G, acc = new Float32Array(G + 1); let tot = 0;
     const add = (j, wt) => { for (let g = 0; g < G; g++) acc[g] += wt * S.cnt[j * G + g] / Math.max(1, S.tot[j]); acc[G] += wt * S.rest[j] / Math.max(1, S.tot[j]); tot += wt; };
     add(i, 1);
@@ -305,8 +308,8 @@ export const outline = {
   params: { palette: { label: 'Palette', options: 'any', value: 'auto' }, member: { label: 'A cell belongs if', options: [['dom', 'the group is its largest'], ['any', 'it holds 10% or more of it']], value: 'dom' }, fill: { label: 'Fill', options: [['quiet', 'the ground (density)'], ['tint', 'a light tint of the group']], value: 'tint' } },
   carries: { 'outline colour': 'the group\'s territory', 'name on the map': 'which group, without a legend', fill: 'density (the ground) or a pale tint' },
   sacrifices: 'Sprinkles: a group present as single scattered cells gets a ring around each and no name. With "10% or more", territories overlap and outlines cross; past four or five groups at once it is a tangle, so isolate one from the legend.',
-  note: 'For "where is each group" rather than "what is in this cell". Labels go on each group\'s largest connected piece of six cells or more.',
-  legend: 'list',
+  note: 'For "where is each group" rather than "what is in this cell". Labels go on the largest connected pieces (twelve cells or more, at most six names, never overlapping each other).',
+  legend: 'list', ownsQuiet: true,
   groupColour: (g, S, E) => E.pal[g],
   member(i, g, S, E) { return E.P.member === 'any' ? (S.tot[i] > 0 && S.cnt[i * S.G + g] / S.tot[i] >= 0.1) : S.dom[i] === g && S.cover[i] >= 0.1; },
   colour(i, S, E) { if (E.P.fill === 'quiet' || S.dom[i] < 0 || S.cover[i] < 0.1) return E.neutral(i); return mix(E.neutral(i), E.pal[S.dom[i]], 0.35); },
@@ -325,9 +328,11 @@ export const outline = {
     // names on each group's largest piece
     const pieces = this._pieces(S, E);
     g.font = `600 ${E.mode === 'light' ? 12.5 : 11.5}px ${E.mode === 'light' ? "'Source Sans 3', sans-serif" : "'Source Code Pro', monospace"}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    for (const gg of groups) {
-      const p = pieces[gg]; if (!p || p.n < 6) continue; const x = f.sx(p.x), y = f.sy(p.y); if (x < 20 || x > f.W - 20 || y < 30 || y > f.H - 12) continue;
-      const t = S.sc.groups[gg].name, tw = g.measureText(t).width + 16, th = 19;
+    const placed = []; let shown = 0;
+    for (const gg of groups.filter(q => pieces[q]).sort((a, b) => pieces[b].n - pieces[a].n)) {
+      const p = pieces[gg]; if (p.n < 12 || shown >= 6) continue; const x = f.sx(p.x), y = f.sy(p.y); if (x < 20 || x > f.W - 20 || y < 30 || y > f.H - 12) continue;
+      const t = S.sc.groups[gg].name, tw = g.measureText(t).width + 16, th = 19, bb = [x - tw / 2, y - th / 2, x + tw / 2, y + th / 2];
+      if (placed.some(q => bb[0] < q[2] && bb[2] > q[0] && bb[1] < q[3] && bb[3] > q[1])) continue; placed.push(bb); shown++;
       g.fillStyle = E.mode === 'light' ? 'rgba(255,255,255,0.94)' : 'rgba(3,8,12,0.9)'; g.beginPath(); g.roundRect(x - tw / 2, y - th / 2, tw, th, E.mode === 'light' ? 9 : 1); g.fill();
       g.fillStyle = rgbS(E.pal[gg]); g.fillRect(x - tw / 2 + 4, y - 4, 8, 8); g.fillStyle = E.mode === 'light' ? '#2d3134' : '#e6fbff'; g.fillText(t, x + 5, y + 0.5);
     }

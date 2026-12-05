@@ -10,12 +10,13 @@ const URL0 = arg('url', 'http://127.0.0.1:8800/hunt-lab/hexmap-color/');
 const FX = arg('fx', 'monet'), SC = arg('sc', ''), MODES = arg('modes', 'dark,light').split(','), ZOOMS = arg('zooms', 'fit').split(',');
 const N = +arg('n', 2), PANES = arg('panes', ''), TILT = arg('tilt', '0') === '1', ROT = +arg('rot', 0), TAG = arg('tag', 'shot');
 const OUT = '/data2/hunt-lab/hexmap-color/shots'; fs.mkdirSync(OUT, { recursive: true });
-const browser = await pw.launch();
+const GPU = arg('gpu', '1') === '1';      // the GPU (ANGLE on Vulkan) by default: WebGL in software is far slower and not what a person sees
+const browser = GPU ? await pw.chromium.launch({ executablePath: pw.headlessShell(), args: ['--no-sandbox', '--use-angle=vulkan', '--enable-gpu', '--ignore-gpu-blocklist'] }) : await pw.launch();
 const page = await (await browser.newContext({ viewport: { width: +arg('w', 1400), height: +arg('h', 900) }, deviceScaleFactor: 2 })).newPage();
 const errs = []; page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errs.push(m.text()); }); page.on('pageerror', e => errs.push(String(e)));
 for (const mode of MODES) for (const z of ZOOMS) {
   const st = { fx: FX, mode, n: N, tilt3d: TILT, rot: ROT };
-  if (SC) st.sc = SC; if (PANES) st.panes = JSON.parse(PANES);
+  if (SC) st.sc = SC; if (PANES) st.panes = JSON.parse(PANES); if (arg('st', '')) Object.assign(st, JSON.parse(arg('st', '')));
   await page.goto(`${URL0}?r=${Date.now()}#${encodeURIComponent(JSON.stringify(st))}`, { waitUntil: 'load' });
   await page.waitForFunction('window.study && window.study.ready && window.study.S', null, { timeout: 60000 });
   if (z !== 'fit') await page.evaluate(w => window.study.setView({ w: +w }), z);

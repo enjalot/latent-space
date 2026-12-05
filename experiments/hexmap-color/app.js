@@ -142,17 +142,17 @@ function envFor(pane, iso = currentIso()) {
 const timeSet = () => { if (!st.time) return null; const s = new Set(); for (let g = st.time.mode === 'single' ? st.time.m : 0; g <= st.time.m; g++) s.add(g); return s; };
 const currentIso = () => (testing ? null : hoverIso || st.lock || timeSet());
 function coloursFor(pane) {
-  const iso = currentIso(), enc = EN.byId[pane.enc], zk = enc.id === 'dither' ? st.view.w >= EN.TW.ditherTo : '';
-  const key = [st.fx, st.sc, st.mode, pane.enc, JSON.stringify(pane.P), iso ? [...iso].join(',') : '', st.bins?.join(','), JSON.stringify(EN.TW), zk, S.key].join('|');
+  const iso = currentIso(), enc = EN.byId[pane.enc];
+  const key = [st.fx, st.sc, st.mode, pane.enc, JSON.stringify(pane.P), iso ? [...iso].join(',') : '', st.bins?.join(','), JSON.stringify(EN.TW), S.key].join('|');
   if (pane.cache?.key === key) return pane.cache;
-  const E = envFor(pane, iso), n = F.n, arr = new Uint8ClampedArray(n * 3), quiet = new Uint8ClampedArray(n * 3);
+  const E = envFor(pane, iso), n = F.n, arr = new Uint8ClampedArray(n * 3), near = enc.near && !E.iso ? new Uint8ClampedArray(n * 3) : null, N = new Uint8ClampedArray(n * 3);
   for (let i = 0; i < n; i++) {
     const c = E.iso ? EN.isolated(i, S, E, E.enc.groupColour) : E.enc.colour(i, S, E);
     arr[i * 3] = c[0]; arr[i * 3 + 1] = c[1]; arr[i * 3 + 2] = c[2];
-    // over words, pictures or glyphs the colour moves to a ring (or the glyph) and the fill goes quiet
-    const q = EN.mix(E.neutral(i), c, 0.22); quiet[i * 3] = q[0]; quiet[i * 3 + 1] = q[1]; quiet[i * 3 + 2] = q[2];
+    if (near) { const m = enc.near(i, S, E); near[i * 3] = m[0]; near[i * 3 + 1] = m[1]; near[i * 3 + 2] = m[2]; }
+    const g = E.neutral(i); N[i * 3] = g[0]; N[i * 3 + 1] = g[1]; N[i * 3 + 2] = g[2];
   }
-  pane.cache = { key, arr, quiet, E }; return pane.cache;
+  pane.cache = { key, arr, near, N, E }; return pane.cache;
 }
 /** the pairs of a palette closer than the threshold in any vision: [[a, b, ΔE, vision], ...], worst first */
 function failingPairs(rgb, thr = st.thr) {
@@ -203,18 +203,25 @@ function drawPane(d) {
     PROF.extrude = +(performance.now() - t0).toFixed(1); base._fkey = null; return;
   }
   glc.hidden = true; d._fr = null;
-  const quiet = v.w >= qStop(enc), A = quiet ? C.quiet : C.arr;
-  const bkey = [C.key, quiet, v.cx, v.cy, v.w, W, H, st.dpr, theme.version, st.names, st.pics, select, loadTick].join('|');
+  // over words, pictures or glyphs the colour moves to a ring (or the glyph) and the fill goes quiet: a cross-fade over
+  // a zoom range, as is the hand-over from a far colour to a near one (dither -> dominant), so nothing pops
+  const tq = +EN.fade(v.w, qStop(enc)).toFixed(3), tn = C.near ? +EN.fade(v.w, enc.nearFrom(), 1.3).toFixed(3) : 0, quiet = tq > 0;
+  const A = C.arr, B = C.near, N = C.N;
+  const colourAt = i => { const o = i * 3; let r = A[o], g = A[o + 1], b = A[o + 2]; if (tn > 0) { r += (B[o] - r) * tn; g += (B[o + 1] - g) * tn; b += (B[o + 2] - b) * tn; }
+    if (tq > 0) { r += (0.78 * N[o] + 0.22 * r - r) * tq; g += (0.78 * N[o + 1] + 0.22 * g - g) * tq; b += (0.78 * N[o + 2] + 0.22 * b - b) * tq; } return [r, g, b]; };
+  const fullAt = i => { const o = i * 3; return tn > 0 ? [A[o] + (B[o] - A[o]) * tn, A[o + 1] + (B[o + 1] - A[o + 1]) * tn, A[o + 2] + (B[o + 2] - A[o + 2]) * tn] : [A[o], A[o + 1], A[o + 2]]; };
+  const bkey = [C.key, tq, tn, v.cx, v.cy, v.w, W, H, st.dpr, theme.version, st.names, st.pics, select, loadTick].join('|');
   base._tkey = null;
   if (base._fkey !== bkey) {
     base._fkey = bkey;
     draw(ctx, F, theme, v, {
-      highlight: false, labels: st.names, thumbs: st.pics, colour: i => [A[i * 3], A[i * 3 + 1], A[i * 3 + 2]], selected: select,
+      highlight: false, labels: st.names, thumbs: st.pics, colour: colourAt, selected: select,
       overlay: (g, f) => {
         f.w = v.w;
-        if (quiet && !enc.overlay && f.Ri > 6) {      // the encoding's colour as a ring inside the edge, over words or pictures
-          const lw = Math.max(2, Math.min(7, f.Ri * EN.TW.ring)); g.lineWidth = lw;
-          for (const i of f.vis) { if (S.dom[i] < 0 && !C.E.iso) continue; const o = i * 3; g.strokeStyle = `rgb(${C.arr[o]},${C.arr[o + 1]},${C.arr[o + 2]})`; g.beginPath(); f.tilePath(g, f.sx(F.x[i]), f.sy(F.y[i]), f.Ri - lw / 2, f.rad); g.stroke(); }
+        if (quiet && !enc.ownsQuiet && f.Ri > 6) {      // the encoding's colour as a ring inside the edge, over words or pictures
+          const lw = Math.max(2, Math.min(7, f.Ri * EN.TW.ring)); g.lineWidth = lw; g.globalAlpha = tq;
+          for (const i of f.vis) { if (S.dom[i] < 0 && !C.E.iso) continue; const c = fullAt(i); g.strokeStyle = `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`; g.beginPath(); f.tilePath(g, f.sx(F.x[i]), f.sy(F.y[i]), f.Ri - lw / 2, f.rad); g.stroke(); }
+          g.globalAlpha = 1;
         }
         if (enc.overlay) enc.overlay(g, f, S, C.E);
       },
