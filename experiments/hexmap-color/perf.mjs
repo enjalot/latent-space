@@ -8,7 +8,7 @@ const b = await pw.chromium.launch({ executablePath: pw.headlessShell(), args: [
 const ctx = await b.newContext({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: 2, hasTouch: true });
 const p = await ctx.newPage(), cdp = await ctx.newCDPSession(p);
 const errs = []; p.on('pageerror', e => errs.push(String(e)));
-const st = { fx: arg('fx', 'monet'), n: +arg('n', 1), mode: 'dark', tilt3d: arg('tilt', '0') === '1' };
+const st = { fx: arg('fx', 'monet'), n: +arg('n', 1), mode: 'dark', tilt3d: arg('tilt', '0') === '1', names: arg('names', '1') === '1' };
 await p.goto(`${URL0}?r=${Date.now()}#${encodeURIComponent(JSON.stringify(st))}`);
 await p.waitForFunction('window.study && window.study.ready && window.study.S', null, { timeout: 60000 });
 await p.evaluate(w => window.study.setView({ w }), +arg('w', 9)); await p.waitForTimeout(1200);

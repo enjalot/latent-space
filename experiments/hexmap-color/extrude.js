@@ -131,14 +131,13 @@ export function drawExtruded(layers, F, theme, v, o) {
 
   T0 = tick('project', T0);
   // 1. base: ground and shadows, only when something but the hover changed
-  const B = layers.base, bkey = [F.version, theme.version, v.cx.toFixed(4), v.cy.toFixed(4), w.toFixed(4), W, H, dpr, v.tilt.toFixed(4), v.rot.toFixed(4), (o.grow ?? 1).toFixed(3), o.keys?.height, o.hMax, !!o.gesture].join('|');
+  const B = layers.base, bkey = [F.version, theme.version, v.cx.toFixed(4), v.cy.toFixed(4), w.toFixed(4), W, H, dpr, v.tilt.toFixed(4), v.rot.toFixed(4), (o.grow ?? 1).toFixed(3), o.keys?.height, o.hMax].join('|');
   if (B.canvas._tkey !== bkey) {
     B.canvas._tkey = bkey;
     const S = Math.ceil(Math.hypot(W, H / Math.max(0.35, cp))) + 40, gd = Math.min(dpr, 1.5);
     const gkey = [F.version, theme.version, v.cx.toFixed(4), v.cy.toFixed(4), w.toFixed(4), S, gd].join('|');
     let G = GROUND.get(theme.version);
-    // while a gesture is on, the last ground is reused, moved and scaled (re-rendering coast contours is the costly part)
-    if (!G || (G.key !== gkey && !(o.gesture && G.cv))) {
+    if (!G || G.key !== gkey) {
       const cv = G?.cv || document.createElement('canvas'); cv.width = Math.ceil(S * gd); cv.height = Math.ceil(S * gd);
       drawFlat(cv.getContext('2d'), F, theme, { cx: v.cx, cy: v.cy, w, W: S, H: S, dpr: gd }, { cells: false, labels: false });
       G = { cv, key: gkey, S, gd, cx: v.cx, cy: v.cy, k }; GROUND.set(theme.version, G); if (GROUND.size > 4) GROUND.delete(GROUND.keys().next().value);
@@ -230,11 +229,16 @@ export function drawExtruded(layers, F, theme, v, o) {
       const dx = (lab.anchor[0] - v.cx) * k, dy = (lab.anchor[1] - v.cy) * k, rx = dx * ct - dy * st, ry = dx * st + dy * ct;
       const X = W / 2 + rx, Y = H / 2 + ry * cp - top[reg.i] * hScale * sp - 16;
       const t = RL.upper ? reg.name.toUpperCase() : reg.name, tw = O.measureText(t).width + 14, th = fs + 8;
+      // thinning: the flat map's precomputed zoom gates (a pure function of zoom, so names never pop while zooming);
+      // without them, a greedy check against names already placed
       const b = [X - tw / 2, Y - th / 2, X + tw / 2, Y + th / 2]; if (b[0] < 4 || b[2] > W - 4 || b[1] < 30 || b[3] > H - 4) continue;
-      if (placed.some(p => b[0] < p[2] && b[2] > p[0] && b[1] < p[3] && b[3] > p[1])) continue; placed.push(b);
+      let ga = 1;
+      if (o.gate) { ga = o.gate('r', reg.i, w); if (ga < 0.02) continue; }
+      else { if (placed.some(p => b[0] < p[2] && b[2] > p[0] && b[1] < p[3] && b[3] > p[1])) continue; placed.push(b); }
+      O.globalAlpha = ga;
       O.fillStyle = dark ? 'rgba(3,8,12,0.88)' : 'rgba(255,255,255,0.94)'; O.beginPath(); O.roundRect(b[0], b[1], tw, th, dark ? 1 : th / 2); O.fill();
       if (dark) { O.fillStyle = pal.line; O.fillRect(b[0], b[1], 2, th); } else { O.strokeStyle = '#c9c2b5'; O.lineWidth = 0.6; O.stroke(); }
-      O.fillStyle = pal.ink; O.fillText(t, X, Y + 0.5);
+      O.fillStyle = pal.ink; O.fillText(t, X, Y + 0.5); O.globalAlpha = 1;
     }
   }
   tick('overlay', T0);

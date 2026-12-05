@@ -499,7 +499,7 @@ export function draw(ctx, F, theme, v, o = {}) {
   // 9b. the study's overlay (composition glyphs, outlines, hover state), under the names
   if (o.overlay && (fillA > 0.005 || o.layer === 'over')) o.overlay(ctx, { sx, sy, k, Ri, vis, L, rad, W, H, dpr, w, tilePath, hexPath });
   // 10. names
-  if (overL && o.labels !== false) stats.labels = drawLabels(ctx, theme, L, F, v, sx, sy, k, hlOn, vis, Ri);
+  if (overL && o.labels !== false) stats.labels = drawLabels(ctx, theme, L, F, v, sx, sy, k, hlOn, vis, Ri, o.labelGates, o.recordPlacement);
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   return stats;
 }
@@ -595,13 +595,15 @@ function textBlock(ctx, T, lines, x, y, size, a, colour) {
 }
 const fadeIn = (w, w0, f = 1.19) => smooth(w0, w0 * f, w);
 
-function drawLabels(ctx, theme, L, F, v, sx, sy, k, hlOn, vis, Ri) {
+/** G (colour study): labelGates(kind, i, w) -> 0..1, precomputed thinning (a pure function of zoom, so names never pop
+ *  while zooming and nothing changes when a gesture ends); R: an array the greedy placement records into ('f3', 'r5') */
+function drawLabels(ctx, theme, L, F, v, sx, sy, k, hlOn, vis, Ri, G = null, R = null) {
   const w = v.w, fonts = theme.fonts || {}; let shown = 0;
   // names are thinned against each other, most pictures first (production bakes this per zoom; a patch's own anchors need it live)
   const placed = [], free = (x, y, bw, bh) => { const b = [x - bw / 2 - 3, y - bh / 2 - 3, x + bw / 2 + 3, y + bh / 2 + 3]; if (placed.some(p => b[0] < p[2] && b[2] > p[0] && b[1] < p[3] && b[3] > p[1])) return false; placed.push(b); return true; };
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
   // cell level first (names are drawn over it): count pills, a text cell's words and titles, audio marks
-  drawCellText(ctx, theme, L, F, v, sx, sy, k, hlOn, vis, Ri);
+  if (!R) drawCellText(ctx, theme, L, F, v, sx, sy, k, hlOn, vis, Ri);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.letterSpacing = '0px';
   // family names
   const FL = L.familyLabel;
@@ -613,7 +615,9 @@ function drawLabels(ctx, theme, L, F, v, sx, sy, k, hlOn, vis, Ri) {
     setFont(ctx, FL, fonts.family, size);
     const lh = size * (FL.lineHeight || 1.25), bw = Math.max(...lines.map(t => ctx.measureText(t).width)) + 2 * (FL.padX ?? 10), bh = lines.length * lh + 2 * (FL.padY ?? 5);
     const ro = (FL.readout || 0) * a, rs = FL.readoutSize || size * 0.7, extra = ro > 0.01 ? rs * 1.4 : 0;
-    if (a > 0.3 && !free(x, y + extra / 2, bw, bh + extra)) continue;
+    if (G) { a *= G('f', fam.i, w); if (a < 0.02) continue; } else if (a > 0.3 && !free(x, y + extra / 2, bw, bh + extra)) continue;
+    if (R) R.push('f' + fam.i);
+    globalThis.__labelLog?.push(['f' + fam.i, size]);
     plate(ctx, FL, x, y + extra / 2, bw, bh + extra, a);
     textBlock(ctx, FL, lines, x, y, size, a);
     if (ro > 0.01) {
@@ -636,7 +640,9 @@ function drawLabels(ctx, theme, L, F, v, sx, sy, k, hlOn, vis, Ri) {
     setFont(ctx, { ...RL, italic: RL.italic || (reg.weak && RL.weakItalic !== false) }, fonts.region, size);
     const lh = size * (RL.lineHeight || 1.25), bw = Math.max(...lines.map(t => ctx.measureText(t).width)) + 2 * (RL.padX ?? 6), bh = lines.length * lh + 2 * (RL.padY ?? 3);
     const ro = (RL.readout || 0) * a, rs = RL.readoutSize || size * 0.78, extra = ro > 0.01 ? rs * 1.35 : 0;
-    if (a > 0.3 && !free(x, y + extra / 2, bw, bh + extra)) continue;
+    if (G) { a *= G('r', reg.i, w); if (a < 0.02) continue; } else if (a > 0.3 && !free(x, y + extra / 2, bw, bh + extra)) continue;
+    if (R) R.push('r' + reg.i);
+    globalThis.__labelLog?.push(['r' + reg.i, size]);
     plate(ctx, RL, x, y + extra / 2, bw, bh + extra, a);
     const col = hlOn && reg.state === 'new' && L.highlight?.labelColor && L.highlight.opacity > 0 ? L.highlight.labelColor : RL.color;
     textBlock(ctx, RL, lines, x, y, size, a, col);
@@ -655,8 +661,10 @@ function drawLabels(ctx, theme, L, F, v, sx, sy, k, hlOn, vis, Ri) {
     const size = DL.size || 11, lines = d.lines.map(t => (DL.upper ? t.toUpperCase() : t));
     setFont(ctx, DL, fonts.region, size);
     const lh = size * (DL.lineHeight || 1.2), bw = Math.max(...lines.map(t => ctx.measureText(t).width)) + 2 * (DL.padX ?? 5), bh = lines.length * lh + 2 * (DL.padY ?? 2);
-    if (a > 0.3 && !free(x, y, bw, bh)) continue;
-    plate(ctx, DL, x, y, bw, bh, a); textBlock(ctx, DL, lines, x, y, size, a); shown++;
+    let a2 = a; if (G) { a2 *= G('d', d.i, w); if (a2 < 0.02) continue; } else if (a > 0.3 && !free(x, y, bw, bh)) continue;
+    if (R) R.push('d' + d.i);
+    globalThis.__labelLog?.push(['d' + d.i, size]);
+    plate(ctx, DL, x, y, bw, bh, a2); textBlock(ctx, DL, lines, x, y, size, a2); shown++;
   }
   ctx.letterSpacing = '0px';
   return shown;
@@ -675,8 +683,15 @@ export function keyWords(t, n = 2) {
   const keep = new Set(w.map((x, i) => [x.length, -i, i]).sort((a, b) => b[0] - a[0] || b[1] - a[1]).slice(0, n).map(a => a[2]));
   return w.filter((x, i) => keep.has(i)).join(' ');
 }
-let MW = new Map();
-const mw = (ctx, s) => { const key = ctx.font + '|' + ctx.letterSpacing + '|' + s; let v = MW.get(key); if (v === undefined) { if (MW.size > 80000) MW = new Map(); v = ctx.measureText(s).width; MW.set(key, v); } return v; };
+// text widths, cached per font then per string (colour study: two levels, so a lookup does not hash font + text)
+let MW = new Map(), MWN = 0;
+const mw = (ctx, s) => { const fk = ctx.font + '|' + ctx.letterSpacing; let m = MW.get(fk); if (!m) { m = new Map(); MW.set(fk, m); } let v = m.get(s); if (v === undefined) { if (++MWN > 200000) { MW = new Map(); MWN = 0; m = new Map(); MW.set(fk, m); } v = ctx.measureText(s).width; m.set(s, v); } return v; };
+/** colour study: a text cell's layout memoised per 1% step of its hexagon size (and the few things it depends on), so
+ *  zooming re-lays out only the cells whose size crossed a step, and the layout stays a pure function of zoom */
+let LAYM = new Map(), LAYN = 0;
+const layMemo = key => { let m = LAYM.get(key); if (!m) { m = new Map(); LAYM.set(key, m); } if (LAYN > 300000) { LAYM = new Map(); LAYN = 0; m = new Map(); LAYM.set(key, m); } return m; };
+const KW = new Map();
+const keyWordsM = (t, n) => { const k = n + '|' + t; let v = KW.get(k); if (v === undefined) { if (KW.size > 50000) KW.clear(); v = keyWords(t, n); KW.set(k, v); } return v; };
 /** half the width of a pointy-top hexagon of circumradius R at height y from its middle */
 const hexHalf = (y, R) => { y = Math.abs(y); return y <= R / 2 ? SQ3 / 2 * R : SQ3 * Math.max(0, R - y); };
 /** cut a string with an ellipsis to fit `room` px (ctx.font set) */
@@ -725,6 +740,15 @@ function centroidColour(u8, a) {
   return `rgba(${r | 0},${g | 0},${b | 0},${a})`;
 }
 
+/** colour study: lay out the text cells of view v ahead of time (fills the layout memo; draws into a scratch canvas),
+ *  so a zoom that reaches that size finds its layouts ready */
+let WARM = null; const CELLSZ = new Map();
+export function warmCellText(theme, F, v, vis) {
+  if (!F.text) return; WARM ??= document.createElement('canvas').getContext('2d');
+  const L = resolve(theme, v.w), k = v.w / SQ3, gap = Math.max(0, L.gap?.width ?? 0), Ri = Math.max(0.3, k - (gap / 2) / 0.8660254 + (gap < 0.6 ? 0.45 * (1 - gap / 0.6) : 0));
+  if (!(L.cellLabel?.opacity > 0.01) || Ri < 14) return;
+  drawCellText(WARM, theme, L, F, v, x => (x - v.cx) * k + v.W / 2, y => (y - v.cy) * k + v.H / 2, k, false, vis, Ri);
+}
 function drawCellText(ctx, theme, L, F, v, sx, sy, k, hlOn, vis, Ri) {
   const fonts = theme.fonts || {}, w = v.w;
   const CT = L.cellTag, CL = L.cellLabel, TI = L.cellTitles, CP = L.clip, PL = L.playing;
@@ -770,6 +794,12 @@ function drawCellText(ctx, theme, L, F, v, sx, sy, k, hlOn, vis, Ri) {
     let labelBottom = null;
     if (labelOn && Ri >= 14) {
       const t = F.text[i], titles = titlesOn && F.titles?.[i]?.length;
+      // colour study: the layout as a function of the content mode (memoised per zoom step); the switch from key words
+      // to the whole label is a cross-fade over 72 to 83 px (each at its own size), never a jump in type size
+      const layFor = CL => {
+      const bucket = Math.round(Math.log(Ri) / Math.log(1.01)), memo = layMemo([theme.version, CL.content, CL.position, titles ? 1 : 0, pillFits && CT.opacity > 0.3 ? 1 : 0, CL.readingSize, CL.minSize, CL.size].join('|'));
+      let lay = memo.get(i * 4096 + bucket);
+      if (lay === undefined) { lay = ((Ri, pad) => {      // laid out at the step's exact size
       const lay1 = size => {      // the label laid out at one type size (null when nothing fits)
         const lh = size * (CL.lineHeight || 1.18);
         ctx.font = `${CL.weight || 600} ${size}px ${fonts.cell || fonts.region}`; ctx.letterSpacing = '0px';
@@ -779,12 +809,12 @@ function drawCellText(ctx, theme, L, F, v, sx, sy, k, hlOn, vis, Ri) {
         else if (pillFits && CT.opacity > 0.3) yc = -Ri * 0.1;
         let lay = null;
         if (CL.content === 'key') {      // one line: the two key words, else the single longest, else nothing (never a cut word)
-          for (const kw of [keyWords(t, 2), keyWords(t, 1)]) { if (!kw) continue; lay = layoutWords(ctx, [kw], Ri, pad, yc, lh, 1, size * 2); if (lay && !lay.cut) break; lay = null; }
+          for (const kw of [keyWordsM(t, 2), keyWordsM(t, 1)]) { if (!kw) continue; lay = layoutWords(ctx, [kw], Ri, pad, yc, lh, 1, size * 2); if (lay && !lay.cut) break; lay = null; }
         } else {
           lay = layoutWords(ctx, String(t || '').split(/\s+/).filter(Boolean), Ri, pad, yc, lh, maxL, size * 2.4);
           // a label cut inside its first words reads worse than its key words ("Pia…" vs "Piano"): fall back to them
           if (lay?.cut && lay.lines.length <= 2 && lay.lines[lay.lines.length - 1][0].replace('…', '').trim().split(/\s+/).pop().length < 5) {
-            lay = null; for (const kw of [keyWords(t, 2), keyWords(t, 1)]) { if (!kw) continue; lay = layoutWords(ctx, [kw], Ri, pad, yc, lh, 1, size * 2); if (lay && !lay.cut) break; lay = null; }
+            lay = null; for (const kw of [keyWordsM(t, 2), keyWordsM(t, 1)]) { if (!kw) continue; lay = layoutWords(ctx, [kw], Ri, pad, yc, lh, 1, size * 2); if (lay && !lay.cut) break; lay = null; }
           }
         }
         return lay && { ...lay, size, lh };
@@ -796,19 +826,41 @@ function drawCellText(ctx, theme, L, F, v, sx, sy, k, hlOn, vis, Ri) {
       if (CL.readingSize) {
         const steps = []; for (let z = CL.readingSize; z >= (CL.minSize || CL.readingSize) - 1e-6; z -= CL.sizeStep || 1) steps.push(+z.toFixed(2));
         if (steps[steps.length - 1] > (CL.minSize || 0) + 1e-6) steps.push(CL.minSize);
-        for (const z of steps) { const L2 = lay1(z); if (L2 && !L2.cut) { lay = L2; break; } }
+        // fitting is monotone in size, so the largest size that fits is found by binary search (3 layouts, not 6)
+        let lo = 0, hi = steps.length - 1;
+        while (lo <= hi) { const m = (lo + hi) >> 1, L2 = lay1(steps[m]); if (L2 && !L2.cut) { lay = L2; hi = m - 1; } else lo = m + 1; }
         if (!lay) lay = lay1(CL.minSize || CL.readingSize);
       } else lay = lay1(CL.size || 11);
+      return lay; })(1.01 ** bucket, Math.max(3, 1.01 ** bucket * 0.12)); memo.set(i * 4096 + bucket, lay); LAYN++; }
+      return lay; };
+      const wrapW = theme.stops?.wrap ? (typeof theme.stops.wrap === 'object' ? theme.stops.wrap.w : theme.stops.wrap) : 0;
+      const tf = CL.content === 'full' && wrapW ? smooth(Math.log(wrapW), Math.log(wrapW * 1.15), Math.log(w)) : 1;
+      // a cell's type size moves at most 0.5 px per zoom step toward the size that fits (a wrap that suddenly fits must
+      // not make the type leap), for the key words and the whole label each
+      const stepped = C2 => {
+        const nat = layFor(C2); if (!nat || ctx === WARM) return nat;
+        const bucket = Math.round(Math.log(Ri) / Math.log(1.01)), key = theme.version, last = CELLSZ.get(C2.content + i);
+        let lay = nat;
+        if (last && last[2] === key && Math.abs(last[1] - bucket) <= 12 && Math.abs(nat.size - last[0]) > 0.5) {
+          const sz = last[0] + Math.sign(nat.size - last[0]) * 0.5; lay = layFor({ ...C2, readingSize: sz, minSize: sz }) || layFor({ ...C2, readingSize: last[0], minSize: last[0] }) || nat;
+        }
+        if (lay) { CELLSZ.set(C2.content + i, [lay.size, bucket, key]); if (CELLSZ.size > 100000) CELLSZ.clear(); }
+        return lay;
+      };
+      const parts = tf < 1 ? [[stepped({ ...CL, content: 'key' }), 1 - tf, 'k'], [stepped(CL), tf, '']] : [[stepped(CL), 1, CL.content === 'key' ? 'k' : '']];
+      for (const [lay, pa, tag] of parts) {
+      if (pa < 0.01) continue;
       const size = lay?.size || CL.size || 11, lh = lay?.lh || size * 1.18;
-      if (lay) ctx.font = `${CL.weight || 600} ${size}px ${fonts.cell || fonts.region}`;
+      if (lay) { ctx.font = `${CL.weight || 600} ${size}px ${fonts.cell || fonts.region}`; if (ctx !== WARM) globalThis.__labelLog?.push(['c' + i + tag, size]); }
       if (lay) {
-        ctx.fillStyle = css(CL.color || '#fff', CL.opacity); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = css(CL.color || '#fff', CL.opacity * pa); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         for (const [s2, dy] of lay.lines) ctx.fillText(s2, x, y + dy);
         labelBottom = lay.lines[lay.lines.length - 1][1] + lh / 2;
         if (CL.count === 'line') {      // production: the count under the text, smaller and quieter
-          const cs = Math.max(8.5, size * 0.8); ctx.font = `500 ${cs}px ${fonts.cell || fonts.region}`; ctx.fillStyle = css(CL.color || '#fff', CL.opacity * 0.68);
+          const cs = Math.max(8.5, size * 0.8); ctx.font = `500 ${cs}px ${fonts.cell || fonts.region}`; ctx.fillStyle = css(CL.color || '#fff', CL.opacity * 0.68 * pa);
           ctx.fillText(fmt(F.count[i]), x, y + labelBottom + size * 0.2 + cs * 0.62);
         }
+      }
       }
       // the first titles under the label, one line each, cut with an ellipsis, above the pill
       if (titles && labelBottom !== null) {

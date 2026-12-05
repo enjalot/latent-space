@@ -69,14 +69,17 @@ software GL (SwiftShader), in which the 2.5D view is about 100 times slower than
 ## Interaction (2026-12-05, round 3)
 
 Flat cells are drawn on the GPU (`flatgl.js`: one instanced quad per cell, the hexagon, gap, rounded corners and density
-frame cut in the fragment shader). Water, coast and borders (below) and glyphs, pills and names (above) are Canvas 2D
-layers redrawn only when the view settles; during a gesture they are moved with a CSS transform. Gestures are pointer
-events only: each pointer keeps its own last position, a pinch is anchored at the map point under the midpoint at its
-start, and the gesture restarts from the current view whenever a finger goes down or lifts (the old code measured the
-remaining finger's first move from the other finger's touch-down point: the jump on release). `gesture.mjs` checks it.
-Main-thread time per frame while wheeling or pinching (RTX 5090, Chromium, 2x): patch 4,906 cells 0.2 to 0.9 ms median
-(p95 under 4.1), whole map 11,118 cells 0.2 to 1.6 ms (p95 11 at most, two 2.5D panes); before: about 60 ms flat on
-the patch. Not run in WebKit.
+frame cut in the fragment shader). Water, coast contours and borders (below) and glyphs, pills and names (above) are
+Canvas 2D layers redrawn at their true size every frame the view changes, so the picture during a gesture is the picture
+you get if you stop there: nothing is deferred, scaled or swapped on release. Names are thinned by gates precomputed per
+map and mode (the greedy placement run at 122 zooms; a name's alpha is a function of zoom alone), so they never pop while
+zooming. Text cells: layouts memoised per 1% zoom step and prefetched in idle time for the next steps; the switch from key
+words to the whole label is a cross-fade; a cell's type size moves at most 0.5 px per step. Gestures are pointer events
+only, anchored at the pinch midpoint, restarted from the current view whenever a finger goes down or lifts. `gesture.mjs`
+checks all of it (anchoring to a pixel; the frame before release equals the frame 500 ms after, for pinch, wheel and
+slider; type sizes change by at most a pixel between draws). Main-thread ms per frame while wheeling or pinching (RTX
+5090, Chromium, 2x), median (p95): patch 4,906 cells 0.4 to 1.3 (p95 3.0); whole map 11,118 cells 1.1 to 2.4 (p95 6.6);
+OpenAlex at 50 px with every cell's words, two panes: 0.4 to 1.8 (wheel bursts p95 13). Not run in WebKit.
 
 ## Results so far (2026-12-05)
 

@@ -4,7 +4,7 @@
  *
  *  Each pane has three canvases: `base` (the map, redrawn only when something other than the hover changes), `gl` (the
  *  2.5D prisms) and `over` (hover, selection, test marker), so a hover costs one small overlay (and the prisms). */
-import { loadFixture, draw, cellAt, shortCount } from './base/render.js';
+import { loadFixture, draw, cellAt, shortCount, warmCellText } from './base/render.js';
 import { toU, fromU, W_MIN, W_MAX, SQ3, ramp, resolve } from './base/keyframes.js';
 import { makeFlatGL, drawFlatGL } from './flatgl.js';
 import deep from './base/themes/deep-field.js';
@@ -180,27 +180,51 @@ function layout() {
   const f = st.cvd === 'none' ? '' : `url(#cvd-${st.cvd})`; host.style.filter = f; $('#cards').style.filter = f; $('#multiples').style.filter = f;
 }
 function sizeCanvases() {
-  for (const d of $$('.pane')) for (const c of d.querySelectorAll('canvas')) { const W = d.clientWidth, H = d.clientHeight; c.style.width = W + 'px'; c.style.height = H + 'px'; if (!c.classList.contains('gl')) { c.width = Math.round(W * st.dpr); c.height = Math.round(H * st.dpr); } c._fkey = c._tkey = c._key = null; c.style.transform = ''; }
+  for (const d of $$('.pane')) for (const c of d.querySelectorAll('canvas')) { const W = d.clientWidth, H = d.clientHeight; c.style.width = W + 'px'; c.style.height = H + 'px'; if (!c.classList.contains('gl')) { c.width = Math.round(W * st.dpr); c.height = Math.round(H * st.dpr); } c._fkey = c._tkey = c._key = null; }
 }
 const qStop = enc => (enc.quietFrom ? enc.quietFrom() : F.kind === 'pictures' ? (st.pics ? 15 : Infinity) : 37);
-/** a gesture is on the map: fingers or a mouse button down, or a wheel tick in the last 180 ms. While it lasts, the
- *  Canvas 2D layers (water, coast, names, glyphs) are not redrawn: the last settled ones are moved and scaled with CSS
- *  to follow the view, and only the GPU cells are drawn each frame; they are redrawn once the view settles. */
-let gestureDown = 0, wheelUntil = 0, settleT = 0;
-const gesturing = () => gestureDown > 0 || performance.now() < wheelUntil;
-function noteGesture() { clearTimeout(settleT); settleT = setTimeout(() => { if (!gesturing()) frame(); else noteGesture(); }, 200); }
-/** move a settled 2D layer (drawn at view c._view) to the current view with a CSS transform (no redraw) */
-function follow(c, v) {
-  const o = c._view; if (!o) return false;
-  const a = v.w / o.w, k = v.w / SQ3, tx = v.W / 2 * (1 - a) + (o.cx - v.cx) * k, ty = v.H / 2 * (1 - a) + (o.cy - v.cy) * k;
-  c.style.transformOrigin = '0 0'; c.style.transform = `translate(${tx}px, ${ty}px) scale(${a})`; return true;
+/** Label thinning, precomputed per map and mode: the greedy placement of the first study's renderer (most items first,
+ *  no overlaps) run once at 122 zooms from 0.5 to 60 px over the whole patch, then each name's alpha is the fraction of
+ *  placements around the current zoom (a cross-fade over one 4% step; runs shorter than three steps removed). A pure
+ *  function of zoom: names never pop in and out while zooming, and nothing changes when a gesture ends. */
+const gateCache = new Map(), GSTEP = 1.04, GW0 = 0.5, GN = Math.ceil(Math.log(60 / GW0) / Math.log(GSTEP)) + 1;
+function gatesFor(theme) {
+  const key = F.base + theme.version; if (gateCache.has(key)) return gateCache.get(key);
+  const b = F.box, cv = document.createElement('canvas'); cv.width = cv.height = 8; const c = cv.getContext('2d'), rec = new Map();
+  for (let j = 0; j < GN; j++) {
+    const w = GW0 * GSTEP ** j, k = w / SQ3, R = [];
+    draw(c, F, theme, { cx: (b[0] + b[2]) / 2, cy: (b[1] + b[3]) / 2, w, W: (b[2] - b[0]) * k + 800, H: (b[3] - b[1]) * k + 300, dpr: 1 }, { layer: 'over', labels: true, recordPlacement: R });
+    for (const id of R) { if (!rec.has(id)) rec.set(id, new Uint8Array(GN)); rec.get(id)[j] = 1; }
+  }
+  for (const a of rec.values()) for (let j = 1; j < GN - 1; j++) {      // remove blips: a step that differs from both neighbours, then runs of two
+    if (a[j - 1] === a[j + 1] && a[j] !== a[j - 1]) a[j] = a[j - 1];
+    if (j < GN - 2 && a[j - 1] === a[j + 2] && a[j] === a[j + 1] && a[j] !== a[j - 1]) { a[j] = a[j - 1]; a[j + 1] = a[j - 1]; }
+  }
+  const gate = (kind, i, w) => {
+    const a = rec.get(kind + i); if (!a) return 0;
+    const u = Math.log(Math.max(GW0, w) / GW0) / Math.log(GSTEP), j = Math.floor(u); if (j >= GN - 1) return a[GN - 1];
+    return a[j] + (a[j + 1] - a[j]) * (u - j);
+  };
+  gateCache.set(key, gate); return gate;
 }
-const settle = (c, v) => { c._view = { cx: v.cx, cy: v.cy, w: v.w }; c.style.transform = ''; };
+let gestureDown = 0;
+/** text maps: between frames, lay out the cells for the zoom steps next to this one (1% apart, both ways), so a frame
+ *  that crosses a step finds its layouts ready (an idle-time cache fill: it never changes what is on screen) */
+let warmJob = null;
+function warmLater(theme, v) {
+  const k = v.w / SQ3, m = k * 1.2, vis = [];
+  for (let i = 0; i < F.n; i++) { const x = (F.x[i] - v.cx) * k + v.W / 2, y = (F.y[i] - v.cy) * k + v.H / 2; if (x > -m && x < v.W + m && y > -m && y < v.H + m) vis.push(i); }
+  const ws = Math.exp(40 * 0.0018);      // one mouse-wheel step
+  const queue = [1.01, 1 / 1.01, ws, 1 / ws, 1.0201, 1 / 1.0201, ws * ws, 1 / (ws * ws), 1.0303, 1 / 1.0303].map(f => ({ ...v, w: v.w * f }));
+  if (warmJob) (window.cancelIdleCallback || clearTimeout)(warmJob);
+  const step = dl => { const t0 = performance.now(); while (queue.length && (dl ? dl.timeRemaining() > 4 : performance.now() - t0 < 6)) warmCellText(theme, F, queue.shift(), vis); if (queue.length) warmJob = (window.requestIdleCallback || setTimeout)(step); else warmJob = null; };
+  warmJob = (window.requestIdleCallback || setTimeout)(step);
+}
 function drawPane(d) {
   const pi = +d.dataset.i, pane = st.panes[pi]; if (!pane) return;
   const base = d.querySelector('canvas.base'), glc = d.querySelector('canvas.gl'), lab = d.querySelector('canvas.lab'), over = d.querySelector('canvas.over');
   const ctx = base.getContext('2d'), octx = over.getContext('2d'), W = d.clientWidth, H = d.clientHeight, v = { ...st.view, W, H, dpr: st.dpr };
-  const C = coloursFor(pane), enc = C.E.enc, theme = themeFor(st.mode, C.E.P.density === 'edge'), moving = gesturing();
+  const C = coloursFor(pane), enc = C.E.enc, theme = themeFor(st.mode, C.E.P.density === 'edge');
   if (d._encKey !== C.key + st.thr) {      // the pane's name and failing pairs change only with the encoding
     d._encKey = C.key + st.thr;
     const fails = enc.id === 'highlight' ? [] : failingPairs(C.E.pal);
@@ -210,13 +234,13 @@ function drawPane(d) {
   }
   let t0 = performance.now();
   if (tiltE > 0.001) {
-    glc.hidden = false; lab.hidden = true; base.style.transform = '';
+    glc.hidden = false; lab.hidden = true;
     d._gl ??= makeGL(glc);
     const hv = heightFn(C), hkey = [st.hsrc, st.hscale, st.hstack, C.key].join('|');
     d._fr = drawExtruded({ base: ctx, glS: d._gl, over: octx }, F, theme, { ...v, tilt: st.tilt * Math.PI / 180 * tiltE, rot: st.rot * Math.PI / 180 * tiltE }, {
       colour: i => [C.arr[i * 3], C.arr[i * 3 + 1], C.arr[i * 3 + 2]], height: hv, segments: segmentsFn(C), hMax: +st.hmax, grow: tiltE,
-      hover, hoverT, select, mode: st.mode, regionNames: st.names, keys: { colour: C.key, height: hkey }, gesture: moving });
-    base._fkey = null; base._view = null; if (moving) noteGesture();
+      hover, hoverT, select, mode: st.mode, regionNames: st.names, keys: { colour: C.key, height: hkey }, gate: gatesFor(theme) });
+    base._fkey = null;
     PROF.extrude = +(performance.now() - t0).toFixed(2); return;
   }
   d._fr = null;
@@ -237,7 +261,6 @@ function drawPane(d) {
     if (enc.overlay) enc.overlay(g, f, S, C.E);
   };
   if (d._fgl === undefined) d._fgl = makeFlatGL(glc);
-  d.style.background = theme.palette.water;      // what shows at the edge of a moved 2D layer during a gesture
   const gpu = !!d._fgl && !(st.pics && F.kind === 'pictures');
   if (gpu) {
     // GPU cells every frame; the 2D layers below (water, coast) and above (glyphs, pills, names) only when settled
@@ -246,16 +269,14 @@ function drawPane(d) {
     drawFlatGL(d._fgl, F, v, { colourKey: [C.key, tq, tn].join('|'), fill: arr => { for (let i = 0; i < F.n; i++) { const c = colourAt(i); arr[i * 4] = c[0]; arr[i * 4 + 1] = c[1]; arr[i * 4 + 2] = c[2]; arr[i * 4 + 3] = 255; } },
       gap: L.gap?.width ?? 0, rad: L.fill?.radius ?? 0, gapColour: L.land?.color?.[0] === '#' ? L.land.color : theme.palette.space, edge: edgeOn ? { width: E.width, alpha: E.opacity, colour: E.color } : null });
     const ukey = [v.cx, v.cy, v.w, W, H, st.dpr, theme.version, loadTick].join('|'), lkey = [ukey, C.key, tq, tn, st.names].join('|');
-    if (base._fkey !== ukey) { if (moving && follow(base, v)) { /* settles later */ } else { base._fkey = ukey; draw(ctx, F, theme, v, { layer: 'under', labels: false }); settle(base, v); } }
-    if (lab._key !== lkey) {
-      if (moving && follow(lab, v)) { /* settles later */ }
-      else { lab._key = lkey; const lc = lab.getContext('2d'); lc.setTransform(1, 0, 0, 1, 0, 0); lc.clearRect(0, 0, lab.width, lab.height); draw(lc, F, theme, v, { layer: 'over', labels: st.names, overlay }); settle(lab, v); }
-    }
-    if (moving) noteGesture();
+    // every frame the view changes: the 2D layers are redrawn at their true size (names constant on screen, coast
+    // contours fading by zoom), so the picture during a gesture is the picture you get if you stop there
+    if (base._fkey !== ukey) { base._fkey = ukey; draw(ctx, F, theme, v, { layer: 'under', labels: false }); }
+    if (lab._key !== lkey) { lab._key = lkey; const lc = lab.getContext('2d'); lc.setTransform(1, 0, 0, 1, 0, 0); lc.clearRect(0, 0, lab.width, lab.height); draw(lc, F, theme, v, { layer: 'over', labels: st.names, overlay, labelGates: gatesFor(theme) }); if (F.text && st.names) warmLater(theme, v); }
   } else {
-    glc.hidden = true; lab.hidden = true; base.style.transform = '';
+    glc.hidden = true; lab.hidden = true;
     const bkey = [C.key, tq, tn, v.cx, v.cy, v.w, W, H, st.dpr, theme.version, st.names, st.pics, loadTick].join('|');
-    if (base._fkey !== bkey) { base._fkey = bkey; draw(ctx, F, theme, v, { highlight: false, labels: st.names, thumbs: st.pics, colour: colourAt, overlay }); }
+    if (base._fkey !== bkey) { base._fkey = bkey; draw(ctx, F, theme, v, { highlight: false, labels: st.names, thumbs: st.pics, colour: colourAt, overlay, labelGates: gatesFor(theme) }); }
   }
   PROF.flat = +(performance.now() - t0).toFixed(2);
   // the overlay: selected and hovered cells (a bright outline on a casing, eased in) and the self-test's target
@@ -307,6 +328,7 @@ function drawAll() {
   hoverT = hover >= 0 ? Math.min(1, (now - hoverAt) / 120) : 0;
   if (tiltAnim) { const t = Math.min(1, (now - tiltAnim.t0) / 480), e = 1 - (1 - t) ** 3; tiltE = tiltAnim.from + (tiltAnim.to - tiltAnim.from) * e; if (t >= 1) tiltAnim = null; }
   const t0 = performance.now();
+  globalThis.__labelLog?.push(['#', 0]);      // a draw boundary, for gesture.mjs
   for (const d of $$('.pane')) drawPane(d);
   lastMs = performance.now() - t0;
   $('#wread').textContent = st.view.w.toFixed(st.view.w < 10 ? 1 : 0) + ' px';
@@ -364,7 +386,7 @@ function bindPane(d) {
   });
   const up = e => {
     if (!pts.has(e.pointerId)) return;
-    pts.delete(e.pointerId); gestureDown = pts.size; restart(); noteGesture();
+    pts.delete(e.pointerId); gestureDown = pts.size; restart();
     if (!pts.size && moved < 6 && e.type === 'pointerup' && !testing) {      // a click or a tap: focus a cell (its readout stays), or let go on the water
       const i = pick(d, ...pos(e)); select = i === select ? -1 : i; hover = e.pointerType === 'mouse' ? i : -1; hoverAt = performance.now();
       showReadout(select, e, pi);
@@ -376,7 +398,7 @@ function bindPane(d) {
   // wheel and trackpad pinch (ctrl + wheel): zoom about the pointer, never the page
   cv.addEventListener('wheel', e => {
     e.preventDefault(); if (testing) return;
-    const k = e.deltaMode ? 0.05 : e.ctrlKey ? 0.01 : 0.0018; wheelUntil = performance.now() + 180; noteGesture();
+    const k = e.deltaMode ? 0.05 : e.ctrlKey ? 0.01 : 0.0018;
     const p = pos(e); zoomAt(d, p[0], p[1], Math.exp(-e.deltaY * k));
   }, { passive: false });
   // Safari's own pinch-zoom of the page
