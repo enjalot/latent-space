@@ -20,7 +20,14 @@ export function createSets(B, R, D, G, O) {
   const BS = B.baked.block, data = new Map();      // block id -> { state, counts, dom, pur, iset, lines, stale, tries, next }
   const S = { key: null, set: null, fill: false, line: true, iso: null, lock: new Set(), hover: null, ix: null, version: 0, onChange: () => {}, stats: { built: 0, buildMs: 0 } };
   let inflight = 0, palKey = '', pal = null, groundMask = 0;
-  S.available = () => D.sets;
+  /** the sets worth offering: a set whose largest group holds three quarters or more of the items (leaving out a map's
+   *  base collection, which is the ground) shows nothing a viewer can read, so it is not offered (tree of life source,
+   *  audio licence, the photo host and web domain sets, dominated by one value or by "Other") */
+  const base = B.collections.find(c => c.kind === 'base');
+  S.weak = set => { const gs = set.groups.filter((g, i) => !(set.kind === 'collection' && (g.label === base?.name || g.label === base?.key || (i === 0 && base)))), n = gs.reduce((a, g) => a + g.n, 0);
+    if (set.kind === 'collection') return !gs.length;      // the added collections, however few: their territories are the point
+    return gs.length < 2 || !n || Math.max(...gs.map(g => g.n)) / n >= 0.75; };
+  S.available = () => D.sets.filter(s => !S.weak(s));
   /** choose a set (null: none). Resolves when its index (sets.json) is in. */
   S.choose = async key => {
     if (key === S.key) return;

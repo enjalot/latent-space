@@ -46,7 +46,8 @@ export default system({
   playing: { color: ACCENT, ring: 2, cross: '#1a73e8', backing: '#ffffff' },
   pictureVariant: {
     'layers.fill.source': 'mean', 'layers.fill.saturation': 0.8, 'layers.fill.lumCeil': 0.72, 'layers.fill.tint': '#f3f0e9', 'layers.fill.tintMix': 0.1,
-    'layers.density.fade': [[0.5, 0.5], ['thumb', 0.4], ['thumb*1.6', 0]],
-    'density.label': 'Pictures per cell as how strongly a cell shows its own colour (sparse cells fade into the land)',
+    // count is never in a picture map's fill (owner, 2026-12-06): it reads from the pill or the glow
+    'layers.density.fade': 0,
+    'density.label': 'One colour per cell, tuned for the mode; count is not in the fill',
   },
 });

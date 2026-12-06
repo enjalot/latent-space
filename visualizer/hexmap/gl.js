@@ -54,7 +54,7 @@ float sdHex(vec2 p, float r, float rad){
 // colour by a set (themes/ + colour.js): the group palette and its value-suppressing tiers, groups that are the
 // ground (a map's base collection), the isolated groups (bitmask, 0 = none)
 const SETS = `
-uniform vec3 uPal[12], uMid[12], uLow[12]; uniform int uG; uniform uint uGround, uIso; uniform vec3 uDimTo; uniform float uDimMix;
+uniform vec3 uPal[12], uMid[12], uLow[12]; uniform int uG, uOwnGround; uniform uint uGround, uIso; uniform vec3 uDimTo; uniform float uDimMix;      // uOwnGround: picture maps, whose ground is the cell's own colour (never the density ramp)
 vec3 groundOf(float cw){ vec3 c = rampAt(cw); return mix(vec3(lum(c)), c, .35); }
 float strength(float s){ return s <= 0. ? 0. : max(.55, smoothstep(.02, .2, s)); }
 bool isGround(int g){ return g < 0 || g >= uG || ((uGround >> uint(g)) & 1u) != 0u; }
@@ -99,7 +99,7 @@ void main(){
   for (int i = 0; i < 48; i++) { if (i >= uNOpen) break; if (uOpen[i] == vQR) { o = vec4(uGapC, uAlpha); return; } }   // opened: its pictures are drawn on top
   float di = sdHex(p, ap - uGap * .5, uRad);              // the cell inside the space, corners rounded
   vec3 col = cellColour(vCol.rgb, cw), setCol = col; bool setOn = uSetFill == 1 && vSet.x != 255u;
-  if (setOn) col = setCol = vsup(int(vSet.x), float(vSet.y) / 255., cw, groundOf(cw));
+  if (setOn) col = setCol = vsup(int(vSet.x), float(vSet.y) / 255., cw, uOwnGround == 1 ? col : groundOf(cw));
   if (uThumb == 3) {          // continent preview: the group's picture, spread over all of the group's cells
     if (vLodS.x >= 0) {
       vec2 uv = clamp((vW - vLodC.xy) / vLodC.z * .5 + .5, vec2(.004), vec2(.996));
@@ -192,7 +192,13 @@ void main(){
   int g = int(t.r * 255. + .5); if (g == 255) g = -2;
   float pur = t.g, cw = cwOf(t.b);
   vec4 c = vec4(0.);
-  if (uFill == 1) {
+  if (uFill == 1 && uOwnGround == 1) {
+    // picture maps: the ground is the far tile's own tuned colour under this one, so each tier is laid over it with the
+    // alpha the cells mix with (certain 1, branch 0.8, uncertain 0.3), and the ground is left as it is
+    bool in_ = g >= 0 && ((uIso >> uint(g)) & 1u) != 0u;
+    if (uIso != 0u) c = in_ ? vec4(uPal[g], strength(pur)) : vec4(uDimTo, uDimMix);
+    else if (!isGround(g)) { float u = pow(min(smoothstep(.35, .9, pur), smoothstep(.1, .65, cw)), .85); c = u > .66 ? vec4(uPal[g], 1.) : u > .33 ? vec4(uMid[g], .8) : vec4(uLow[g], .3); }
+  } else if (uFill == 1) {
     vec3 gr = groundOf(cw), col = vsup(g, pur, cw, gr);
     if (uIso != 0u) { bool in_ = g >= 0 && ((uIso >> uint(g)) & 1u) != 0u; col = mix(mix(gr, uDimTo, uDimMix), in_ ? uPal[g] : gr, in_ ? strength(pur) : 0.); }
     c = vec4(col, 1.);
@@ -420,7 +426,7 @@ export function createRenderer(canvas) {
     for (const P of [hexP, setP, slineP]) {
       const u = P.u; gl.useProgram(P.p);
       if (u['uPal[0]']) gl.uniform3fv(u['uPal[0]'], pal); if (u['uMid[0]']) gl.uniform3fv(u['uMid[0]'], mid); if (u['uLow[0]']) gl.uniform3fv(u['uLow[0]'], low);
-      gl.uniform1i(u.uG, S ? S.rgb.length : 0); gl.uniform1ui(u.uGround, S ? S.ground >>> 0 : 0); gl.uniform1ui(u.uIso, S?.iso ? S.iso >>> 0 : 0);
+      gl.uniform1i(u.uG, S ? S.rgb.length : 0); gl.uniform1i(u.uOwnGround, S?.ownGround ? 1 : 0); gl.uniform1ui(u.uGround, S ? S.ground >>> 0 : 0); gl.uniform1ui(u.uIso, S?.iso ? S.iso >>> 0 : 0);
       if (S) { gl.uniform3f(u.uDimTo, ...S.dimTo); gl.uniform1f(u.uDimMix, S.dimMix); }
     }
     gl.useProgram(hexP.p); gl.uniform1i(hexP.u.uSetFill, S?.fill ? 1 : 0); gl.uniform1i(hexP.u.uSetIso, S?.iso ? 1 : 0);

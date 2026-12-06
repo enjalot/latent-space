@@ -3,26 +3,20 @@
  *  items and what kind (pictures, text, audio); the current map is marked. Keyboard: arrows move, Home / End, Enter or
  *  Space choose, Esc closes; Tab stays inside while it is open. A choice closes it.
  *  Thumbnails: the bundle's own for the current mode (manifest.design.thumb, docs/hexmap-format.md "Picker thumbnails"),
- *  land on a transparent ground shown on the mode's water; a bundle without one gets a placeholder drawn from its id. Every manifest is fetched once, verified as JSON and
+ *  land on a transparent ground shown on the mode's water, with the item count over it in large block type (1.14B); a
+ *  bundle without one gets a neutral card (a dashed hexagon and "no thumbnail yet"), never another map's picture. Every manifest is fetched once, verified as JSON and
  *  retried twice (the LAN server drops connections under load). */
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const about = n => (n >= 1e9 ? `${(n / 1e9).toPrecision(3)} billion` : n >= 1e6 ? `${(n / 1e6).toPrecision(n >= 1e8 ? 3 : n >= 1e7 ? 3 : 2)} million` : n >= 1e4 ? `${Math.round(n / 1000).toLocaleString('en-US')} thousand` : Math.round(n).toLocaleString('en-US'));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-/** a placeholder: a little archipelago of hexagons seeded by the map's id, in the picker colours of the mode */
+/** the card's count as a video thumbnail's title: 1.08M, 125M, 1.14B */
+export const blockCount = n => (n >= 1e9 ? (n / 1e9).toPrecision(3) + 'B' : n >= 1e7 ? Math.round(n / 1e6) + 'M' : n >= 1e6 ? (n / 1e6).toPrecision(3) + 'M' : n >= 1e4 ? Math.round(n / 1e3) + 'K' : String(n));
+/** a map without a baked thumbnail: a neutral card (a faint hexagon outline on the water), never another map's image */
 function placeholder(id, P) {
-  let h = 2166136261; for (const ch of id) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
-  const rnd = () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909)) >>> 0) / 4294967296;
-  const cells = new Set(), S = 7, R = 4.2;
-  const grow = (q, r, n) => { for (let i = 0; i < n; i++) { cells.add(`${q},${r}`); const d = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]][Math.floor(rnd() * 6)]; q = Math.max(-S, Math.min(S, q + d[0])); r = Math.max(-4, Math.min(4, r + d[1])); } };
-  const blobs = 2 + Math.floor(rnd() * 3); for (let b = 0; b < blobs; b++) grow(Math.floor(rnd() * 9) - 4, Math.floor(rnd() * 5) - 2, 40 + Math.floor(rnd() * 50));
-  let path = '';
-  for (const k of cells) {
-    const [q, r] = k.split(',').map(Number), x = 60 + R * Math.sqrt(3) * (q + r / 2), y = 40 + R * 1.5 * r;
-    path += 'M' + Array.from({ length: 6 }, (_, c) => { const a = Math.PI / 180 * (60 * c - 30); return `${(x + R * 0.94 * Math.cos(a)).toFixed(1)} ${(y + R * 0.94 * Math.sin(a)).toFixed(1)}`; }).join('L') + 'Z';
-  }
-  return `<svg viewBox="0 0 120 80" aria-hidden="true" preserveAspectRatio="xMidYMid meet"><path d="${path}" fill="${P.land}" stroke="${P.line}" stroke-width="0.4" stroke-opacity="0.6"/></svg>`;
+  const R = 22, pts = Array.from({ length: 6 }, (_, c) => { const a = Math.PI / 180 * (60 * c - 30); return `${(60 + R * Math.cos(a)).toFixed(1)},${(40 + R * Math.sin(a)).toFixed(1)}`; }).join(' ');
+  return `<svg viewBox="0 0 120 80" aria-hidden="true"><polygon points="${pts}" fill="none" stroke="${P.line}" stroke-opacity="0.45" stroke-width="1.2" stroke-dasharray="3 3"/></svg>`;
 }
 
 export function createPicker({ button, root, getMaps, manifestUrl, thumbUrl, getCurrent, choose, colours, nounOf }) {
@@ -61,7 +55,7 @@ export function createPicker({ button, root, getMaps, manifestUrl, thumbUrl, get
     list.replaceChildren(...maps.map((m, i) => {
       const I = all[i], b = document.createElement('button'), on = m === cur || m.id === cur.id;
       b.type = 'button'; b.className = 'pk-card' + (on ? ' on' : ''); b.setAttribute('role', 'option'); b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; b.dataset.id = m.id;
-      b.innerHTML = `<span class="pk-th">${thumbHTML(m, I)}${on ? '<span class="pk-badge">Current</span>' : ''}</span><span class="pk-t">${esc(I.title)}</span>`
+      b.innerHTML = `<span class="pk-th">${thumbHTML(m, I)}${on ? '<span class="pk-badge">Current</span>' : ''}${I.n ? `<span class="pk-n">${blockCount(I.n)}</span>` : ''}${I.j && !thumbUrl(m.bundle, I.j) ? '<span class="pk-none">no thumbnail yet</span>' : ''}</span><span class="pk-t">${esc(I.title)}</span>`
         + `<span class="pk-m">${I.failed ? 'details could not be loaded' : `${about(I.n)} ${esc(I.noun)}`}${I.kind ? ` · <span class="pk-k ${I.kind}">${KIND[I.kind]}</span>` : ''}</span>`;
       b.title = I.full;
       b.onclick = () => { setOpen(false); if (m !== getCurrent()) choose(m); };

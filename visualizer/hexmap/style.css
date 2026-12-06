@@ -422,3 +422,17 @@ body.text-map #hint { bottom: 74px; }
 .tp-sr .bar { height: 5px; border-radius: 3px; background: rgb(var(--fg-rgb) / .12); overflow: hidden; } .tp-sr .bar i { display: block; height: 100%; background: var(--text); opacity: .7; }
 .tp-sm { color: var(--dim); font-size: 11px; margin-top: 2px; }
 @media (max-width: 760px), (pointer: coarse) and (max-width: 900px) { .sl-row { height: 32px; font-size: 13.5px; } .set-opts { font-size: 14px; gap: 8px 16px; } .set-opts input { width: 20px; height: 20px; } }
+/* a field's Colour switch (collections, filters) and the colours its rows take while it is coloured */
+.fx-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .fx-head .label { margin: 0; }
+.colls-head { margin-top: 10px; margin-bottom: 4px; }
+.col-btn { font-size: 12px; padding: 2px 10px; flex: none; }
+.col-btn.on { background: rgb(var(--accent-rgb) / .16); border-color: rgb(var(--accent-rgb) / .6); color: var(--on-text); }
+.sw-set { display: inline-block; flex: none; width: 11px; height: 11px; border-radius: 3px; margin-right: 6px; box-shadow: inset 0 0 0 1px rgb(var(--fg-rgb) / .3); cursor: pointer; position: relative; vertical-align: -1px; }
+#colls li.locked, .fx-val.locked { box-shadow: inset 2px 0 0 var(--accent); }
+#colls li.out, .fx-val.out { opacity: .45; }
+#set-ui { margin-top: 6px; }
+/* the picker card's count, set like a video thumbnail's title: heavy, on a solid plate, crisp HTML over the image */
+.pk-n { position: absolute; left: 6px; bottom: 6px; font: 700 22px/1 var(--font-ui); letter-spacing: -.01em; color: #fff; background: rgba(12, 14, 16, .86);
+  padding: 4px 7px 5px; border-radius: 6px; box-shadow: 0 2px 0 rgba(0, 0, 0, .35); font-variant-numeric: tabular-nums; pointer-events: none; }
+.pk-none { position: absolute; right: 6px; top: 6px; font-size: 10.5px; color: var(--dim); background: var(--sheet); padding: 1px 6px; border-radius: 8px; opacity: .9; }
+@media (max-width: 760px), (pointer: coarse) and (max-width: 900px) { .pk-n { font-size: 20px; } }

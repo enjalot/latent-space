@@ -11,7 +11,8 @@ import { fileURLToPath } from 'node:url';
 const PAGE = fileURLToPath(new URL('..', import.meta.url)), DATA = process.env.HEXMAP_DATA, BUNDLE = process.env.HEXMAP_BUNDLE || 'test-plus2', OTHER = process.env.HEXMAP_OTHER || 'test-base';
 if (!DATA || !existsSync(join(DATA, BUNDLE, 'manifest.json'))) { console.error(`no bundle at ${DATA}/${BUNDLE}: run tools/make_test_map.py first`); process.exit(2); }
 import pw from '../../../tools/playwright.cjs'; const { chromium } = pw;
-import { sweep } from '../tools/sweep.mjs';      // PLAYWRIGHT=<folder with node_modules/playwright-core>
+import { sweep } from '../tools/sweep.mjs';
+import { decodeRGB } from './png.mjs';      // PLAYWRIGHT=<folder with node_modules/playwright-core>
 
 const TYPES = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp' };
 const CONFIG = `export default { dataRoot: '/data/', defaultBundle: '${BUNDLE}', toggle: [{ bundle: '${OTHER}' }, { bundle: '${BUNDLE}' }], rewrite: [] };`;
@@ -111,12 +112,51 @@ try {
         await mp.keyboard.press('Escape'); const closed = await mp.evaluate(() => !hexmap.picker.open && document.getElementById('picker').hidden);
         check(pk.open && pk.cards >= 2 && pk.cur === 'true' && pk.focus && closed, `the map chooser opens with ${pk.cards} cards, the current one marked and focused; Esc closes it`);
       }
-      check(await mp.evaluate(() => document.getElementById('g-sets').hidden), 'a bundle without design data offers no "Colour by"');
+      check(await mp.evaluate(() => !document.querySelector('.col-btn')), 'a bundle without design data offers no Colour switch');
     }
     check(merr.length === 0, `system ${scheme}: no page errors${merr.length ? ': ' + merr.slice(0, 2).join(' | ') : ''}`);
     await ctx.close();
   }
 } catch (e) { check(false, 'design system: ' + e.message); }
+// A picture map keeps one tuned colour per cell from the whole-map view until pictures take over (15 px): the colour at the
+// centres of the same cells, read at six zooms through the far-tile hand-over and the cell layer (1 to 13 px), stays that
+// of the far view, never the density ramp. Compared per zoom against the far view: a hue histogram weighted by chroma and
+// the mean colour of the samples (the space between cells and Deep field's count frame are not sampled), in both modes.
+try {
+  for (const scheme of ['dark', 'light']) {
+    const ctx = await browser.newContext({ viewport: { width: 700, height: 600 }, colorScheme: scheme }), cp = await ctx.newPage();
+    await ctx.addInitScript(() => { try { localStorage.setItem('hexmap.panel', '0'); } catch {} });
+    await cp.goto(base + 'index.html', { waitUntil: 'load' }); await cp.waitForFunction('window.hexmap && hexmap.state.ready && hexmap.idle()', null, { timeout: 60000 });
+    // cells near the fullest region's middle (loaded at 6 px), as map points
+    const pts = await cp.evaluate(async () => { const c = hexmap.B.clusters.slice().sort((a, b) => b.n_cells - a.n_cells)[0], x = (c.box[0] + c.box[2]) / 2, y = (c.box[1] + c.box[3]) / 2;
+      hexmap.setHexW(6, x, y); await new Promise(r => { const t = () => (hexmap.idle() ? r() : setTimeout(t, 100)); setTimeout(t, 200); });
+      const out = []; for (const b of hexmap.G.ready()) for (let i = 0; i < b.n; i += 3) { const q = b.qr[i * 2], r = b.qr[i * 2 + 1], px = Math.sqrt(3) * (q + r / 2), py = 1.5 * r; if (Math.abs(px - x) < 40 && Math.abs(py - y) < 34) out.push([px, py, 0.3 * b.col[i * 4] + 0.59 * b.col[i * 4 + 1] + 0.11 * b.col[i * 4 + 2], Math.log(1 + b.count[i])]); }
+      return { x, y, out: out.slice(0, 1500) }; });
+    const stats = [];
+    for (const w of [1.0, 1.6, 2.4, 3.5, 6, 9, 13]) {
+      await cp.evaluate(([w, x, y]) => hexmap.setHexW(w, x, y), [w, pts.x, pts.y]); await cp.waitForTimeout(150); await cp.waitForFunction('hexmap.idle()', null, { timeout: 60000 });
+      const cam = await cp.evaluate(() => ({ ...hexmap.cam, W: innerWidth, H: innerHeight }));
+      const { W, rgb } = decodeRGB(await cp.screenshot());
+      const hist = new Float64Array(12), mean = [0, 0, 0], corr = []; let n = 0, wsum = 0;
+      for (const [px, py, sl, lc] of pts.out) {
+        const sx = Math.round((px - cam.cx) * cam.k + cam.W / 2), sy = Math.round((py - cam.cy) * cam.k + cam.H / 2); if (sx < 2 || sy < 60 || sx > cam.W - 3 || sy > cam.H - 3) continue;
+        const o = (sy * W + sx) * 3, r = rgb[o], g = rgb[o + 1], b = rgb[o + 2]; n++; mean[0] += r; mean[1] += g; mean[2] += b; corr.push([0.3 * r + 0.59 * g + 0.11 * b, sl, lc]);
+        const mx = Math.max(r, g, b), mn = Math.min(r, g, b), c = mx - mn; if (c < 8) continue;
+        let h = mx === r ? ((g - b) / c) % 6 : mx === g ? (b - r) / c + 2 : (r - g) / c + 4; h = (h + 6) % 6; hist[Math.floor(h * 2) % 12] += c; wsum += c;
+      }
+      stats.push({ w, n, corr, mean: mean.map(v => v / Math.max(1, n)), hist: [...hist].map(v => v / Math.max(1, wsum)) });
+    }
+    const ref = stats[0]; let worst = 0, worstMean = 0, at2 = '';
+    for (const st of stats.slice(1)) { const dh = st.hist.reduce((a, v, i) => a + Math.abs(v - ref.hist[i]), 0), dm = Math.hypot(...st.mean.map((v, i) => v - ref.mean[i])); if (dh > worst) { worst = dh; at2 = `${st.w} px`; } worstMean = Math.max(worstMean, dm); }
+    if (worst >= 0.6 || worstMean >= 45) console.log(JSON.stringify(stats.map(s => [s.w, s.n, s.mean.map(Math.round)])));
+    check(ref.n > 50 && worst < 0.6 && worstMean < 45, `${scheme}: a picture map's cells keep the far view's colours from 1 to 13 px (${ref.n} cell centres; hue histogram distance at most ${worst.toFixed(2)}${at2 ? ' at ' + at2 : ''}, limit 0.6; mean colour moves at most ${worstMean.toFixed(1)}, limit 45: far texels average several cells before tuning)`);
+    // count is not in the fill: at 9 px a drawn cell's brightness follows its count no more than its stored colour does
+    const cc = (A, i, j) => { const n = A.length, ma = A.reduce((s, a) => s + a[i], 0) / n, mb = A.reduce((s, a) => s + a[j], 0) / n; let sab = 0, saa = 0, sbb = 0; for (const a of A) { sab += (a[i] - ma) * (a[j] - mb); saa += (a[i] - ma) ** 2; sbb += (a[j] - mb) ** 2; } return sab / Math.sqrt(saa * sbb || 1); };
+    const c9 = stats.find(st => st.w === 9).corr, drawn = cc(c9, 0, 2), stored = cc(c9, 1, 2);
+    check(Math.abs(drawn - stored) < 0.15, `${scheme}: count is not in a picture map's fill (brightness-count correlation drawn ${drawn.toFixed(2)}, stored colours ${stored.toFixed(2)})`);
+    await ctx.close();
+  }
+} catch (e) { check(false, 'picture colours through the zoom: ' + e.message); }
 // Zoom-sweep stability at device scale 2 with far tiles arriving late: no frame may jump (level switches, glow around
 // coasts). Mean luminance change between scale-compensated frames over the centre crop (tools/sweep.mjs). The synthetic
 // bundle is flat; HEXMAP_SWEEP=<bundle>,<bundle> (folders under HEXMAP_DATA) also sweeps real maps, which is where the
@@ -300,13 +340,13 @@ for (const name of (process.env.HEXMAP_DESIGN || '').split(',').filter(Boolean))
   dp.on('pageerror', e => derr.push(String(e))); dp.on('response', r => { if (r.status() >= 400 && !r.url().includes('/stores/')) dbad.push(`${r.status()} ${r.url().replace(base, '')}`); });
   const didle = () => dp.waitForFunction('window.hexmap && hexmap.idle()', null, { timeout: 120000 });
   await dp.goto(base + 'index.html#bundle=' + name, { waitUntil: 'load' }); await dp.waitForFunction('window.hexmap && hexmap.state.ready', null, { timeout: 90000 }); await didle();
-  const d0 = await dp.evaluate(() => ({ ok: hexmap.DS.ok, sets: hexmap.DS.sets.map(s => s.key), key: hexmap.SETS.key, buttons: document.querySelectorAll('#setkeys button').length, contours: hexmap.contours || 0 }));
-  check(d0.ok && d0.key === null && d0.buttons === d0.sets.length + 1, `${name}: design data read; "Colour by" offers None + ${d0.sets.join(', ')}; none chosen at first`);
+  const d0 = await dp.evaluate(() => ({ ok: hexmap.DS.ok, sets: hexmap.SETS.available().map(s => s.key), key: hexmap.SETS.key, buttons: document.querySelectorAll('.col-btn').length, contours: hexmap.contours || 0 }));
+  check(d0.ok && d0.key === null && d0.buttons === d0.sets.length, `${name}: design data read; a Colour switch on each colourable field (${d0.sets.join(', ')}); none on at first`);
   await dp.evaluate(() => { const c = hexmap.B.clusters.slice().sort((a, b) => b.n_cells - a.n_cells)[0]; hexmap.setHexW(6, c.box[0], (c.box[1] + c.box[3]) / 2); }); await dp.waitForTimeout(300); await didle();
   check(await dp.evaluate(() => hexmap.contours || 0) > 0, `${name}: coast contours drawn at a region's edge (${await dp.evaluate(() => hexmap.contours)} levels)`);
   if (d0.sets.length) {
     const key = d0.sets[0];
-    await dp.evaluate(k => document.querySelector(`#setkeys [data-key="${k}"]`).click(), key); await dp.waitForFunction(k => hexmap.SETS.key === k && hexmap.SETS.ix, key, { timeout: 30000 });
+    await dp.evaluate(k => document.querySelector(`.col-btn[data-key="${k}"]`).click(), key); await dp.waitForFunction(k => hexmap.SETS.key === k && hexmap.SETS.ix, key, { timeout: 30000 });
     await dp.evaluate(() => hexmap.setHexW(1.2)); await dp.waitForTimeout(300); await didle();
     const far = await dp.evaluate(k => hexmap.DS.setTiles(k)?.stats.tiles || 0, key);
     check(far > 0, `${name}: ${key}: the set's far tiles load (${far})`);

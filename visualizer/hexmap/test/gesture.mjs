@@ -10,27 +10,13 @@
 //   PLAYWRIGHT=<folder> node test/gesture.mjs [--url http://127.0.0.1:8800/hunt-lab/hexmap-next/] [--dpr 2,3] [--modes dark,light]
 //     [--pictures monet104] [--text openalex] [--dump <dir>] (frames before and after a release, as PNG)
 import pw from '../../../tools/playwright.cjs';
-import zlib from 'node:zlib';
+import { decode } from './png.mjs';
 const A = Object.fromEntries(process.argv.slice(2).reduce((a, x, i, v) => (x.startsWith('--') ? [...a, [x.slice(2), v[i + 1]?.startsWith('--') || v[i + 1] === undefined ? '1' : v[i + 1]]] : a), []));
 const URL0 = A.url || 'http://127.0.0.1:8800/hunt-lab/hexmap-next/';
 const browser = await pw.chromium.launch({ executablePath: pw.headlessShell(), args: A.soft ? pw.SOFTWARE_GL : ['--no-sandbox', '--use-angle=vulkan', '--enable-gpu', '--ignore-gpu-blocklist'] });
 let fails = 0;
 const check = (name, ok, detail) => { if (!ok) fails++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}: ${detail}`); };
 
-function decode(png) {      // PNG -> greyscale (inflate the IDAT stream, undo the filters)
-  const W = png.readUInt32BE(16), H = png.readUInt32BE(20), ch = png[25] === 6 ? 4 : 3;
-  let o = 8; const idat = []; while (o < png.length) { const len = png.readUInt32BE(o), type = png.toString('ascii', o + 4, o + 8); if (type === 'IDAT') idat.push(png.subarray(o + 8, o + 8 + len)); o += 12 + len; }
-  const raw = zlib.inflateSync(Buffer.concat(idat)), bpr = W * ch, out = new Uint8Array(W * H), prev = new Uint8Array(bpr), cur = new Uint8Array(bpr);
-  for (let y = 0; y < H; y++) {
-    const f = raw[y * (bpr + 1)], row = raw.subarray(y * (bpr + 1) + 1, (y + 1) * (bpr + 1));
-    for (let x = 0; x < bpr; x++) { const a = x >= ch ? cur[x - ch] : 0, b = prev[x], c = x >= ch ? prev[x - ch] : 0; let v = row[x];
-      if (f === 1) v += a; else if (f === 2) v += b; else if (f === 3) v += (a + b) >> 1; else if (f === 4) { const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c); v += pa <= pb && pa <= pc ? a : pb <= pc ? b : c; }
-      cur[x] = v & 255; }
-    for (let x = 0; x < W; x++) out[y * W + x] = (cur[x * ch] * 0.3 + cur[x * ch + 1] * 0.59 + cur[x * ch + 2] * 0.11) | 0;
-    prev.set(cur);
-  }
-  return out;
-}
 const diffBox = (a, b) => { const W = 900 * 3; const rows = new Map(); for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 24) { const y = Math.floor(i / (a.length / (620 * (a.length > 900 * 620 * 5 ? 3 : 2)))); rows.set(y >> 4, (rows.get(y >> 4) || 0) + 1); } return [...rows.entries()].sort((p, q) => q[1] - p[1]).slice(0, 10); };
 const same = (a, b) => { let s = 0, big = 0; for (let i = 0; i < a.length; i++) { const d = Math.abs(a[i] - b[i]); s += d; if (d > 24) big++; } const mean = s / a.length, frac = big / a.length; return [mean < 0.25 && frac < 0.003, `mean ${mean.toFixed(3)}, ${(100 * frac).toFixed(3)}% of pixels`]; };
 

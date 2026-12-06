@@ -39,21 +39,22 @@
 
 <aside id="bar" aria-label="Options">
   <div id="controls">
-    <div class="group" id="g-search" hidden></div>
+    <!-- one order on every map: which version → what is shown → filters and colour (a field's Colour switch) → search → appearance → more -->
     <div class="group" id="g-map" hidden><div class="label">Map</div><div class="seg" id="maps"></div></div>
-    <div class="group" id="g-version" hidden><div class="label">Collections shown</div><div class="seg" id="version"></div></div>
+    <div class="group" id="g-version" hidden><div class="label">Version</div><div class="seg" id="version"></div></div>
     <div class="group" id="g-show" hidden>
       <div class="label">Show</div>
       <div class="seg" id="show"><button data-mode="0">Everything</button><button data-mode="1">Light the additions</button></div>
-      <div class="label sub">Collections added later</div>
+      <div class="fx-head colls-head"><div class="label sub">Collections</div></div>
       <ul id="colls"></ul>
     </div>
-    <div class="group" id="g-sets" hidden><div class="label">Colour by</div>
-      <div class="seg" id="setkeys" role="group" aria-label="Colour by"></div>
-      <div id="set-opts" class="set-opts" hidden><label><input type="checkbox" id="set-line" checked> Outlines</label><label><input type="checkbox" id="set-fill"> Value-suppressed fill</label></div>
+    <div class="group" id="g-facets" hidden></div>
+    <!-- colour by a set: these move under the field being coloured (the collections, or a filter of the same field) -->
+    <div id="set-ui" hidden>
+      <div id="set-opts" class="set-opts"><label><input type="checkbox" id="set-line" checked> Outlines</label><label><input type="checkbox" id="set-fill"> Value-suppressed fill</label></div>
       <ul id="set-legend" class="set-legend" aria-label="Groups: hover to isolate, click to keep" hidden></ul>
       <p class="note" id="set-note"></p></div>
-    <div class="group" id="g-facets" hidden></div>
+    <div class="group" id="g-search" hidden></div>
     <div class="group" id="g-appearance"><div class="label">Appearance</div>
       <div class="seg" id="appearance" role="group" aria-label="Appearance"><button data-ap="auto" title="Follow the system's light or dark setting">Auto</button><button data-ap="light">Light</button><button data-ap="dark">Dark</button></div></div>
     <div class="group"><div class="label">Zoom guide</div>
@@ -67,7 +68,7 @@
     <p class="note" id="names-note"></p>
     <div class="group row"><button id="credits-btn">Sources and credits</button></div>
     <div id="credits" hidden></div>
-    <div class="group row"><a id="to3d" hidden>→ 3D version</a></div>
+    <div class="group row" id="g-3d" hidden><a id="to3d">→ 3D version</a></div>
   </div>
 </aside>
 

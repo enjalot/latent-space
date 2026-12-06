@@ -3,7 +3,8 @@
  *  at a time, large. Back closes the large picture, then the book (each adds a history entry), as do Esc, × and a tap
  *  outside. Feel copied from visualizer/world3d/sheet.js. */
 
-export function createBook({ root, getB, describe, onStep, onClose, getLit = () => null }) {
+export function createBook({ root, getB, describe, onStep, onClose, getLit = () => null, colourOf = () => null }) {
+  // a collection's colour exists only while the map is coloured by collection (main.js: the set palette); else none
   let open = null, ours = 0, depth = 0;
   const STEP = 120;
   root.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">
@@ -188,7 +189,7 @@ export function createBook({ root, getB, describe, onStep, onClose, getLit = () 
     const end = Math.min(open.list.length, open.made + STEP);
     for (let i = open.made; i < end; i++) {
       const it = open.list[i], c = document.createElement('div'); c.className = 'card' + (it.coll ? ' added' : '') + (it.local ? ' has-local' : ''); c.dataset.ref = it.ref; c.dataset.coll = it.coll; c.dataset.k = it.k;
-      if (it.coll) c.style.setProperty('--c', getB().collections.find(x => x.id === it.coll)?.colour || '#888');
+      if (it.coll) c.style.setProperty('--c', colourOf(it.coll) || 'var(--signal)');
       if (sheet.classList.contains('lit') && hitOf(getLit(), it)) c.classList.add('hit');
       c.append(document.createElement('img')); if (open.recs?.[it.k]) setCardCaption(c, open.recs[it.k]); c.onclick = () => openViewer(i); grid.append(c); io.observe(c); far.observe(c);
     }
@@ -210,7 +211,7 @@ export function createBook({ root, getB, describe, onStep, onClose, getLit = () 
   function showInfo(it, c, g) {
     const B = getB(), coll = c || B.collections[0], meta = B.info?.collections?.[coll?.key], F = meta?.fields || [];
     const head = document.createElement('div'); head.className = 'src';
-    head.innerHTML = `<span class="dot"></span><span class="nm"></span>`; head.querySelector('.dot').style.background = coll?.colour || '#888'; head.querySelector('.nm').textContent = meta?.name || coll?.name || '';
+    head.innerHTML = `<span class="dot"></span><span class="nm"></span>`; const cc = colourOf(coll?.id); head.querySelector('.dot').style.background = cc || 'transparent'; head.querySelector('.dot').hidden = !cc; head.querySelector('.nm').textContent = meta?.name || coll?.name || '';
     if (coll?.commercial_ok === false) { const t = document.createElement('span'); t.className = 'nc'; t.textContent = 'non-commercial'; head.append(t); }
     info.replaceChildren(head); info.classList.add('loading'); window.hexmap && (window.hexmap.infoShown = null);
     // room reserved from the collection's field table (2 lines per text field, 1 per link), so pictures of one

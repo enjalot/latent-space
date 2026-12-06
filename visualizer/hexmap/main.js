@@ -197,7 +197,7 @@ M.pick = pick;
 // ---- the book -------------------------------------------------------------------------------------------------------
 let bookCell = -1;
 const book = createBook({
-  root: $('book'), getB: () => B, getLit: () => (B?.hasArrivals || FC?.active ? { mode: B.hasArrivals ? state.mode : 0, off: B.hasArrivals ? state.off : new Set(), facet: facetOn() ? FC.active : null, values: c => FC.values(c) } : null),
+  root: $('book'), getB: () => B, colourOf: id => collColour(id), getLit: () => (B?.hasArrivals || FC?.active ? { mode: B.hasArrivals ? state.mode : 0, off: B.hasArrivals ? state.off : new Set(), facet: facetOn() ? FC.active : null, values: c => FC.values(c) } : null),
   describe: i => {
     const C = B.cells, cl = B.byId.get(C.cluster[i]), f = cl && B.famById.get(cl.family), k = cl ? i - cl.cell_start : 0;
     const part = (text, cls, fn) => { const b = document.createElement('button'); b.className = cls; b.textContent = text; b.onclick = fn; return b; };
@@ -382,10 +382,10 @@ function buildFacets() {
 }
 /** checks: set facet `key` to the bins from..to (their bounds; null = open end), or clear every filter with clear = true */
 M.setFacet = (key, from, to, clear = false) => { const bins = clear ? null : FC.binsFor(key, from, to); if (!clear && !bins) return Promise.resolve(false);
-  return (clear ? FC.set(null) : FC.set(key, ...bins)).then(() => { buildFacets(); changed(); return true; }); };
+  return (clear ? FC.set(null) : FC.set(key, ...bins)).then(() => { buildFacets(); buildSets(); changed(); return true; }); };
 /** checks: choose values of a category facet by label ([] clears it) */
 M.setFacetValues = (key, labels) => { const f = FC.list.find(x => x.key === key && x.kind === 'category'); if (!f) return Promise.resolve(false);
-  return FC.setValues(key, labels.map(l => f.labels.indexOf(l))).then(() => { buildFacets(); changed(); return true; }); };
+  return FC.setValues(key, labels.map(l => f.labels.indexOf(l))).then(() => { buildFacets(); buildSets(); changed(); return true; }); };
 /** what the renderer needs of the theme at this zoom (gl.js R.setLook): the colour rules, the space between cells, the
  *  cell's frame, the picture's mat and frame, the selection's lighting, the water and its graticule */
 const cwScale = () => {      // the shared density scale: (log count - log lo) / (log hi - log lo), from the count byte
@@ -416,7 +416,7 @@ function syncSetUniforms(T) {
   if (key === setUniKey) return; setUniKey = key;
   if (!key) { R.setSets(null); return; }
   const p = SETS.palette(T.mode, T.sets.grounds); if (!p) { R.setSets(null); return; }
-  R.setSets({ ...p, ground: SETS.groundMask(), iso: SETS.isoMask(), fill: state.setFill, dimTo: rgb1(T.sets.dimTo), dimMix: T.sets.dimMix });
+  R.setSets({ ...p, ownGround: T.kind === 'pictures', ground: SETS.groundMask(), iso: SETS.isoMask(), fill: state.setFill, dimTo: rgb1(T.sets.dimTo), dimMix: T.sets.dimMix });
   buildSetLegend();
 }
 function lookOf(T, L, w) {
@@ -910,19 +910,34 @@ async function chooseSet(key, lock = null) {
   setUniKey = ''; buildSets(); changed();
 }
 M.chooseSet = chooseSet;
+/** Colour by a set is a switch on the field it groups by: "Colour" in the header of the collection list (a set of
+ *  collections) or of the filter on the same field (a facet's set). The set's options and legend sit under that field.
+ *  Where the field already lists its values (the collections, a category filter), those rows carry the colours and
+ *  isolate on hover, and no second list is shown; a range filter (years) gets the legend under its histogram. */
+const SET_UI = $('set-ui');      // kept by reference: it moves into a filter's box, which buildFacets rebuilds
 function buildSets() {
-  const g = $('g-sets'), list = SETS?.available() || []; g.hidden = !list.length; if (g.hidden) return;
-  $('setkeys').replaceChildren(...[{ key: null, label: 'None' }, ...list].map(s => {
-    const b = document.createElement('button'); b.textContent = s.label; b.dataset.key = s.key ?? ''; const on = (SETS.key ?? null) === (s.key ?? null);
-    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.onclick = () => chooseSet(s.key); return b;
-  }));
-  $('set-opts').hidden = !SETS.key; $('set-line').checked = state.setLine; $('set-fill').checked = state.setFill;
+  for (const b of document.querySelectorAll('.col-btn')) b.remove();
+  const ui = SET_UI, list = SETS?.available() || [];
+  for (const st of list) {
+    const head = st.kind === 'collection' ? document.querySelector('#g-show .colls-head') : document.querySelector(`.facet[data-key="${st.key}"] .fx-head, .facet[data-key="${st.key}"] > .label`);
+    if (!head || (st.kind === 'collection' && $('g-show').hidden)) continue;
+    const b = document.createElement('button'); b.className = 'col-btn small'; b.dataset.key = st.key; const on = SETS.key === st.key;
+    b.textContent = on ? 'Coloured' : 'Colour'; b.setAttribute('aria-pressed', on); b.classList.toggle('on', on);
+    b.title = on ? `The map is coloured by ${st.label.toLowerCase()}: click to stop` : `Colour the map by ${st.label.toLowerCase()}`;
+    b.onclick = () => chooseSet(on ? null : st.key);
+    if (head.classList.contains('label')) { const w = document.createElement('div'); w.className = 'fx-head'; head.replaceWith(w); w.append(head, b); } else head.append(b);
+  }
+  const box = !SETS?.key ? null : SETS.set.kind === 'collection' ? $('g-show') : document.querySelector(`.facet[data-key="${SETS.key}"]`);
+  if (box) box.append(ui); else $('controls').insertBefore(ui, $('g-search'));
+  ui.hidden = !box; $('set-line').checked = state.setLine; $('set-fill').checked = state.setFill;
   buildSetLegend();
 }
 function buildSetLegend() {
-  const ul = $('set-legend'), S = SETS?.set; if (!S || !SETS.key) { ul.replaceChildren(); ul.hidden = true; $('set-note').textContent = ''; return; }
+  const ul = $('set-legend'), S = SETS?.set; decorateRows(); if (!S || !SETS.key) { ul.replaceChildren(); ul.hidden = true; $('set-note').textContent = ''; return; }
   const p = SETS.palette(theme().mode, theme().sets.grounds); if (!p) return;
-  ul.hidden = false; const gm = SETS.groundMask(), iso = SETS.iso;
+  const fx = FC?.list.find(f => f.key === SETS.key);
+  ul.hidden = S.kind === 'collection' || fx?.kind === 'category';      // those rows carry the colours themselves
+  const gm = SETS.groundMask(), iso = SETS.iso;
   ul.replaceChildren(...S.groups.map((gr, i) => {
     const li = document.createElement('li'); li.className = 'sl-row' + (SETS.lock.has(i) ? ' locked' : '') + (iso && !iso.has(i) ? ' out' : ''); li.dataset.g = i; li.tabIndex = 0; li.setAttribute('role', 'button');
     li.setAttribute('aria-pressed', SETS.lock.has(i));
@@ -944,6 +959,28 @@ function buildSetLegend() {
   addEventListener('keydown', e => { if (e.key === 'Escape' && SETS?.lock.size && !book.open && !list.open && !picker.open) { SETS.lock.clear(); SETS.setIso(); buildSetLegend(); changed(); } });
   $('set-line').addEventListener('change', e => { state.setLine = e.target.checked; changed(); });
   $('set-fill').addEventListener('change', e => { state.setFill = e.target.checked; setUniKey = ''; changed(); }); }
+/** the rows that list a coloured field's values take its colours: the collection list (each collection's group) and a
+ *  category filter's values (the group each value is counted in); hovering a row isolates its group, its swatch keeps it */
+function decorateRows() {
+  const S = SETS?.set, ix = SETS?.ix, p = S && ix ? SETS.palette(theme().mode, theme().sets.grounds) : null, gm = SETS?.groundMask() || 0;
+  const paint = (el, g) => {
+    const host = el.querySelector('label') || el; let sw = host.querySelector('.sw-set'); const col = p && g >= 0 && !(gm >> g & 1) ? p.hex[g] : null;
+    if (!col) { sw?.remove(); delete el.dataset.g; el.classList.remove('locked', 'out'); return; }
+    if (!sw) { sw = document.createElement('span'); sw.className = 'sw-set'; sw.setAttribute('role', 'button'); sw.title = 'Keep this group isolated (click again to let go)'; host.prepend(sw); }
+    sw.style.background = col; el.dataset.g = g; el.classList.toggle('locked', SETS.lock.has(g)); el.classList.toggle('out', !!SETS.iso && !SETS.iso.has(g));
+  };
+  for (const li of document.querySelectorAll('#colls li')) { const c = B?.collections.find(x => x.key === li.dataset.key); paint(li, S?.kind === 'collection' && c ? ix?.columns?.[c.id] ?? -1 : -1); }
+  for (const box of document.querySelectorAll('.facet.category')) {
+    const on = S && box.dataset.key === SETS.key;
+    box.querySelectorAll('.fx-val').forEach((bt, i) => paint(bt, on ? ix?.columns?.[i] ?? -1 : -1));
+  }
+}
+{ // hover and keep from the rows that carry colours (collections, category values)
+  const ctl = $('controls'), gOf = e => { const r = e.target.closest('[data-g]'); return r && (r.closest('#colls') || r.closest('.fx-vals')) ? +r.dataset.g : null; };
+  ctl.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse' || !SETS?.key || !(e.target.closest('#colls') || e.target.closest('.fx-vals'))) return; const g = gOf(e); const h = g === null ? null : [g]; if (String(h) === String(SETS.hover)) return; SETS.hover = h; SETS.setIso(); decorateRows(); });
+  ctl.addEventListener('pointerleave', () => { if (SETS?.hover) { SETS.hover = null; SETS.setIso(); decorateRows(); } });
+  ctl.addEventListener('click', e => { if (!e.target.classList.contains('sw-set') || !SETS?.key) return; e.preventDefault(); e.stopPropagation(); const g = +e.target.parentElement.dataset.g; if (SETS.lock.has(g)) SETS.lock.delete(g); else SETS.lock.add(g); SETS.setIso(); decorateRows(); changed(); }, true);
+}
 /** the hover card's breakdown of a cell by the set coloured by: the largest groups with their shares */
 function breakdownNode(c) {
   const bd = SETS?.key ? SETS.breakdown(c) : null; if (!bd) return null;
@@ -956,6 +993,12 @@ function breakdownNode(c) {
   }
   if (bd.length > 5) { const m = document.createElement('div'); m.className = 'tp-sm'; m.textContent = `and ${bd.length - 5} more`; box.append(m); }
   return box;
+}
+/** a collection's colour: only while the map is coloured by collection, then the set palette's colour of its group */
+function collColour(id) {
+  if (!SETS || SETS.key !== 'collection' || !SETS.ix || id === undefined || id === null) return null;
+  const g = SETS.ix.columns?.[id]; if (!(g >= 0) || (SETS.groundMask() >> g) & 1) return null;
+  return SETS.palette(theme().mode, theme().sets.grounds)?.hex[g] || null;
 }
 const jumpAt = new Map();
 /** description, licence, credit and home page of a collection, from manifest.info.collections (nothing per collection here) */
@@ -1000,12 +1043,12 @@ function buildControls() {
   const t = B.manifest.title || B.manifest.name || B.name; const lbl = mapOf(B.name)?.label || t; document.title = `${lbl} — Latent Space 2D Atlas`; $('title').textContent = lbl; $('title').title = t;
   $('g-show').hidden = !B.hasArrivals; buildCredits(); buildFacets();
   // a text map has no pictures to sample and its colour already is the count: those switches go, the density legend comes
-  const text = !!B.text; document.body.classList.toggle('text-map', text); $('g-previews').hidden = $('g-glow').hidden = text;
+  const text = !!B.text; document.body.classList.toggle('text-map', text); $('g-previews').hidden = text || !(B.manifest.lod?.length); $('g-glow').hidden = text;
   canvas.setAttribute('aria-label', text ? `Map of ${nouns()}` : 'Map of images'); buildLegend();
   const ul = $('colls'); ul.replaceChildren();
   for (const c of B.collections.filter(c => c.kind !== 'base')) {
-    const li = document.createElement('li');
-    li.innerHTML = `<input type="checkbox" ${state.off.has(c.key) ? '' : 'checked'}><label><span class="dot" style="background:${c.colour}"></span><span class="nm"></span></label><span class="n">${fmt(c.n)}</span><button class="about" title="About this collection" aria-label="About ${c.name}">i</button><button class="find">Find</button>`;
+    const li = document.createElement('li'); li.dataset.key = c.key;
+    li.innerHTML = `<input type="checkbox" ${state.off.has(c.key) ? '' : 'checked'}><label><span class="nm"></span></label><span class="n">${fmt(c.n)}</span><button class="about" title="About this collection" aria-label="About ${c.name}">i</button><button class="find">Find</button>`;
     li.querySelector('.nm').textContent = c.name; li.title = `${c.name}: ${fmt(c.n)} pictures${c.kind === 'far' ? ', on an island' : ', beside the regions they resemble'}${c.licence ? ' · licence: ' + c.licence : ''}`;
     const cb = li.querySelector('input'); cb.onchange = () => { if (cb.checked) state.off.delete(c.key); else state.off.add(c.key); changed(); book.refreshLit(); };
     li.querySelector('label').onclick = () => { cb.checked = !cb.checked; cb.onchange(); };
@@ -1018,15 +1061,17 @@ function buildControls() {
       // baked-3: the top places by share from startup.json; otherwise from full records
       const top = B.find?.[c.key], frac = new Map((top || []).map(([id, f]) => [id, f]));
       const share = k => (frac.size ? Math.round((frac.get(k.id) || 0) * c.n) : k.collection_mix ? k.collection_mix[c.key] || 0 : 0);
-      const places = top ? top.filter(([, f]) => f * c.n >= Math.max(20, 0.005 * c.n)).map(([id]) => B.byId.get(id)).filter(Boolean)
-        : B.clusters.filter(k => share(k) >= Math.max(20, 0.005 * c.n)).sort((a, b) => share(b) - share(a));
+      // places that hold at least 20 of its items, most first. (Places used to need 0.5% of the collection each, which a
+      // large collection spread over thousands of regions never reaches: OpenAlex in the 1.14B map tops out at 0.47%.)
+      const places = top ? top.filter(([, f]) => f * c.n >= 20).map(([id]) => B.byId.get(id)).filter(Boolean)
+        : B.clusters.filter(k => share(k) >= 20).sort((a, b) => share(b) - share(a));
       if (!places.length) { toast(`No region holds ${c.name}`); return; }
       const i = ((jumpAt.get(c.key) ?? -1) + 1) % places.length, k = places[i]; jumpAt.set(c.key, i);
-      flyTo(fitBox(k.box, 1.8), 800); toast(`${c.name}: place ${i + 1} of ${places.length} · ${fmt(share(k))} of its ${fmt(c.n)} pictures · ${k.name}`);
+      flyTo(fitBox(k.box, 1.8), 800); toast(`${c.name}: place ${i + 1} of ${places.length} · ${fmt(share(k))} of its ${fmt(c.n)} ${nouns()} · ${k.name}`);
     };
     ul.append(li);
   }
-  sync();
+  sync(); buildSets();
 }
 /** the density legend of a text map: the ramp (manifest.text.ramp, log scale) with a few counts marked on it */
 function buildLegend() {
@@ -1089,7 +1134,7 @@ async function buildSwitches() {
 async function buildMapChooser() {
   const cur = mapOf(B.name);
   picker.refresh().catch(e => console.warn('picker', e.message));      // the header's map chooser replaces the panel's buttons
-  const a = $('to3d');
+  const a = $('to3d'); $('g-3d').hidden = !(cur.world3d && config.world3dUrl);
   if (a) { const w = cur.world3d; a.hidden = !(w && config.world3dUrl); if (!a.hidden) { a.href = `${config.world3dUrl}#world=${w}`; a.textContent = '→ 3D version'; } }
 }
 /** another map: its default bundle, the view reset to its whole-map fit */
@@ -1165,7 +1210,7 @@ async function load(name) {
   // the far table of facets counted together: fetched in the background once the map is up and idle (never on first paint)
   if (FC.joint) { const nb = B, t0 = performance.now(), tick = () => { if (B !== nb || FC.joint.state !== 'idle') return;
     if ((state.ready && M.idle()) || performance.now() - t0 > 15000) setTimeout(() => { if (B === nb) FC.prepare().catch(() => {}); }, 1200); else setTimeout(tick, 300); }; setTimeout(tick, 300); }
-  setUniKey = ''; buildSets(); buildControls(); SR.onBundle(B); M.switchesReady = false; buildSwitches().catch(e => console.error('switches', e)); buildLadder(); hudKey = ''; dirty = true;
+  setUniKey = ''; buildControls(); SR.onBundle(B); M.switchesReady = false; buildSwitches().catch(e => console.error('switches', e)); buildLadder(); hudKey = ''; dirty = true;
 }
 let labelsBy = {}, famHulls = null;
 const NO_NEAR = () => ({ arrays: {}, tex: () => ({}), thumbOn: () => false, bigSize: () => false, geom: null, opened: [], stats: {}, onChange() {}, update: () => 0, pending: () => 0, addBlock() {}, removeBlock() {}, pictureAt: () => null,
@@ -1264,7 +1309,7 @@ M.farTexelsPerDevicePx = () => { const f = B?.baked?.farGeom; if (!f || FAR?.zt 
   try { await load(name); } catch (e) { $('loading').textContent = `This map could not be opened (${name}): ${e.message}`; console.error(e); return; }
   state.mode = h.show === '1' ? 1 : 0;      // 'Only new regions' (show=2) is gone: old links show everything
   state.guide = h.zg === '1'; applyGuide(); state.glow = h.glow !== undefined ? +h.glow : 0;      // the design system: the space between cells is plain (the ring is an option) if (h.pv === '1' && !B.text) setPreviews(true); state.famOutline = h.fo === '1'; if (h.off) for (const k of h.off.split(',')) state.off.add(k);
-  if (h.fc && FC.list.length) { await FC.setHash(h.fc).catch(e => console.warn('facet', e.message)); buildFacets(); }
+  if (h.fc && FC.list.length) { await FC.setHash(h.fc).catch(e => console.warn('facet', e.message)); buildFacets(); buildSets(); }
   state.setLine = h.so !== '0'; state.setFill = h.sv === '1';
   if (h.cb) await chooseSet(h.cb === 'none' ? null : h.cb, h.iso ? h.iso.split(',').map(Number) : null);
   else if (mapOf(B.name).colourBy) await chooseSet(mapOf(B.name).colourBy);      // the map's own default (config.js), none unless it says

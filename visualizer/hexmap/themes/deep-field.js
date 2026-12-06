@@ -49,7 +49,8 @@ export default system({
   playing: { color: SIGNAL, ring: 2, cross: ICE, backing: '#000000' },
   pictureVariant: {
     'layers.fill.source': 'mean', 'layers.fill.lumFloor': 0.3, 'layers.fill.saturation': 0.92,
-    'layers.density.light': [[0.5, 0.75], ['thumb', 0.6], ['thumb*1.6', 0]],
-    'density.label': 'Pictures per cell as brightness of the cell\'s own colour (sparse cells dimmer)',
+    // count is never in a picture map's fill (owner, 2026-12-06): it reads from the frame, the pill or the glow
+    'layers.density.light': 0,
+    'density.label': 'One colour per cell, tuned for the mode; count is not in the fill',
   },
 });
