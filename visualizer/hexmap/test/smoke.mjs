@@ -1,6 +1,6 @@
 // Smoke test: load a synthetic baked bundle headless and check the page reaches each zoom rung, opens a book and
 // shows a picture's information.
-//   HEXMAP_DATA=<folder holding test-synth/> PLAYWRIGHT=<folder with node_modules/playwright-core> [HEXMAP_SWEEP=<real bundles>] [HEXMAP_FACETS=<bundles with facets>] [HEXMAP_TEXT=<text bundles>] npm test
+//   HEXMAP_DATA=<folder holding test-synth/> PLAYWRIGHT=<folder with node_modules/playwright-core> [HEXMAP_SWEEP=<real bundles>] [HEXMAP_FACETS=<bundles with facets>] [HEXMAP_TEXT=<text bundles>] [HEXMAP_DESIGN=<bundles with design data>] npm test
 // Make the bundles with tools/make_test_map.py <folder> <latent-basemap checkout> (the pipeline's own CLI). A static server with range requests is started on
 // 127.0.0.1 (random port) for the page and the data; config.js is replaced by one pointing at it.
 import { createServer } from 'node:http';
@@ -86,6 +86,37 @@ try {
   check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
   check(bad.length === 0, `no 4xx/5xx responses (water panned at 4 zooms)${bad.length ? ': ' + bad.slice(0, 4).join(' | ') : ''}`);
 } catch (e) { check(false, 'unexpected: ' + e.message); }
+// The design system: the mode follows the system setting (light and dark context), the Appearance switch overrides it and
+// is remembered, the page's colours follow; the map chooser opens from the header, moves with the arrow keys, Esc closes it.
+try {
+  for (const scheme of ['light', 'dark']) {
+    const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 }, colorScheme: scheme }), mp = await ctx.newPage(), merr = []; mp.on('pageerror', e => merr.push(String(e)));
+    await mp.goto(base + 'index.html', { waitUntil: 'load' }); await mp.waitForFunction('window.hexmap && hexmap.state.ready', null, { timeout: 60000 });
+    const m0 = await mp.evaluate(() => ({ html: document.documentElement.dataset.mode, theme: hexmap.theme.mode, bg: getComputedStyle(document.getElementById('top')).backgroundColor }));
+    check(m0.html === scheme && m0.theme === scheme, `system ${scheme}: the page opens in ${m0.html} mode (theme ${m0.theme}, header ${m0.bg})`);
+    const other = scheme === 'light' ? 'dark' : 'light';
+    await mp.evaluate(o => document.querySelector(`#appearance [data-ap="${o}"]`).click(), other); await mp.waitForTimeout(200);
+    await mp.reload({ waitUntil: 'load' }); await mp.waitForFunction('window.hexmap && hexmap.state.ready', null, { timeout: 60000 });
+    const m1 = await mp.evaluate(() => ({ html: document.documentElement.dataset.mode, pref: hexmap.appearance.pref, on: document.querySelector('#appearance .on')?.dataset.ap }));
+    check(m1.html === other && m1.pref === other && m1.on === other, `system ${scheme}: Appearance ${other} overrides it and is remembered after a reload (${JSON.stringify(m1)})`);
+    await mp.evaluate(() => document.querySelector('#appearance [data-ap="auto"]').click());
+    check(await mp.evaluate(() => document.documentElement.dataset.mode) === scheme, `system ${scheme}: Auto follows the system again`);
+    if (scheme === 'light') {
+      await mp.waitForFunction(() => document.querySelector('.pk-card'), null, { timeout: 10000 }).catch(() => {});
+      const single = await mp.evaluate(() => hexmap.maps.length < 2);
+      if (single) check(await mp.evaluate(() => !document.getElementById('picker-btn').hidden && document.getElementById('picker-btn').classList.contains('single')), 'one map in the config: the header shows it, with no chooser to open');
+      else {
+        await mp.evaluate(() => document.getElementById('picker-btn').click()); await mp.waitForTimeout(300);
+        const pk = await mp.evaluate(() => ({ open: hexmap.picker.open, cards: document.querySelectorAll('.pk-card').length, cur: document.querySelector('.pk-card.on')?.getAttribute('aria-selected'), focus: document.activeElement?.classList.contains('pk-card') }));
+        await mp.keyboard.press('Escape'); const closed = await mp.evaluate(() => !hexmap.picker.open && document.getElementById('picker').hidden);
+        check(pk.open && pk.cards >= 2 && pk.cur === 'true' && pk.focus && closed, `the map chooser opens with ${pk.cards} cards, the current one marked and focused; Esc closes it`);
+      }
+      check(await mp.evaluate(() => document.getElementById('g-sets').hidden), 'a bundle without design data offers no "Colour by"');
+    }
+    check(merr.length === 0, `system ${scheme}: no page errors${merr.length ? ': ' + merr.slice(0, 2).join(' | ') : ''}`);
+    await ctx.close();
+  }
+} catch (e) { check(false, 'design system: ' + e.message); }
 // Zoom-sweep stability at device scale 2 with far tiles arriving late: no frame may jump (level switches, glow around
 // coasts). Mean luminance change between scale-compensated frames over the centre crop (tools/sweep.mjs). The synthetic
 // bundle is flat; HEXMAP_SWEEP=<bundle>,<bundle> (folders under HEXMAP_DATA) also sweeps real maps, which is where the
@@ -260,6 +291,49 @@ for (const name of (process.env.HEXMAP_TEXT || '').split(',').filter(Boolean)) t
   check(terr.length === 0, `${name}: no page errors${terr.length ? ': ' + terr.slice(0, 3).join(' | ') : ''}`);
   await tp.close();
 } catch (e) { check(false, `${name}: text map: ${e.message}`); }
+// Design data (manifest.design, design-1): HEXMAP_DESIGN=<bundle>,<bundle> (folders under HEXMAP_DATA). Coast contours
+// drawn from the distance field, "Colour by" offers the bundle's sets (none chosen at first), choosing one draws outlines
+// near in and the set's far tiles far out, a legend row isolates its group on hover and keeps it on a click, the hover
+// card shows the cell's breakdown, the fill toggle and the hash round-trip, and the picker shows the baked thumbnail.
+for (const name of (process.env.HEXMAP_DESIGN || '').split(',').filter(Boolean)) try {
+  const dp = await browser.newPage({ viewport: { width: 1280, height: 800 } }), derr = [], dbad = [];
+  dp.on('pageerror', e => derr.push(String(e))); dp.on('response', r => { if (r.status() >= 400 && !r.url().includes('/stores/')) dbad.push(`${r.status()} ${r.url().replace(base, '')}`); });
+  const didle = () => dp.waitForFunction('window.hexmap && hexmap.idle()', null, { timeout: 120000 });
+  await dp.goto(base + 'index.html#bundle=' + name, { waitUntil: 'load' }); await dp.waitForFunction('window.hexmap && hexmap.state.ready', null, { timeout: 90000 }); await didle();
+  const d0 = await dp.evaluate(() => ({ ok: hexmap.DS.ok, sets: hexmap.DS.sets.map(s => s.key), key: hexmap.SETS.key, buttons: document.querySelectorAll('#setkeys button').length, contours: hexmap.contours || 0 }));
+  check(d0.ok && d0.key === null && d0.buttons === d0.sets.length + 1, `${name}: design data read; "Colour by" offers None + ${d0.sets.join(', ')}; none chosen at first`);
+  await dp.evaluate(() => { const c = hexmap.B.clusters.slice().sort((a, b) => b.n_cells - a.n_cells)[0]; hexmap.setHexW(6, c.box[0], (c.box[1] + c.box[3]) / 2); }); await dp.waitForTimeout(300); await didle();
+  check(await dp.evaluate(() => hexmap.contours || 0) > 0, `${name}: coast contours drawn at a region's edge (${await dp.evaluate(() => hexmap.contours)} levels)`);
+  if (d0.sets.length) {
+    const key = d0.sets[0];
+    await dp.evaluate(k => document.querySelector(`#setkeys [data-key="${k}"]`).click(), key); await dp.waitForFunction(k => hexmap.SETS.key === k && hexmap.SETS.ix, key, { timeout: 30000 });
+    await dp.evaluate(() => hexmap.setHexW(1.2)); await dp.waitForTimeout(300); await didle();
+    const far = await dp.evaluate(k => hexmap.DS.setTiles(k)?.stats.tiles || 0, key);
+    check(far > 0, `${name}: ${key}: the set's far tiles load (${far})`);
+    await dp.evaluate(() => { const c = hexmap.B.clusters.slice().sort((a, b) => b.n_cells - a.n_cells)[0]; hexmap.setHexW(24, (c.box[0] + c.box[2]) / 2, (c.box[1] + c.box[3]) / 2); }); await dp.waitForTimeout(300); await didle();
+    const near = await dp.evaluate(() => ({ segs: hexmap.G.visible.reduce((a, b) => a + (hexmap.SETS.lines(b)?.n || 0), 0), rows: document.querySelectorAll('#set-legend .sl-row').length, groups: hexmap.SETS.set.groups.length, hash: location.hash }));
+    check(near.segs > 0 && near.rows === near.groups, `${name}: ${key}: outlines near in (${near.segs} segments), a legend row per group (${near.rows})`);
+    const row = await dp.locator('#set-legend .sl-row').nth(1).boundingBox();
+    await dp.mouse.move(row.x + 30, row.y + row.height / 2); await dp.waitForTimeout(200);
+    const iso = await dp.evaluate(() => [...(hexmap.SETS.iso || [])]);
+    await dp.mouse.click(row.x + 30, row.y + row.height / 2); await dp.mouse.move(5, 790); await dp.waitForTimeout(200);
+    const lock = await dp.evaluate(() => ({ iso: [...(hexmap.SETS.iso || [])], lock: [...hexmap.SETS.lock] }));
+    check(iso.join() === '1' && lock.iso.join() === '1' && lock.lock.join() === '1', `${name}: hovering a legend row isolates its group (${iso}); a click keeps it after the pointer leaves (${lock.iso})`);
+    await dp.evaluate(() => { document.getElementById('set-fill').click(); }); await dp.waitForTimeout(400);
+    const at = await dp.evaluate(() => { const c = hexmap.G.nearCell(hexmap.cam.cx, hexmap.cam.cy, 4), C = hexmap.B.cells, k = hexmap.cam.k; return { x: innerWidth / 2 + (C.x[c] - hexmap.cam.cx) * k, y: innerHeight / 2 + (C.y[c] - hexmap.cam.cy) * k }; });
+    await dp.mouse.move(at.x - 2, at.y - 2); await dp.mouse.move(at.x, at.y); await dp.waitForTimeout(800);
+    const tip = await dp.evaluate(() => ({ rows: document.querySelectorAll('#tip .tp-sr').length, fill: hexmap.state.setFill, hash: location.hash }));
+    check(tip.rows > 0 && tip.fill && /cb=/.test(tip.hash) && /sv=1/.test(tip.hash) && /iso=1/.test(tip.hash), `${name}: the hover card shows the cell's ${key} breakdown (${tip.rows} rows); fill on; the link carries it (${tip.hash.match(/cb=[^&]*|sv=1|iso=[^&]*/g)?.join(' ')})`);
+    await dp.reload({ waitUntil: 'load' }); await dp.waitForFunction('window.hexmap && hexmap.state.ready', null, { timeout: 90000 });
+    const back = await dp.evaluate(() => ({ key: hexmap.SETS.key, fill: hexmap.state.setFill, lock: [...hexmap.SETS.lock].join() }));
+    check(back.key === key && back.fill && back.lock === '1', `${name}: a link with cb= opens the same colouring (${JSON.stringify(back)})`);
+  }
+  await dp.waitForFunction(() => document.querySelector('.pk-cur-thumb img')?.naturalWidth > 0, null, { timeout: 15000 }).catch(() => {});
+  const th = await dp.evaluate(() => document.querySelector('.pk-cur-thumb img')?.naturalWidth || 0);
+  check(th > 0, `${name}: the picker shows the baked thumbnail (${th} px wide)`);
+  check(derr.length === 0 && dbad.length === 0, `${name}: no page errors and no 4xx/5xx with design data${derr.length + dbad.length ? ': ' + [...derr, ...dbad].slice(0, 3).join(' | ') : ''}`);
+  await dp.close();
+} catch (e) { check(false, `${name}: design data: ${e.message}`); }
 await browser.close(); server.close();
 console.log(failed ? `${failed} check(s) failed` : 'all checks passed');
 process.exit(failed ? 1 : 0);

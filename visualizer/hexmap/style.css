@@ -403,3 +403,22 @@ body.text-map #hint { bottom: 74px; }
   .pk-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .pk-card { padding: 6px 6px 9px; } .pk-x { width: 40px; height: 40px; }
 }
+
+/* ---- colour by a set: the choice, the two switches, the legend (hover isolates, click keeps), the hover breakdown ---- */
+.set-opts { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 13px; }
+.set-opts label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.set-opts input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
+.set-legend { list-style: none; margin: 8px 0 0; padding: 2px; border: 1px solid var(--line); border-radius: 7px; max-height: 300px; overflow-y: auto; overscroll-behavior: contain; }
+.sl-row { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; align-items: center; gap: 8px; height: 24px; padding: 0 7px; border-radius: 4px; font-size: 12.5px; cursor: pointer; outline: none; }
+.sl-row:hover, .sl-row:focus-visible { background: rgb(var(--fg-rgb) / .08); }
+.sl-row.locked { background: rgb(var(--accent-rgb) / .14); box-shadow: inset 2px 0 0 var(--accent); }
+.sl-row.out { opacity: .45; }
+.sl-row .sw, .tp-sr .sw { width: 12px; height: 12px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgb(var(--fg-rgb) / .3); }
+.sl-row .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sl-row .pc { color: var(--dim); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.tp-set { margin-top: 7px; padding-top: 6px; border-top: 1px solid var(--line); font-size: 12px; }
+.tp-sh { font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .08em; margin-bottom: 3px; }
+.tp-sr { display: grid; grid-template-columns: 12px minmax(0, 1fr) 54px 38px; align-items: center; gap: 6px; height: 18px; } .tp-sr.out { opacity: .45; }
+.tp-sr .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tp-sr .pc { text-align: right; color: var(--dim); font-variant-numeric: tabular-nums; }
+.tp-sr .bar { height: 5px; border-radius: 3px; background: rgb(var(--fg-rgb) / .12); overflow: hidden; } .tp-sr .bar i { display: block; height: 100%; background: var(--text); opacity: .7; }
+.tp-sm { color: var(--dim); font-size: 11px; margin-top: 2px; }
+@media (max-width: 760px), (pointer: coarse) and (max-width: 900px) { .sl-row { height: 32px; font-size: 13.5px; } .set-opts { font-size: 14px; gap: 8px 16px; } .set-opts input { width: 20px; height: 20px; } }

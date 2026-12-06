@@ -2,8 +2,8 @@
  *  the bottom of a phone screen) with one card per map: its baked thumbnail on the mode's water colour, title, how many
  *  items and what kind (pictures, text, audio); the current map is marked. Keyboard: arrows move, Home / End, Enter or
  *  Space choose, Esc closes; Tab stays inside while it is open. A choice closes it.
- *  Thumbnails: the bundle's own (manifest.thumbnail, docs/hexmap-format.md) once baked; until then a placeholder drawn
- *  from the map's id, so each card still has a recognisable shape. Every manifest is fetched once, verified as JSON and
+ *  Thumbnails: the bundle's own for the current mode (manifest.design.thumb, docs/hexmap-format.md "Picker thumbnails"),
+ *  land on a transparent ground shown on the mode's water; a bundle without one gets a placeholder drawn from its id. Every manifest is fetched once, verified as JSON and
  *  retried twice (the LAN server drops connections under load). */
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -41,14 +41,14 @@ export function createPicker({ button, root, getMaps, manifestUrl, thumbUrl, get
   function infoOf(m) {
     if (!info.has(m.id)) info.set(m.id, getJSON(manifestUrl(m.bundle)).then(j => {
       const kind = j.baked?.audio_opus ? 'audio' : j.kind === 'text' ? 'text' : 'pictures';
-      return { title: m.label || j.title || m.bundle, full: j.title || m.bundle, n: j.n_rows || 0, kind, noun: nounOf(m, j, kind), thumb: thumbUrl(m.bundle, j) };
+      return { title: m.label || j.title || m.bundle, full: j.title || m.bundle, n: j.n_rows || 0, kind, noun: nounOf(m, j, kind), j };
     }).catch(() => ({ title: m.label || m.bundle, full: m.bundle, n: 0, kind: '', noun: '', thumb: null, failed: true })));
     return info.get(m.id);
   }
   const KIND = { pictures: 'pictures', text: 'text', audio: 'audio' };
   function thumbHTML(m, I) {
-    const ph = placeholder(m.id, colours());
-    return I.thumb ? `<img alt="" src="${esc(I.thumb)}" decoding="async" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'pk-ph',innerHTML:this.dataset.ph}))" data-ph="${esc(ph)}">` : `<span class="pk-ph">${ph}</span>`;
+    const ph = placeholder(m.id, colours()), thumb = I.j ? thumbUrl(m.bundle, I.j) : null;      // per mode: asked each time
+    return thumb ? `<img alt="" src="${esc(thumb)}" decoding="async" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'pk-ph',innerHTML:this.dataset.ph}))" data-ph="${esc(ph)}">` : `<span class="pk-ph">${ph}</span>`;
   }
   async function refresh() {
     const maps = getMaps(), cur = getCurrent(); if (!cur) return;
@@ -59,7 +59,7 @@ export function createPicker({ button, root, getMaps, manifestUrl, thumbUrl, get
     button.classList.toggle('single', maps.length < 2);
     const all = await Promise.all(maps.map(infoOf));
     list.replaceChildren(...maps.map((m, i) => {
-      const I = all[i], b = document.createElement('button'), on = m === cur;
+      const I = all[i], b = document.createElement('button'), on = m === cur || m.id === cur.id;
       b.type = 'button'; b.className = 'pk-card' + (on ? ' on' : ''); b.setAttribute('role', 'option'); b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; b.dataset.id = m.id;
       b.innerHTML = `<span class="pk-th">${thumbHTML(m, I)}${on ? '<span class="pk-badge">Current</span>' : ''}</span><span class="pk-t">${esc(I.title)}</span>`
         + `<span class="pk-m">${I.failed ? 'details could not be loaded' : `${about(I.n)} ${esc(I.noun)}`}${I.kind ? ` · <span class="pk-k ${I.kind}">${KIND[I.kind]}</span>` : ''}</span>`;

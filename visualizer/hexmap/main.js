@@ -20,6 +20,8 @@ import { createAppearance, themeFor } from './themes/index.js';
 import { resolve, value, rgb1, css, smooth } from './keyframes.js';
 import { drawName, pill, pillFits, resetMeasures as MW_RESET } from './marks.js';
 import { createPicker } from './picker.js';
+import { createDesign } from './design.js';
+import { createSets } from './sets.js';
 
 const OPEN_MAX = 91;           // a cell opens into its own pictures on the map up to this many; bigger ones open as a book
 
@@ -35,10 +37,10 @@ const nouns = () => noun()[1], things = n => many(n, ...noun());
 
 const canvas = $('map'), over = $('overlay'), ctx = over.getContext('2d');
 const R = createRenderer(canvas);
-let B = null, G = null, N = null, PV = null, FAR = null, TXT = null, FC = null, AUD = null, O = [0, 0];      // G: the block manager (cell lookups); TXT: a text map's names and cell text; FC: facet filters (facets.js); AUD: audio waveforms/Opus (audio.js)
+let B = null, G = null, N = null, PV = null, FAR = null, TXT = null, FC = null, AUD = null, O = [0, 0], DS = null, SETS = null;      // DS: the design data (design.js: coast field, sets); SETS: colour by a set (sets.js)      // G: the block manager (cell lookups); TXT: a text map's names and cell text; FC: facet filters (facets.js); AUD: audio waveforms/Opus (audio.js)
 let W = innerWidth, H = innerHeight; const DPR = Math.min(devicePixelRatio || 1, 3);      // full device resolution up to 3x (it was capped at 2: blurry on 3x phones)
 const cam = { cx: 0, cy: 0, k: 1 };
-const state = { mode: 0, off: new Set(), glow: 0, previews: false, famOutline: false, guide: false, panel: true, ready: false, hover: null };
+const state = { setFill: false, setLine: true, mode: 0, off: new Set(), glow: 0, previews: false, famOutline: false, guide: false, panel: true, ready: false, hover: null };
 let dirty = true, anim = null;
 // the design system (themes/): Deep field (dark) or Atlas (light), from the system setting unless the options say otherwise
 const APP = createAppearance();
@@ -50,7 +52,7 @@ const theme = () => TH || (TH = themeFor(APP.mode, kindOf()));
 const FACES = ['400 12px "Source Sans 3"', '600 12px "Source Sans 3"', '400 12px "Source Code Pro"', '600 12px "Source Code Pro"'];
 const fontsReady = document.fonts ? Promise.all(FACES.map(f => document.fonts.load(f).catch(() => null))) : Promise.resolve();
 document.fonts?.addEventListener?.('loadingdone', () => { MW_RESET(); TXT?.resetLayouts(); dirty = true; });
-const M = window.hexmap = { cam, state, stats, get theme() { return theme(); }, get appearance() { return APP; }, cpu: [], frames: [], get B() { return B; }, get N() { return N; }, get G() { return G; }, get PV() { return PV; }, get FAR() { return FAR; }, get TXT() { return TXT; }, get FC() { return FC; }, get AUD() { return AUD; } };
+const M = window.hexmap = { cam, state, stats, get theme() { return theme(); }, get appearance() { return APP; }, cpu: [], frames: [], get B() { return B; }, get N() { return N; }, get G() { return G; }, get PV() { return PV; }, get FAR() { return FAR; }, get TXT() { return TXT; }, get FC() { return FC; }, get AUD() { return AUD; }, get DS() { return DS; }, get SETS() { return SETS; } };
 
 function resize() {
   W = innerWidth; H = innerHeight; R.resize(W, H, DPR);
@@ -123,6 +125,7 @@ function hashNow() {
   const p = new URLSearchParams(); if (MAPS.length > 1) p.set('map', mapOf(B.name).id); p.set('bundle', B.name); p.set('x', cam.cx.toFixed(3)); p.set('y', cam.cy.toFixed(3)); p.set('z', Math.log2(cam.k).toFixed(3));
   if (state.mode) p.set('show', state.mode); if (state.off.size) p.set('off', [...state.off].join(',')); if (state.glow) p.set('glow', state.glow); if (state.previews) p.set('pv', 1); if (state.famOutline) p.set('fo', 1); if (state.guide) p.set('zg', 1);
   if (FC?.sel.size) p.set('fc', FC.hash());
+  if (SETS && SETS.key !== (mapOf(B.name).colourBy ?? null)) p.set('cb', SETS.key || 'none'); if (SETS?.key && !state.setLine) p.set('so', 0); if (SETS?.key && state.setFill) p.set('sv', 1); if (SETS?.lock.size) p.set('iso', [...SETS.lock].join(','));
   history.replaceState(history.state, '', '#' + p);
 }
 function changed() { dirty = true; if (B) { clearTimeout(hashTimer); hashTimer = setTimeout(hashNow, 250); } }
@@ -388,9 +391,34 @@ M.setFacetValues = (key, labels) => { const f = FC.list.find(x => x.key === key 
 const cwScale = () => {      // the shared density scale: (log count - log lo) / (log hi - log lo), from the count byte
   if (B.cwS) return B.cwS;
   const P995 = B.baked.count_p995 || 64, st = B.manifest.cells_per_picture_stats || {};
-  const lo = Math.max(1, B.text?.ramp?.count_lo || B.manifest.count_lo || st.p02 || st.p05 || 1), hi = Math.max(lo * 1.5, B.text?.ramp?.count_p995 || P995);
+  const dd = DS?.density, lo = Math.max(1, dd?.count_lo || B.text?.ramp?.count_lo || st.p05 || 1), hi = Math.max(lo * 1.5, dd?.count_hi || B.text?.ramp?.count_p995 || P995);      // design.density when baked
   return (B.cwS = [Math.log1p(P995), Math.log(lo), 1 / (Math.log(hi) - Math.log(lo))]);
 };
+/** a set's outline width (CSS px): 2 px, thinner far out (the colour study's rule) */
+const setLineW = w => (w < 4 ? 1.4 : 2);
+/** coast contours from the baked distance field (themes/: coast): a nested set at fixed map distances, each shown while it
+ *  is contourMinPx to contourMaxPx from the coast on screen, fading at both ends, fainter further out */
+function drawCoast(v, w, T, L) {
+  const CO = L.coast, P = DS?.coast; if (!P || !(CO.opacity > 0.005) || !(CO.contourAlpha > 0)) return;
+  const k = w / SQ3, lo = CO.contourMinPx ?? 5, hi = CO.contourMaxPx ?? 44, cd = [], ca = [];
+  for (const d of [...CO.contours].sort((a, b) => b - a)) {
+    const px = d * k, a = smooth(lo, lo * 1.6, px) * (1 - smooth(hi / 1.6, hi, px)) * (1 - 0.55 * smooth(lo, hi, px)) * CO.contourAlpha * CO.opacity;
+    if (a > 0.004) { cd.push(d); ca.push(a); }
+  }
+  M.contours = cd.length; if (!cd.length) return;
+  const e = DS.coastEncoding, o = { cd, ca, band: CO.contourStyle === 'band', col: rgb1(CO.contourColor), enc: [e.coast_v ?? 64, e.water_max ?? 32, e.land_max ?? 4], width: CO.contourWidth ?? 0.8, dpr: DPR };
+  P.draw(v, (tex, r) => R.coastTile(tex, r, o));
+}
+/** the set's palette and switches in the renderer, when any of them changed */
+let setUniKey = '';
+function syncSetUniforms(T) {
+  const key = SETS?.key ? [SETS.key, SETS.version, T.mode, state.setFill, [...(SETS.iso || [])].join()].join('|') : '';
+  if (key === setUniKey) return; setUniKey = key;
+  if (!key) { R.setSets(null); return; }
+  const p = SETS.palette(T.mode, T.sets.grounds); if (!p) { R.setSets(null); return; }
+  R.setSets({ ...p, ground: SETS.groundMask(), iso: SETS.isoMask(), fill: state.setFill, dimTo: rgb1(T.sets.dimTo), dimMix: T.sets.dimMix });
+  buildSetLegend();
+}
 function lookOf(T, L, w) {
   const P = T.palette, F = L.fill, D = L.density, H = L.highlight, E = L.edge || {}, Th = L.thumb || {}, Wt = L.water, k = w / SQ3;
   const ramp = []; for (const [p, c] of T.density.stops.slice(0, 6)) ramp.push(...rgb1(c), p);
@@ -439,11 +467,14 @@ function frame(now, once) {
   v.dpr = DPR;
   let want = FAR.update(v, farOn) + G.update(v, fAll || w >= wHand * 0.8) + N.update(v, w);      // far tiles only while they are drawn
   if (fOn && FC.active.joint) for (const b of G.visible || []) { if (b.facV !== FC.version) facetToBlock(b); if (b.facExact === false) want++; }      // exact cell counts by block
-  const text = !!B.text; if (TXT) want += TXT.update(v, Math.log2(cam.k) >= B.text.zDistrict - 0.3);      // cell text and district ids by block, from a little before district names show
+  const text = !!B.text; if (TXT) want += TXT.update(v, Math.log2(cam.k) >= B.text.zDistrict - 0.3);
+  if (DS) want += DS.update(v, true, SETS?.key && farOn ? SETS.key : null);      // cell text and district ids by block, from a little before district names show
   if (PV && A <= maxL + 1) want += PV.update((t > 0.02 ? [A, A + 1] : [A]).filter(L => L >= 1 && L <= maxL), vis.slice().sort((a, b) => ((a.box[0] + a.box[2]) / 2 - v.cx) ** 2 + ((a.box[1] + a.box[3]) / 2 - v.cy) ** 2 - (((b.box[0] + b.box[2]) / 2 - v.cx) ** 2 + ((b.box[1] + b.box[3]) / 2 - v.cy) ** 2)));
   M.lastWant = want;
   const T = theme(), L = resolve(T, w); M.L = L;
   R.begin(cam, lookOf(T, L, w));
+  syncSetUniforms(T);
+  drawCoast(v, w, T, L);
   const mode = B.hasArrivals ? state.mode : 0, on = onMask();
   // count as brightness at far and preview levels when the glow shows count (cells carry it in the ring instead)
   // far: full range; previews: gentler, so a continent stays filled; cells: the ring carries it
@@ -456,6 +487,8 @@ function frame(now, once) {
   // countries (family land with a coast) only while zoomed out; nearer, the borders hug each territory's own cells
   const famA = 1 - Math.min(1, Math.max(0, (w - 4) / 5));
   if (farOn) FAR.draw(v, { mode, on, dim: DIM, share: fOn && !fAll ? shareTex : null, facRamp });
+  // a set far out: its pyramid's value-suppressed fill and outlines (cells take over as they come in)
+  if (farOn && SETS?.key && (state.setFill || state.setLine)) DS.setTiles(SETS.key)?.draw(v, (tex, r) => R.setTile(tex, r, { fill: state.setFill, line: state.setLine, lineW: setLineW(w) * 0.5, dpr: DPR }));
   const blks = drawA > 0 ? G.visible : [];
   const inset = 1;      // the space between cells is the theme's gap (lookOf)
   const open = []; for (const i of N.openedReady()) open.push(B.cells.q[i], B.cells.r[i]);
@@ -491,12 +524,20 @@ function frame(now, once) {
       for (const b of blks) { const ls = TXT.lines(b); if (ls) { R.lines(ls, null, DB.width, dc); n += ls.n; } } M.districtEdges = n; } else M.districtEdges = 0;
   }
   for (const b of blks) { R.lines(b.lineC, null, cw, [cc[0], cc[1], cc[2], cc[3] * cellA]); R.lines(b.lineF, null, 1, [fc[0], fc[1], fc[2], fc[3] * cellA]); }
+  // a set near in: per-cell attributes and outlines by block (sets.js), outlines on a casing, each group on its side of a border
+  if (SETS?.key) {
+    want += SETS.update(blks, state.setLine && cellA > 0);
+    if (state.setLine && cellA > 0) { const lw = setLineW(w), cas = T.mode === 'light' ? [1, 1, 1, 0.9] : [0, 0, 0, 0.75];
+      for (const b of blks) R.setLines(SETS.lines(b), lw + 2, lw / 2, cas, drawA);
+      for (const b of blks) R.setLines(SETS.lines(b), lw, lw / 2, null, drawA); }
+  }
   for (const p of N.pictureDraw(R, litOf)) if (p.n) R.images(p.tex, p.data, p.n);
   drawOverlay(v, w, vis, T, L);
   hud(v, w);
   if (M.afterFrame) M.afterFrame(R.gl, canvas);      // checks: read the drawing buffer in the same task (tools/sweep.mjs)
   const cpu = performance.now() - t0; M.cpu.push(cpu); if (M.cpu.length > 600) M.cpu.shift(); M.frames.push(dt); if (M.frames.length > 600) M.frames.shift();
-  if (N.pending() || PV?.pending() || FAR.pending() || G.pending() || TXT?.pending() || anim) dirty = true;
+  if (want) M.lastWant = want;
+  if (N.pending() || PV?.pending() || FAR.pending() || G.pending() || TXT?.pending() || DS?.pending() || SETS?.pending() || anim) dirty = true;
 }
 
 // ---- names ---------------------------------------------------------------------------------------------------------------
@@ -679,9 +720,10 @@ const tip = (() => {
     el.classList.remove('pic-tip');
     const C = B.cells, n = C.count[c], t = TXT.of(c), cl = B.byId.get(C.cluster[c]);
     const fa = facetOn() ? FC.active : null;
-    const s = `T|${B.name}|${c}|${t ? t.text : '?'}|${recs ? recs.length : failed ? 'x' : '-'}|${fa ? FC.version + ':' + facIn(c) : 0}`; if (s === sig) return; sig = s;
+    const bd = breakdownNode(c), s = `T|${B.name}|${c}|${t ? t.text : '?'}|${recs ? recs.length : failed ? 'x' : '-'}|${fa ? FC.version + ':' + facIn(c) : 0}|${SETS?.key}:${SETS?.version}:${!!bd}`; if (s === sig) return; sig = s;
     const hits = fa && recs ? recs.filter(r => fa.inRange(r)).length : fa ? facIn(c) : 0;
     const out = [div('tp-t', t ? t.text || 'This cell' : '…'), div('tp-m', [fa ? `${hits === null ? '…' : fmt(hits)} of ${things(n)} in ${fa.text}` : things(n), [t?.district?.name, cl?.name].filter(Boolean).join(' › ')].filter(Boolean).join(' · '))];
+    if (bd) out.push(bd);
     if (recs) {
       const k = titleKey(), show = recs.length <= SHOW + 1 ? recs.length : SHOW, ol = document.createElement('ol'); ol.className = 'tp-l';
       const order = fa ? [...recs.filter(r => fa.inRange(r)), ...recs.filter(r => !fa.inRange(r))] : recs;
@@ -695,7 +737,7 @@ const tip = (() => {
     el.classList.add('pic-tip');
     const C = B.cells, n = C.count[c], cl = B.byId.get(C.cluster[c]), fam = cl ? B.famById.get(cl.family) : null;
     const fa = facetOn() ? FC.active : null;
-    const s = `P|${B.name}|${c}|${recs ? recs.length : failed ? 'x' : '-'}|${fa ? FC.version + ':' + facIn(c) : 0}`;
+    const bd = breakdownNode(c), s = `P|${B.name}|${c}|${recs ? recs.length : failed ? 'x' : '-'}|${fa ? FC.version + ':' + facIn(c) : 0}|${SETS?.key}:${SETS?.version}:${!!bd}`;
     if (s === sig) return; sig = s;
     const k = titleKey();
     let headTitle = cl?.name || 'This cell';
@@ -720,6 +762,7 @@ const tip = (() => {
     }
     const out = [div('tp-t', headTitle), div('tp-m', metaParts.join(' · ')), picGrid];
     if (topLabels.length > 1) out.push(div('tp-taxa', topLabels.slice(1).join(' · ')));
+    if (bd) out.push(bd);
     out.push(div('tp-x', `click to browse all ${things(n)}`));
     el.replaceChildren(...out); el.hidden = false; size = [el.offsetWidth, el.offsetHeight];
     M.tip = { cell: c, kind: 'pic', titles: topLabels };
@@ -856,6 +899,64 @@ function sync() {
   for (const b of $('zoomguide').querySelectorAll('button')) b.classList.toggle('on', (b.dataset.zg === '1') === state.guide);
   for (const b of $('appearance').querySelectorAll('button')) { const on = b.dataset.ap === APP.pref; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
 }
+/** "Colour by": the sets the bundle offers (design.sets). None by default, or the map's own default (config.js maps[].colourBy);
+ *  outlines by default when one is chosen, the value-suppressed fill a toggle (both can be on); a legend whose rows isolate
+ *  their group on hover, and lock it on a tap or click (several can be locked). */
+async function chooseSet(key, lock = null) {
+  if (!SETS) return;
+  if (key && !SETS.available().some(s => s.key === key)) key = null;
+  await SETS.choose(key).catch(e => { toast('Could not load the set: ' + e.message); });
+  if (lock && SETS.key) { SETS.lock = new Set(lock.filter(g => g >= 0 && g < SETS.set.groups.length)); SETS.setIso(); }
+  setUniKey = ''; buildSets(); changed();
+}
+M.chooseSet = chooseSet;
+function buildSets() {
+  const g = $('g-sets'), list = SETS?.available() || []; g.hidden = !list.length; if (g.hidden) return;
+  $('setkeys').replaceChildren(...[{ key: null, label: 'None' }, ...list].map(s => {
+    const b = document.createElement('button'); b.textContent = s.label; b.dataset.key = s.key ?? ''; const on = (SETS.key ?? null) === (s.key ?? null);
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.onclick = () => chooseSet(s.key); return b;
+  }));
+  $('set-opts').hidden = !SETS.key; $('set-line').checked = state.setLine; $('set-fill').checked = state.setFill;
+  buildSetLegend();
+}
+function buildSetLegend() {
+  const ul = $('set-legend'), S = SETS?.set; if (!S || !SETS.key) { ul.replaceChildren(); ul.hidden = true; $('set-note').textContent = ''; return; }
+  const p = SETS.palette(theme().mode, theme().sets.grounds); if (!p) return;
+  ul.hidden = false; const gm = SETS.groundMask(), iso = SETS.iso;
+  ul.replaceChildren(...S.groups.map((gr, i) => {
+    const li = document.createElement('li'); li.className = 'sl-row' + (SETS.lock.has(i) ? ' locked' : '') + (iso && !iso.has(i) ? ' out' : ''); li.dataset.g = i; li.tabIndex = 0; li.setAttribute('role', 'button');
+    li.setAttribute('aria-pressed', SETS.lock.has(i));
+    const ground = (gm >> i) & 1;
+    li.innerHTML = `<span class="sw" style="background:${ground ? 'transparent' : p.hex[i]}"></span><span class="nm"></span><span class="pc">${(100 * gr.n / Math.max(1, S.n_items)).toFixed(gr.n / S.n_items < 0.1 ? 1 : 0)}%</span>`;
+    li.querySelector('.nm').textContent = gr.label + (ground ? ' (the ground)' : ''); li.title = `${gr.label}: ${fmt(gr.n)} ${nouns()}${ground ? ' · the base collection: the ground, not a colour' : ''} · hover to isolate, click to keep it`;
+    return li;
+  }));
+  $('set-note').textContent = `${S.ordered ? 'Ordered: four hues for the quarters of the range, lightness within each.' : 'Colours chosen for this set and mode: distinct names, neighbouring groups far apart.'}${S.no_group?.n ? ` ${fmt(S.no_group.n)} ${nouns()} have no ${S.label.toLowerCase()}.` : ''}${SETS.lock.size ? ' Click a kept group again, or Esc, to let it go.' : ''}`;
+}
+{ const ul = $('set-legend');
+  const gOf = e => { const li = e.target.closest('.sl-row'); return li ? +li.dataset.g : null; };
+  ul.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse') return; const g = gOf(e); if (g === null || !SETS) return; SETS.hover = [g]; SETS.setIso(); });
+  ul.addEventListener('pointerleave', () => { if (!SETS?.hover) return; SETS.hover = null; SETS.setIso(); });
+  ul.addEventListener('click', e => { const g = gOf(e); if (g === null || !SETS) return; if (SETS.lock.has(g)) SETS.lock.delete(g); else SETS.lock.add(g); SETS.hover = null; SETS.setIso(); buildSetLegend(); changed(); });
+  ul.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.target.closest('.sl-row')?.click(); } });
+  ul.addEventListener('focusin', e => { const g = gOf(e); if (g === null || !SETS) return; SETS.hover = [g]; SETS.setIso(); });
+  ul.addEventListener('focusout', () => { if (SETS) { SETS.hover = null; SETS.setIso(); } });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && SETS?.lock.size && !book.open && !list.open && !picker.open) { SETS.lock.clear(); SETS.setIso(); buildSetLegend(); changed(); } });
+  $('set-line').addEventListener('change', e => { state.setLine = e.target.checked; changed(); });
+  $('set-fill').addEventListener('change', e => { state.setFill = e.target.checked; setUniKey = ''; changed(); }); }
+/** the hover card's breakdown of a cell by the set coloured by: the largest groups with their shares */
+function breakdownNode(c) {
+  const bd = SETS?.key ? SETS.breakdown(c) : null; if (!bd) return null;
+  const p = SETS.palette(theme().mode, theme().sets.grounds), box = document.createElement('div'); box.className = 'tp-set';
+  const head = document.createElement('div'); head.className = 'tp-sh'; head.textContent = SETS.set.label; box.append(head);
+  for (const o of bd.slice(0, 5)) {
+    const r = document.createElement('div'); r.className = 'tp-sr' + (SETS.iso && !SETS.iso.has(o.g) ? ' out' : '');
+    r.innerHTML = `<span class="sw" style="background:${o.g >= 0 && !(SETS.groundMask() >> o.g & 1) ? p.hex[o.g] : 'transparent'}"></span><span class="nm"></span><span class="bar"><i style="width:${(100 * o.share).toFixed(1)}%"></i></span><span class="pc">${(100 * o.share).toFixed(o.share < 0.1 ? 1 : 0)}%</span>`;
+    r.querySelector('.nm').textContent = o.label; box.append(r);
+  }
+  if (bd.length > 5) { const m = document.createElement('div'); m.className = 'tp-sm'; m.textContent = `and ${bd.length - 5} more`; box.append(m); }
+  return box;
+}
 const jumpAt = new Map();
 /** description, licence, credit and home page of a collection, from manifest.info.collections (nothing per collection here) */
 function aboutNodes(c) {
@@ -948,9 +1049,9 @@ const mapOf = name => MAPS.find(m => m.bundle === name || (m.toggle || []).some(
 M.maps = MAPS; M.mapOf = mapOf;
 /** the map chooser in the header (picker.js): a card per map with its thumbnail, count and kind */
 const picker = createPicker({
-  button: $('picker-btn'), root: $('picker'), getMaps: () => MAPS, getCurrent: () => (B ? mapOf(B.name) : null),
+  button: $('picker-btn'), root: $('picker'), getMaps: () => MAPS, getCurrent: () => { if (!B) return null; const m = mapOf(B.name); return m.bundle === B.name || (m.toggle || []).some(t => t.bundle === B.name) ? m : { id: B.name, bundle: B.name }; },      // a bundle opened by the link but not in the config is shown as itself
   manifestUrl: name => `${dataRootOf(name)}${name}/manifest.json`,
-  thumbUrl: (name, j) => { const t = j.baked?.thumbnail?.file || j.thumbnail?.file || (typeof j.thumbnail === 'string' ? j.thumbnail : null); return t ? `${dataRootOf(name)}${name}/${t}` : null; },
+  thumbUrl: (name, j) => { const t = j.design?.version === 'design-1' ? j.design.thumb?.[APP.mode]?.file : null; return t ? `${dataRootOf(name)}${name}/${t}` : null; },      // the baked thumbnail of the current mode (design-1)
   nounOf: (m, j, kind) => { const v = m.noun || j.text?.noun || (kind === 'text' ? 'works' : kind === 'audio' ? 'clips' : 'pictures'); return Array.isArray(v) ? v[1] : /s$/.test(v) ? v : v + 's'; },
   colours: () => theme().picker,
   choose: m => switchMap(m).catch(e => { console.error('map', e); toast('Could not open that map: ' + e.message); }),
@@ -993,7 +1094,8 @@ async function buildMapChooser() {
 }
 /** another map: its default bundle, the view reset to its whole-map fit */
 async function switchMap(m) {
-  await load(m.bundle); anim = null; Object.assign(cam, homeView()); clampCam(); changed();
+  state.setFill = false; state.setLine = true;
+  await load(m.bundle); if (m.colourBy) await chooseSet(m.colourBy); anim = null; Object.assign(cam, homeView()); clampCam(); changed();
 }
 M.switchMap = id => switchMap(MAPS.find(m => m.id === id));
 
@@ -1023,13 +1125,14 @@ if (crosshairBtn) {
 async function load(name) {
   const nb = await openBundle(name);
   if (!nb.baked) throw new Error('this map needs baking (pipeline: bake.py), the page reads baked bundles only');
-  N?.dispose(); PV?.dispose(); G?.dispose(); FAR?.dispose(); TXT?.dispose(); AUD?.dispose(); book.close(); list.close(); tip.hide();
+  N?.dispose(); PV?.dispose(); G?.dispose(); FAR?.dispose(); TXT?.dispose(); AUD?.dispose(); SETS?.dispose(); DS?.dispose(); book.close(); list.close(); tip.hide();
   B = nb; M.bundle = B.name; PV = null; TXT = null; AUD = null; TH = null;
   syncCrosshairBtn(null);
   const b = B.fits.land; O = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; R.setOrigin(O);
   labelsBy = { desktop: B.labels.filter(l => (l.set || 'desktop') === 'desktop'), phone: B.labels.filter(l => (l.set || 'desktop') === 'phone') };
   if (!labelsBy.phone.length) labelsBy.phone = labelsBy.desktop;
-  FAR = createFar(B, R, O, { tileCap: phone ? 40 : 80 }); FAR.onChange = () => { dirty = true; };
+  FAR = createFar(B, R, O, { tileCap: phone ? 40 : 80, density: !!B.text }); FAR.onChange = () => { dirty = true; };
+  DS = createDesign(B, R, { coastCap: phone ? 24 : 48, setCap: phone ? 24 : 40 }); DS.onChange = () => { dirty = true; };
   G = createBlocks(B, R, O, { cellBudget: phone ? 250000 : 700000 }); G.onChange = () => { dirty = true; };
   // a text map has no sheets, members' thumbnails or opened cells: nothing of the near layer is created or fetched
   N = B.text ? NO_NEAR() : createNear(B, R, phone ? { layersSmall: 32, layersBig: 6, sheetBytes: 96e6, pages: 2, bigPages: 1, inflight: 3, thumbInflight: 8 } : {});
@@ -1041,7 +1144,8 @@ async function load(name) {
     onStateChange: st => { syncCrosshairBtn(st); list.syncAudio(); },
   });
   syncCrosshairBtn(AUD?.getState()); TH = null;      // the kind of map (audio) is known now
-    G.onLoad = blk => { N.addBlock(blk); PV?.addBlock(blk); facetToBlock(blk); dirty = true; };
+  SETS = createSets(B, R, DS, G, O); SETS.onChange = () => { dirty = true; hudKey = ''; };
+  G.onLoad = blk => { N.addBlock(blk); PV?.addBlock(blk); facetToBlock(blk); SETS?.addBlock(blk); dirty = true; };
   FC?.dispose(); R.dropTex(shareTex?.tex); shareTex = null;
   // over the cell budget: the worker also makes a share picture of the land (about one texel per hexagon, capped) for the far view
   const land = B.fits.land, side = Math.max(land[2] - land[0], land[3] - land[1]);
@@ -1055,13 +1159,13 @@ async function load(name) {
     if (!FC.active?.joint) for (const blk of G.ready()) facetToBlock(blk);      // counted together: blocks take their exact counts as they are drawn (frame)
     hudKey = ''; dirty = true; book.refreshLit(); list.refresh(true); tip.hide(); syncFacets();
   };
-  G.onEvict = blk => { N.removeBlock(blk); PV?.removeBlock(blk); };
+  G.onEvict = blk => { N.removeBlock(blk); PV?.removeBlock(blk); SETS?.removeBlock(blk); };
   if (state.previews && !B.text) startPreviews();
   buildFamHulls();
   // the far table of facets counted together: fetched in the background once the map is up and idle (never on first paint)
   if (FC.joint) { const nb = B, t0 = performance.now(), tick = () => { if (B !== nb || FC.joint.state !== 'idle') return;
     if ((state.ready && M.idle()) || performance.now() - t0 > 15000) setTimeout(() => { if (B === nb) FC.prepare().catch(() => {}); }, 1200); else setTimeout(tick, 300); }; setTimeout(tick, 300); }
-  buildControls(); SR.onBundle(B); M.switchesReady = false; buildSwitches().catch(e => console.error('switches', e)); buildLadder(); hudKey = ''; dirty = true;
+  setUniKey = ''; buildSets(); buildControls(); SR.onBundle(B); M.switchesReady = false; buildSwitches().catch(e => console.error('switches', e)); buildLadder(); hudKey = ''; dirty = true;
 }
 let labelsBy = {}, famHulls = null;
 const NO_NEAR = () => ({ arrays: {}, tex: () => ({}), thumbOn: () => false, bigSize: () => false, geom: null, opened: [], stats: {}, onChange() {}, update: () => 0, pending: () => 0, addBlock() {}, removeBlock() {}, pictureAt: () => null,
@@ -1139,7 +1243,9 @@ let hudHeld = false;
 async function switchTo(name) {
   const keep = { ...cam };
   dirty = true; await new Promise(r => requestAnimationFrame(() => { frameNow(); holdPicture(); r(); }));
+  const keepSet = SETS?.key, keepLock = SETS ? [...SETS.lock] : null;
   try { await load(name); } catch (e) { releasePicture(); throw e; }
+  if (keepSet) await chooseSet(keepSet, keepLock);      // the other bundle of the pair keeps the set when it has it
   const t0 = performance.now(); const wait = () => (M.idle() || performance.now() - t0 > 8000 ? releasePicture() : setTimeout(wait, 50)); setTimeout(wait, 80);
   Object.assign(cam, keep); clampCam(); changed();
 }
@@ -1147,7 +1253,7 @@ M.toMap = (x, y) => toMap(x, y);
 M.switchTo = switchTo; M.flyTo = flyTo; M.fitBox = (b, p) => fitBox(b, p);
 M.setView = (x, y, z) => { anim = null; cam.cx = x; cam.cy = y; cam.k = 2 ** z; clampCam(); changed(); };
 M.setHexW = (w, x = cam.cx, y = cam.cy) => M.setView(x, y, Math.log2(w / SQ3));
-M.idle = () => !!N && !anim && !dirty && N.pending() === 0 && !(PV?.pending()) && !FAR.pending() && !G.pending() && !(TXT?.pending()) && M.lastWant === 0;
+M.idle = () => !!N && !anim && !dirty && N.pending() === 0 && !(PV?.pending()) && !FAR.pending() && !G.pending() && !(TXT?.pending()) && !(DS?.pending()) && !(SETS?.pending()) && M.lastWant === 0;
 M.totalBytes = totalBytes;
 /** texels of the far tile level in use per device pixel (1 = sharp; below 1 the tile is magnified) */
 M.farTexelsPerDevicePx = () => { const f = B?.baked?.farGeom; if (!f || FAR?.zt === undefined) return null; return (f.tile_px * 2 ** FAR.zt / f.side) / (cam.k * DPR); };
@@ -1159,6 +1265,9 @@ M.farTexelsPerDevicePx = () => { const f = B?.baked?.farGeom; if (!f || FAR?.zt 
   state.mode = h.show === '1' ? 1 : 0;      // 'Only new regions' (show=2) is gone: old links show everything
   state.guide = h.zg === '1'; applyGuide(); state.glow = h.glow !== undefined ? +h.glow : 0;      // the design system: the space between cells is plain (the ring is an option) if (h.pv === '1' && !B.text) setPreviews(true); state.famOutline = h.fo === '1'; if (h.off) for (const k of h.off.split(',')) state.off.add(k);
   if (h.fc && FC.list.length) { await FC.setHash(h.fc).catch(e => console.warn('facet', e.message)); buildFacets(); }
+  state.setLine = h.so !== '0'; state.setFill = h.sv === '1';
+  if (h.cb) await chooseSet(h.cb === 'none' ? null : h.cb, h.iso ? h.iso.split(',').map(Number) : null);
+  else if (mapOf(B.name).colourBy) await chooseSet(mapOf(B.name).colourBy);      // the map's own default (config.js), none unless it says
   buildControls();
   if (h.x && h.y && h.z) { cam.cx = +h.x; cam.cy = +h.y; cam.k = 2 ** +h.z; } else Object.assign(cam, homeView());
   clampCam(); dirty = true; requestAnimationFrame(frame);

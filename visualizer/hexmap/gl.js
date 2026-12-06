@@ -7,7 +7,7 @@
  *  · pictures inside opened cells (instanced squares from 2D atlas pages, CSS px relative to the canvas centre). */
 
 const HEX_VS = `#version 300 es
-in vec2 a; in vec2 iPos; in vec4 iCol; in uvec4 iInfo; in ivec2 iQR; in ivec2 iLayer; in vec3 iLodC; in ivec2 iLodS; in float iFac;
+in vec2 a; in vec2 iPos; in vec4 iCol; in uvec4 iInfo; in ivec2 iQR; in ivec2 iLayer; in vec3 iLodC; in ivec2 iLodS; in float iFac; in uvec4 iSet; flat out uvec4 vSet;
 uniform vec3 uCam; uniform vec2 uView; uniform float uMinPx;
 out vec2 vL; out vec2 vW; flat out vec4 vCol; flat out uvec4 vInfo; flat out ivec4 vSheet; flat out vec3 vLodC; flat out ivec2 vLodS; flat out ivec2 vQR; flat out float vFac;
 void main(){
@@ -15,7 +15,7 @@ void main(){
   float grow = max(1., uMinPx / (2. * uCam.z));        // far: never smaller than uMinPx on screen, so continents stay solid
   vec2 p = c + h * uCam.z * grow;
   gl_Position = vec4(p.x / (uView.x * .5), -p.y / (uView.y * .5), 0., 1.);
-  vFac = iFac; vL = h; vW = iPos + h; vLodC = iLodC; vLodS = iLodS; vQR = iQR; vCol = iCol; vInfo = iInfo;
+  vSet = iSet; vFac = iFac; vL = h; vW = iPos + h; vLodC = iLodC; vLodS = iLodS; vQR = iQR; vCol = iCol; vInfo = iInfo;
   vSheet = ivec4(iLayer, iQR.x - 16 * (iQR.x >= 0 ? iQR.x / 16 : (iQR.x - 15) / 16), iQR.y - 16 * (iQR.y >= 0 ? iQR.y / 16 : (iQR.y - 15) / 16));
 }`;
 // the design system's colour rules (themes/system.js), shared by the cells and the far tiles so the hand-over never
@@ -51,12 +51,29 @@ float sdHex(vec2 p, float r, float rad){
   p = abs(p.yx); r -= rad; p -= 2.0 * min(dot(k.xy, p), 0.0) * k.xy; p -= vec2(clamp(p.x, -k.z * r, k.z * r), r);
   return length(p) * sign(p.y) - rad;
 }`;
+// colour by a set (themes/ + colour.js): the group palette and its value-suppressing tiers, groups that are the
+// ground (a map's base collection), the isolated groups (bitmask, 0 = none)
+const SETS = `
+uniform vec3 uPal[12], uMid[12], uLow[12]; uniform int uG; uniform uint uGround, uIso; uniform vec3 uDimTo; uniform float uDimMix;
+vec3 groundOf(float cw){ vec3 c = rampAt(cw); return mix(vec3(lum(c)), c, .35); }
+float strength(float s){ return s <= 0. ? 0. : max(.55, smoothstep(.02, .2, s)); }
+bool isGround(int g){ return g < 0 || g >= uG || ((uGround >> uint(g)) & 1u) != 0u; }
+// value-suppressing (Correll, Moritz and Heer 2018): certainty = purity x density; certain cells show the group, middle
+// ones its branch (an ordered set's quarter, an unordered group's muted colour), uncertain ones sink to the ground
+vec3 vsup(int g, float pur, float cw, vec3 ground){
+  if (isGround(g)) return ground;
+  float u = pow(min(smoothstep(.35, .9, pur), smoothstep(.1, .65, cw)), .85);
+  return u > .66 ? uPal[g] : u > .33 ? mix(ground, uMid[g], .8) : mix(ground, uLow[g], .3);
+}`;
 const HEX_FS = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2DArray;
 uniform sampler2DArray uT32, uT96, uTL; uniform int uMode, uDensity, uThumb, uLand, uFacet; uniform uint uOn; uniform float uDim, uK, uLodScale, uAlpha; uniform vec2 uFacRamp;
 uniform vec3 uGlowC; uniform ivec3 uSel; uniform ivec2 uOpen[48]; uniform int uNOpen;
 uniform float uGap, uRad, uEdgeW, uEdgeA, uEdgeByD, uThumbA, uMat, uTRad, uTSat, uFrameW, uFrameA, uPaleW, uPaleA, uHlEdge; uniform vec3 uGapC, uEdgeC, uMatC, uFrameC, uPaleC;
+uniform int uSetFill, uSetIso;
 ${LOOK}
+${SETS}
+flat in uvec4 vSet;
 in vec2 vL; in vec2 vW; flat in vec4 vCol; flat in uvec4 vInfo; flat in ivec4 vSheet; flat in vec3 vLodC; flat in ivec2 vLodS; flat in ivec2 vQR; flat in float vFac; out vec4 o;
 void main(){
   vec2 p = vL * uK; float ap = uK * .8660254;
@@ -71,8 +88,9 @@ void main(){
   if (uMode == 1) lit = max(mix(uDim, 1., smoothstep(.02, .2, vCol.a)), (fl & 1u) != 0u ? mix(uDim, 1., .55) : 0.);
   // a facet filter: the share of the cell's pictures in range, on the same ramp; with the additions lit too, the two multiply
   if (uFacet == 1) { float sf = vFac > 0. ? max(uFacRamp.y, smoothstep(.02, uFacRamp.x, vFac)) : 0.; lit = mix(uDim, 1., (lit - uDim) / (1. - uDim) * sf); }
+  if (uSetIso == 1) lit = mix(uDim, 1., (lit - uDim) / (1. - uDim) * strength(float(vSet.z) / 255.));      // isolated groups: their share of the cell
   if (((uOn >> coll) & 1u) == 0u) lit = min(lit, uDim * .6);
-  float sel = clamp((lit - uDim) / (1. - uDim), 0., 1.); bool lighted = uMode != 0 || uFacet != 0 || lit < 1.;
+  float sel = clamp((lit - uDim) / (1. - uDim), 0., 1.); bool lighted = uMode != 0 || uFacet != 0 || uSetIso == 1 || lit < 1.;
   // the space between cells: the mode's space colour, or the glow switch's count / packing ring
   vec3 ring = uGapC;
   if (uDensity == 1) { ring = mix(uGapC, uGlowC, pow(float(vInfo.w) / 255., 1.6) * .8); ring = mix(uGapC * .55, ring, smoothstep(0., .25, float(vInfo.w) / 255.)); }
@@ -80,7 +98,8 @@ void main(){
   if (uDensity > 0 && lighted) ring *= mix(.55, 1., sel);
   for (int i = 0; i < 48; i++) { if (i >= uNOpen) break; if (uOpen[i] == vQR) { o = vec4(uGapC, uAlpha); return; } }   // opened: its pictures are drawn on top
   float di = sdHex(p, ap - uGap * .5, uRad);              // the cell inside the space, corners rounded
-  vec3 col = cellColour(vCol.rgb, cw);
+  vec3 col = cellColour(vCol.rgb, cw), setCol = col; bool setOn = uSetFill == 1 && vSet.x != 255u;
+  if (setOn) col = setCol = vsup(int(vSet.x), float(vSet.y) / 255., cw, groundOf(cw));
   if (uThumb == 3) {          // continent preview: the group's picture, spread over all of the group's cells
     if (vLodS.x >= 0) {
       vec2 uv = clamp((vW - vLodC.xy) / vLodC.z * .5 + .5, vec2(.004), vec2(.996));
@@ -105,11 +124,13 @@ void main(){
       col = mix(col, mix(uMat > .05 ? uMatC : col, tc, inPic), uThumbA);
     }
   }
+  // with a set's fill on, pictures keep a frame in the cell's set colour
+  if (setOn && uThumbA > 0. && uThumb > 0 && uThumb < 3) col = mix(col, setCol, smoothstep(-2.6, -1.6, di) * uThumbA);
   // dimming after the picture is sampled, the same at every level
   if (lighted) col = lighting(col, sel);
   // the cell's own frame (Deep field: cyan, its brightness the cell's count) and the lit cells' outline
   if (uEdgeW > 0.) col = mix(col, uEdgeC, smoothstep(-uEdgeW - .5, -uEdgeW + .5, di) * uEdgeA * (uEdgeByD > .5 ? .25 + .75 * cw : 1.));
-  if (lighted && uHlEdge > 0. && sel >= .5 && (uMode != 0 || uFacet != 0)) col = mix(col, uLit, smoothstep(-uHlEdge - .5, -uHlEdge + .5, di));
+  if (lighted && uHlEdge > 0. && sel >= .5 && (uMode != 0 || uFacet != 0 || uSetIso == 1)) col = mix(col, uLit, smoothstep(-uHlEdge - .5, -uHlEdge + .5, di));
   float t = uGap > .05 ? clamp(.5 - di, 0., 1.) : 1.;
   o = vec4(mix(ring, col, t), uAlpha);
 }`;
@@ -125,6 +146,67 @@ void main(){
 const LINE_FS = `#version 300 es
 precision highp float; uniform vec4 uColor; uniform float uW; in float vX; out vec4 o;
 void main(){ float e = clamp(uW * .5 + .5 - abs(vX), 0., 1.); o = vec4(uColor.rgb, uColor.a * e); }`;
+// a set's outlines near in: per segment its group (palette from uniforms, so a mode change or an isolation needs no
+// rebuild); segments run with their own cell on the left of travel, shifted inward so two groups' lines sit side by side
+const SLINE_VS = `#version 300 es
+in vec2 a; in vec4 iSeg; in uint iG; uniform vec3 uCam; uniform vec2 uView; uniform float uW, uShift; uniform vec3 uPal[12]; uniform uint uIso; uniform vec4 uCasing;
+out float vX; out vec4 vC;
+void main(){
+  vec2 p0 = (iSeg.xy - uCam.xy) * uCam.z, p1 = (iSeg.zw - uCam.xy) * uCam.z;
+  vec2 d = p1 - p0; float L = max(length(d), 1e-4); d /= L; vec2 nr = vec2(-d.y, d.x);
+  float hw = uW * .5 + .75;
+  vec2 p = mix(p0, p1, a.x) + d * (a.x * 2. - 1.) * uW * .5 + nr * (a.y * hw + uShift);
+  gl_Position = vec4(p.x / (uView.x * .5), -p.y / (uView.y * .5), 0., 1.); vX = a.y * hw;
+  bool on = iG < 12u && (uIso == 0u || ((uIso >> iG) & 1u) != 0u);
+  vC = on ? (uCasing.a > 0. ? uCasing : vec4(uPal[min(iG, 11u)], 1.)) : vec4(0.);
+}`;
+const SLINE_FS = `#version 300 es
+precision highp float; uniform float uW, uAlpha; in float vX; in vec4 vC; out vec4 o;
+void main(){ if (vC.a <= 0.) discard; float e = clamp(uW * .5 + .5 - abs(vX), 0., 1.); o = vec4(vC.rgb, vC.a * e * uAlpha); }`;
+// coast contours (themes/: coast) from the baked distance field: lines (Deep field) or tone bands (Atlas) at fixed map
+// distances, each level's alpha set by its on-screen distance (main.js); the line weight is in device pixels from the
+// field's own derivative, so it is the same on screen at every zoom
+const COAST_FS = `#version 300 es
+precision highp float; uniform sampler2D uTex; uniform float uCD[13], uCA[13]; uniform int uN, uBand; uniform vec3 uCol, uEnc; uniform float uWd; in vec2 vUv; out vec4 o;
+void main(){
+  float u = texture(uTex, vUv).r * 255. - uEnc.x;
+  float d = u >= 0. ? uEnc.y * (u / (255. - uEnc.x)) * (u / (255. - uEnc.x)) : -uEnc.z * (u / uEnc.x) * (u / uEnc.x);
+  if (d <= 0.) discard;
+  float fw = max(fwidth(d), 1e-5), a = 0.;
+  if (uBand == 1) { float keep = 1.; for (int i = 0; i < 13; i++) { if (i >= uN) break; keep *= 1. - uCA[i] * clamp((uCD[i] - d) / fw + .5, 0., 1.); } a = 1. - keep; }
+  else for (int i = 0; i < 13; i++) { if (i >= uN) break; a = max(a, uCA[i] * clamp(uWd * .5 + .5 - abs(d - uCD[i]) / fw, 0., 1.)); }
+  if (a <= .002) discard;
+  o = vec4(uCol, a);
+}`;
+// a set far out (themes/ + colour.js), from its baked pyramid (R dominant group, G purity, B count, A land): the
+// value-suppressed fill, and outlines where the dominant group changes, uLineW CSS px wide on each side
+const SETFAR_FS = `#version 300 es
+precision highp float; precision highp int; uniform sampler2D uSet; uniform int uFill, uLine; uniform float uLineW, uDpr, uAlpha;
+${LOOK}
+${SETS}
+in vec2 vUv; out vec4 o;
+int idAt(ivec2 q, ivec2 ts){ vec4 t = texelFetch(uSet, clamp(q, ivec2(0), ts - 1), 0); if (t.a < .3) return -1; int g = int(t.r * 255. + .5); return g == 255 ? -2 : g; }
+void main(){
+  ivec2 ts = textureSize(uSet, 0); vec2 p = vUv * vec2(ts); ivec2 ip = ivec2(floor(p));
+  vec4 t = texelFetch(uSet, clamp(ip, ivec2(0), ts - 1), 0); if (t.a < .3) discard;
+  int g = int(t.r * 255. + .5); if (g == 255) g = -2;
+  float pur = t.g, cw = cwOf(t.b);
+  vec4 c = vec4(0.);
+  if (uFill == 1) {
+    vec3 gr = groundOf(cw), col = vsup(g, pur, cw, gr);
+    if (uIso != 0u) { bool in_ = g >= 0 && ((uIso >> uint(g)) & 1u) != 0u; col = mix(mix(gr, uDimTo, uDimMix), in_ ? uPal[g] : gr, in_ ? strength(pur) : 0.); }
+    c = vec4(col, 1.);
+  }
+  if (uLine == 1 && g >= 0 && !isGround(g) && pur >= .1 && (uIso == 0u || ((uIso >> uint(g)) & 1u) != 0u)) {
+    vec2 tpp = fwidth(p); float r = uLineW * uDpr * max(tpp.x, tpp.y);      // the line's half width in texels
+    bool edge = false;
+    for (int k = 0; k < 8; k++) { vec2 off = vec2(k == 0 ? 1. : k == 1 ? -1. : k < 4 ? 0. : (k == 4 || k == 6) ? .7 : -.7, k == 2 ? 1. : k == 3 ? -1. : k < 2 ? 0. : k < 6 ? .7 : -.7) * r;
+      if (idAt(ivec2(floor(p + off)), ts) != g) { edge = true; break; } }
+    if (edge) c = vec4(uPal[g], 1.);
+  }
+  if (c.a <= 0.) discard;
+  o = vec4(c.rgb, c.a * uAlpha);
+}`;
 const WATER_VS = `#version 300 es
 in vec2 a; out vec2 vS; void main(){ vS = a; gl_Position = vec4(a, 0., 1.); }`;
 const WATER_FS = `#version 300 es
@@ -221,6 +303,7 @@ export function createRenderer(canvas) {
   if (!gl) throw new Error('This page needs WebGL2.');
   const farP = program(gl, FAR_VS, FAR_FS);
   const hexP = program(gl, HEX_VS, HEX_FS), lineP = program(gl, LINE_VS, LINE_FS), waterP = program(gl, WATER_VS, WATER_FS), imgP = program(gl, IMG_VS, IMG_FS);
+  const slineP = program(gl, SLINE_VS, SLINE_FS), coastP = program(gl, FAR_VS, COAST_FS), setP = program(gl, FAR_VS, SETFAR_FS);
   const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
   const lineQuad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, lineQuad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, -1, 1, -1, 0, 1, 1, 1]), gl.STATIC_DRAW);
   const unit = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, unit); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
@@ -241,7 +324,7 @@ export function createRenderer(canvas) {
     const bufs = {};
     const attr = (name, data, size, type, int, norm = false) => {
       const loc = hexP.a(name); if (loc < 0) return;
-      const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, name === 'iLayer' || name === 'iLodS' || name === 'iFac' ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
+      const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, name === 'iLayer' || name === 'iLodS' || name === 'iFac' || name === 'iSet' ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
       gl.enableVertexAttribArray(loc);
       if (int) gl.vertexAttribIPointer(loc, size, type, 0, 0); else gl.vertexAttribPointer(loc, size, type, norm, 0, 0);
       gl.vertexAttribDivisor(loc, 1); bufs[name] = { b, loc, size, type, int, norm, bytes: data.BYTES_PER_ELEMENT * size };
@@ -254,6 +337,7 @@ export function createRenderer(canvas) {
     attr('iLodC', new Float32Array(n * 3).fill(1), 3, gl.FLOAT, false);
     attr('iLodS', new Int16Array(n * 2).fill(-1), 2, gl.SHORT, true);
     attr('iFac', d.fac || new Float32Array(n).fill(1), 1, gl.FLOAT, false);      // share of the cell's pictures in the facet range
+    attr('iSet', d.set || new Uint8Array(n * 4).fill(255), 4, gl.UNSIGNED_BYTE, true);      // colour by a set: dominant group (255 none), purity, isolated share, -
     gl.bindVertexArray(null);
     return { vao, n, bufs };
   };
@@ -264,6 +348,7 @@ export function createRenderer(canvas) {
     return { c, s };
   };
   R.updateLod = (lb, slots) => { gl.bindBuffer(gl.ARRAY_BUFFER, lb.s); gl.bufferSubData(gl.ARRAY_BUFFER, 0, slots); };
+  R.updateSet = (set, data) => { const b = set.bufs.iSet; if (!b) return; gl.bindBuffer(gl.ARRAY_BUFFER, b.b); gl.bufferSubData(gl.ARRAY_BUFFER, 0, data); };
   R.updateFacet = (set, fac) => { const b = set.bufs.iFac; if (!b) return; gl.bindBuffer(gl.ARRAY_BUFFER, b.b); gl.bufferSubData(gl.ARRAY_BUFFER, 0, fac); };
   R.updateLayers = (set, layer) => { gl.bindBuffer(gl.ARRAY_BUFFER, set.bufs.iLayer.b); gl.bufferSubData(gl.ARRAY_BUFFER, 0, layer); };
   /** rebind instance attributes to start at instance `first` (WebGL2 has no base instance) */
@@ -318,13 +403,64 @@ export function createRenderer(canvas) {
     gl.uniform1i(u.uHlStyle, L.hlStyle); gl.uniform1f(u.uHlDim, L.hlDim); gl.uniform1f(u.uGlow, L.glow); gl.uniform3f(u.uWash, ...L.wash); gl.uniform3f(u.uLit, ...L.lit);
   };
   R.setLook = L => {
-    look = L; setLookU(hexP); setLookU(farP);
+    look = L; setLookU(hexP); setLookU(farP); setLookU(setP);
     const u = hexP.u; gl.useProgram(hexP.p);
     gl.uniform1f(u.uGap, L.gap); gl.uniform1f(u.uRad, L.rad); gl.uniform3f(u.uGapC, ...L.gapC);
     gl.uniform1f(u.uEdgeW, L.edgeW); gl.uniform1f(u.uEdgeA, L.edgeA); gl.uniform1f(u.uEdgeByD, L.edgeByD ? 1 : 0); gl.uniform3f(u.uEdgeC, ...L.edgeC);
     gl.uniform1f(u.uThumbA, L.thumbA); gl.uniform1f(u.uMat, L.mat); gl.uniform3f(u.uMatC, ...L.matC); gl.uniform1f(u.uTRad, L.trad); gl.uniform1f(u.uTSat, L.tsat);
     gl.uniform1f(u.uFrameW, L.frameW); gl.uniform1f(u.uFrameA, L.frameA); gl.uniform3f(u.uFrameC, ...L.frameC);
     gl.uniform1f(u.uPaleW, L.paleW); gl.uniform1f(u.uPaleA, L.paleA); gl.uniform3f(u.uPaleC, ...L.paleC); gl.uniform1f(u.uHlEdge, L.hlEdge);
+  };
+  /** colour by a set: palette (rgb 0..255 arrays per group), its VSUP tiers, ground groups, isolated groups (bitmasks),
+   *  and whether the cells take the fill / the isolation. s = null: off */
+  let sets = null;
+  R.setSets = S => {
+    sets = S; const pal = new Float32Array(36), mid = new Float32Array(36), low = new Float32Array(36);
+    if (S) S.rgb.forEach((c, g) => { for (let j = 0; j < 3; j++) { pal[g * 3 + j] = c[j] / 255; mid[g * 3 + j] = S.mid[g][j] / 255; low[g * 3 + j] = S.low[g][j] / 255; } });
+    for (const P of [hexP, setP, slineP]) {
+      const u = P.u; gl.useProgram(P.p);
+      if (u['uPal[0]']) gl.uniform3fv(u['uPal[0]'], pal); if (u['uMid[0]']) gl.uniform3fv(u['uMid[0]'], mid); if (u['uLow[0]']) gl.uniform3fv(u['uLow[0]'], low);
+      gl.uniform1i(u.uG, S ? S.rgb.length : 0); gl.uniform1ui(u.uGround, S ? S.ground >>> 0 : 0); gl.uniform1ui(u.uIso, S?.iso ? S.iso >>> 0 : 0);
+      if (S) { gl.uniform3f(u.uDimTo, ...S.dimTo); gl.uniform1f(u.uDimMix, S.dimMix); }
+    }
+    gl.useProgram(hexP.p); gl.uniform1i(hexP.u.uSetFill, S?.fill ? 1 : 0); gl.uniform1i(hexP.u.uSetIso, S?.iso ? 1 : 0);
+  };
+  /** a set's outline segments: segs f32 (x0, y0, x1, y1 rel. O), groups u8 */
+  R.setLineSet = (segs, groups) => {
+    const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, lineQuad); gl.enableVertexAttribArray(slineP.a('a')); gl.vertexAttribPointer(slineP.a('a'), 2, gl.FLOAT, false, 0, 0);
+    const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, segs, gl.STATIC_DRAW);
+    let loc = slineP.a('iSeg'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 4, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(loc, 1);
+    const g = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, g); gl.bufferData(gl.ARRAY_BUFFER, groups, gl.STATIC_DRAW);
+    loc = slineP.a('iG'); gl.enableVertexAttribArray(loc); gl.vertexAttribIPointer(loc, 1, gl.UNSIGNED_BYTE, 0, 0); gl.vertexAttribDivisor(loc, 1);
+    gl.bindVertexArray(null); return { vao, b, g, n: segs.length / 4 };
+  };
+  R.dropSetLines = s => { if (!s) return; gl.deleteBuffer(s.b); gl.deleteBuffer(s.g); gl.deleteVertexArray(s.vao); };
+  /** draw a set's outlines: width and inward shift (px), casing [r, g, b, a] or null (each group's colour), alpha */
+  R.setLines = (set, width, shift, casing, alpha) => {
+    if (!set?.n || alpha <= 0.01) return;
+    gl.useProgram(slineP.p); gl.bindVertexArray(set.vao); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    const u = slineP.u; gl.uniform3f(u.uCam, cam.cx - O[0], cam.cy - O[1], cam.k); gl.uniform2f(u.uView, W, H); gl.uniform1f(u.uW, width); gl.uniform1f(u.uShift, shift);
+    gl.uniform4f(u.uCasing, ...(casing || [0, 0, 0, 0])); gl.uniform1f(u.uAlpha, alpha);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, set.n);
+  };
+  /** coast contours over the tile at map rect r: o = { cd: [distances], ca: [alphas], band, col: [r, g, b], enc: [coast_v, water_max, land_max], width (CSS px), dpr } */
+  R.coastTile = (tex, r, o) => {
+    gl.useProgram(coastP.p); gl.bindVertexArray(coastVao); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    const u = coastP.u; gl.uniform4f(u.uRect, ...R.rel(...r)); gl.uniform2f(u.uView, W, H);
+    const cd = new Float32Array(13), ca = new Float32Array(13); o.cd.forEach((d, i) => { cd[i] = d; ca[i] = o.ca[i]; });
+    gl.uniform1fv(u['uCD[0]'], cd); gl.uniform1fv(u['uCA[0]'], ca); gl.uniform1i(u.uN, o.cd.length); gl.uniform1i(u.uBand, o.band ? 1 : 0);
+    gl.uniform3f(u.uCol, ...o.col); gl.uniform3f(u.uEnc, ...o.enc); gl.uniform1f(u.uWd, o.width * o.dpr);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(u.uTex, 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  };
+  /** a set's far tile at map rect r: o = { fill, line, lineW (CSS px), dpr, alpha } */
+  R.setTile = (tex, r, o) => {
+    gl.useProgram(setP.p); gl.bindVertexArray(setVao); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    const u = setP.u; gl.uniform4f(u.uRect, ...R.rel(...r)); gl.uniform2f(u.uView, W, H);
+    gl.uniform1i(u.uFill, o.fill ? 1 : 0); gl.uniform1i(u.uLine, o.line ? 1 : 0); gl.uniform1f(u.uLineW, o.lineW); gl.uniform1f(u.uDpr, o.dpr); gl.uniform1f(u.uAlpha, o.alpha ?? 1);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(u.uSet, 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   };
   R.begin = (c, L) => {
     cam = c; gl.viewport(0, 0, canvas.width, canvas.height);
@@ -376,6 +512,8 @@ export function createRenderer(canvas) {
   // far tiles
   const farVao = gl.createVertexArray(); gl.bindVertexArray(farVao); gl.bindBuffer(gl.ARRAY_BUFFER, unit);
   gl.enableVertexAttribArray(farP.a('a')); gl.vertexAttribPointer(farP.a('a'), 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
+  const quadVao = P => { const v = gl.createVertexArray(); gl.bindVertexArray(v); gl.bindBuffer(gl.ARRAY_BUFFER, unit); gl.enableVertexAttribArray(P.a('a')); gl.vertexAttribPointer(P.a('a'), 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null); return v; };
+  const coastVao = quadVao(coastP), setVao = quadVao(setP);
   R.tileTex = (bm, nearest) => {
     // colour tiles premultiplied (linear filtering and mipmaps then keep coasts clean); data tiles exact, nearest
     const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, !nearest);

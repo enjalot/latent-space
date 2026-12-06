@@ -1,8 +1,9 @@
 # hexmap visualizer
 
-A pan-and-zoom map of a large image collection drawn as hexagons: one flat colour per cell far out, region and family
-names in between, one thumbnail per cell near in, and a book of every picture in a cell with per-picture information.
-It reads a *baked* hexmap bundle (format: `docs/hexmap-format.md`) and computes nothing about the map's shape itself.
+A pan-and-zoom map of a large image, text or audio collection drawn as hexagons: one colour per cell far out, region
+and family names in between, one thumbnail (or a cell's words) per cell near in, and a book (or list) of everything in a
+cell with per-item information. It reads a *baked* hexmap bundle (format: `docs/hexmap-format.md`) and computes nothing
+about the map's shape itself.
 
 Plain static files: ES modules, WebGL2, no build step, no dependencies.
 
@@ -16,7 +17,7 @@ Everything deployment-specific is in `config.js`:
 | `defaultBundle` | bundle opened when the URL names none |
 | `toggle` | `[{ bundle, label }, { bundle, label }]`: the two-way map switch (bundles sharing one frame; the view is kept). `[]` hides it |
 | `rewrite` | `[[from, to], ...]` URL prefixes applied to every URL a manifest names (thumbnail stores, info files) |
-| `maps` | `[{ id, label, bundle, toggle?, world3d?, noun? }]`: the maps offered (replaces `defaultBundle` + `toggle`); `defaultMap` names the one opened first |
+| `maps` | `[{ id, label, bundle, toggle?, world3d?, noun?, colourBy? }]`: the maps offered (replaces `defaultBundle` + `toggle`); `defaultMap` names the one opened first. `colourBy`: the set (a key of `manifest.design.sets`) coloured by when the map opens; none when missing |
 
 Titles, collections, licences, credits and per-picture fields come from each bundle's `manifest.json`.
 `config.example-r2.js` shows a static host with data on an object store (R2/S3: range requests and CORS needed).
@@ -37,12 +38,80 @@ Plain `python -m http.server` does not support ranges and will not work.
 `./deploy.sh <out dir> [config file]` copies the page into `<out dir>`, with scripts under `v/<stamp>/` so a reload
 never mixes cached modules, and the given config as `config.js`.
 
+## The design system (themes/)
+
+The look is one design system in two modes, **Deep field** (dark) and **Atlas** (light), approved from the studies in
+`experiments/hexmap-design/` and `experiments/hexmap-color/`. All of it is data:
+
+- `themes/system.js` holds *when* things happen: named zoom stops (hexagon width in CSS px: `hand`, `full`, `regions`,
+  `space` 8, `thumb` 15, `label` 44, `tag` 64, `wrap` 72, `tagText` 120, `open` 230) and every layer as constants or
+  keyframes `[[at, value], ...]` (`at` a px value, a stop or `stop*factor`; linear in log zoom; `keyframes.js`).
+  `themes/deep-field.js` and `themes/atlas.js` hold *how* it looks in that mode: palette, type, plates or halos, the
+  graticule, frames, the density ramp, the page's chrome (CSS custom properties), the set palette's lightness band.
+  `kinds` (text, audio) and `variants.picture` are applied by `themes/index.js`. Token reference:
+  `experiments/hexmap-design/THEMES.md`. To move a transition edit `system.js`; to restyle one mode edit its file.
+- **Appearance**: the mode follows the system's `prefers-color-scheme`, live; Options › Appearance (Auto / Light /
+  Dark) overrides it and is remembered (`localStorage['hexmap.appearance']`). `index.html` sets `data-mode` before the
+  first paint. Header, panels, book, list, picker, hover card and the audio pill follow the mode.
+- **Picture maps far out**: one colour per cell, tuned for the mode (dark: lifted to a 30% luminance floor, sparse cells
+  dimmer; light: capped at 72% luminance, desaturated, sparse cells fading into the land). The same rule runs on the
+  far tiles (count from far-meta) and on the cells, so the hand-over never changes a colour. **Text and audio maps**:
+  the mode's density ramp on the shared scale `(ln count - ln lo) / (ln hi - ln lo)` (`design.density`, else the text
+  ramp's bounds, else `cells_per_picture_stats.p05` .. `count_p995`); far out from far-meta.
+- **Cells near in** (cell shader, `gl.js`): space between cells from 6 px in the mode's space colour (the old "glow
+  between cells" stays as an option, off by default); Deep field's cyan frame whose brightness is the count; Atlas's
+  rounded tiles with a hairline; pictures fade in 15-18 px on a mat (Deep field) with a darker edge on pale pictures.
+  A count pill at the foot from 64 px (pictures) or 120 px (text, audio), abbreviated, left out when it does not fit.
+- **Text and audio cells**: key words from 44 px, the whole label wrapped to the hexagon from 72 px, at the largest of
+  13 ... 10.5 px that fits uncut (fixed at 13 px once it fits; cut with an ellipsis below 10.5); one type colour per
+  mode; nothing listed inside a cell (a click opens the list). The size changes at most 0.25 px per 1% of zoom. Audio:
+  a dot from 5 px, a 6-bar waveform from 44 px, the clip that plays in the accent with a ring.
+- **Names**: the baked label table as before, styled per mode (Deep field: monospaced capitals on plates with a cyan
+  rule; Atlas: tracked capitals for families, regions on a halo, then on white pills from 18 px).
+- **Coast** (`design.coast`): contours at fixed map distances (24, 12, 6 ... map units), each shown while 5 to 44 px from
+  the coast, drawn in a shader from the baked distance field: thin lines in Deep field, tone bands in Atlas. Nothing
+  slides; the line weight is constant on screen. A bundle without design data has no contours.
+- **Gestures**: the picture during a gesture is the picture when it stops (no settle pass); pinch anchored at the
+  midpoint, lifting a finger continues as a pan; labels at constant screen size every frame (`test/gesture.mjs`).
+
+## Map chooser
+
+The header's button (the current map's thumbnail and title) opens a panel of cards, one per map in `config.maps`: the
+map's baked thumbnail for the current mode (`design.thumb`) on the mode's water colour, its title, item count and kind;
+the current one is marked. Arrow keys, Home / End, Enter, Esc; Tab stays inside. A sheet from the bottom on a phone.
+A map without a baked thumbnail gets a placeholder drawn from its id. Switching keeps the mode and fits the new map.
+
+## Colour by a set
+
+A bundle with `manifest.design.sets` offers "Colour by" in the options: None (the default; or the map's
+`config.maps[].colourBy`) and each set (its collections, or a facet regrouped into at most 12 groups).
+
+- **Outlines** (on by default): each group's territory (the cells where it is the largest group and holds 10% or more of
+  the cell) outlined in its colour on a casing; where two groups meet each line sits on its own side. Near in from the
+  set's per-cell counts by block (`sets.js`), far out from the set's pyramid (`R.setTile`). No set names on the map.
+- **Value-suppressed fill** (a toggle; both can be on): the cell takes its group's colour as far as it is pure and dense
+  (VSUP: certain = the group's colour, middle = its branch, uncertain = the quiet ground, the density ramp at a third of
+  its chroma). With pictures showing, the set colour stays as a frame.
+- **Palette** (`colour.js`, the colour study's automatic choice): unordered sets get the optimised palette (OKLab,
+  colour-vision simulation, one basic name per colour) permuted so the groups that touch most (`sets.json` adjacency)
+  are farthest apart; ordered sets (years, periods, durations) get quarters (four hues, lightness within each).
+  Deterministic per set and mode; the lightness band and grounds differ by mode, so a group's colour differs between
+  Deep field and Atlas. A map's base collection is the ground, not a colour.
+- **Legend**: a row per group with its share of the map; hover (or focus) isolates the group, a click or tap keeps it
+  (several can be kept; click again or Esc lets go). The hover card adds the cell's breakdown by the set.
+- **With the other selections**: Colour by changes the cells' fill and adds outlines; "Light the additions", a
+  collection switched off and the facet filters still decide which cells are lit or dimmed, exactly as before; an
+  isolated group is a third selection whose share multiplies with them. So a set colour can be dimmed by a filter, and
+  a filter's lit cells keep their set colours.
+
 ## URL hash
 
 `#map=<id>&bundle=<name>&x=<map x>&y=<map y>&z=<log2 px per map unit>&show=<0 everything | 1 light the additions>
 &off=<collection keys, comma separated>&glow=<0 none | 1 pictures per cell | 2 packing>&pv=1 (previews)&fo=1 (family
 outlines)&zg=1 (zoom guide)&fc=<facet>:<from>-<to> (a facet range by its bins' bounds, an open end left empty, e.g.
-`fc=year:1840-1870`, `fc=year:-1700`)`. "Copy link" in the header writes it. An old `show=2` opens as `show=0`.
+`fc=year:1840-1870`, `fc=year:-1700`)&cb=<set key | none>&so=0 (set outlines off)&sv=1 (value-suppressed fill)&iso=<kept groups,
+comma separated>`. "Copy link" in the header writes it. An old `show=2` opens as `show=0`. The mode is not in the link: it
+is each viewer's own setting.
 
 ## Page layout
 
@@ -136,6 +205,16 @@ python tools/make_test_map.py <data folder> <latent-basemap checkout>   # the pi
 HEXMAP_DATA=<data folder> PLAYWRIGHT=<folder with node_modules/playwright-core> npm test     # tools/playwright.cjs
 ```
 
+`HEXMAP_DESIGN=bl1m` (bundles with `manifest.design`) checks coast contours, "Colour by" (none at first, outlines near
+and far, legend isolation and keeping, the hover breakdown, the fill toggle, the link) and the baked picker thumbnail.
+Every run also checks that the mode follows the system setting, that Appearance overrides it and is remembered, and the
+map chooser's keyboard behaviour.
+
+`test/gesture.mjs` (GPU Chromium on the served page, default `http://127.0.0.1:8800/hunt-lab/hexmap-next/`, 2x and 3x,
+both modes): pinch anchoring, lifting a finger, pan, wheel, "the picture after release is the picture before it", and
+type sizes during a slow pinch on a picture map and a text map. `tools/modes.mjs` takes screenshots of maps at given
+zooms in both modes on the GPU and reports main-thread ms per frame while panning and while zooming 1.5% a frame.
+
 `make_test_map.py` runs the pipeline's own CLI (`python -m hexmap ... --config`) on synthetic vectors, so the test
 reads what the real writer writes. The test serves the page and the bundles on 127.0.0.1, opens them headless
 (Chromium, software WebGL), and checks that every zoom rung is reached, a book opens, a picture's information shows,
@@ -156,7 +235,10 @@ to exact cells once the deepest far level would be magnified (earlier on high-de
 
 ## Files
 
+`themes/` the design system (`system.js`, `deep-field.js`, `atlas.js`; `index.js` the appearance) · `keyframes.js` zoom
+keyframes · `marks.js` names, count pills and a text cell's layout · `picker.js` the map chooser · `design.js` the
+bundle's design data (coast field, set pyramids and counts) · `sets.js` colour by a set · `colour.js` the set palettes ·
 `main.js` camera, input, frame, names, heads-up display and controls · `bundle.js` every fetch (sharded files, range
 reads) · `blocks.js` + `block-worker.js` cells and borders by block · `far.js` far tile pyramids · `near.js` sheets and
 opened cells · `preview.js` optional continent previews · `book.js` the book and the large picture · `text.js` a text map's district names, district borders and cell text · `list.js` its list of works · `facets.js` + `facet-worker.js` filters (a year range, a set of values) · `gl.js` drawing ·
-`polyline.js` baked border decoding · `tools/` synthetic data and screenshots · `test/` the smoke test.
+`polyline.js` baked border decoding · `fonts/` Source Sans 3 and Source Code Pro (OFL) · `tools/` synthetic data and screenshots · `test/` the smoke test and the gesture check.
