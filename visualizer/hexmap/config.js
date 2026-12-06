@@ -17,8 +17,9 @@ export default {
     { id: 'treeoflife', label: 'TreeOfLife 233M', bundle: 'treeoflife233m', noun: ['organism', 'organisms'] },
     { id: 'audioxl', label: 'LAION-Audio-XL 365M', bundle: 'audioxl365m', noun: ['clip', 'clips'] },
     { id: 'relaion', label: 'ReLAION-Natural 514M', bundle: 'relaion514m', noun: ['photo', 'photos'] },
-    { id: 'fineweb', label: 'FineWeb 1.01B', bundle: 'fineweb1b', noun: ['page', 'pages'] },      // text maps of 2.1 and 2.3 million cells
-    { id: 'fineweb-openalex', label: 'FineWeb + OpenAlex 1.14B', bundle: 'fineweb1b-plus-openalex', noun: ['document', 'documents'] },
+    // FineWeb as one map in three steps of one frame (the same cells; the first step has fewer): the toggle keeps the view
+    { id: 'fineweb', label: 'FineWeb + OpenAlex 2.17B', bundle: 'fineweb2b-plus-openalex', noun: ['document', 'documents'],
+      toggle: [{ bundle: 'fineweb1b', label: 'FineWeb 1.01B' }, { bundle: 'fineweb1b-plus-openalex', label: '+ OpenAlex 125M' }, { bundle: 'fineweb2b-plus-openalex', label: '+ FineWeb 1.03B more' }] },
   ],
   defaultMap: 'monet104',
   /** the 3D site (its index.html), for the link to the same data in 3D; null hides the link */

@@ -1,7 +1,7 @@
 /** hexmap visualizer: pan and zoom a baked hexmap bundle (docs/hexmap-format.md). It computes nothing about the
  *  map's shape: far view from baked tile pyramids and borders, near view from cells and borders by block, names from
  *  the baked label table. Where data lives and which maps to offer: config.js.
- *  Hash: #bundle=<name>&x=&y=&z=<log2 px per map unit>&show=<0|1|2>&off=<keys>&glow=<0|1|2>&pv=1&fo=1&fc=<facet>:<from>-<to>
+ *  Hash: #bundle=<name>&x=&y=&z=<log2 px per map unit>&show=<0|1|2>&off=<keys>&pv=1&fc=<facet>:<from>-<to>&cb=<set>&so=0&sv=1&iso=<groups>
  *  window.hexmap exposes state for scripted checks (tools/shots.mjs, test/smoke.mjs). */
 import { openBundle, stats, totalBytes, SQ3, dataRootOf } from './bundle.js';
 import config from './config.js';
@@ -23,13 +23,12 @@ import { createPicker } from './picker.js';
 import { createDesign } from './design.js';
 import { createSets } from './sets.js';
 
-const OPEN_MAX = 91;           // a cell opens into its own pictures on the map up to this many; bigger ones open as a book
 
 const $ = id => document.getElementById(id);
 const phone = matchMedia('(pointer: coarse)').matches;
 const fmt = n => Math.round(n).toLocaleString('en-US');
 const many = (n, one, more = one + 's') => `${fmt(n)} ${n === 1 ? one : more}`;
-const about = n => (n >= 1e6 ? `${(n / 1e6).toPrecision(n >= 1e7 ? 3 : 2)} million` : n >= 1e4 ? `${fmt(Math.round(n / 1000))} thousand` : fmt(n));
+const about = n => (n >= 1e9 ? `${(n / 1e9).toPrecision(3)} billion` : n >= 1e6 ? `${n >= 1e8 ? Math.round(n / 1e6) : (n / 1e6).toPrecision(n >= 1e7 ? 3 : 2)} million` : n >= 1e4 ? `${fmt(Math.round(n / 1000))} thousand` : fmt(n));
 
 /** what one row of the map is called: config (maps[].noun), then the manifest (text.noun), else works on a text map, pictures otherwise */
 const noun = () => { const v = mapOf(B.name)?.noun || B.text?.noun || (B.text ? 'work' : 'picture'); return Array.isArray(v) ? v : [v, v + 's']; };
@@ -40,7 +39,7 @@ const R = createRenderer(canvas);
 let B = null, G = null, N = null, PV = null, FAR = null, TXT = null, FC = null, AUD = null, O = [0, 0], DS = null, SETS = null;      // DS: the design data (design.js: coast field, sets); SETS: colour by a set (sets.js)      // G: the block manager (cell lookups); TXT: a text map's names and cell text; FC: facet filters (facets.js); AUD: audio waveforms/Opus (audio.js)
 let W = innerWidth, H = innerHeight; const DPR = Math.min(devicePixelRatio || 1, 3);      // full device resolution up to 3x (it was capped at 2: blurry on 3x phones)
 const cam = { cx: 0, cy: 0, k: 1 };
-const state = { setFill: false, setLine: true, mode: 0, off: new Set(), glow: 0, previews: false, famOutline: false, guide: false, panel: true, ready: false, hover: null };
+const state = { setFill: false, setLine: true, mode: 0, off: new Set(), previews: false, guide: false, panel: true, ready: false, hover: null };
 let dirty = true, anim = null;
 // the design system (themes/): Deep field (dark) or Atlas (light), from the system setting unless the options say otherwise
 const APP = createAppearance();
@@ -85,8 +84,11 @@ function mainLand() {
 }
 const homeView = () => fitBox(B.text ? mainLand() : B.cells.land, 1.04);            // fit the land, not the bounding box
 const kMin = () => Math.min(homeView().k, B.text ? fitBox(B.cells.land, 1.04).k : Infinity) * 0.6;
-const TEXT_MAX_W = 200;       // a text map stops where a hexagon is this wide (CSS px): its text and count read at a glance, nothing lies deeper
-const kMax = () => (B?.text ? TEXT_MAX_W / SQ3 : W > 0 ? Math.max(360, Math.min(W, H) * 0.9) / SQ3 : 300);
+/** every map stops where a hexagon is this wide (CSS px): a picture cell is its one thumbnail and count, a text or audio
+ *  cell its label and count; a click opens the details (the book, the list). The camera is clamped on every input, so the
+ *  limit is a soft stop: nothing springs back when a pinch or wheel ends, and a link with a deeper zoom opens at it. */
+const MAX_W = 256;
+const kMax = () => MAX_W / SQ3;
 const clampCam = () => { cam.k = Math.min(kMax(), Math.max(kMin(), cam.k)); const b = B.manifest.bounds; cam.cx = Math.min(b[2], Math.max(b[0], cam.cx)); cam.cy = Math.min(b[3], Math.max(b[1], cam.cy)); };
 const toMap = (sx, sy) => [cam.cx + (sx - W / 2) / cam.k, cam.cy + (sy - H / 2) / cam.k];
 function zoomAt(sx, sy, f) { const [mx, my] = toMap(sx, sy); cam.k *= f; clampCam(); cam.cx = mx - (sx - W / 2) / cam.k; cam.cy = my - (sy - H / 2) / cam.k; clampCam(); changed(); }
@@ -104,8 +106,7 @@ const RUNGS = [
   { id: 'families', label: 'Families', w: 2.2, says: 'groups of neighbouring regions' },
   { id: 'regions', label: 'Regions', w: 5.5, says: 'named regions' },
   { id: 'previews', label: 'Previews', w: 16, says: 'sample pictures spread over each region' },
-  { id: 'cells', label: 'Cells', w: 64, says: 'one picture per cell, every cell the same size' },
-  { id: 'pictures', label: 'Pictures', w: 300, says: "a cell's own pictures" },
+  { id: 'cells', label: 'Cells', w: 64, says: 'one picture per cell, every cell the same size; click a cell for its book' },
 ];
 // a text map: no pictures, so the ladder ends at cells; districts and cells sit where their names and text read well
 const textW = () => ({ district: SQ3 * 2 ** B.text.zDistrict, cell: SQ3 * 2 ** B.text.zCell });
@@ -114,7 +115,7 @@ const textRungs = () => { const t = textW(); return [
   { id: 'families', label: 'Families', w: 2.2, says: 'groups of neighbouring regions' },
   { id: 'regions', label: 'Regions', w: 7, says: 'named regions' },      // a little past where region names start (5.5), so the rung lands on names
   { id: 'districts', label: 'Districts', w: Math.min(t.cell * 0.7, theme().stops.label.w * 0.8, Math.max(t.district * 1.5, Math.sqrt(t.district * t.cell) * 1.2)), says: 'named districts, a few dozen cells each' },      // before the cells' own words take over (themes/: label)
-  { id: 'cells', label: 'Cells', w: Math.min(TEXT_MAX_W, t.cell * 1.3), says: `each cell says what its ${nouns()} are about, with its count` },
+  { id: 'cells', label: 'Cells', w: Math.min(MAX_W, t.cell * 1.3), says: `each cell says what its ${nouns()} are about, with its count` },
 ]; };
 const rungs = () => (B?.text ? textRungs() : RUNGS.filter(r => r.id !== 'previews' || state.previews).map(r => (r.id === 'cells' && !state.previews ? { ...r, w: 24 } : r)));
 const rungW = r => (r.w === null ? SQ3 * homeView().k : Math.max(r.w, SQ3 * homeView().k));
@@ -123,7 +124,7 @@ const rungW = r => (r.w === null ? SQ3 * homeView().k : Math.max(r.w, SQ3 * home
 let hashTimer = 0;
 function hashNow() {
   const p = new URLSearchParams(); if (MAPS.length > 1) p.set('map', mapOf(B.name).id); p.set('bundle', B.name); p.set('x', cam.cx.toFixed(3)); p.set('y', cam.cy.toFixed(3)); p.set('z', Math.log2(cam.k).toFixed(3));
-  if (state.mode) p.set('show', state.mode); if (state.off.size) p.set('off', [...state.off].join(',')); if (state.glow) p.set('glow', state.glow); if (state.previews) p.set('pv', 1); if (state.famOutline) p.set('fo', 1); if (state.guide) p.set('zg', 1);
+  if (state.mode) p.set('show', state.mode); if (state.off.size) p.set('off', [...state.off].join(',')); if (state.previews) p.set('pv', 1); if (state.guide) p.set('zg', 1);
   if (FC?.sel.size) p.set('fc', FC.hash());
   if (SETS && SETS.key !== (mapOf(B.name).colourBy ?? null)) p.set('cb', SETS.key || 'none'); if (SETS?.key && !state.setLine) p.set('so', 0); if (SETS?.key && state.setFill) p.set('sv', 1); if (SETS?.lock.size) p.set('iso', [...SETS.lock].join(','));
   history.replaceState(history.state, '', '#' + p);
@@ -186,8 +187,6 @@ function pick(sx, sy) {
     if (hit >= 0) { SR.selectResult(hit, true); return; }
   }
   const [mx, my] = toMap(sx, sy);
-  const pic = N.pictureAt(mx, my);
-  if (pic) { openBook(pic.o.i, pic.k); return; }
   const c = G.cellAt(mx, my); if (c < 0) return;
   if (hexW() >= 14) { if (AUD) AUD.click(c, TXT?.of(c)?.text || ''); if (B.text) openList(c); else openBook(c); return; }
   const cl = B.byId.get(B.cells.cluster[c]); if (cl) flyTo(fitBox(cl.box, 1.4));
@@ -256,14 +255,6 @@ M.openMember = async (i, k) => { if (!B.cells.have[i]) await B.cellRecord(i); bo
 // ---- what the shader needs ---------------------------------------------------------------------------------------------
 const DIM = 0.24;
 const onMask = () => { let m = 0xFFFFFFFF; for (const c of B.collections) if (state.off.has(c.key)) m &= ~(1 << c.id); return (m | 1) >>> 0; };
-/** a picture opened on the map: lit, or dimmed by the additions mode, a switched-off collection or the facet range */
-function litOf(coll, cluster, cell, k) {
-  let lit = 1;
-  if (state.mode === 1 && B.hasArrivals) lit = coll !== 0 ? 1 : DIM;
-  if (facetOn()) { const vals = FC.valuesNow(cell); if (!vals) lit = Math.min(lit, 0.55); else if (!FC.active.inRange(vals[k])) lit = DIM; }
-  if (coll !== 0 && state.off.has(B.collections.find(c => c.id === coll)?.key)) lit = Math.min(lit, DIM * .6);
-  return lit;
-}
 // ---- facet filters (facets.js): a year range lights cells by their share in range, through the same path as additions --
 const CELL_BUDGET = phone ? 250000 : 700000;
 /** far tiles cannot carry an arbitrary range, so a filter draws real cells at every zoom: only when they all fit */
@@ -394,6 +385,17 @@ const cwScale = () => {      // the shared density scale: (log count - log lo) /
   const dd = DS?.density, lo = Math.max(1, dd?.count_lo || B.text?.ramp?.count_lo || st.p05 || 1), hi = Math.max(lo * 1.5, dd?.count_hi || B.text?.ramp?.count_p995 || P995);      // design.density when baked
   return (B.cwS = [Math.log1p(P995), Math.log(lo), 1 / (Math.log(hi) - Math.log(lo))]);
 };
+/** "Light the additions": a cell is lit by the additions' share of its items. On a map where additions are a small part
+ *  (MONET: 2%) the ramp is 2% to 20% and any addition at all lights a cell part way. Where additions are a large part
+ *  of the map (FineWeb 2.17B: 53%, in 99% of cells) that would light nearly everything, so the ramp is set around the
+ *  map's own share instead (from 0.8x to that share plus 60% of what remains) and holding any addition no longer lights a
+ *  cell: lit means more additions than the map's average. */
+function additionsRamp() {
+  if (B.addRamp) return B.addRamp;
+  const tot = B.manifest.n_rows || 1, add = B.collections.filter(c => c.kind !== 'base').reduce((a, c) => a + (c.n || 0), 0), A = add / tot;
+  return (B.addRamp = A > 0.15 ? [A * 0.8, Math.min(0.97, A + (1 - A) * 0.6), 0] : [0.02, 0.2, 0.55]);
+}
+M.additionsRamp = () => additionsRamp();
 /** a set's outline width (CSS px): 2 px, thinner far out (the colour study's rule) */
 const setLineW = w => (w < 4 ? 1.4 : 2);
 /** coast contours from the baked distance field (themes/: coast): a nested set at fixed map distances, each shown while it
@@ -477,25 +479,21 @@ function frame(now, once) {
   syncSetUniforms(T);
   drawCoast(v, w, T, L);
   const mode = B.hasArrivals ? state.mode : 0, on = onMask();
-  // count as brightness at far and preview levels when the glow shows count (cells carry it in the ring instead)
-  // far: full range; previews: gentler, so a continent stays filled; cells: the ring carries it
-  // one strength at every zoom: a level-dependent strength made cells change brightness as levels crossed
-  // count is in the colour (themes/: tuned brightness or fade on picture maps, the density ramp on text maps); the space
-  // between cells is the mode's space colour, or the glow switch's ring (pictures per cell, packing) when chosen
+  // count is the colour on text and audio maps (the density ramp) and never in a picture map's fill; the space between
+  // cells is the mode's space colour
   const pvOn = !!PV?.levels.length;
-  const base = { mode, on, facet: fOn, facRamp, minPx: fAll && w < wHand ? 1.6 : 0, dim: DIM, density: !text ? state.glow : 0, glow: [0.95, 0.72, 0.38], t32: N.tex().small, t96: N.tex().big, tl: PV?.tex };
+  const addRamp = additionsRamp(), base = { mode, on, facet: fOn, facRamp, addRamp, minPx: fAll && w < wHand ? 1.6 : 0, dim: DIM, t32: N.tex().small, t96: N.tex().big, tl: PV?.tex };
   const minPx = 1.6;
   // countries (family land with a coast) only while zoomed out; nearer, the borders hug each territory's own cells
   const famA = 1 - Math.min(1, Math.max(0, (w - 4) / 5));
-  if (farOn) FAR.draw(v, { mode, on, dim: DIM, share: fOn && !fAll ? shareTex : null, facRamp });
+  if (farOn) FAR.draw(v, { mode, on, dim: DIM, addRamp, share: fOn && !fAll ? shareTex : null, facRamp });
   // a set far out: its pyramid's value-suppressed fill and outlines (cells take over as they come in)
   if (farOn && SETS?.key && (state.setFill || state.setLine)) DS.setTiles(SETS.key)?.draw(v, (tex, r) => R.setTile(tex, r, { fill: state.setFill, line: state.setLine, lineW: setLineW(w) * 0.5, dpr: DPR }));
   const blks = drawA > 0 ? G.visible : [];
   const inset = 1;      // the space between cells is the theme's gap (lookOf)
-  const open = []; for (const i of N.openedReady()) open.push(B.cells.q[i], B.cells.r[i]);
   const each = (o, alpha = 1) => { for (const b of blks) R.hexes(b.set, null, { ...o, alpha: alpha * drawA }); };
   const drawLevel = (L, alpha) => {
-    if (L === 0) { each({ ...base, inset, thumb: !text && N.thumbOn(w) ? (N.bigSize() ? 2 : 1) : 0, open }, alpha); return; }
+    if (L === 0) { each({ ...base, inset, thumb: !text && N.thumbOn(w) ? (N.bigSize() ? 2 : 1) : 0 }, alpha); return; }
     const l = PV?.level(L); if (!l) return;
     for (const b of blks) { const d = b.lod?.[L]; if (d) R.hexes(b.set, null, { ...base, inset: 1, thumb: 3, lod: d.buf, lodScale: l.f, alpha: alpha * drawA }); }
   };
@@ -532,7 +530,6 @@ function frame(now, once) {
       for (const b of blks) R.setLines(SETS.lines(b), lw + 2, lw / 2, cas, drawA);
       for (const b of blks) R.setLines(SETS.lines(b), lw, lw / 2, null, drawA); }
   }
-  for (const p of N.pictureDraw(R, litOf)) if (p.n) R.images(p.tex, p.data, p.n);
   drawOverlay(v, w, vis, T, L);
   hud(v, w);
   if (M.afterFrame) M.afterFrame(R.gl, canvas);      // checks: read the drawing buffer in the same task (tools/sweep.mjs)
@@ -554,12 +551,12 @@ function drawOverlay(v, w, vis, T, L) {
   // the cell level first, names over it: a picture cell's count pill (from 64 px), a text or audio cell's words and pill
   const CT = L.cellTag, Ri = Math.max(1, cam.k - (L.gap.width || 0) / 2 / 0.8660254);
   if (!text && CT.opacity > 0.01 && pillFits(CT, Ri) && G.visible) {
-    const opened = new Set(N.openedReady()); let np = 0;
+    let np = 0;
     for (const b of G.visible) {
       if (b.state !== 'ready' || !b.qr) continue;
       for (let i = 0; i < b.n; i++) {
         const q = b.qr[i * 2], r = b.qr[i * 2 + 1], x = sx(SQ3 * (q + r / 2)), y = sy(1.5 * r);
-        if (x < FA.x0 - Ri || x > W + Ri || y < FA.y0 - Ri || y > H + Ri || opened.has(b.orig[i])) continue;
+        if (x < FA.x0 - Ri || x > W + Ri || y < FA.y0 - Ri || y > H + Ri) continue;
         if (pill(ctx, CT, fonts.tag, b.count[i], x, y, Ri)) np++;
       }
     }
@@ -600,21 +597,6 @@ function drawOverlay(v, w, vis, T, L) {
     if (LOG) LOG.push([`r${l.id}`, (RL.size || 13) * (l.s || 1)]);
   }
   M.namesShown = nNames;
-  // family outlines (switch): baked locate index closed and smoothed per family, from the families rung through regions
-  if (state.famOutline && famHulls) {
-    const fa = Math.min(1, Math.max(0, (w - famW * 0.75) / (famW * 0.25))) * (1 - Math.min(1, Math.max(0, (w - 12) / 6)));
-    if (fa > 0.02) {
-      ctx.lineJoin = 'round'; ctx.setLineDash([]);
-      for (const P of famHulls) {
-        ctx.beginPath();
-        for (let i = 0; i < P.length; i++) { const x = sx(P[i][0]), y = sy(P[i][1]); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
-        ctx.closePath();
-        ctx.lineWidth = 3; ctx.strokeStyle = css(T.palette.water, 0.45 * fa); ctx.stroke();
-        ctx.lineWidth = 1.2; ctx.strokeStyle = css(T.palette.familyLine, 0.6 * fa); ctx.stroke();
-      }
-      ctx.setLineDash([]);
-    }
-  }
   // search results overlay (pins at far/mid zoom, glowing hexagon outlines at near zoom)
   SR.draw(ctx, sx, sy, cam, W, H, w);
   // the cell under the pointer (desktop) or the opened cell: an outline inside the hexagon on a casing (one state
@@ -642,7 +624,7 @@ function drawOverlay(v, w, vis, T, L) {
 }
 function cellLine(c) {
   const n = B.cells.count[c], what = facetOn() ? `${facInText(c)} of ${things(n)} in ${FC.active.text}` : things(n);
-  return `${what} · ${n <= OPEN_MAX ? 'click to open, or zoom in' : 'click to open the book'}`;
+  return `${what} · click to open the book`;
 }
 // ---- hover tooltip: text maps show titles; picture maps show a 3x2 contact sheet + top species/titles --------------
 const titleKey = () => { const F = B.info?.collections?.[B.collections[0]?.key]?.fields || []; return (F.find(f => f.key === 't') || F.find(f => !f.link) || { key: 't' }).key; };
@@ -823,7 +805,7 @@ function hud(v, w) {
   $('h-sep').style.visibility = cl ? 'visible' : 'hidden';
   $('h-clu').textContent = cl ? cl.name : ''; $('h-clu').classList.toggle('weak', !!cl && (cl.rec || cl.weak === undefined ? (cl.name_overlap ?? 1) < 0.5 : cl.weak)); $('h-clu').dataset.fit = cl ? `c${cl.id}` : '';
   $('h-clu-n').textContent = !cl ? '' : TX ? (dis || cellOn ? '' : `${many(cl.n_cells, 'cell')} · ${inr(cl.n, cluIn ?? (fa?.byCluster.get(cl.id) || 0), fa ? fa.estimated || cluIn === null : false)}`)
-    : cellN ? `this cell: ${fa ? `${facInText(c)} of ${many(cellN, 'picture')} in range` : many(cellN, 'picture')} · ${cellN > OPEN_MAX ? 'tap it to open the book' : 'tap to open, or zoom in'}` : `${many(cl.n_cells, 'cell')} · ${inr(cl.n, cluIn ?? (fa?.byCluster.get(cl.id) || 0), fa ? fa.estimated || cluIn === null : false)}`;
+    : cellN ? `this cell: ${fa ? `${facInText(c)} of ${many(cellN, 'picture')} in range` : many(cellN, 'picture')} · ${phone ? 'tap' : 'click'} it to open the book` : `${many(cl.n_cells, 'cell')} · ${inr(cl.n, cluIn ?? (fa?.byCluster.get(cl.id) || 0), fa ? fa.estimated || cluIn === null : false)}`;
   // text maps: › district, then › the cell's text
   const showDis = !!dis, showCel = cellOn && !!ct; hudCell = showCel ? c : -1;
   $('h-sep2').hidden = $('h-dis-part').hidden = !showDis; $('h-sep3').hidden = $('h-cel-part').hidden = !showCel;
@@ -833,15 +815,11 @@ function hud(v, w) {
   const els = $('ladder').children, last = R2.length - 1;
   for (let i = 0; i < R2.length; i++) {
     const el = els[i]; if (!el) continue; el.classList.toggle('here', here === i); el.classList.toggle('past', i < here);
-    if (TX) continue;
-    if (i === last) el.querySelector('.l').textContent = cellN > OPEN_MAX ? `Open the book` : 'Pictures';
-    if (i === last) el.title = cellN > OPEN_MAX ? `This cell holds ${fmt(cellN)} pictures: too many to lay out on the map, so it opens as a book` : R2[i].says;
   }
   $('ladder-mark').style.setProperty('--p', (Math.min(last, pos) / last).toFixed(4));
   const next = Math.min(last, Math.floor(pos + 0.5) + 1);
   $('ladder-next').textContent = TX ? (here >= last ? `All the way down: ${phone ? 'tap' : 'click'} a cell to list its ${nouns()}.` : `Next: ${R2[Math.min(last, here + 1)].says}`)
-    : here >= last ? (cellN > OPEN_MAX ? `This cell holds ${fmt(cellN)} pictures: tap it to open the book.` : 'All the way down: each cell shows its own pictures.')
-    : next === last && cellN > OPEN_MAX ? `Next: open the book of this cell (${fmt(cellN)} pictures)` : `Next: ${R2[next].says}`;
+    : here >= last ? `All the way down: ${phone ? 'tap' : 'click'} a cell to open its book${cellN ? ` (${fmt(cellN)} pictures)` : ''}.` : `Next: ${R2[next].says}`;
 }
 let hudCell = -1;
 $('hud').addEventListener('click', e => {
@@ -856,7 +834,6 @@ function buildLadder() {
   R2.forEach((r, i) => {
     const b = document.createElement('button'); b.className = 'rung'; b.innerHTML = `<span class="d"></span><span class="l">${r.label}</span>`; b.title = r.says;
     b.onclick = () => {
-      if (i === R2.length - 1 && !B.text) { const c = G.nearCell(cam.cx, cam.cy, 3); if (c >= 0 && B.cells.count[c] > OPEN_MAX) { openBook(c); return; } }
       const k = i === 0 ? homeView().k : rungW(r) / SQ3; flyTo(i === 0 ? homeView() : { cx: cam.cx, cy: cam.cy, k });
     };
     el.append(b);
@@ -896,12 +873,9 @@ APP.onChange = () => {
   FAR?.setMode(APP.mode);
   TH = null; TXT?.resetLayouts(); if (B) { buildLegend(); buildLadder(); syncFacets(); } picker.refresh(); hudKey = ''; dirty = true; M.modeChangedAt = performance.now(); };
 $('show').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.mode = +b.dataset.mode; sync(); changed(); book.refreshLit(); });
-$('glow').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.glow = +b.dataset.glow; sync(); changed(); });
 function sync() {
   for (const b of $('show').querySelectorAll('button')) b.classList.toggle('on', +b.dataset.mode === state.mode);
-  for (const b of $('glow').querySelectorAll('button')) b.classList.toggle('on', +b.dataset.glow === state.glow);
   for (const b of $('previews').querySelectorAll('button')) b.classList.toggle('on', (b.dataset.pv === '1') === state.previews);
-  for (const b of $('famoutline').querySelectorAll('button')) b.classList.toggle('on', (b.dataset.fo === '1') === state.famOutline);
   for (const b of $('zoomguide').querySelectorAll('button')) b.classList.toggle('on', (b.dataset.zg === '1') === state.guide);
   for (const b of $('appearance').querySelectorAll('button')) { const on = b.dataset.ap === APP.pref; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
 }
@@ -1050,7 +1024,7 @@ function buildControls() {
   document.title = `${lbl} — Latent Space 2D Atlas`; $('title').textContent = lbl; $('title').title = t;
   $('g-show').hidden = !B.hasArrivals; buildCredits(); buildFacets();
   // a text map has no pictures to sample and its colour already is the count: those switches go, the density legend comes
-  const text = !!B.text; document.body.classList.toggle('text-map', text); $('g-previews').hidden = text || !(B.manifest.lod?.length); $('g-glow').hidden = text;
+  const text = !!B.text; document.body.classList.toggle('text-map', text); $('g-previews').hidden = text || !(B.manifest.lod?.length);
   canvas.setAttribute('aria-label', text ? `Map of ${nouns()}` : 'Map of images'); buildLegend();
   const ul = $('colls'); ul.replaceChildren();
   for (const c of B.collections.filter(c => c.kind !== 'base')) {
@@ -1161,7 +1135,6 @@ function setPreviews(on) {
   state.previews = on; if (on && !B?.text) startPreviews(); else { PV?.dispose(); PV = null; }
   buildLadder(); hudKey = ''; sync(); changed();
 }
-$('famoutline').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { state.famOutline = b.dataset.fo === '1'; sync(); changed(); } });
 $('previews').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setPreviews(b.dataset.pv === '1'); });
 const crosshairBtn = $('audio-crosshair');
 function syncCrosshairBtn(st) {
@@ -1215,76 +1188,14 @@ async function load(name) {
   };
   G.onEvict = blk => { N.removeBlock(blk); PV?.removeBlock(blk); SETS?.removeBlock(blk); };
   if (state.previews && !B.text) startPreviews();
-  buildFamHulls();
   // the far table of facets counted together: fetched in the background once the map is up and idle (never on first paint)
   if (FC.joint) { const nb = B, t0 = performance.now(), tick = () => { if (B !== nb || FC.joint.state !== 'idle') return;
     if ((state.ready && M.idle()) || performance.now() - t0 > 15000) setTimeout(() => { if (B === nb) FC.prepare().catch(() => {}); }, 1200); else setTimeout(tick, 300); }; setTimeout(tick, 300); }
   setUniKey = ''; buildControls(); SR.onBundle(B); M.switchesReady = false; buildSwitches().catch(e => console.error('switches', e)); buildLadder(); hudKey = ''; dirty = true;
 }
-let labelsBy = {}, famHulls = null;
-const NO_NEAR = () => ({ arrays: {}, tex: () => ({}), thumbOn: () => false, bigSize: () => false, geom: null, opened: [], stats: {}, onChange() {}, update: () => 0, pending: () => 0, addBlock() {}, removeBlock() {}, pictureAt: () => null,
-  pictureDraw: () => [], openedReady: () => [], sheetCount: () => ({ s32: 0, s96: 0 }), dispose() {} });
-/** family outlines from the baked locate index: each 8x8-hexagon square gets its family, the grid is closed (dilate,
- *  then erode) so a family's scattered territories read as one area, boundary edges are chained into loops and
- *  smoothed (Chaikin), in map units. Built once per bundle from data already loaded. */
-async function loadFamOutlines(nb) {
-  if (!nb.baked?.family_outlines) return false;                // the bundle says whether the file exists (baked-4 and later)
-  const r = await fetch(`${nb.base}baked/family-outlines.json`).catch(() => null); if (!r?.ok) { r?.body?.cancel().catch(() => {}); return false; }
-  const j = await r.json(); if (B !== nb) return true;
-  famHulls = j.families.flatMap(f => f.rings); M.famLoops = famHulls.length; M.famSource = 'baked'; dirty = true; return true;
-}
-function buildFamHulls() {
-  famHulls = null; const nb = B;
-  if (B.baked?.labels4) { loadFamOutlines(nb).then(ok => { if (!ok && B === nb) traceFamHulls(); }); return; }
-  traceFamHulls();
-}
-function traceFamHulls() {
-  famHulls = null; if (!B.locate || !B.blocks) return; M.famSource = 'traced';
-  const loc = new Uint16Array(B.locate), BS = B.baked.block, LS = BS / 16;
-  let q0 = Infinity, r0 = Infinity, q1 = -Infinity, r1 = -Infinity;
-  for (const b of B.blocks) { q0 = Math.min(q0, b.bq); r0 = Math.min(r0, b.br); q1 = Math.max(q1, b.bq); r1 = Math.max(r1, b.br); }
-  const GW = (q1 - q0 + 1) * 16 + 4, GH = (r1 - r0 + 1) * 16 + 4, g = new Int16Array(GW * GH).fill(-1), Q0 = q0 * 16 - 2, R0 = r0 * 16 - 2;
-  for (const b of B.blocks) for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) {
-    const v = loc[b.loc + j * 16 + i]; if (v === 0xFFFF) continue; const c = B.byId.get(v); if (!c) continue;
-    g[(b.br * 16 + j - R0) * GW + (b.bq * 16 + i - Q0)] = c.family;
-  }
-  const pass = (src, grow) => {      // one step of dilation (grow) or erosion of every family
-    const out = new Int16Array(src);
-    for (let y = 1; y < GH - 1; y++) for (let x = 1; x < GW - 1; x++) {
-      const k = y * GW + x, v = src[k];
-      if (grow && v < 0) { let f = -1, n = 0; for (const d of [1, -1, GW, -GW]) { const u = src[k + d]; if (u >= 0) { if (f < 0) f = u; if (u === f) n++; } } if (n >= 2) out[k] = f; }
-      if (!grow && v >= 0) for (const d of [1, -1, GW, -GW]) if (src[k + d] !== v) { out[k] = -1; break; }
-    }
-    return out;
-  };
-  let h = g; for (let i = 0; i < 3; i++) h = pass(h, true); for (let i = 0; i < 2; i++) h = pass(h, false);
-  for (let k = 0; k < h.length; k++) if (g[k] >= 0) h[k] = g[k];      // never lose real land
-  // boundary edges (corner lattice of the coarse grid), directed so each family is on the left; chain into loops
-  const nexts = new Map(), key = (x, y) => x * 65536 + y;
-  const add = (ax, ay, bx, by, f) => { const k = key(ax, ay) * 64 + (f & 63); const a = nexts.get(k) || []; a.push([bx, by]); nexts.set(k, a); };
-  const fams = new Set();
-  for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
-    const f = h[y * GW + x]; if (f < 0) continue; fams.add(f);
-    const at = (xx, yy) => (xx < 0 || yy < 0 || xx >= GW || yy >= GH ? -1 : h[yy * GW + xx]);
-    if (at(x, y - 1) !== f) add(x, y, x + 1, y, f); if (at(x + 1, y) !== f) add(x + 1, y, x + 1, y + 1, f);
-    if (at(x, y + 1) !== f) add(x + 1, y + 1, x, y + 1, f); if (at(x - 1, y) !== f) add(x, y + 1, x, y, f);
-  }
-  famHulls = [];
-  const toMap = (x, y) => { const q = (x + Q0) * LS, r = (y + R0) * LS; return [SQ3 * (q + r / 2), 1.5 * r]; };
-  for (const [k0] of nexts) {
-    const f = k0 % 64; let k = k0; const loop = [];
-    while (nexts.get(k)?.length) {
-      const p = Math.floor(k / 64), px = Math.floor(p / 65536), py = p % 65536, n = nexts.get(k).pop();
-      loop.push([px, py]); k = key(n[0], n[1]) * 64 + f;
-      if (loop.length > 200000) break;
-    }
-    if (loop.length < 8) continue;
-    let P = loop.map(([x, y]) => toMap(x, y));
-    for (let it = 0; it < 3; it++) { const Q = []; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; Q.push([a[0] * .75 + b[0] * .25, a[1] * .75 + b[1] * .25], [a[0] * .25 + b[0] * .75, a[1] * .25 + b[1] * .75]); } P = Q; }
-    famHulls.push(P);
-  }
-  M.famLoops = famHulls.length;
-}
+let labelsBy = {};
+const NO_NEAR = () => ({ arrays: {}, tex: () => ({}), thumbOn: () => false, bigSize: () => false, geom: null, stats: {}, onChange() {}, update: () => 0, pending: () => 0, addBlock() {}, removeBlock() {},
+  sheetCount: () => ({ s32: 0, s96: 0 }), dispose() {} });
 /** hold the current picture (map + names) on top until the new bundle has drawn this view */
 const freeze = document.createElement('canvas'); freeze.id = 'freeze'; document.body.insertBefore(freeze, over.nextSibling);
 function holdPicture() {
@@ -1317,7 +1228,7 @@ M.farTexelsPerDevicePx = () => { const f = B?.baked?.farGeom; if (!f || FAR?.zt 
   await Promise.race([fontsReady, new Promise(r => setTimeout(r, 2500))]);      // the faces first (at most 2.5 s), so the first names drawn are the right ones
   try { await load(name); } catch (e) { $('loading').textContent = `This map could not be opened (${name}): ${e.message}`; console.error(e); return; }
   state.mode = h.show === '1' ? 1 : 0;      // 'Only new regions' (show=2) is gone: old links show everything
-  state.guide = h.zg === '1'; applyGuide(); state.glow = h.glow !== undefined ? +h.glow : 0;      // the design system: the space between cells is plain (the ring is an option) if (h.pv === '1' && !B.text) setPreviews(true); state.famOutline = h.fo === '1'; if (h.off) for (const k of h.off.split(',')) state.off.add(k);
+  state.guide = h.zg === '1'; applyGuide(); if (h.pv === '1' && !B.text) setPreviews(true); if (h.off) for (const k of h.off.split(',')) state.off.add(k);      // glow= and fo= of older links are ignored
   if (h.fc && FC.list.length) { await FC.setHash(h.fc).catch(e => console.warn('facet', e.message)); buildFacets(); buildSets(); }
   state.setLine = h.so !== '0'; state.setFill = h.sv === '1';
   if (h.cb) await chooseSet(h.cb === 'none' ? null : h.cb, h.iso ? h.iso.split(',').map(Number) : null);

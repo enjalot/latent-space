@@ -4,7 +4,7 @@
  *  Passes: water (procedural, anchored to the map) · land (family country cells, one flat colour) · cells (all ~317K
  *  in one instanced draw, or per-cluster runs when few are in view: flat colour far, thumbnail from an atlas sheet near,
  *  a ring between cells whose brightness can carry count or packing) · borders (screen-width quads per hexagon edge)
- *  · pictures inside opened cells (instanced squares from 2D atlas pages, CSS px relative to the canvas centre). */
+ * . */
 
 const HEX_VS = `#version 300 es
 in vec2 a; in vec2 iPos; in vec4 iCol; in uvec4 iInfo; in ivec2 iQR; in ivec2 iLayer; in vec3 iLodC; in ivec2 iLodS; in float iFac; in uvec4 iSet; flat out uvec4 vSet;
@@ -67,8 +67,8 @@ vec3 vsup(int g, float pur, float cw, vec3 ground){
 }`;
 const HEX_FS = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2DArray;
-uniform sampler2DArray uT32, uT96, uTL; uniform int uMode, uDensity, uThumb, uLand, uFacet; uniform uint uOn; uniform float uDim, uK, uLodScale, uAlpha; uniform vec2 uFacRamp;
-uniform vec3 uGlowC; uniform ivec3 uSel; uniform ivec2 uOpen[48]; uniform int uNOpen;
+uniform sampler2DArray uT32, uT96, uTL; uniform int uMode, uThumb, uLand, uFacet; uniform uint uOn; uniform vec3 uAddR; uniform float uDim, uK, uLodScale, uAlpha; uniform vec2 uFacRamp;
+uniform ivec3 uSel;
 uniform float uGap, uRad, uEdgeW, uEdgeA, uEdgeByD, uThumbA, uMat, uTRad, uTSat, uFrameW, uFrameA, uPaleW, uPaleA, uHlEdge; uniform vec3 uGapC, uEdgeC, uMatC, uFrameC, uPaleC;
 uniform int uSetFill, uSetIso;
 ${LOOK}
@@ -85,18 +85,13 @@ void main(){
   float cw = cwOf(float(vInfo.w) / 255.);                  // count on the map's shared scale
   // lit or dimmed is decided per cell from its own arrival share / flags, never from a preview picture; a cell with only a
   // few joined arrivals is partly lit (ramp over 2%..20% of its pictures); any arrival lights it part way
-  if (uMode == 1) lit = max(mix(uDim, 1., smoothstep(.02, .2, vCol.a)), (fl & 1u) != 0u ? mix(uDim, 1., .55) : 0.);
+  if (uMode == 1) lit = max(mix(uDim, 1., smoothstep(uAddR.x, uAddR.y, vCol.a)), (fl & 1u) != 0u ? mix(uDim, 1., uAddR.z) : 0.);
   // a facet filter: the share of the cell's pictures in range, on the same ramp; with the additions lit too, the two multiply
   if (uFacet == 1) { float sf = vFac > 0. ? max(uFacRamp.y, smoothstep(.02, uFacRamp.x, vFac)) : 0.; lit = mix(uDim, 1., (lit - uDim) / (1. - uDim) * sf); }
   if (uSetIso == 1) lit = mix(uDim, 1., (lit - uDim) / (1. - uDim) * strength(float(vSet.z) / 255.));      // isolated groups: their share of the cell
   if (((uOn >> coll) & 1u) == 0u) lit = min(lit, uDim * .6);
   float sel = clamp((lit - uDim) / (1. - uDim), 0., 1.); bool lighted = uMode != 0 || uFacet != 0 || uSetIso == 1 || lit < 1.;
-  // the space between cells: the mode's space colour, or the glow switch's count / packing ring
-  vec3 ring = uGapC;
-  if (uDensity == 1) { ring = mix(uGapC, uGlowC, pow(float(vInfo.w) / 255., 1.6) * .8); ring = mix(uGapC * .55, ring, smoothstep(0., .25, float(vInfo.w) / 255.)); }
-  else if (uDensity == 2) ring = mix(uGapC, uGlowC, pow(float(vInfo.z) / 255., 2.) * .7);
-  if (uDensity > 0 && lighted) ring *= mix(.55, 1., sel);
-  for (int i = 0; i < 48; i++) { if (i >= uNOpen) break; if (uOpen[i] == vQR) { o = vec4(uGapC, uAlpha); return; } }   // opened: its pictures are drawn on top
+  vec3 ring = uGapC;      // the space between cells: the mode's space colour
   float di = sdHex(p, ap - uGap * .5, uRad);              // the cell inside the space, corners rounded
   vec3 col = cellColour(vCol.rgb, cw), setCol = col; bool setOn = uSetFill == 1 && vSet.x != 255u;
   if (setOn) col = setCol = vsup(int(vSet.x), float(vSet.y) / 255., cw, uOwnGround == 1 ? col : groundOf(cw));
@@ -231,15 +226,6 @@ void main(){
   }
   o = vec4(c, 1.);
 }`;
-const IMG_VS = `#version 300 es
-in vec2 a; in vec4 iRect; in vec4 iUv; in float iLit; uniform vec2 uView; out vec2 vUv; out float vLit;
-void main(){ vec2 p = mix(iRect.xy, iRect.zw, a); gl_Position = vec4(p.x / (uView.x * .5), -p.y / (uView.y * .5), 0., 1.);
-  vUv = mix(iUv.xy, iUv.zw, a); vLit = iLit; }`;
-const IMG_FS = `#version 300 es
-precision highp float; uniform sampler2D uTex; uniform vec4 uSolid; in vec2 vUv; in float vLit; out vec4 o;
-void main(){ if (uSolid.a > 0.) { o = vec4(uSolid.rgb, uSolid.a * vLit); return; } o = vec4(texture(uTex, vUv).rgb * vLit, 1.); }`;
-
-
 // far view: a tile of the baked flat-colour pyramid and its additions twin (R share, G flags, B collection, A log count),
 // lit and dimmed with the same rule as the cells so the crossover does not show
 const FAR_VS = `#version 300 es
@@ -247,7 +233,7 @@ in vec2 a; uniform vec4 uRect; uniform vec2 uView; out vec2 vUv;
 void main(){ vec2 p = mix(uRect.xy, uRect.zw, a); gl_Position = vec4(p.x / (uView.x * .5), -p.y / (uView.y * .5), 0., 1.); vUv = a; }`;
 const FAR_FS = `#version 300 es
 precision highp float; precision highp int;
-uniform sampler2D uTex, uAdd, uFlag, uShare; uniform int uMode, uHasAdd, uAddFmt, uFacet, uHasFlag, uTuned; uniform uint uOn; uniform float uDim, uAlpha; uniform vec4 uTileMap, uShareBox; uniform vec2 uFacRamp;
+uniform sampler2D uTex, uAdd, uFlag, uShare; uniform int uMode, uHasAdd, uAddFmt, uFacet, uHasFlag, uTuned; uniform vec3 uAddR; uniform uint uOn; uniform float uDim, uAlpha; uniform vec4 uTileMap, uShareBox; uniform vec2 uFacRamp;
 ${LOOK}
 in vec2 vUv; out vec4 o;
 void main(){
@@ -276,7 +262,7 @@ void main(){
     vec4 f2 = texelFetch(uFlag, ivec2(vUv * vec2(textureSize(uFlag, 0))), 0);
     coll = uint(m.r * 255. + .5); fl = uHasFlag == 1 ? (f2.g > .5 ? 2u : 0u) | (f2.b > .5 ? 1u : 0u) : 0u; m = vec4(m.b, 0., 0., m.g);
   }
-  if (uMode == 1) lit = max(mix(uDim, 1., smoothstep(.02, .2, m.r)), (fl & 1u) != 0u ? mix(uDim, 1., .55) : 0.);
+  if (uMode == 1) lit = max(mix(uDim, 1., smoothstep(uAddR.x, uAddR.y, m.r)), (fl & 1u) != 0u ? mix(uDim, 1., uAddR.z) : 0.);
   if (((uOn >> coll) & 1u) == 0u) lit = min(lit, uDim * .6);
   // a facet filter far out (maps too large to draw every cell): the share picture made by facet-worker.js over the land
   if (uFacet == 1) {
@@ -308,7 +294,7 @@ export function createRenderer(canvas) {
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
   if (!gl) throw new Error('This page needs WebGL2.');
   const farP = program(gl, FAR_VS, FAR_FS);
-  const hexP = program(gl, HEX_VS, HEX_FS), lineP = program(gl, LINE_VS, LINE_FS), waterP = program(gl, WATER_VS, WATER_FS), imgP = program(gl, IMG_VS, IMG_FS);
+  const hexP = program(gl, HEX_VS, HEX_FS), lineP = program(gl, LINE_VS, LINE_FS), waterP = program(gl, WATER_VS, WATER_FS);
   const slineP = program(gl, SLINE_VS, SLINE_FS), coastP = program(gl, FAR_VS, COAST_FS), setP = program(gl, FAR_VS, SETFAR_FS);
   const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
   const lineQuad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, lineQuad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, -1, 1, -1, 0, 1, 1, 1]), gl.STATIC_DRAW);
@@ -385,19 +371,6 @@ export function createRenderer(canvas) {
     const loc = lineP.a('iSeg'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 4, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(loc, 1);
     gl.bindVertexArray(null); return { vao, b, loc, n: segs.length / 4 };
   };
-  // pictures
-  const imgVao = gl.createVertexArray(); gl.bindVertexArray(imgVao);
-  gl.bindBuffer(gl.ARRAY_BUFFER, unit); gl.enableVertexAttribArray(imgP.a('a')); gl.vertexAttribPointer(imgP.a('a'), 2, gl.FLOAT, false, 0, 0);
-  const inst = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, inst);
-  for (const [name, size, off] of [['iRect', 4, 0], ['iUv', 4, 16], ['iLit', 1, 32]]) { const l = imgP.a(name); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, size, gl.FLOAT, false, 36, off); gl.vertexAttribDivisor(l, 1); }
-  gl.bindVertexArray(null);
-  R.atlasPage = size => {
-    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, size, size);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); return t;
-  };
-  R.putInPage = (t, bm, x, y) => { gl.bindTexture(gl.TEXTURE_2D, t); gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, gl.RGBA, gl.UNSIGNED_BYTE, bm); };
-
   // ---- drawing ----------------------------------------------------------------------------------------------
   /** the frame's look (themes/, resolved at this zoom by main.js): water, the colour rules and the cell treatments */
   let look = null;
@@ -479,16 +452,14 @@ export function createRenderer(canvas) {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   };
   R.rel = (x0, y0, x1, y1) => [(x0 - cam.cx) * cam.k, (y0 - cam.cy) * cam.k, (x1 - cam.cx) * cam.k, (y1 - cam.cy) * cam.k];
-  /** draw a hex set; runs = null (all) or [[first, count], ...]; o = { land, mode, on, dim, density, inset, thumb, t32, t96, landCol, glow } */
+  /** draw a hex set; runs = null (all) or [[first, count], ...]; o = { land, mode, on, dim, inset, thumb, t32, t96 } */
   R.hexes = (set, runs, o) => {
     gl.useProgram(hexP.p); gl.bindVertexArray(set.vao);
     if ((o.alpha ?? 1) < 1) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); } else gl.disable(gl.BLEND);
     const u = hexP.u;
     gl.uniform3f(u.uCam, cam.cx - O[0], cam.cy - O[1], cam.k); gl.uniform2f(u.uView, W, H);
     gl.uniform1i(u.uLand, o.land ? 1 : 0); gl.uniform1i(u.uMode, o.mode | 0); gl.uniform1i(u.uFacet, o.facet ? 1 : 0); gl.uniform2f(u.uFacRamp, o.facRamp?.[0] ?? .2, o.facRamp?.[1] ?? .35); gl.uniform1ui(u.uOn, (o.on ?? 0xFFFFFFFF) >>> 0);
-    gl.uniform1f(u.uDim, o.dim ?? .25); gl.uniform1i(u.uDensity, o.density | 0); gl.uniform1i(u.uThumb, o.thumb | 0);
-    gl.uniform3f(u.uGlowC, ...(o.glow || [0.98, 0.86, 0.6]));
-    const op = o.open || []; gl.uniform1i(u.uNOpen, Math.min(48, op.length / 2)); if (op.length) gl.uniform2iv(u['uOpen[0]'], new Int32Array(op.slice(0, 96).concat(Array(Math.max(0, 96 - op.length)).fill(-32768))));
+    gl.uniform1f(u.uDim, o.dim ?? .25); gl.uniform1i(u.uThumb, o.thumb | 0); gl.uniform3f(u.uAddR, ...(o.addRamp || [0.02, 0.2, 0.55]));
     gl.uniform3i(u.uSel, 0, 0, 0); gl.uniform1f(u.uK, cam.k); gl.uniform1f(u.uLodScale, o.lodScale || 1); gl.uniform1f(u.uMinPx, o.minPx || 0); gl.uniform1f(u.uAlpha, o.alpha ?? 1);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D_ARRAY, o.tl || emptyArr); gl.uniform1i(u.uTL, 2);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, o.t32 || emptyArr); gl.uniform1i(u.uT32, 0);
@@ -506,15 +477,6 @@ export function createRenderer(canvas) {
     for (const [first, n] of runs) { if (!n) continue; gl.vertexAttribPointer(set.loc, 4, gl.FLOAT, false, 0, first * 16); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); }
     gl.vertexAttribPointer(set.loc, 4, gl.FLOAT, false, 0, 0);
   };
-  R.images = (tex, data, n, solid) => {
-    if (!n) return;
-    gl.useProgram(imgP.p); gl.bindVertexArray(imgVao); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    gl.bindBuffer(gl.ARRAY_BUFFER, inst); gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, n * 9), gl.STREAM_DRAW);
-    gl.uniform2f(imgP.u.uView, W, H); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(imgP.u.uTex, 0);
-    gl.uniform4f(imgP.u.uSolid, ...(solid || [0, 0, 0, 0]));
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
-  };
-
   // far tiles
   const farVao = gl.createVertexArray(); gl.bindVertexArray(farVao); gl.bindBuffer(gl.ARRAY_BUFFER, unit);
   gl.enableVertexAttribArray(farP.a('a')); gl.vertexAttribPointer(farP.a('a'), 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
@@ -544,7 +506,7 @@ export function createRenderer(canvas) {
     gl.useProgram(farP.p); gl.bindVertexArray(farVao); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     const u = farP.u; gl.uniform4f(u.uRect, ...R.rel(...r)); gl.uniform2f(u.uView, W, H);
     gl.uniform1i(u.uMode, o.mode | 0); gl.uniform1ui(u.uOn, (o.on ?? 0xFFFFFFFF) >>> 0); gl.uniform1f(u.uDim, o.dim ?? .25);
-    gl.uniform1f(u.uAlpha, o.alpha ?? 1); gl.uniform1i(u.uHasAdd, add ? 1 : 0); gl.uniform1i(u.uHasFlag, flag ? 1 : 0); gl.uniform1i(u.uTuned, o.tuned ? 1 : 0); gl.uniform1i(u.uAddFmt, o.addFormat | 0);
+    gl.uniform1f(u.uAlpha, o.alpha ?? 1); gl.uniform1i(u.uHasAdd, add ? 1 : 0); gl.uniform1i(u.uHasFlag, flag ? 1 : 0); gl.uniform1i(u.uTuned, o.tuned ? 1 : 0); gl.uniform3f(u.uAddR, ...(o.addRamp || [0.02, 0.2, 0.55])); gl.uniform1i(u.uAddFmt, o.addFormat | 0);
     const sh = o.share; gl.uniform1i(u.uFacet, sh ? 1 : 0); gl.uniform2f(u.uFacRamp, o.facRamp?.[0] ?? .2, o.facRamp?.[1] ?? .35); gl.uniform1i(u.uShare, sh ? 3 : 0);
     if (sh) { gl.uniform4f(u.uTileMap, r[0], r[1], r[2], r[3]); gl.uniform4f(u.uShareBox, sh.box[0], sh.box[1], 1 / (sh.box[2] - sh.box[0]), 1 / (sh.box[3] - sh.box[1])); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, sh.tex); }
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(u.uTex, 0);

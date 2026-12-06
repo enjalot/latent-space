@@ -68,6 +68,18 @@ try {
   await page.evaluate(() => { const L = hexmap.B.fits.land; hexmap.setHexW(40, (L[0] + L[2]) / 2, (L[1] + L[3]) / 2); }); await idle();
   const cell = await page.evaluate(() => { for (const b of hexmap.G.ready()) return b.orig[0]; return -1; });
   check(cell >= 0, 'cells loaded at cell zoom');
+  // the deepest zoom is a 256 px hexagon on every map (a deeper link opens there, the wheel stops there), and a click on a
+  // cell opens its book directly (there is no in-cell view of its pictures)
+  const lim = await page.evaluate(() => { hexmap.setHexW(1000); return Math.sqrt(3) * hexmap.cam.k; });
+  await page.mouse.move(640, 420); for (let i = 0; i < 5; i++) await page.mouse.wheel(0, -200); await page.waitForTimeout(300);
+  const lim2 = await page.evaluate(() => Math.sqrt(3) * hexmap.cam.k);
+  check(Math.abs(lim - 256) < 0.5 && Math.abs(lim2 - 256) < 0.5, `the deepest zoom is a 256 px hexagon (a deeper setting opens at ${lim.toFixed(1)} px, the wheel stops at ${lim2.toFixed(1)} px)`);
+  await page.evaluate(c => { const C = hexmap.B.cells; hexmap.setHexW(40, C.x[c], C.y[c]); }, cell); await idle();
+  const at = await page.evaluate(c0 => { const c = hexmap.G.nearCell(hexmap.cam.cx, hexmap.cam.cy, 4), C = hexmap.B.cells, k = hexmap.cam.k; return { c, x: innerWidth / 2 + (C.x[c] - hexmap.cam.cx) * k, y: innerHeight / 2 + (C.y[c] - hexmap.cam.cy) * k }; }, cell);
+  await page.mouse.click(at.x, at.y); await page.waitForFunction(() => document.getElementById('book').classList.contains('open'), null, { timeout: 5000 }).catch(() => {});
+  check(await page.evaluate(c => document.getElementById('book').classList.contains('open') && hexmap.bookCell === c, at.c), 'a click on a cell opens its book directly');
+  await page.evaluate(() => document.querySelector('#book .b-x')?.click()); await page.waitForTimeout(400);
+  await page.evaluate(() => { const L = hexmap.B.fits.land; hexmap.setHexW(40, (L[0] + L[2]) / 2, (L[1] + L[3]) / 2); }); await idle();      // back to the view the toggle check expects (inside both bundles' bounds)
   await page.evaluate(c => hexmap.openBook(c), cell);
   await page.waitForFunction(() => document.querySelectorAll('#book .card').length > 0, null, { timeout: 30000 }).catch(() => {});
   check(await page.evaluate(() => document.querySelectorAll('#book .card').length) > 0, 'book opens with pictures');
@@ -80,7 +92,7 @@ try {
   await page.evaluate(() => document.querySelectorAll('#version button')[0].click());
   await page.waitForFunction(o => hexmap.bundle === o, OTHER, { timeout: 30000 }).catch(() => {}); await page.waitForTimeout(500);
   const after = await page.evaluate(() => ({ b: hexmap.bundle, ...hexmap.cam }));
-  check(after.b === OTHER && Math.abs(after.cx - before.cx) < 1e-6 && Math.abs(after.k - before.k) < 1e-9, `toggle opens ${OTHER} at the same view`);
+  check(after.b === OTHER && Math.abs(after.cx - before.cx) < 1e-6 && Math.abs(after.k - before.k) < 1e-9, `toggle opens ${OTHER} at the same view${after.b === OTHER && Math.abs(after.k - before.k) < 1e-9 ? "" : ` (${JSON.stringify(before)} -> ${JSON.stringify(after)})`}`);
   await page.evaluate(() => { location.hash = location.hash.replace(/show=\d/, '') + '&show=2'; });
   await page.reload({ waitUntil: 'load' }); await page.waitForFunction('window.hexmap && hexmap.state.ready', null, { timeout: 60000 });
   check(await page.evaluate(() => hexmap.state.mode) === 0, 'an old show=2 link falls back to Everything');

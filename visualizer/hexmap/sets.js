@@ -24,7 +24,7 @@ export function createSets(B, R, D, G, O) {
    *  base collection, which is the ground) shows nothing a viewer can read, so it is not offered (tree of life source,
    *  audio licence, the photo host and web domain sets, dominated by one value or by "Other") */
   const base = B.collections.find(c => c.kind === 'base');
-  S.weak = set => { const gs = set.groups.filter((g, i) => !(set.kind === 'collection' && (g.label === base?.name || g.label === base?.key || (i === 0 && base)))), n = gs.reduce((a, g) => a + g.n, 0);
+  S.weak = set => { const gs = set.groups.filter((g, i) => !(set.kind === 'collection' && (g.label === base?.name || g.label === base?.key))), n = gs.reduce((a, g) => a + g.n, 0);
     if (set.kind === 'collection') return !gs.length;      // the added collections, however few: their territories are the point
     return gs.length < 2 || !n || Math.max(...gs.map(g => g.n)) / n >= 0.75; };
   S.available = () => D.sets.filter(s => !S.weak(s));

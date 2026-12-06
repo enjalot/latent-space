@@ -44,7 +44,7 @@ The look is one design system in two modes, **Deep field** (dark) and **Atlas** 
 `experiments/hexmap-design/` and `experiments/hexmap-color/`. All of it is data:
 
 - `themes/system.js` holds *when* things happen: named zoom stops (hexagon width in CSS px: `hand`, `full`, `regions`,
-  `space` 8, `thumb` 15, `label` 44, `tag` 64, `wrap` 72, `tagText` 120, `open` 230) and every layer as constants or
+  `space` 8, `thumb` 15, `label` 44, `tag` 64, `wrap` 72, `tagText` 120, `max` 256) and every layer as constants or
   keyframes `[[at, value], ...]` (`at` a px value, a stop or `stop*factor`; linear in log zoom; `keyframes.js`).
   `themes/deep-field.js` and `themes/atlas.js` hold *how* it looks in that mode: palette, type, plates or halos, the
   graticule, frames, the density ramp, the page's chrome (CSS custom properties), the set palette's lightness band.
@@ -58,8 +58,7 @@ The look is one design system in two modes, **Deep field** (dark) and **Atlas** 
   far tiles (count from far-meta) and on the cells, so the hand-over never changes a colour. **Text and audio maps**:
   the mode's density ramp on the shared scale `(ln count - ln lo) / (ln hi - ln lo)` (`design.density`, else the text
   ramp's bounds, else `cells_per_picture_stats.p05` .. `count_p995`); far out from far-meta.
-- **Cells near in** (cell shader, `gl.js`): space between cells from 6 px in the mode's space colour (the old "glow
-  between cells" stays as an option, off by default); Deep field's cyan frame whose brightness is the count; Atlas's
+- **Cells near in** (cell shader, `gl.js`): space between cells from 6 px in the mode's space colour; Deep field's cyan frame whose brightness is the count; Atlas's
   rounded tiles with a hairline; pictures fade in 15-18 px on a mat (Deep field) with a darker edge on pale pictures.
   A count pill at the foot from 64 px (pictures) or 120 px (text, audio), abbreviated, left out when it does not fit.
 - **Text and audio cells**: key words from 44 px, the whole label wrapped to the hexagon from 72 px, at the largest of
@@ -73,6 +72,14 @@ The look is one design system in two modes, **Deep field** (dark) and **Atlas** 
   slides; the line weight is constant on screen. A bundle without design data has no contours.
 - **Gestures**: the picture during a gesture is the picture when it stops (no settle pass); pinch anchored at the
   midpoint, lifting a finger continues as a pan; labels at constant screen size every frame (`test/gesture.mjs`).
+
+## Deepest zoom and details
+
+Every map stops where a hexagon is 256 CSS px wide (pinch, wheel, keys, the zoom guide and fits; a link with a deeper
+zoom opens at it). The camera is clamped on each input, so nothing springs back on release. A picture cell's largest
+state is its one thumbnail (the sharpest sheet the map has: 192 px on `bl1m`, else 96 px) and its count pill; there is
+no in-cell view of a cell's pictures any more. A click or tap on a cell from 14 px hexagons opens its details directly:
+the book on a picture map, the list on a text map, the clip list on an audio map; the hover card says so first.
 
 ## Map chooser
 
@@ -107,10 +114,10 @@ A bundle with `manifest.design.sets` offers "Colour by" in the options: None (th
 ## URL hash
 
 `#map=<id>&bundle=<name>&x=<map x>&y=<map y>&z=<log2 px per map unit>&show=<0 everything | 1 light the additions>
-&off=<collection keys, comma separated>&glow=<0 none | 1 pictures per cell | 2 packing>&pv=1 (previews)&fo=1 (family
-outlines)&zg=1 (zoom guide)&fc=<facet>:<from>-<to> (a facet range by its bins' bounds, an open end left empty, e.g.
+&off=<collection keys, comma separated>&pv=1 (previews)&zg=1 (zoom guide)&fc=<facet>:<from>-<to> (a facet range by its bins' bounds, an open end left empty, e.g.
 `fc=year:1840-1870`, `fc=year:-1700`)&cb=<set key | none>&so=0 (set outlines off)&sv=1 (value-suppressed fill)&iso=<kept groups,
-comma separated>`. "Copy link" in the header writes it. An old `show=2` opens as `show=0`. The mode is not in the link: it
+comma separated>`. "Copy link" in the header writes it. An old `show=2` opens as `show=0`; `glow=` and `fo=` (options removed
+2026-12-06) are ignored. The mode is not in the link: it
 is each viewer's own setting.
 
 ## Page layout
@@ -161,7 +168,7 @@ field of study on `openalex125m`) gets one control per facet in the options. Map
   field 5.4 MB and `cells.bin.gz` 11 MB); cells are lit exactly once they are drawn.
 - On a text map a cell is fully lit at twice the selection's map-wide share (at most the usual 20%) and any match at
   all lights it to 42%, so a thin selection still shows where it is and a match never looks like none.
-- The trail's counts, the tag over a cell, the pictures opened on the map, the book (dimmed outside the selection,
+- The trail's counts, the tag over a cell, the book (dimmed outside the selection,
   a count line, Only / First in range) and, on a text map, the list (rows outside dimmed, "n of m in ...", Only
   these) and the hover card (works inside first, the others dimmed) follow the filter.
 - Hash: `fc=<key>:<from>-<to>` for a range (an open end left empty), `fc=<key>:=<Label>|<Label>` for values, facets
@@ -174,7 +181,7 @@ changes accordingly:
 
 - Cells keep their stored colour at every zoom (it is the density ramp); a legend at the bottom left shows the ramp
   with a few counts. No sheets, previews, thumbnails, members or far twin tiles are requested, and the switches about
-  pictures (previews, glow, additions) are hidden.
+  pictures (previews, additions) are hidden.
 - Names at four depths: families and regions as on a picture map, then district names (`baked/districts.json`) until
   `z_cell`, then each cell's own text written on its hexagon with its count under it (`baked/celltext.gzm`, read by
   block). Cell text is wrapped to the hexagon's shape, never leaves its hexagon, grows a little with zoom and is cut
@@ -240,5 +247,5 @@ keyframes · `marks.js` names, count pills and a text cell's layout · `picker.j
 bundle's design data (coast field, set pyramids and counts) · `sets.js` colour by a set · `colour.js` the set palettes ·
 `main.js` camera, input, frame, names, heads-up display and controls · `bundle.js` every fetch (sharded files, range
 reads) · `blocks.js` + `block-worker.js` cells and borders by block · `far.js` far tile pyramids · `near.js` sheets and
-opened cells · `preview.js` optional continent previews · `book.js` the book and the large picture · `text.js` a text map's district names, district borders and cell text · `list.js` its list of works · `facets.js` + `facet-worker.js` filters (a year range, a set of values) · `gl.js` drawing ·
+`preview.js` optional continent previews · `book.js` the book and the large picture · `text.js` a text map's district names, district borders and cell text · `list.js` its list of works · `facets.js` + `facet-worker.js` filters (a year range, a set of values) · `gl.js` drawing ·
 `polyline.js` baked border decoding · `fonts/` Source Sans 3 and Source Code Pro (OFL) · `tools/` synthetic data and screenshots · `test/` the smoke test and the gesture check.

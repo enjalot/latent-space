@@ -29,7 +29,7 @@ const STOPS = {
   tag: { w: 64, note: 'picture cells carry a count pill' },
   wrap: { w: 72, note: 'text cells show their whole label, wrapped to the hexagon' },
   tagText: { w: 120, note: 'text and audio cells carry a count pill under the label' },
-  open: { w: 230, note: 'a picture cell opens into its pictures (text and audio cells open on click, in a panel)' },
+  max: { w: 256, note: 'the deepest zoom on every map; a click opens a cell\'s details (book, list, clips)' },
 };
 
 /** count pill: bottom centre, centre at 0.66 R, height at most 0.3 R, abbreviated (999, 1.2K, 12K, 1.2M), opaque with a
