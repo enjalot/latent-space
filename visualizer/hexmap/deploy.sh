@@ -14,6 +14,7 @@ mkdir -p "$OUT/v/$STAMP"
 for f in *.js; do case $f in config*.js) ;; *) cp "$f" "$OUT/v/$STAMP/";; esac; done
 cp "$CONF" "$OUT/v/$STAMP/config.js"
 cp -r themes "$OUT/v/$STAMP/themes"
+cp tuning.json "$OUT/v/$STAMP/tuning.json"
 mkdir -p "$OUT/fonts"; cp fonts/* "$OUT/fonts/"
 cp index.html "$OUT/index.html"; cp style.css "$OUT/style.css"
 sed -i -E "s#src=\"\./main\.js\"#src=\"./v/$STAMP/main.js\"#; s#href=\"\./style\.css\"#href=\"./style.css?v=$STAMP\"#" "$OUT/index.html"

@@ -247,7 +247,7 @@ in vec2 a; uniform vec4 uRect; uniform vec2 uView; out vec2 vUv;
 void main(){ vec2 p = mix(uRect.xy, uRect.zw, a); gl_Position = vec4(p.x / (uView.x * .5), -p.y / (uView.y * .5), 0., 1.); vUv = a; }`;
 const FAR_FS = `#version 300 es
 precision highp float; precision highp int;
-uniform sampler2D uTex, uAdd, uFlag, uShare; uniform int uMode, uHasAdd, uAddFmt, uFacet, uHasFlag; uniform uint uOn; uniform float uDim, uAlpha; uniform vec4 uTileMap, uShareBox; uniform vec2 uFacRamp;
+uniform sampler2D uTex, uAdd, uFlag, uShare; uniform int uMode, uHasAdd, uAddFmt, uFacet, uHasFlag, uTuned; uniform uint uOn; uniform float uDim, uAlpha; uniform vec4 uTileMap, uShareBox; uniform vec2 uFacRamp;
 ${LOOK}
 in vec2 vUv; out vec4 o;
 void main(){
@@ -286,7 +286,7 @@ void main(){
   }
   // count on the shared scale where the tile carries it (far-meta), else a typical cell
   float cw = uHasAdd == 1 && hasCount > 0. ? cwOf(m.a) : .75;
-  vec3 col = cellColour(c.rgb, cw);
+  vec3 col = uTuned == 1 ? c.rgb : cellColour(c.rgb, cw);      // tuned tiles (design far-{mode}) are drawn as they are
   if (uMode != 0 || uFacet != 0 || lit < 1.) col = lighting(col, clamp((lit - uDim) / (1. - uDim), 0., 1.));
   o = vec4(col, uAlpha * cov);
 }`;
@@ -544,7 +544,7 @@ export function createRenderer(canvas) {
     gl.useProgram(farP.p); gl.bindVertexArray(farVao); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     const u = farP.u; gl.uniform4f(u.uRect, ...R.rel(...r)); gl.uniform2f(u.uView, W, H);
     gl.uniform1i(u.uMode, o.mode | 0); gl.uniform1ui(u.uOn, (o.on ?? 0xFFFFFFFF) >>> 0); gl.uniform1f(u.uDim, o.dim ?? .25);
-    gl.uniform1f(u.uAlpha, o.alpha ?? 1); gl.uniform1i(u.uHasAdd, add ? 1 : 0); gl.uniform1i(u.uHasFlag, flag ? 1 : 0); gl.uniform1i(u.uAddFmt, o.addFormat | 0);
+    gl.uniform1f(u.uAlpha, o.alpha ?? 1); gl.uniform1i(u.uHasAdd, add ? 1 : 0); gl.uniform1i(u.uHasFlag, flag ? 1 : 0); gl.uniform1i(u.uTuned, o.tuned ? 1 : 0); gl.uniform1i(u.uAddFmt, o.addFormat | 0);
     const sh = o.share; gl.uniform1i(u.uFacet, sh ? 1 : 0); gl.uniform2f(u.uFacRamp, o.facRamp?.[0] ?? .2, o.facRamp?.[1] ?? .35); gl.uniform1i(u.uShare, sh ? 3 : 0);
     if (sh) { gl.uniform4f(u.uTileMap, r[0], r[1], r[2], r[3]); gl.uniform4f(u.uShareBox, sh.box[0], sh.box[1], 1 / (sh.box[2] - sh.box[0]), 1 / (sh.box[3] - sh.box[1])); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, sh.tex); }
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(u.uTex, 0);

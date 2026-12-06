@@ -457,6 +457,7 @@ function frame(now, once) {
   // hand over from far tiles to real cells where the deepest far level would be magnified (below ~0.9 texels per device
   // pixel): on 2x-3x screens that is earlier than the 2.5 px hexagons of a 1x screen. Cells are exact hexagons.
   const wHand = Math.min(2.5, SQ3 * FAR.deepTexelsPerUnit / (0.9 * DPR)), wFull = wHand * 1.4;
+  M.hand = { wHand, wFull, tuned: !!FAR.tuned };
   const fOn = facetOn(), fAll = facetAll();      // a facet range cannot be carried by far tiles: real cells at every zoom when the map fits the cell budget
   const cellA = Math.min(1, Math.max(0, (w - wHand) / (wFull - wHand))), farOn = fAll ? G.missing > 0 : w < wFull + 0.1 || G.missing > 0;
   const drawA = fAll ? 1 : cellA;
@@ -888,7 +889,12 @@ $('copy').addEventListener('click', () => {
 });
 $('appearance').addEventListener('click', e => { const b = e.target.closest('button'); if (b) APP.set(b.dataset.ap); });
 APP.onPref = () => sync();
-APP.onChange = () => { TH = null; TXT?.resetLayouts(); if (B) { buildLegend(); buildLadder(); syncFacets(); } picker.refresh(); hudKey = ''; dirty = true; M.modeChangedAt = performance.now(); };
+APP.onChange = () => {
+  // with tuned far tiles the other mode's pyramid has to arrive: the current picture is held over the map until it has
+  // (at most 4 s) and then fades, instead of a moment of empty water
+  if (FAR?.tuned && cam.k * SQ3 < 6) { frameNow(); holdPicture(); const t0 = performance.now(), wait = () => (M.idle() || performance.now() - t0 > 4000 ? releasePicture() : setTimeout(wait, 50)); setTimeout(wait, 80); }
+  FAR?.setMode(APP.mode);
+  TH = null; TXT?.resetLayouts(); if (B) { buildLegend(); buildLadder(); syncFacets(); } picker.refresh(); hudKey = ''; dirty = true; M.modeChangedAt = performance.now(); };
 $('show').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.mode = +b.dataset.mode; sync(); changed(); book.refreshLit(); });
 $('glow').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.glow = +b.dataset.glow; sync(); changed(); });
 function sync() {
@@ -1040,7 +1046,8 @@ function buildCredits() {
 }
 $('credits-btn').addEventListener('click', () => { const c = $('credits'); c.hidden = !c.hidden; $('credits-btn').textContent = c.hidden ? 'Sources and credits' : 'Hide sources'; });
 function buildControls() {
-  const t = B.manifest.title || B.manifest.name || B.name; const lbl = mapOf(B.name)?.label || t; document.title = `${lbl} — Latent Space 2D Atlas`; $('title').textContent = lbl; $('title').title = t;
+  const t = B.manifest.title || B.manifest.name || B.name; const mp = mapOf(B.name), tg = mp?.bundle !== B.name ? (mp?.toggle || []).find(x => x.bundle === B.name) : null, lbl = tg?.label || mp?.label || t;      // the toggle's other bundle is named as the toggle names it
+  document.title = `${lbl} — Latent Space 2D Atlas`; $('title').textContent = lbl; $('title').title = t;
   $('g-show').hidden = !B.hasArrivals; buildCredits(); buildFacets();
   // a text map has no pictures to sample and its colour already is the count: those switches go, the density legend comes
   const text = !!B.text; document.body.classList.toggle('text-map', text); $('g-previews').hidden = text || !(B.manifest.lod?.length); $('g-glow').hidden = text;
@@ -1176,8 +1183,10 @@ async function load(name) {
   const b = B.fits.land; O = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; R.setOrigin(O);
   labelsBy = { desktop: B.labels.filter(l => (l.set || 'desktop') === 'desktop'), phone: B.labels.filter(l => (l.set || 'desktop') === 'phone') };
   if (!labelsBy.phone.length) labelsBy.phone = labelsBy.desktop;
-  FAR = createFar(B, R, O, { tileCap: phone ? 40 : 80, density: !!B.text }); FAR.onChange = () => { dirty = true; };
   DS = createDesign(B, R, { coastCap: phone ? 24 : 48, setCap: phone ? 24 : 40 }); DS.onChange = () => { dirty = true; };
+  // picture maps whose bundle bakes tuned far tiles for both modes (design far_tuned): those, else the far tiles tuned in the shader
+  const ft = DS.ok && !B.text ? B.manifest.design?.far_tuned : null, ftOk = ft?.files?.dark && ft?.files?.light && B.manifest.design.present?.['far-dark'] && B.manifest.design.present?.['far-light'];
+  FAR = createFar(B, R, O, { tileCap: phone ? 40 : 80, density: !!B.text, tuned: ftOk ? { files: ft.files } : null, mode: APP.mode }); FAR.onChange = () => { dirty = true; };
   G = createBlocks(B, R, O, { cellBudget: phone ? 250000 : 700000 }); G.onChange = () => { dirty = true; };
   // a text map has no sheets, members' thumbnails or opened cells: nothing of the near layer is created or fetched
   N = B.text ? NO_NEAR() : createNear(B, R, phone ? { layersSmall: 32, layersBig: 6, sheetBytes: 96e6, pages: 2, bigPages: 1, inflight: 3, thumbInflight: 8 } : {});

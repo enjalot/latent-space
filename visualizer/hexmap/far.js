@@ -7,6 +7,11 @@ import { polylineSegments } from './polyline.js';
 
 export function createFar(B, R, O, opts = {}) {
   const f = B.baked.farGeom, base = B.base + 'baked/', cap = opts.tileCap ?? 64;
+  // picture maps with tuned far tiles (design far_tuned): the colour tile of the current mode, tuned per cell before
+  // averaging, drawn as it is; tiles are kept per mode, so a mode switch loads the other pyramid (main.js holds the
+  // picture until it is in)
+  const tuned = opts.tuned || null; let mode = opts.mode || 'dark';
+  const kp = () => (tuned ? mode + '|' : '');
   const dens = !!opts.density && !!B.baked.far?.meta && (!f.present || !!f.present['far-meta']);      // a text map's count tiles (exact, 8 bit)
   // only tiles with land exist: baked-5 lists them (manifest.baked.present); for older bundles a 404 is remembered so it is never asked again
   const tiles = new Map(); let frame = 0, inflight = 0; const FADE_MS = 220;      // a newly arrived finer tile fades in once, over this
@@ -20,12 +25,13 @@ export function createFar(B, R, O, opts = {}) {
   const has = (d, z, x, y) => !f.present || !!f.present[d]?.[z]?.has(y * 2 ** z + x);
   function load(k, z, x, y) {
     if (!has('far', z, x, y)) { tiles.set(k, { z, x, y, state: 'none', used: frame }); return; }
-    const t = { z, x, y, state: 'loading', used: frame, ctrl: new AbortController() }; tiles.set(k, t); inflight++;
+    const t = { z, x, y, mode: tuned ? mode : null, state: 'loading', used: frame, ctrl: new AbortController() }; tiles.set(k, t); inflight++;
     const get = d => (has(d, z, x, y) ? fetchBitmap(`${base}${d}/${z}/${x}_${y}.webp`, 'far', t.ctrl.signal) : Promise.resolve(null));
     // baked-2: far-meta carries collection, count and share; far-add is only needed for its new-cluster flag ("Only new regions")
     // text maps (plain) read far-meta for the count alone: the design draws them on the mode's density ramp, not the stored colour
     const metaName = f.plain ? (dens ? 'far-meta' : null) : f.meta ? (f.meta3 ? 'far-meta3' : 'far-meta') : null;
-    Promise.all([get('far'), f.plain ? null : !f.meta || F.needFlags ? get('far-add').catch(() => null) : null, metaName ? get(metaName).catch(() => null) : null])      // plain (text maps): the colour tile and its count
+    const colour = tuned ? fetchBitmap(B.base + tuned.files[t.mode].replace('{t}', z).replace('{x}', x).replace('{y}', y), 'far', t.ctrl.signal) : get('far');
+    Promise.all([colour, f.plain ? null : !f.meta || F.needFlags ? get('far-add').catch(() => null) : null, metaName ? get(metaName).catch(() => null) : null])      // plain (text maps): the colour tile and its count
       .then(([a, b, c]) => { if (!a) { t.state = 'none'; return; } t.tex = R.tileTex(a, false); t.add = b ? R.tileTex(b, true) : null; t.meta = c ? R.tileTex(c, true) : null; a.close?.(); b?.close?.(); c?.close?.(); t.state = 'ready'; t.readyAt = performance.now(); F.stats.tiles++; })
       .catch(e => { if (e.name === 'AbortError') tiles.delete(k); else t.state = 'none'; })
       .finally(() => { inflight--; F.onChange(); });
@@ -46,7 +52,7 @@ export function createFar(B, R, O, opts = {}) {
       const s = f.side / 2 ** z, ax = Math.floor((v.x0 - f.origin[0]) / s), bx = Math.floor((v.x1 - f.origin[0]) / s), ay = Math.floor((v.y0 - f.origin[1]) / s), by = Math.floor((v.y1 - f.origin[1]) / s);
       for (let y = ay; y <= by; y++) for (let x = ax; x <= bx; x++) {
         if (x < 0 || y < 0 || x >= 2 ** z || y >= 2 ** z) continue;
-        const k = `${z}/${x}_${y}`; keep.add(k);
+        const k = `${kp()}${z}/${x}_${y}`; keep.add(k);
         const t = tiles.get(k); if (t) { t.used = frame; if (t.state === 'ready' && f.meta && F.needFlags && !t.add && !t.addLoading) loadFlags(t, k); continue; }
         if (!has('far', z, x, y)) { tiles.set(k, { z, x, y, state: 'none', used: frame }); continue; }    // listed absent: water, nothing to wait for
         want++; if (inflight < 6) load(k, z, x, y);
@@ -62,7 +68,7 @@ export function createFar(B, R, O, opts = {}) {
   // through their water as a light halo / fill between territories
   // a tile counts as shown when it is ready and has finished fading in, or when the bundle lists it as water; an area
   // is covered when its own tile is shown or all four quarters are covered at the next level (down to the target level)
-  const shown = (z, x, y) => { const t = tiles.get(`${z}/${x}_${y}`); return !!t && (t.state === 'none' || (t.state === 'ready' && performance.now() - t.readyAt >= FADE_MS)); };
+  const shown = (z, x, y) => { const t = tiles.get(`${kp()}${z}/${x}_${y}`); return !!t && (t.state === 'none' || (t.state === 'ready' && performance.now() - t.readyAt >= FADE_MS)); };
   const coveredBelow = (z, x, y, v) => {
     if (z > F.zt) return false;
     const s = f.side / 2 ** z, x0 = f.origin[0] + x * s, y0 = f.origin[1] + y * s;
@@ -77,13 +83,16 @@ export function createFar(B, R, O, opts = {}) {
   const covered = (t, v) => { for (let q = 0; q < 4; q++) if (!coveredBelow(t.z + 1, 2 * t.x + (q & 1), 2 * t.y + (q >> 1), v)) return false; return true; };
   F.draw = (v, o) => {
     F.fading = false;
-    const list = [...tiles.values()].filter(t => t.state === 'ready' && t.z <= F.zt).sort((a, b) => a.z - b.z);
+    const list = [...tiles.values()].filter(t => t.state === 'ready' && t.z <= F.zt && (!tuned || t.mode === mode)).sort((a, b) => a.z - b.z);
     for (const t of list) { const r = rect(t.z, t.x, t.y); if (r[0] > v.x1 || r[2] < v.x0 || r[1] > v.y1 || r[3] < v.y0) continue;
       if (t.z < F.zt && covered(t, v)) continue; t.used = frame;
       const fa = t.z === F.zt && t.z > 0 ? Math.min(1, (performance.now() - t.readyAt) / FADE_MS) : 1; if (fa < 1) F.fading = true;   // monotonic: from arrival, never restarted
-      const ot = { ...o, alpha: (o.alpha ?? 1) * fa };
+      const ot = { ...o, alpha: (o.alpha ?? 1) * fa, tuned: !!tuned };
       if (t.meta) R.farTile(t.tex, t.meta, r, { ...ot, addFormat: f.meta3 && !f.plain ? 3 : 2 }, t.add); else R.farTile(t.tex, t.add, r, { ...ot, addFormat: 1 }); }
   };
+  /** the page's mode ('dark' | 'light'): with tuned tiles, the other pyramid is drawn from now on */
+  F.setMode = m => { mode = m; F.onChange(); };
+  F.tuned = !!tuned;
   F.pending = () => inflight + (F.fading ? 1 : 0);
   F.dispose = () => { for (const t of tiles.values()) { t.ctrl?.abort(); R.dropTex(t.tex); R.dropTex(t.add); } R.dropLines(F.lines?.cluster); R.dropLines(F.lines?.family); };
   return F;

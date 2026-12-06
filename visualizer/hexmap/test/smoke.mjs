@@ -374,6 +374,29 @@ for (const name of (process.env.HEXMAP_DESIGN || '').split(',').filter(Boolean))
   check(derr.length === 0 && dbad.length === 0, `${name}: no page errors and no 4xx/5xx with design data${derr.length + dbad.length ? ': ' + [...derr, ...dbad].slice(0, 3).join(' | ') : ''}`);
   await dp.close();
 } catch (e) { check(false, `${name}: design data: ${e.message}`); }
+// Tuned far tiles (design far_tuned, picture maps in HEXMAP_DESIGN): far tiles and cells agree at the hand-over. The colour
+// at the same cell centres just before it (far tiles only) and just after (cells only), at device scale 2, in both modes:
+// mean difference per channel under 4 of 255 (the bake measures 0.25; the far tiles tuned in the shader were 3 to 8).
+for (const name of (process.env.HEXMAP_DESIGN || '').split(',').filter(Boolean)) try {
+  for (const scheme of ['dark', 'light']) {
+    const ctx = await browser.newContext({ viewport: { width: 700, height: 600 }, deviceScaleFactor: 2, colorScheme: scheme }), hp = await ctx.newPage();
+    await ctx.addInitScript(() => { try { localStorage.setItem('hexmap.panel', '0'); } catch {} });
+    await hp.goto(base + 'index.html#bundle=' + name, { waitUntil: 'load' }); await hp.waitForFunction('window.hexmap && hexmap.state.ready && hexmap.idle()', null, { timeout: 90000 });
+    if (!(await hp.evaluate(() => hexmap.hand?.tuned))) { check(false, `${name} ${scheme}: tuned far tiles not used`); await ctx.close(); continue; }
+    const pts = await hp.evaluate(async () => { const c = hexmap.B.clusters.slice().sort((a, b) => b.n_cells - a.n_cells)[0], x = (c.box[0] + c.box[2]) / 2, y = (c.box[1] + c.box[3]) / 2;
+      hexmap.setHexW(6, x, y); await new Promise(r => { const t = () => (hexmap.idle() ? r() : setTimeout(t, 100)); setTimeout(t, 200); });
+      const out = []; for (const b of hexmap.G.ready()) for (let i = 0; i < b.n; i++) { const q = b.qr[i * 2], r = b.qr[i * 2 + 1]; out.push([Math.sqrt(3) * (q + r / 2), 1.5 * r]); }
+      return { x, y, out, hand: hexmap.hand }; });
+    const grab = async w => { await hp.evaluate(([w, x, y]) => hexmap.setHexW(w, x, y), [w, pts.x, pts.y]); await hp.waitForTimeout(200); await hp.waitForFunction('hexmap.idle()', null, { timeout: 60000 });
+      const cam = await hp.evaluate(() => ({ ...hexmap.cam, W: innerWidth, H: innerHeight })), img = decodeRGB(await hp.screenshot()), out = new Map();
+      for (const [px, py] of pts.out) { const sx = Math.round(2 * ((px - cam.cx) * cam.k + cam.W / 2)), sy = Math.round(2 * ((py - cam.cy) * cam.k + cam.H / 2)); if (sx < 4 || sy < 130 || sx > img.W - 5 || sy > img.H - 5) continue; const o = (sy * img.W + sx) * 3; out.set(`${px},${py}`, [img.rgb[o], img.rgb[o + 1], img.rgb[o + 2]]); }
+      return out; };
+    const far = await grab(pts.hand.wHand * 0.92), cells = await grab(pts.hand.wFull * 1.08);
+    let d = 0, n = 0; for (const [k, a] of far) { const b = cells.get(k); if (!b) continue; d += (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2])) / 3; n++; }
+    check(n > 200 && d / n < 4, `${name} ${scheme}: tuned far tiles and cells agree at the hand-over (${n} cell centres, mean difference ${(d / Math.max(1, n)).toFixed(2)} per channel, limit 4)`);
+    await ctx.close();
+  }
+} catch (e) { check(false, `${name}: hand-over: ${e.message}`); }
 await browser.close(); server.close();
 console.log(failed ? `${failed} check(s) failed` : 'all checks passed');
 process.exit(failed ? 1 : 0);

@@ -7,6 +7,10 @@ import deepField from './deep-field.js';
 import atlas from './atlas.js';
 
 export const MODES = { dark: deepField, light: atlas };
+/** the per-cell tuning of picture maps, shared with the bake (tuning.json: pipeline/hexmap/design_far.py applies it per cell
+ *  before averaging into baked/design/far-{mode}/), so cells and the tuned far tiles cannot drift; the mode files' values
+ *  stand if the file cannot be read */
+export const TUNING = await fetch(new URL('../tuning.json', import.meta.url)).then(r => (r.ok ? r.json() : null)).catch(() => null);
 const KEY = 'hexmap.appearance';
 
 function setPath(o, path, v) { const k = path.split('.'); let t = o; for (let i = 0; i < k.length - 1; i++) t = t[k[i]] ??= {}; t[k[k.length - 1]] = v; }
@@ -17,6 +21,8 @@ export function themeFor(mode, kind, variant = 'picture') {
   const t = JSON.parse(JSON.stringify(MODES[mode]));
   if (kind !== 'pictures' && t.kinds?.[kind]) for (const [p, v] of Object.entries(t.kinds[kind])) setPath(t, p, v);
   if (kind === 'pictures' && t.variants?.[variant]) for (const [p, v] of Object.entries(t.variants[variant])) setPath(t, p, v);
+  const tu = kind === 'pictures' && variant === 'picture' ? TUNING?.modes?.[mode] : null;
+  if (tu) { setPath(t, 'layers.fill.saturation', tu.saturation); setPath(t, 'layers.fill.lumFloor', tu.lumFloor); setPath(t, 'layers.fill.lumCeil', tu.lumCeil); setPath(t, 'layers.fill.tint', tu.tint); setPath(t, 'layers.fill.tintMix', tu.tintMix); }
   t.kind = kind; t.key = key; delete t.kinds; delete t.variants;
   built.set(key, t); return t;
 }
