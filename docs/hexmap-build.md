@@ -159,6 +159,32 @@ meta = {kind = "records", rec = "rows.rec", off = "rows.off"}   # the list a cel
 | cellnames | optional, after `celltext`: a text model labels the chosen cells (24 per call, 8 titles each); re-run `bake-text` to put them in a built bundle |
 | bake | as a picture map, then `baked/districts.json`, `baked/celltext.gzm`, `baked/text.json` |
 
+## Design additions (`design-1`): coast field, sets, picker thumbnails
+
+For the 2D map's new design, after a bundle is baked (and its facets written), from the bundle's own files only:
+
+```bash
+cd pipeline
+python -m hexmap.design all    <bundle dir> [--workers 12]   # coast + sets + thumb; or one step: coast | sets | thumb
+python -m hexmap.design verify <bundle dir> --shots <dir>    # checks (printed as JSON) and a verification sheet <dir>/<bundle>.png
+python -m hexmap.design clean  <bundle dir>                  # remove baked/design/ and manifest.design
+```
+
+Everything goes to `<bundle>/baked/design/` plus the top-level manifest key `design` (manifest.json and its `.gz` are
+re-read just before and replaced atomically; nothing else changes, so a page that does not know the key is unaffected).
+Re-run after a re-bake. Code: `pipeline/hexmap/design.py` (CLI, shared parts, thumbnails), `design_coast.py`,
+`design_sets.py`, `design_verify.py`; format: `docs/hexmap-format.md`, "Design additions".
+
+| step | does |
+| --- | --- |
+| coast | signed distance to the coast (map units, water clamped at 32, land at -4) as a tile pyramid on the far frame, two levels deeper than the far pyramid (texel 0.125 map units): exact EDT per tile with a 32-unit border, refined to the true hexagon outline; coarser levels by 2 x 2 means |
+| sets | the collections (maps with more than one) and every facet, regrouped to at most 12 groups; per-block cell counts, a far pyramid per set (dominant group, purity, count, land), adjacency of groups for the palette |
+| thumb | `thumb-dark.webp`, `thumb-light.webp`: the whole map, land only, 320 px wide, tuned colour per cell (pictures) or the mode's density ramp (text, audio) |
+
+Long runs: `systemd-run --user --unit=design-bake-<name> -p MemoryMax=32G ...` (a 1M-cell bundle peaks near 4 GB with
+12 workers). Test: `python -m pytest -q pipeline/tests/test_hexmap_design.py` (a copy of the synthetic bundle, under a
+minute).
+
 ## Sizes
 
 | rows | levels + rows search | where |

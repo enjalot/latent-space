@@ -1,0 +1,351 @@
+"""Design additions (`design-1`) for a finished hexmap bundle: coast distance field, sets, picker thumbnails.
+
+    python -m hexmap.design all    <bundle dir> [--workers 12]      # coast, sets, thumb, then the manifest key
+    python -m hexmap.design coast  <bundle dir>                     # one step (each also updates manifest.design)
+    python -m hexmap.design sets   <bundle dir>
+    python -m hexmap.design thumb  <bundle dir>
+    python -m hexmap.design verify <bundle dir> [--shots DIR]       # checks and verification renders
+
+Reads only the bundle's own files (manifest.json, cells.bin, members, baked/facets, baked/blocks.json, baked/far*);
+writes only under <bundle>/baked/design/ and the top-level manifest key `design` (manifest.json and its .gz are
+replaced atomically, re-read immediately before writing, only the `design` key changed). Format: docs/hexmap-format.md,
+"Design additions". Code: this file (shared parts, thumbnails, CLI), design_coast.py, design_sets.py, design_verify.py.
+"""
+from __future__ import annotations
+
+import argparse, gzip, json, math, os, shutil, time
+from pathlib import Path
+
+import numpy as np
+
+from .hexlib import log
+from . import hexlib as H
+
+VERSION = 'design-1'
+TILE = 1024
+REC = np.dtype([('q', '<i2'), ('r', '<i2'), ('cluster', '<u2'), ('count', '<u2'), ('rep_ref', '<u4'), ('cr', 'u1'), ('cg', 'u1'), ('cb', 'u1'),
+                ('flags', 'u1'), ('arrival', 'u1'), ('coll', 'u1'), ('packing', 'u1'), ('res', 'u1')])
+
+
+# ------------------------------------------------------------------ bundle access
+class Bundle:
+    def __init__(self, bdir):
+        self.dir = Path(bdir); self.man = json.loads((self.dir / 'manifest.json').read_text())
+        assert self.man.get('format') in ('hexmap-1', 'hexmap-2'), self.man.get('format')
+        assert 'baked' in self.man and 'far' in self.man['baked'], f'{self.dir}: not baked'
+        self.c = np.fromfile(self.dir / 'cells.bin', REC)
+        far = self.man['baked']['far']; self.Hh = float(far['frame_half']); self.tmax = int(far['levels']) - 1
+        self.out = self.dir / 'baked' / 'design'
+
+    @property
+    def kind(self):
+        return self.man.get('kind') or 'pictures'
+
+    def is_pictures(self):
+        return self.kind not in ('text', 'audio') and bool((self.man.get('thumb_stores') or {}).get('stores'))
+
+    def lookup(self):
+        if not hasattr(self, '_lk'):
+            self._lk = Lookup(self.c['q'], self.c['r'])
+        return self._lk
+
+
+class Lookup:
+    """(q, r) -> cell index, vectorised (sorted keys + searchsorted)."""
+    def __init__(self, q, r):
+        k = key(q, r); self.o = np.argsort(k).astype(np.int64); self.k = k[self.o]
+
+    def get(self, q, r):
+        k = key(q, r); p = np.minimum(np.searchsorted(self.k, k), len(self.k) - 1); hit = self.k[p] == k
+        return np.where(hit, self.o[p], -1), hit
+
+
+def key(q, r):
+    return (np.asarray(q, np.int64) + 40000) * 100000 + (np.asarray(r, np.int64) + 40000)
+
+
+def density_bounds(b: Bundle):
+    cnt = b.c['count'].astype(np.float64)
+    ramp = (b.man.get('text') or {}).get('ramp') or {}
+    lo = float(ramp.get('count_lo') or np.percentile(cnt, 2)); hi = float(ramp.get('count_p995') or np.percentile(cnt, 99.5))
+    return max(lo, 1.0), max(hi, lo + 1e-6)
+
+
+def cw_of(b: Bundle):
+    lo, hi = density_bounds(b); cnt = np.maximum(b.c['count'].astype(np.float64), 1)
+    return np.clip((np.log(cnt) - math.log(lo)) / max(1e-9, math.log(hi) - math.log(lo)), 0, 1)
+
+
+# ------------------------------------------------------------------ files: atomic writes, the manifest key
+def write_atomic(p: Path, data: bytes):
+    p.parent.mkdir(parents=True, exist_ok=True); tmp = p.with_name(p.name + f'.tmp{os.getpid()}')
+    tmp.write_bytes(data); os.replace(tmp, p)
+
+
+def write_json_gz(p: Path, obj):
+    raw = json.dumps(obj, separators=(',', ':')).encode(); write_atomic(p, raw); write_atomic(p.with_name(p.name + '.gz'), gzip.compress(raw, 9))
+
+
+def update_design(bdir: Path, drop_present=(), **parts):
+    """Re-read manifest.json now, set/merge manifest.design[...] = parts, write manifest.json and .gz atomically."""
+    bdir = Path(bdir); mp = bdir / 'manifest.json'; man = json.loads(mp.read_text())
+    d = man.get('design') or {}
+    d['version'] = VERSION; far = man['baked']['far']
+    d['made_from'] = dict(baked_version=man['baked'].get('version'), frame_half=far['frame_half'], far_levels=far['levels'])
+    pres = {k: v for k, v in (d.get('present') or {}).items() if not any(k.startswith(p) for p in drop_present)}
+    for k, v in parts.items():
+        if k == 'present':
+            pres.update(v)
+        elif k == 'timing':
+            d['timing'] = {**(d.get('timing') or {}), **v}
+        else:
+            d[k] = v
+    out = bdir / 'baked' / 'design'
+    pres['gz'] = sorted(str(p.relative_to(bdir))[:-3] for p in out.rglob('*.gz')) if out.exists() else []
+    d['present'] = pres
+    d['bytes'] = int(sum(p.stat().st_size for p in out.rglob('*') if p.is_file())) if out.exists() else 0
+    man['design'] = d
+    txt = json.dumps(man, indent=1)
+    write_atomic(mp, txt.encode())
+    write_atomic(bdir / 'manifest.json.gz', gzip.compress(txt.encode(), 9))
+    return d
+
+
+def tile_ids(root: Path):
+    """{level: sorted [y * 2^level + x]} of the .webp tiles under root/{t}/."""
+    lv = {}
+    if not root.is_dir():
+        return lv
+    for d in sorted((x for x in root.iterdir() if x.is_dir() and x.name.isdigit()), key=lambda x: int(x.name)):
+        t = int(d.name); ids = []
+        for f in d.glob('*.webp'):
+            x, y = map(int, f.stem.split('_')); ids.append(y * (1 << t) + x)
+        if ids:
+            lv[str(t)] = sorted(ids)
+    return lv
+
+
+def save_webp(p: Path, arr: np.ndarray, mode: str, lossless=True, quality=100, method=4):
+    from PIL import Image
+    p.parent.mkdir(parents=True, exist_ok=True); tmp = p.with_name(p.name + '.tmp.webp')
+    Image.fromarray(arr, mode).save(tmp, 'WEBP', lossless=lossless, quality=quality, method=method); os.replace(tmp, p)
+    return p.stat().st_size
+
+
+# ------------------------------------------------------------------ hexagon distance
+def sd_hex(dx, dy):
+    """Signed distance from (dx, dy) (relative to a hexagon's centre) to a pointy-top hexagon of circumradius 1
+    (negative inside). Inigo Quilez's hexagon distance with the axes swapped."""
+    px = np.abs(dy); py = np.abs(dx)
+    m = np.minimum(-0.8660254037844386 * px + 0.5 * py, 0.0)
+    px = px + 2 * m * 0.8660254037844386; py = py - 2 * m * 0.5
+    px = px - np.clip(px, -0.5, 0.5); py = py - 0.8660254037844386
+    return np.hypot(px, py) * np.sign(py)
+
+
+# ------------------------------------------------------------------ a pyramid built depth first, subtrees in parallel
+_PY = {}
+
+
+def build_pyramid(T, occ, leaf, reduce4, save, split=3, workers=8):
+    """Levels 0..T of the far frame. occ: set of (x, y) at level T worth computing. leaf(x, y) -> array | None;
+    reduce4([[a00, a10], [a01, a11]]) -> array | None (kids[j][i] = child (2x+i, 2y+j), None = absent);
+    save(t, x, y, array) -> bytes written (0 = not written). Subtrees rooted at level min(split, T) run in worker
+    processes (fork: the callables and their data are inherited); the levels above are reduced here."""
+    s = min(split, T); sh = T - s
+    roots = sorted({(x >> sh, y >> sh) for x, y in occ})
+    _PY.update(T=T, occ=occ, leaf=leaf, reduce4=reduce4, save=save, s=s); _OCC.clear()
+    stats = dict(tiles=0, bytes=0)
+    if workers > 1 and len(roots) > 1:
+        from multiprocessing import get_context
+        with get_context('fork').Pool(min(workers, len(roots))) as pool:
+            res = pool.map(_subtree, roots, chunksize=1)
+    else:
+        res = [_subtree(r) for r in roots]
+    level = {}
+    for (rx, ry), (arr, st) in zip(roots, res):
+        stats['tiles'] += st['tiles']; stats['bytes'] += st['bytes']
+        if arr is not None:
+            level[(rx, ry)] = arr
+    for t in range(s - 1, -1, -1):
+        up = {}
+        for (px, py) in sorted({(x >> 1, y >> 1) for x, y in level}):
+            kids = [[level.get((2 * px + i, 2 * py + j)) for i in (0, 1)] for j in (0, 1)]
+            a = reduce4(kids)
+            if a is not None:
+                n = save(t, px, py, a)
+                if n:
+                    stats['tiles'] += 1; stats['bytes'] += n
+                up[(px, py)] = a
+        level = up
+    return stats
+
+
+def _subtree(root):
+    T, occ, leaf, reduce4, save, s = (_PY[k] for k in ('T', 'occ', 'leaf', 'reduce4', 'save', 's'))
+    st = dict(tiles=0, bytes=0)
+
+    def has_occ(t, x, y):
+        return (x, y) in _occ_index(t)
+
+    def rec(t, x, y):
+        if not has_occ(t, x, y):
+            return None
+        if t == T:
+            a = leaf(x, y)
+        else:
+            kids = [[rec(t + 1, 2 * x + i, 2 * y + j) for i in (0, 1)] for j in (0, 1)]
+            a = reduce4(kids)
+        if a is not None:
+            n = save(t, x, y, a)
+            if n:
+                st['tiles'] += 1; st['bytes'] += n
+        return a
+    return rec(s, *root), st
+
+
+_OCC = {}
+
+
+def _occ_index(t):
+    if t not in _OCC:
+        sh = _PY['T'] - t; _OCC[t] = {(x >> sh, y >> sh) for x, y in _PY['occ']}
+    return _OCC[t]
+
+
+def half_sum(a):
+    """2x2 sum of an (N, N, ...) array -> (N/2, N/2, ...)."""
+    h = a.shape[0] // 2
+    return a.reshape(h, 2, h, 2, *a.shape[2:]).sum((1, 3))
+
+
+def quad(kids, fn, fill, shape_tail=(), dtype=np.float32):
+    """Assemble a parent tile from 4 children: each child's 2x2 reduction `fn` into its quadrant; absent = fill."""
+    if all(k is None for row in kids for k in row):
+        return None
+    h = TILE // 2; out = np.full((TILE, TILE, *shape_tail), fill, dtype)
+    for j in (0, 1):
+        for i in (0, 1):
+            k = kids[j][i]
+            if k is not None:
+                out[j * h:(j + 1) * h, i * h:(i + 1) * h] = fn(k)
+    return out
+
+
+def pixel_centres(Hh, t, x, y, border=0, n=TILE):
+    s = 2 * Hh / (1 << t); u = s / n
+    g = (np.arange(-border, n + border) + 0.5) * u
+    return -Hh + x * s + g, -Hh + y * s + g, u
+
+
+# ------------------------------------------------------------------ thumbnails
+# the two modes' colours (experiments/hexmap-design/themes/deep-field.js and atlas.js)
+MODES = {
+    'dark': dict(ramp=[(0, '#0b171e'), (0.25, '#0d2833'), (0.5, '#11414f'), (0.75, '#185d70'), (1, '#1f7186')], water='#04070b', land='#0b171e',
+                 sat=0.92, floor=0.3, ceil=0, tint=None, tint_mix=0, light=0.75, fade=0),
+    'light': dict(ramp=[(0, '#f6f3ec'), (0.25, '#f3e9d5'), (0.5, '#eed6ab'), (0.75, '#e6bd85'), (1, '#dca468')], water='#c3d9e6', land='#f3f0e9',
+                  sat=0.8, floor=0, ceil=0.72, tint='#f3f0e9', tint_mix=0.1, light=0, fade=0.5),
+}
+
+
+def hexrgb(h):
+    h = h.lstrip('#'); return np.array([int(h[i:i + 2], 16) for i in (0, 2, 4)], np.float64)
+
+
+def ramp(stops, t):
+    t = np.clip(t, 0, 1); pos = np.array([p for p, _ in stops]); cols = np.stack([hexrgb(c) for _, c in stops])
+    return np.stack([np.interp(t, pos, cols[:, k]) for k in range(3)], -1)
+
+
+def lum(c):
+    return 0.3 * c[..., 0] + 0.59 * c[..., 1] + 0.11 * c[..., 2]
+
+
+def tuned_colour(rgb, cw, mode):
+    """experiments/hexmap-design/render.js cellColour with the mode's pictureVariant at the far end of the zoom."""
+    M = MODES[mode]; c = rgb.astype(np.float64).copy()
+    g = lum(c)[..., None]; c = g + (c - g) * M['sat']
+    if M['floor']:
+        l = lum(c); fl = M['floor'] * 255; k = np.where(l < fl, fl / np.maximum(l, 6), 1.0); c = np.minimum(255, c * k[..., None])
+    if M['ceil']:
+        l = lum(c); cl = M['ceil'] * 255; k = np.where(l > cl, cl / np.maximum(l, 1e-6), 1.0); c = c * k[..., None]
+    if M['tint'] and M['tint_mix']:
+        c = c + (hexrgb(M['tint']) - c) * M['tint_mix']
+    if M['fade']:
+        c = c + (hexrgb(M['land']) - c) * (M['fade'] * (1 - cw))[..., None]
+    if M['light']:
+        c = c * (1 + ((0.42 + 0.58 * cw) - 1) * M['light'])[..., None]
+    return np.clip(c, 0, 255)
+
+
+def cell_colours(b: Bundle, mode):
+    cw = cw_of(b)
+    if b.is_pictures():
+        return tuned_colour(np.c_[b.c['cr'], b.c['cg'], b.c['cb']], cw, mode)
+    return ramp(MODES[mode]['ramp'], cw)
+
+
+def thumb(b: Bundle, width=320, margin=0.04, ss=4, max_bytes=40_000):
+    t0 = time.monotonic(); xy = H.hex_center(b.c['q'], b.c['r'])
+    x0, y0 = xy.min(0) - 1; x1, y1 = xy.max(0) + 1; w, h = x1 - x0, y1 - y0
+    x0 -= margin * w; x1 += margin * w; y0 -= margin * h; y1 += margin * h; w, h = x1 - x0, y1 - y0
+    sc = min(width / w, width / h); W = max(1, int(round(w * sc))); Hp = max(1, int(round(h * sc)))
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2; x0, y0 = cx - W / sc / 2, cy - Hp / sc / 2        # centre the land in the image
+    u = 1 / (sc * ss); X = x0 + (np.arange(W * ss) + 0.5) * u; Y = y0 + (np.arange(Hp * ss) + 0.5) * u
+    XX, YY = np.meshgrid(X, Y); qq, rr = H.hex_round(np.stack([XX, YY], -1)); idx, hit = b.lookup().get(qq.ravel(), rr.ravel())
+    idx = idx.reshape(Hp * ss, W * ss); hit = hit.reshape(Hp * ss, W * ss)
+    out = {}; out_dir = b.out
+    for mode in ('dark', 'light'):
+        col = cell_colours(b, mode)
+        sm = np.zeros((Hp * ss, W * ss, 3)); sm[hit] = col[idx[hit]]
+        land = hit.reshape(Hp, ss, W, ss).mean((1, 3)); cs = sm.reshape(Hp, ss, W, ss, 3).sum((1, 3)) / np.maximum(land * ss * ss, 1)[..., None]
+        rgba = np.dstack([np.clip(np.round(cs), 0, 255), np.round(land * 255)]).astype(np.uint8); rgba[land == 0, :3] = 0
+        p = out_dir / f'thumb-{mode}.webp'
+        for q in (86, 80, 72, 64, 56, 48):
+            n = save_webp(p, rgba, 'RGBA', lossless=False, quality=q, method=6)
+            if n <= max_bytes:
+                break
+        out[mode] = dict(file=f'baked/design/thumb-{mode}.webp', w=int(W), h=int(Hp), bytes=int(n), quality=q)
+    look = 'pictures: one colour per cell, tuned for the mode (render.js cellColour + pictureVariant at w <= 0.5 px)' if b.is_pictures() \
+        else 'density: the mode\'s shared density ramp over design.density'
+    res = dict(**out, bbox=[round(float(v), 2) for v in (x0, y0, x0 + W / sc, y0 + Hp / sc)], margin=margin, supersample=ss, look=look)
+    log(f'{b.dir.name}: thumbnails {out["dark"]["w"]}x{out["dark"]["h"]} px, {out["dark"]["bytes"]} + {out["light"]["bytes"]} bytes')
+    return res, round(time.monotonic() - t0, 1)
+
+
+# ------------------------------------------------------------------ CLI
+def run(step, bdir, workers=12, shots=None):
+    bdir = Path(bdir); b = Bundle(bdir); b.out.mkdir(parents=True, exist_ok=True)
+    lo, hi = density_bounds(b)
+    dens = dict(scale='map', count_lo=lo, count_hi=hi, rule='cw = clamp((ln count - ln count_lo) / (ln count_hi - ln count_lo), 0, 1); count_lo, count_hi = the 2nd and 99.5th percentile of count per cell')
+    if step in ('coast', 'all'):
+        from .design_coast import coast
+        t = time.monotonic(); meta = coast(b, workers=workers); dt = round(time.monotonic() - t, 1)
+        update_design(bdir, coast=meta, density=dens, present=dict(coast=tile_ids(b.out / 'coast')), timing=dict(coast_s=dt))
+    if step in ('sets', 'all'):
+        from .design_sets import sets
+        t = time.monotonic(); meta = sets(b, workers=workers); dt = round(time.monotonic() - t, 1)
+        pres = {f'set:{s["key"]}': tile_ids(b.out / 'sets' / s['key']) for s in meta}
+        update_design(bdir, drop_present=('set:',), sets=meta, density=dens, present=pres, timing=dict(sets_s=dt))
+    if step in ('thumb', 'all'):
+        meta, dt = thumb(b)
+        update_design(bdir, thumb=meta, density=dens, timing=dict(thumb_s=dt))
+    if step == 'verify':
+        from .design_verify import verify
+        return verify(b, shots=Path(shots) if shots else None)
+    if step == 'clean':
+        shutil.rmtree(b.out, ignore_errors=True)
+        mp = bdir / 'manifest.json'; man = json.loads(mp.read_text()); man.pop('design', None); txt = json.dumps(man, indent=1)
+        write_atomic(mp, txt.encode()); write_atomic(bdir / 'manifest.json.gz', gzip.compress(txt.encode(), 9))
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog='python -m hexmap.design', description=__doc__.split('\n')[0])
+    ap.add_argument('step', choices=['all', 'coast', 'sets', 'thumb', 'verify', 'clean'])
+    ap.add_argument('bundle'); ap.add_argument('--workers', type=int, default=12); ap.add_argument('--shots', default=None)
+    a = ap.parse_args(argv)
+    t = time.monotonic(); run(a.step, a.bundle, a.workers, a.shots); log(f'{Path(a.bundle).name}: design {a.step} done in {time.monotonic() - t:.1f} s')
+
+
+if __name__ == '__main__':
+    main()
