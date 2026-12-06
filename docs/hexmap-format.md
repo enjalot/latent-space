@@ -338,9 +338,12 @@ remain. Items with no value form no group ("no group": a facet's `no_value`; nev
 
 - `manifest.design.sets` = list of `{key, label, kind, source, ordered, groups: [{id, label, n, other?}], no_group:
   {label, n}, n_items, files: {far, cells, table?}, tiles, bytes, counted?}`; `counted` (collection sets) says how:
-  from the members when they hold every row, else (the 1B text maps keep 120 to 150 sampled members per cell) exactly
-  from facets that each cover one collection (`domain` covers FineWeb: FineWeb = its value columns, OpenAlex = the
-  rest of the cell), so `n` sums to the cells' counts; `key` is `collection` for collections, else the
+  from the members when they hold every row; else (the 1B+ text maps keep 120 to 150 sampled members per cell) solved
+  exactly per cell from each cell's total (the row sums of a facet with no saturated entry), facets whose value columns
+  sum to the items of some collections (`domain`: FineWeb, or FineWeb + fineweb2) and, for a growth bundle, its base
+  bundle's counts (same cells; `python -m hexmap.design sets <bundle> --base <base bundle>`); checked: no negative
+  count, each collection's total = its manifest `n`. `dtype` is `<u2`, or `<u4` when a cell holds more than 65,535
+  items of a group (`max_cell`; the 1.14B and 2.17B maps hold 119,210 OpenAlex works in one cell); `key` is `collection` for collections, else the
   facet key; `source` is `"collections"` or `"facets.<key>"`; group `id` = index (0 .. G-1, G <= 12); `n` = items in
   the group over the whole map. Group order: ordered sets in their natural order; unordered by size, largest first,
   `other` last. This is the order the palette is assigned in.
@@ -351,11 +354,11 @@ remain. Items with no value form no group ("no group": a facet's `no_value`; nev
   - `adjacency`: `G x G` (row-major) counts of neighbouring cell pairs (the 6 lattice neighbours, each pair once)
     whose dominant groups are `i` and `j`; the diagonal counts same-group pairs. For the palette: give the pairs with
     the largest off-diagonal counts the most different colours (unordered sets; ordered sets use their ramp).
-- **Cells by block** `files.cells` = `baked/design/sets/<key>.blk.gzm`: one gzip member per block; inflated = `u16`
-  `[n_cells of the block][G + 1]`, cells in the block's `cells.blk.bin` order, columns the groups then "no group".
+- **Cells by block** `files.cells` = `baked/design/sets/<key>.blk.gzm`: one gzip member per block; inflated = `dtype`
+  (u16 or u32) `[n_cells of the block][G + 1]`, cells in the block's `cells.blk.bin` order, columns the groups then "no group".
   Counts are exact (a cell holds at most 65,535 items).
 - **Cells in `cells.bin` order** (collection sets only; facets already have `baked/facets/<key>.bin`, regroup it with
-  `columns`): `files.table` = `baked/design/sets/collection.bin` (`.gz` in `design.present.gz`), `u16 [n_cells][G + 1]`.
+  `columns`): `files.table` = `baked/design/sets/collection.bin` (`.gz` in `design.present.gz`), `dtype [n_cells][G + 1]`.
 - **Far view** `files.far` = `baked/design/sets/<key>/{t}/{x}_{y}.webp`: lossless RGBA, the far pyramid's tiling and
   levels (`0 .. baked.far.levels - 1`, 1024 px; listed in `design.present["set:<key>"]`), for drawing group outlines
   (edges where R changes between neighbouring texels; sample R with `texelFetch` or nearest filtering, never linear) and

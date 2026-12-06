@@ -34,32 +34,67 @@ class Members:
         return np.concatenate(out) if len(out) > 1 else out[0]
 
 
-def collection_counts(b: Bundle, chunk_cells=200_000):
-    """(n_cells, n_collections) int64 and how it was counted. Exact from the members when they hold every row; else
-    (members are a sample, as in the 1B text maps: 120 to 150 medoids per cell) from facets that each cover exactly one
-    collection (values sum to that collection's n, no-value = everything else): that collection = the value columns,
-    the one collection left = the row total minus the others."""
+SAT = 65535
+
+
+def exact_totals(b: Bundle):
+    """each cell's item count, exact: the row sums of a facet file none of whose entries saturated (u16 65535), else
+    cells.bin count (exact unless it reads 65535)"""
+    n = len(b.c)
+    for fk, f in (b.man['baked'].get('facets') or {}).items():
+        a = np.fromfile(b.dir / f['file'], '<u2').reshape(n, -1)
+        if not (a == SAT).any():
+            return a.astype(np.int64).sum(1), f'row sums of facet {fk}'
+    return b.c['count'].astype(np.int64), 'cells.bin count' + (' (saturated in some cells)' if (b.c['count'] == SAT).any() else '')
+
+
+def collection_counts(b: Bundle, chunk_cells=200_000, base=None):
+    """(n_cells, n_collections) int64 and how it was counted. Exact from the members when they hold every row. Else
+    (members are a sample, as in the 1B+ text maps: 120 to 150 medoids per cell) solved from exact sources:
+    T = each cell's total (exact_totals); a facet whose unsaturated value columns sum, over the map, to the items of a
+    subset S of the collections gives per cell count(S) = its value columns and count(not S) = T - that; a `base`
+    bundle with the same cells (a growth bundle's base) gives its own collections' counts (solved the same way). A
+    collection is known when its group's other members are; checked: every count >= 0 and each collection's total
+    equals manifest n."""
     idx = np.fromfile(b.dir / 'members.idx', '<u8'); n = len(b.c); colls = b.man['collections']; K = len(colls)
-    if int(idx[-1]) // 8 != int(b.man['n_rows']):
-        cover = {}
-        for fk, f in (b.man['baked'].get('facets') or {}).items():
-            cs = f.get('collections') or []
-            if len(cs) == 1 and cs[0] not in cover:
-                ci = [c['key'] for c in colls].index(cs[0])
-                if int(sum(f['totals'])) == int(colls[ci]['n']) and int(f['no_value']) == int(b.man['n_rows']) - int(colls[ci]['n']):
-                    cover[cs[0]] = (ci, fk, f)
-        if len(cover) >= K - 1:
-            out = np.zeros((n, K), np.int64); rowtot = None; used = []
-            for key, (ci, fk, f) in cover.items():
-                a = np.fromfile(b.dir / f['file'], '<u2').reshape(n, -1).astype(np.int64)
-                out[:, ci] = a[:, :-1].sum(1); rowtot = a.sum(1) if rowtot is None else rowtot; used.append(fk)
-            rest = [i for i in range(K) if colls[i]['key'] not in cover]
-            if rest:
-                out[:, rest[0]] = rowtot - out.sum(1)
-            return out, f'exact, from the facets {used} (each covers one collection; members are a sample)'
-        log(f'{b.dir.name}: members are a sample and no facets give exact collection counts: counting the sample')
-        return _member_counts(b, idx, n, K, chunk_cells), 'from the members sample (not exact)'
-    return _member_counts(b, idx, n, K, chunk_cells), 'exact, from the members'
+    if int(idx[-1]) // 8 == int(b.man['n_rows']):
+        return _member_counts(b, idx, n, K, chunk_cells), 'exact, from the members'
+    from itertools import combinations
+    keys = [c['key'] for c in colls]; N = np.array([int(c['n']) for c in colls], np.int64)
+    T, tsrc = exact_totals(b); known = {}; used = [f'totals: {tsrc}']; groups = []          # groups: (set of collection idx, per-cell counts)
+    if base is not None:
+        bb = Bundle(base)
+        assert np.array_equal(bb.c[['q', 'r']], b.c[['q', 'r']]), f'{bb.dir.name}: not the same cells'
+        bc, bhow = collection_counts(bb, chunk_cells)
+        for j, c in enumerate(bb.man['collections']):
+            if c['key'] in keys:
+                known[keys.index(c['key'])] = bc[:, j]
+        used.append(f'{sorted(keys[i] for i in known)} from the base bundle {bb.dir.name} ({bhow})')
+    groups.append((frozenset(range(K)), T))
+    for fk, f in (b.man['baked'].get('facets') or {}).items():
+        a = np.fromfile(b.dir / f['file'], '<u2').reshape(n, -1)
+        if (a[:, :-1] == SAT).any():
+            continue
+        V = a[:, :-1].astype(np.int64).sum(1); tot = int(V.sum())
+        for r in range(1, K):
+            for S in combinations(range(K), r):
+                if int(N[list(S)].sum()) == tot:
+                    groups.append((frozenset(S), V)); groups.append((frozenset(range(K)) - frozenset(S), T - V)); used.append(f'facet {fk} values = {[keys[i] for i in S]}')
+    changed = True
+    while changed and len(known) < K:
+        changed = False
+        for S, cnt in groups:
+            un = [i for i in S if i not in known]
+            if len(un) == 1:
+                known[un[0]] = cnt - sum((known[i] for i in S if i != un[0]), np.zeros(n, np.int64)); changed = True
+    if len(known) == K:
+        out = np.stack([known[i] for i in range(K)], 1)
+        ok = (out >= 0).all() and np.array_equal(out.sum(0), N)
+        if ok:
+            return out, 'exact (members are a sample): ' + '; '.join(used)
+        log(f'{b.dir.name}: solved collection counts fail the checks (negative {int((out < 0).sum())}, totals {out.sum(0).tolist()} vs {N.tolist()})')
+    log(f'{b.dir.name}: members are a sample and no exact source for every collection: counting the sample')
+    return _member_counts(b, idx, n, K, chunk_cells), 'from the members sample (NOT exact)'
 
 
 def _member_counts(b, idx, n, K, chunk_cells):
@@ -106,7 +141,7 @@ def fmt_edge(v):
     return str(int(v)) if float(v).is_integer() else f'{v:g}'
 
 
-def define(b: Bundle):
+def define(b: Bundle, base=None):
     """[{key, label, kind, source, ordered, groups: [{label, cols, other?}], ncols, no_value_col, no_group_label, load}]"""
     out = []
     colls = b.man['collections']
@@ -118,7 +153,7 @@ def define(b: Bundle):
             groups = [dict(label=colls[i]['name'], cols=[int(i)], key=colls[i]['key']) for i in order[:MAX_GROUPS - 1]]
             groups.append(dict(label='Other collections', cols=[int(i) for i in order[MAX_GROUPS - 1:]], other=True))
         out.append(dict(key='collection', label='Collection', kind='collection', source='collections', ordered=False, groups=groups,
-                        ncols=len(colls), no_value_col=None, no_group_label=None, load=lambda: collection_counts(b)))
+                        ncols=len(colls), no_value_col=None, no_group_label=None, load=lambda: collection_counts(b, base=base)))
     for fk, f in (b.man['baked'].get('facets') or {}).items():
         n = len(b.c)
         if f['kind'] == 'number':
@@ -177,8 +212,8 @@ def adjacency(b: Bundle, M):
 
 
 # ------------------------------------------------------------------ the step
-def sets(b: Bundle, workers=12):
-    D = define(b); out = b.out / 'sets'
+def sets(b: Bundle, workers=12, base=None):
+    D = define(b, base); out = b.out / 'sets'
     shutil.rmtree(out, ignore_errors=True)
     if not D:
         log(f'{b.dir.name}: no sets (one collection, no facets)')
@@ -192,15 +227,15 @@ def sets(b: Bundle, workers=12):
         if isinstance(raw, tuple):
             raw, how = raw
         M = grouped(S, raw); G = len(S['groups'])
-        assert M.max() <= 65535
+        dt = '<u2' if M.max() <= 65535 else '<u4'           # a cell can hold more than 65,535 items (1B+ maps)
         parts, ranges, off = [], [], 0
         for bl in blocks:
             o, ln = bl['idx']; cells = blk_idx[o // 4:(o + ln) // 4]
-            z = gzip.compress(M[cells].astype('<u2').tobytes(), 6, mtime=0); parts.append(z); ranges.append([off, len(z)]); off += len(z)
+            z = gzip.compress(M[cells].astype(dt).tobytes(), 6, mtime=0); parts.append(z); ranges.append([off, len(z)]); off += len(z)
         f_cells = out / f'{S["key"]}.blk.gzm'; write_atomic(f_cells, b''.join(parts))
         files = dict(cells=f'baked/design/sets/{S["key"]}.blk.gzm', far=f'baked/design/sets/{S["key"]}/{{t}}/{{x}}_{{y}}.webp')
         if S['kind'] == 'collection':
-            raw_t = M.astype('<u2').tobytes(); write_atomic(out / 'collection.bin', raw_t); write_atomic(out / 'collection.bin.gz', gzip.compress(raw_t, 6, mtime=0))
+            raw_t = M.astype(dt).tobytes(); write_atomic(out / 'collection.bin', raw_t); write_atomic(out / 'collection.bin.gz', gzip.compress(raw_t, 6, mtime=0))
             files['table'] = 'baked/design/sets/collection.bin'
         cols = [-1] * S['ncols']
         for g, gr in enumerate(S['groups']):
@@ -213,7 +248,7 @@ def sets(b: Bundle, workers=12):
                          groups=[dict(id=g, label=gr['label'], n=int(n[g]), **({'other': True} if gr.get('other') else {}), **({'key': gr['key']} if gr.get('key') else {}))
                                  for g, gr in enumerate(S['groups'])],
                          no_group=dict(label=S['no_group_label'], n=int(n[G])) if S['no_group_label'] else None,
-                         n_items=int(n.sum()), files=files, **({'counted': how} if how else {})))
+                         n_items=int(n.sum()), files=files, dtype=dt, max_cell=int(M.max()), **({'counted': how} if how else {})))
         Ms.append(M)
         log(f'{b.dir.name}: set {S["key"]} ({S["kind"]}, {"ordered" if S["ordered"] else "unordered"}): {G} groups '
             f'{[gr["label"] for gr in S["groups"]]}; cells by block {off / 1024:.0f} KiB')

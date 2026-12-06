@@ -126,7 +126,7 @@ def verify(b: Bundle, shots: Path | None = None, n_points=4000, seed=0):
         M = np.zeros((len(b.c), G + 1), np.int64)
         for bl, (o, ln) in zip(blocks, si['blocks']):
             cells = idx[bl['idx'][0] // 4:(bl['idx'][0] + bl['idx'][1]) // 4]
-            M[cells] = np.frombuffer(zlib.decompress(raw[o:o + ln], 31), '<u2').reshape(len(cells), G + 1)
+            M[cells] = np.frombuffer(zlib.decompress(raw[o:o + ln], 31), s.get('dtype', '<u2')).reshape(len(cells), G + 1)
         dom = np.where(M[:, :G].max(1) > 0, M[:, :G].argmax(1), 255)
         tot_ok = int(M.sum()) == s['n_items'] and all(int(M[:, g['id']].sum()) == g['n'] for g in s['groups'])
         extra = {}
