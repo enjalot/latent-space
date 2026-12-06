@@ -378,40 +378,51 @@ remain. Items with no value form no group ("no group": a facet's `no_value`; nev
 
 The whole map, land only, on a transparent background, for the dataset picker's card on either mode's water:
 `design.thumb = {dark: {file, w, h, bytes}, light: {...}, bbox: [x0, y0, x1, y1] (map units shown), look, ramp,
-picture_tuning_light}`. 320 px wide (a card about 160 CSS px wide at 2x), height by the land's aspect (at most 320),
+picture_tuning}`. 320 px wide (a card about 160 CSS px wide at 2x), height by the land's aspect (at most 320),
 fitted to the bounding box of all land with a 4% margin; lossy WebP with alpha, under 40 KB; no text in the image.
 Per pixel: land share = the larger of 4 x 4 area samples and (cells whose centre falls in it) x hexagon area / pixel
 area, so no island is lost; alpha = sqrt(share), at least 0.45 on any pixel holding land (the map's shape reads at card
-size, where territories are under a pixel). Colour: picture maps, the mean of the cells' colours tuned for the mode
-as below, except that the light thumbnail caps luminance at 0.62 and does not fade sparse cells
-(`picture_tuning_light`: pale engravings otherwise sit at the water's lightness); text and audio maps, the cells'
+size, where territories are under a pixel). Colour: picture maps, the mean of the cells' colours tuned per
+`visualizer/hexmap/tuning.json` (see "Tuned far colour"), except that the light thumbnail caps luminance at 0.62
+(`picture_tuning.thumbnail_overrides`: pale engravings otherwise sit at the water's lightness); text and audio maps, the cells'
 mean density position, stretched over the occupied pixels' 2nd to 99th percentile onto `ramp[mode]`: the mode's
 density ramp continued one step brighter (dark) or deeper (light), since no type sits on a thumbnail. The card's
 title, item count and kind come from the manifest (`title`, `n_rows`, `kind`).
 
-### Shared density bounds and the tuned far colour (`design.density`)
+### Shared density bounds (`design.density`)
 
 `design.density = {scale: "map", count_lo, count_hi}`: the map's 2nd and 99.5th percentile of count per cell, for the
 design system's shared density scale `cw = clamp((ln count - ln count_lo) / (ln count_hi - ln count_lo), 0, 1)`.
 On the far tiles count comes from far-meta (or far-meta3) G: `count = exp(G / 255 * ln(1 + count_p995)) - 1`.
 
-The approved far look for picture maps, "one colour per cell, tuned for the mode", needs **no baked data**: the far
-colour tile gives the colour, far-meta3 the count; the shader applies the study's per-cell rule (`render.js`
-`cellColour`, `lum = 0.3 R + 0.59 G + 0.11 B`, mixes linear in sRGB 0..255) with the mode's `pictureVariant`:
+### Tuned far colour (`baked/design/far-{dark,light}/`, `design.far_tuned`; picture maps)
 
-- dark (Deep field): `c = mix(grey(lum c), c, 0.92)`; if `lum < 0.3 * 255`: `c = min(255, c * 0.3 * 255 / max(lum, 6))`;
-  then `c *= 1 + ((0.42 + 0.58 cw) - 1) * light`, `light` = 0.75 at 0.5 px hexagons easing (linear in log w) to 0.6
-  at 15 px.
-- light (Atlas): `c = mix(grey, c, 0.8)`; if `lum > 0.72 * 255`: `c *= 0.72 * 255 / lum`; `c = mix(c, #f3f0e9, 0.1)`;
-  then `c = mix(c, land #f3f0e9, fade * (1 - cw))`, `fade` = 0.5 at 0.5 px easing to 0.4 at 15 px.
+The approved far look for picture maps is "one colour per cell, tuned for the mode", and count is not in the fill.
+The tuning is nonlinear (a luminance floor in dark mode, a cap in light mode), so tuning the existing far tiles'
+averaged colour in the shader differs from tuning each cell (up to about 40/255 in light mode; 1.5 to 4.6 mean and 7
+to 17 p99 per channel, measured below). Hence two baked pyramids with the tuning applied **per cell before
+averaging**, one per mode. No single pyramid recovers both modes exactly (the floor and the cap act on different
+cells, so even raw mean plus per-mode corrections needs six channels), so two are the smallest exact form.
 
-On coarser far levels the tile colour is already a mean of cells, so the tuning there is applied to a mean (close, not
-exact; the thumbnails apply it per cell before averaging).
+- **Constants: `visualizer/hexmap/tuning.json`**, read by the bake (`pipeline/hexmap/design_far.py`) and meant to be
+  imported by the page for the cells' shader, so cells and tiles cannot drift; `design.far_tuned.tuning` records the
+  values a bundle was baked with (compare it with the page's copy). Per cell, colours 0..1 (`cells.bin` r, g, b / 255),
+  `lum(c) = dot(c, tuning.lum)`:
+  `c = mix(vec3(lum(c)), c, saturation)`; if `lumFloor > 0` and `lum(c) < lumFloor`: `c = min(1, c * lumFloor /
+  max(lum(c), floorMinLum))`; if `lumCeil > 0` and `lum(c) > lumCeil`: `c *= lumCeil / lum(c)`; `c = mix(c, tint,
+  tintMix)`. Now: dark saturation 0.92, floor 0.3; light saturation 0.8, cap 0.72, tint #f3f0e9 at 0.1.
+- Tiles: `design.far_tuned.files[mode]` = `baked/design/far-{mode}/{t}/{x}_{y}.webp`, the far pyramid's frame, levels
+  and tile set (listed in `design.present["far-dark"]`, `["far-light"]`); **lossless** RGBA (here no larger than WebP
+  q95, whose error is 3.4 mean, 17 p99 per channel), A = land share; deepest level: each pixel is its cell's tuned
+  colour; coarser: 2 x 2 means with premultiplied alpha, as `baked/far/`. Draw them as they are: no tuning in the shader.
+- Measured (`python -m hexmap.design verify`, `far_tuned`): the same view from these tiles and from the cells with the
+  rule above, per channel on land, 0..255: mean 0.25, p99 0.5 (rounding) at the deepest far level and at a level 3
+  coarser (cells averaged over each texel's deepest-level pixels), on every picture map and mode.
 
 ## Versions
 
 - `design-1` (2026-12-06): `manifest.design` and `baked/design/` (coast distance field, sets, picker thumbnails,
-  density bounds); additive, no baked version change.
+  density bounds, tuned far colour per mode for picture maps); additive, no baked version change.
 - `baked-8` (2026-11-29): facets (`baked/facets/<key>.bin`, `manifest.baked.facets`); nothing else changed.
 - `baked-7` (2026-11-29): cluster names' line breaks, size (`scale`) and a small anchor shift chosen to fit their
   territory; `stats.fit` (share of text outside own land, on other land). Same placement range and thinning as baked-6.

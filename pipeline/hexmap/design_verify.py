@@ -94,7 +94,7 @@ def verify(b: Bundle, shots: Path | None = None, n_points=4000, seed=0):
         if pk == 'gz':
             assert all((b.dir / f).exists() and (b.dir / (f + '.gz')).exists() for f in pres), pk
             continue
-        root = b.out / ('coast' if pk == 'coast' else 'sets/' + pk.split(':', 1)[1])
+        root = b.out / (pk if pk in ('coast', 'far-dark', 'far-light') else 'sets/' + pk.split(':', 1)[1])
         listed = sum(len(v) for v in pres.values()); on_disk = len(list(root.rglob('*.webp')))
         assert listed == on_disk, f'{pk}: {listed} listed, {on_disk} on disk'
     rep['tiles_listed_ok'] = True
@@ -142,6 +142,8 @@ def verify(b: Bundle, shots: Path | None = None, n_points=4000, seed=0):
                 extra['vs_n_rows'] = [int(M.sum()), int(man['n_rows'])]
         rep[f'set:{s["key"]}'] = dict(groups=G, far_tiles=s['tiles'], far_bytes=s['far_bytes'], cells_bytes=s['cells_bytes'],
                                        dominant_match=float((px[:, 0].astype(int) == dom[sel]).mean()), totals_ok=bool(tot_ok), **extra)
+    if D.get('far_tuned'):
+        rep['far_tuned'] = far_check(b, D, rng)
     rep['thumb_bytes'] = {m: D['thumb'][m]['bytes'] for m in ('dark', 'light')}
     assert max(rep['thumb_bytes'].values()) <= 40_000
     log(json.dumps(rep))
@@ -263,3 +265,40 @@ def render(b, D, P, path, size=520):
             line += w_ + ' '
         lines.append(line); dr.text((x + 2, y + 1), '\n'.join(lines[:2]), fill=(230, 230, 230))
     sheet.save(path); log(f'render {path}')
+
+
+def far_check(b, D, rng, n_tiles=8):
+    """the same view from the tuned tiles and from the cells with the page's rule, at the deepest far level (one texel
+    per pixel: every land pixel is one cell) and at a level 3 coarser (cells averaged over each texel's area by 8 x 8
+    samples); per mode, per channel |difference| on land in 0..255: mean and p99. Also the old way (raw far tile, tuned
+    afterwards) for comparison."""
+    from .design_far import tune
+    out = {}; T = b.tmax; n = 1 << T; ids = D['present']['far-dark'][str(T)]; pick = [ids[i] for i in rng.choice(len(ids), min(n_tiles, len(ids)), replace=False)]
+    lk = b.lookup(); raw_rgb = np.c_[b.c['cr'], b.c['cg'], b.c['cb']]
+    for mode in D['far_tuned']['files']:
+        cell = tune(raw_rgb, mode) * 255; P = Pyr(b, b.out / f'far-{mode}', D['present'][f'far-{mode}'], 'RGBA', 0)
+        R = Pyr(b, b.dir / 'baked' / 'far', b.man['baked']['present']['far'], 'RGBA', 0); res = {}
+        for lev in (T, max(0, T - 3)):
+            ss = 1 << (T - lev)
+            e_new, e_old = [], []
+            for i in pick:
+                x, y = i % n, i // n; sh = T - lev; xl, yl = x >> sh, y >> sh
+                # 128 x 128 texels of the level-`lev` tile holding this deepest tile, at its own resolution
+                u = 2 * b.Hh / (TILE << lev); ox = (x - (xl << sh)) * (TILE >> sh) if sh else 0; oy = (y - (yl << sh)) * (TILE >> sh) if sh else 0
+                px0 = -b.Hh + xl * TILE * u + ox * u; py0 = -b.Hh + yl * TILE * u + oy * u; m = 128
+                X = px0 + (np.arange(m) + 0.5) * u; Y = py0 + (np.arange(m) + 0.5) * u; XX, YY = np.meshgrid(X, Y)
+                tl = P.sample(lev, XX, YY, nearest=True); ol = R.sample(lev, XX, YY, nearest=True)
+                g = (np.arange(ss) + 0.5) / ss * u - u / 2; sx = np.broadcast_to(XX[..., None, None] + g[None, None, None, :], (m, m, ss, ss)).ravel(); sy = np.broadcast_to(YY[..., None, None] + g[None, None, :, None], (m, m, ss, ss)).ravel()
+                qq, rr = H.hex_round(np.stack([sx, sy], -1)); idx, hit = lk.get(qq, rr)
+                hit2 = hit.reshape(m, m, ss * ss); cnt = hit2.sum(-1)
+                ref = np.zeros((m * m * ss * ss, 3)); ref[hit] = cell[idx[hit]]; ref = ref.reshape(m, m, ss * ss, 3).sum(2) / np.maximum(cnt, 1)[..., None]
+                oldr = np.zeros((m * m * ss * ss, 3)); oldr[hit] = raw_rgb[idx[hit]]; oldr = oldr.reshape(m, m, ss * ss, 3).sum(2) / np.maximum(cnt, 1)[..., None]
+                full = (cnt == ss * ss) & (tl[..., 3] == 255)
+                e_new.append(np.abs(tl[..., :3] - ref)[full])
+                old_t = tune(ol[..., :3].reshape(-1, 3), mode).reshape(m, m, 3) * 255
+                e_old.append(np.abs(old_t - ref)[full & (ol[..., 3] == 255)])
+            en, eo = np.concatenate(e_new), np.concatenate(e_old)
+            res[f'level_{lev}'] = dict(pixels=int(len(en)), tiles_mean=[round(float(v), 2) for v in en.mean(0)], tiles_p99=[round(float(v), 2) for v in np.percentile(en, 99, 0)],
+                                       old_way_mean=[round(float(v), 2) for v in eo.mean(0)], old_way_p99=[round(float(v), 2) for v in np.percentile(eo, 99, 0)])
+        out[mode] = res
+    return out

@@ -3,6 +3,7 @@
     python -m hexmap.design all    <bundle dir> [--workers 12]      # coast, sets, thumb, then the manifest key
     python -m hexmap.design coast  <bundle dir>                     # one step (each also updates manifest.design)
     python -m hexmap.design sets   <bundle dir>
+    python -m hexmap.design far    <bundle dir>                     # picture maps: far colour tuned per cell, per mode
     python -m hexmap.design thumb  <bundle dir>
     python -m hexmap.design verify <bundle dir> [--shots DIR]       # checks and verification renders
 
@@ -239,12 +240,11 @@ def pixel_centres(Hh, t, x, y, border=0, n=TILE):
 
 
 # ------------------------------------------------------------------ thumbnails
-# the two modes' colours (experiments/hexmap-design/themes/deep-field.js and atlas.js)
+# the two modes' density ramps and grounds (visualizer/hexmap/themes/deep-field.js and atlas.js); picture tuning is in
+# visualizer/hexmap/tuning.json (design_far.tune)
 MODES = {
-    'dark': dict(ramp=[(0, '#0b171e'), (0.25, '#0d2833'), (0.5, '#11414f'), (0.75, '#185d70'), (1, '#1f7186')], water='#04070b', land='#0b171e',
-                 sat=0.92, floor=0.3, ceil=0, tint=None, tint_mix=0, light=0.75, fade=0),
-    'light': dict(ramp=[(0, '#f6f3ec'), (0.25, '#f3e9d5'), (0.5, '#eed6ab'), (0.75, '#e6bd85'), (1, '#dca468')], water='#c3d9e6', land='#f3f0e9',
-                  sat=0.8, floor=0, ceil=0.72, tint='#f3f0e9', tint_mix=0.1, light=0, fade=0.5),
+    'dark': dict(ramp=[(0, '#0b171e'), (0.25, '#0d2833'), (0.5, '#11414f'), (0.75, '#185d70'), (1, '#1f7186')], water='#04070b', land='#0b171e'),
+    'light': dict(ramp=[(0, '#f6f3ec'), (0.25, '#f3e9d5'), (0.5, '#eed6ab'), (0.75, '#e6bd85'), (1, '#dca468')], water='#c3d9e6', land='#f3f0e9'),
 }
 
 
@@ -261,37 +261,19 @@ def lum(c):
     return 0.3 * c[..., 0] + 0.59 * c[..., 1] + 0.11 * c[..., 2]
 
 
-def tuned_colour(rgb, cw, mode):
-    """experiments/hexmap-design/render.js cellColour with the mode's pictureVariant at the far end of the zoom."""
-    M = MODES[mode]; c = rgb.astype(np.float64).copy()
-    g = lum(c)[..., None]; c = g + (c - g) * M['sat']
-    if M['floor']:
-        l = lum(c); fl = M['floor'] * 255; k = np.where(l < fl, fl / np.maximum(l, 6), 1.0); c = np.minimum(255, c * k[..., None])
-    if M['ceil']:
-        l = lum(c); cl = M['ceil'] * 255; k = np.where(l > cl, cl / np.maximum(l, 1e-6), 1.0); c = c * k[..., None]
-    if M['tint'] and M['tint_mix']:
-        c = c + (hexrgb(M['tint']) - c) * M['tint_mix']
-    if M['fade']:
-        c = c + (hexrgb(M['land']) - c) * (M['fade'] * (1 - cw))[..., None]
-    if M['light']:
-        c = c * (1 + ((0.42 + 0.58 * cw) - 1) * M['light'])[..., None]
-    return np.clip(c, 0, 255)
-
-
-THUMB_TUNING = {'light': dict(ceil=0.62, fade=0)}      # thumbnails: pale pictures one step darker on the light water, no fade
+THUMB_TUNING = {'light': dict(lumCeil=0.62)}      # thumbnails: pale pictures one step darker on the light water
 
 
 def cell_colours(b: Bundle, mode, thumb=False):
-    cw = cw_of(b)
+    """0..255 per cell: picture maps tuned per visualizer/hexmap/tuning.json (the page's rule; count not in the fill),
+    text and audio maps the mode's density ramp"""
     if b.is_pictures():
+        from .design_far import tune, tuning
+        tn = tuning()
         if thumb and mode in THUMB_TUNING:
-            saved = dict(MODES[mode]); MODES[mode].update(THUMB_TUNING[mode])
-            try:
-                return tuned_colour(np.c_[b.c['cr'], b.c['cg'], b.c['cb']], cw, mode)
-            finally:
-                MODES[mode].clear(); MODES[mode].update(saved)
-        return tuned_colour(np.c_[b.c['cr'], b.c['cg'], b.c['cb']], cw, mode)
-    return ramp(MODES[mode]['ramp'], cw)
+            tn = json.loads(json.dumps(tn)); tn['modes'][mode].update(THUMB_TUNING[mode])
+        return tune(np.c_[b.c['cr'], b.c['cg'], b.c['cb']], mode, tn) * 255
+    return ramp(MODES[mode]['ramp'], cw_of(b))
 
 
 # thumbnails carry no type, so their density ramp is the mode's ramp continued one step brighter (dark) or deeper
@@ -340,10 +322,10 @@ def thumb(b: Bundle, width=320, margin=0.04, max_bytes=40_000):
             if nb <= max_bytes:
                 break
         out[mode] = dict(file=f'baked/design/thumb-{mode}.webp', w=int(W), h=int(Hp), bytes=int(nb), quality=q)
-    look = 'pictures: one colour per cell, tuned for the mode (render.js cellColour + pictureVariant at w <= 0.5 px), mean per pixel' if b.is_pictures() \
+    look = 'pictures: one colour per cell, tuned per tuning.json (light thumbnail capped at 0.62), mean per pixel' if b.is_pictures() \
         else 'density: mean density position per pixel, stretched over the occupied pixels (2nd..99th percentile), on the thumbnail ramp (the mode ramp continued one step)'
     res = dict(**out, bbox=[round(float(v), 2) for v in (x0, y0, x0 + W / sc, y0 + Hp / sc)], margin=margin, splat='4 x 4 samples per pixel, plus cell centres (no island lost)',
-               picture_tuning_light=THUMB_TUNING['light'] if b.is_pictures() else None, alpha_floor=ALPHA_FLOOR, look=look,
+               picture_tuning=dict(source='visualizer/hexmap/tuning.json', thumbnail_overrides=THUMB_TUNING) if b.is_pictures() else None, alpha_floor=ALPHA_FLOOR, look=look,
                ramp=THUMB_RAMP if cwp is not None else None)
     log(f'{b.dir.name}: thumbnails {out["dark"]["w"]}x{out["dark"]["h"]} px, {out["dark"]["bytes"]} + {out["light"]["bytes"]} bytes')
     return res, round(time.monotonic() - t0, 1)
@@ -363,6 +345,10 @@ def run(step, bdir, workers=12, shots=None, texel=None):
         t = time.monotonic(); meta = sets(b, workers=workers); dt = round(time.monotonic() - t, 1)
         pres = {f'set:{s["key"]}': tile_ids(b.out / 'sets' / s['key']) for s in meta}
         update_design(bdir, drop_present=('set:',), sets=meta, density=dens, present=pres, timing=dict(sets_s=dt))
+    if step == 'far' or (step == 'all' and b.is_pictures()):
+        from .design_far import far_tuned
+        t = time.monotonic(); meta = far_tuned(b, workers=workers); dt = round(time.monotonic() - t, 1)
+        update_design(bdir, far_tuned=meta, present={f'far-{m}': tile_ids(b.out / f'far-{m}') for m in meta['files']}, timing=dict(far_tuned_s=dt))
     if step in ('thumb', 'all'):
         meta, dt = thumb(b)
         update_design(bdir, thumb=meta, density=dens, timing=dict(thumb_s=dt))
@@ -377,7 +363,7 @@ def run(step, bdir, workers=12, shots=None, texel=None):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog='python -m hexmap.design', description=__doc__.split('\n')[0])
-    ap.add_argument('step', choices=['all', 'coast', 'sets', 'thumb', 'verify', 'clean'])
+    ap.add_argument('step', choices=['all', 'coast', 'sets', 'far', 'thumb', 'verify', 'clean'])
     ap.add_argument('bundle'); ap.add_argument('--workers', type=int, default=12); ap.add_argument('--shots', default=None)
     ap.add_argument('--texel', type=float, default=None, help='coast: deepest level = first texel <= this (map units; default 0.3)')
     a = ap.parse_args(argv)
