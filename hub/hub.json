@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-29",
+  "updated": "2026-12-06",
   "sections": [
     {
       "title": "The prototype (2026-11-22)",
@@ -33,6 +33,24 @@
           "name": "British Library 1.08M",
           "desc": "16,384 cells in 149 regions, built from the vectors by the generic pipeline alone.",
           "url": "hexmap/#map=bl1m",
+          "status": "ready"
+        }
+      ]
+    },
+    {
+      "title": "Design studies (2026-12)",
+      "note": "Study pages for the hexagon map's look, on small real patches of the maps.",
+      "items": [
+        {
+          "name": "Visual treatment",
+          "desc": "Dark and light modes side by side with the current look: hexagon edges, gaps, names, coast lines, density and highlight scales, with a zoom slider, pins and a timeline of what changes at each zoom.",
+          "url": "hexmap-design/",
+          "status": "ready"
+        },
+        {
+          "name": "Colour for subsets, density and 2.5D",
+          "desc": "How to show groups on the map: palettes and their limits, outlines, greyed mixed cells, twelve months, a time scrubber, and extruded cells with hover.",
+          "url": "hexmap-color/",
           "status": "ready"
         }
       ]
