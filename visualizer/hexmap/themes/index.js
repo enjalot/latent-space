@@ -1,0 +1,44 @@
+/** themes: the two modes of the design system and which one is on.
+ *  Appearance: 'auto' (follow the system's prefers-color-scheme, live), 'light' or 'dark'; the choice is kept in local
+ *  storage ('hexmap.appearance'). index.html sets data-mode on <html> before anything paints (same rule), so the page
+ *  never flashes the other mode. themeFor(kind) returns the mode's theme with a map kind applied (pictures: the tuned
+ *  one-colour-per-cell variant; text; audio), built once per mode and kind. */
+import deepField from './deep-field.js';
+import atlas from './atlas.js';
+
+export const MODES = { dark: deepField, light: atlas };
+const KEY = 'hexmap.appearance';
+
+function setPath(o, path, v) { const k = path.split('.'); let t = o; for (let i = 0; i < k.length - 1; i++) t = t[k[i]] ??= {}; t[k[k.length - 1]] = v; }
+const built = new Map();
+/** the theme of `mode` for a map of `kind` ('pictures' | 'text' | 'audio'); `variant` for picture maps ('picture' tuned, 'raw') */
+export function themeFor(mode, kind, variant = 'picture') {
+  const key = `${mode}|${kind}|${variant}`; if (built.has(key)) return built.get(key);
+  const t = JSON.parse(JSON.stringify(MODES[mode]));
+  if (kind !== 'pictures' && t.kinds?.[kind]) for (const [p, v] of Object.entries(t.kinds[kind])) setPath(t, p, v);
+  if (kind === 'pictures' && t.variants?.[variant]) for (const [p, v] of Object.entries(t.variants[variant])) setPath(t, p, v);
+  t.kind = kind; t.key = key; delete t.kinds; delete t.variants;
+  built.set(key, t); return t;
+}
+
+export function createAppearance() {
+  const mq = matchMedia('(prefers-color-scheme: dark)');
+  let pref = 'auto'; try { pref = localStorage.getItem(KEY) || 'auto'; } catch {}
+  if (!['auto', 'light', 'dark'].includes(pref)) pref = 'auto';
+  const A = { onChange: () => {} };
+  const resolveMode = () => (pref === 'auto' ? (mq.matches ? 'dark' : 'light') : pref);
+  let mode = resolveMode();
+  function apply() {
+    const html = document.documentElement, ch = MODES[mode].chrome;
+    html.dataset.mode = mode;
+    for (const [k, v] of Object.entries(ch)) { if (k === 'color-scheme') html.style.colorScheme = v; else html.style.setProperty(k, v); }
+    const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = ch['--head'].startsWith('rgba') ? ch['--bg'] : ch['--head'];
+  }
+  apply();
+  const update = () => { const m = resolveMode(); if (m === mode) return; mode = m; apply(); A.onChange(mode); };
+  mq.addEventListener?.('change', update);
+  Object.defineProperties(A, { mode: { get: () => mode }, pref: { get: () => pref } });
+  /** 'auto' | 'light' | 'dark' */
+  A.set = p => { pref = p; try { if (p === 'auto') localStorage.removeItem(KEY); else localStorage.setItem(KEY, p); } catch {} update(); A.onPref?.(pref); };
+  return A;
+}

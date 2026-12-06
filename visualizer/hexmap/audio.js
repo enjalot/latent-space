@@ -117,6 +117,7 @@ export function createAudio(B, onDirty = () => {}, opts = {}) {
   const legacyShardPat = cfg.shard_pattern ? base + cfg.shard_pattern : '';
 
   let wf = null;                   // Uint8Array(total_cells * 33) once loaded
+  let theme = {};                  // the mode's clip and playing layers (main.js passes them each frame)
   let tileIndex = null;            // Map<"tq_tr", { shard, count, len, off }> for v2
   let metaMap = null;              // lazy-loaded opus_meta.json.gz (cellId -> { aid, l1, cap, lic, attr })
   let metaPromise = null;
@@ -174,23 +175,23 @@ export function createAudio(B, onDirty = () => {}, opts = {}) {
     'z-index:26', 'display:flex', 'align-items:center', 'gap:8px',
     'max-width:calc(100vw - 20px)',
     'padding:6px 12px', 'border-radius:999px',
-    'background:rgba(15,18,28,0.9)', 'backdrop-filter:blur(10px)',
-    'border:1px solid rgba(255,255,255,0.16)', 'color:#e8ecf4',
+    'background:var(--panel, rgba(15,18,28,0.9))', 'backdrop-filter:blur(10px)',
+    'border:1px solid var(--line, rgba(255,255,255,0.16))', 'color:var(--text, #e8ecf4)',
     'font:500 12.5px/1.2 system-ui,-apple-system,sans-serif',
-    'box-shadow:0 6px 24px rgba(0,0,0,0.42)', 'user-select:none',
+    'box-shadow:0 6px 24px var(--shadow, rgba(0,0,0,0.42))', 'user-select:none',
   ].join(';');
 
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.title = phone ? 'Toggle audio playback' : 'Toggle instant 2s hover audio (shortcut: M)';
   btn.style.cssText = [
-    'border:none', 'background:rgba(240,194,90,0.18)', 'color:#f6d67a',
+    'border:none', 'background:rgb(var(--accent-rgb, 240 194 90) / 0.18)', 'color:var(--accent, #f6d67a)',
     'border-radius:999px', 'padding:5px 10px', 'cursor:pointer', 'flex:none',
     'font:600 12px/1 system-ui,sans-serif', 'white-space:nowrap',
   ].join(';');
 
   const statusEl = document.createElement('span');
-  statusEl.style.cssText = 'max-width:min(280px,46vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#cbd5e1;';
+  statusEl.style.cssText = 'max-width:min(280px,46vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim, #cbd5e1);';
 
   const defaultStatus = () => {
     if (crosshairEnabled) return 'Pan to center a waveform hex';
@@ -206,16 +207,16 @@ export function createAudio(B, onDirty = () => {}, opts = {}) {
   function updatePill(msg) {
     if (crosshairEnabled) {
       btn.textContent = curVoice ? '🎯 Loop: ON' : '🎯 Crosshair: ON';
-      btn.style.background = 'rgba(52,211,153,0.24)';
-      btn.style.color = '#6ee7b7';
+      btn.style.background = 'rgb(var(--ok-rgb, 52 211 153) / 0.22)';
+      btn.style.color = 'var(--ok, #6ee7b7)';
     } else if (hoverEnabled) {
       btn.textContent = phone ? '🔊 Audio: ON' : '🔊 Hover: ON (M)';
-      btn.style.background = 'rgba(52,211,153,0.22)';
-      btn.style.color = '#6ee7b7';
+      btn.style.background = 'rgb(var(--ok-rgb, 52 211 153) / 0.22)';
+      btn.style.color = 'var(--ok, #6ee7b7)';
     } else {
       btn.textContent = phone ? '🔇 Audio' : '🔇 Audio: OFF (M)';
-      btn.style.background = 'rgba(240,194,90,0.18)';
-      btn.style.color = '#f6d67a';
+      btn.style.background = 'rgb(var(--accent-rgb, 240 194 90) / 0.18)';
+      btn.style.color = 'var(--accent, #f6d67a)';
     }
     if (msg !== undefined) statusEl.textContent = msg;
     else if (!statusEl.textContent) statusEl.textContent = defaultStatus();
@@ -717,7 +718,9 @@ export function createAudio(B, onDirty = () => {}, opts = {}) {
 
     // Full-screen crosshair hairlines with subtle dark backing for contrast on any map color
     ctx.save();
-    const lineCol = activeZoom ? 'rgba(240, 226, 194, 0.42)' : 'rgba(240, 226, 194, 0.2)';
+    // colours from the mode (themes/: playing): hairlines in its cross colour on a contrasting backing, the clip in its accent
+    const PL = theme.PL || {}, hex = (c, a) => { const h = (c || '#ffffff').slice(1); return `rgba(${parseInt(h.slice(0, 2), 16)},${parseInt(h.slice(2, 4), 16)},${parseInt(h.slice(4, 6), 16)},${a})`; };
+    const lineCol = hex(PL.cross || '#f0e2c2', activeZoom ? 0.5 : 0.25), back = hex(PL.backing || '#080b0e', 0.5), hot = PL.color || '#6ee7b7';
     const drawCross = (stroke, lw) => {
       ctx.strokeStyle = stroke;
       ctx.lineWidth = lw;
@@ -730,16 +733,16 @@ export function createAudio(B, onDirty = () => {}, opts = {}) {
       ctx.moveTo(cx0, cy0 + gap); ctx.lineTo(cx0, H);
       ctx.stroke();
     };
-    drawCross('rgba(8, 11, 14, 0.55)', 3);
+    drawCross(back, 3);
     drawCross(lineCol, 1);
 
     // Center reticle circle
     ctx.beginPath();
     ctx.arc(cx0, cy0, gap, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(8, 11, 14, 0.55)';
+    ctx.strokeStyle = back;
     ctx.lineWidth = 3;
     ctx.stroke();
-    ctx.strokeStyle = activeZoom ? 'rgba(110, 231, 183, 0.7)' : 'rgba(240, 226, 194, 0.32)';
+    ctx.strokeStyle = activeZoom ? hex(hot, 0.8) : hex(PL.cross || '#f0e2c2', 0.35);
     ctx.lineWidth = 1.25;
     ctx.stroke();
 
@@ -782,10 +785,10 @@ export function createAudio(B, onDirty = () => {}, opts = {}) {
       const [q, r] = axialAt(mapX, mapY), [sx, sy] = scr(SQ3 * (q + r / 2), 1.5 * r);
       const isDirectAudio = (centerCell === audioTarget);
       traceHex(ctx, sx, sy, cam.k);
-      ctx.fillStyle = isDirectAudio ? 'rgba(52, 211, 153, 0.24)' : 'rgba(240, 194, 90, 0.16)';
+      ctx.fillStyle = isDirectAudio ? hex(hot, 0.2) : hex(PL.cross || '#f0c25a', 0.12);
       ctx.fill();
       ctx.lineWidth = isDirectAudio ? 2.8 : 2;
-      ctx.strokeStyle = isDirectAudio ? '#6ee7b7' : 'rgba(240, 194, 90, 0.85)';
+      ctx.strokeStyle = isDirectAudio ? hot : hex(PL.cross || '#f0c25a', 0.8);
       ctx.stroke();
     }
 
@@ -796,16 +799,16 @@ export function createAudio(B, onDirty = () => {}, opts = {}) {
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
       ctx.moveTo(cx0, cy0); ctx.lineTo(ax, ay);
-      ctx.strokeStyle = 'rgba(110, 231, 183, 0.65)';
+      ctx.strokeStyle = hex(hot, 0.7);
       ctx.lineWidth = 1.4;
       ctx.stroke();
       ctx.restore();
 
       traceHex(ctx, ax, ay, cam.k);
-      ctx.fillStyle = 'rgba(52, 211, 153, 0.24)';
+      ctx.fillStyle = hex(hot, 0.2);
       ctx.fill();
       ctx.lineWidth = 2.6;
-      ctx.strokeStyle = '#6ee7b7';
+      ctx.strokeStyle = hot;
       ctx.stroke();
     }
 
@@ -848,116 +851,56 @@ export function createAudio(B, onDirty = () => {}, opts = {}) {
         timing: { ...T, cached: audioCache.size, decoding: decodeInflight.size, tilesCached: tileCache.size },
       };
     },
-    /** Draw waveforms (mini-glyphs at w >= 16px, full 32-bin at w >= 44px), prefetch spatial tiles,
-     *  and draw the center-hex crosshair + looping overlay when Crosshair mode is active. */
-    draw(ctx, G, cam, W, H, O) {
+    /** Draw each clip cell's mark in the mode's style (themes/: clip, playing): a dot from 5 px, a small 6-bar waveform
+     *  from 44 px (above the label's foot, under it when the label sits high) and no larger, the full waveform and the
+     *  clip list being in the panel a click opens; the clip that plays fills its bars to the playhead and gets a ring in
+     *  the accent. Prefetch spatial tiles; draw the crosshair when Crosshair mode is on. th = { CP, PL, upper, Ri } */
+    draw(ctx, G, cam, W, H, O, th = {}) {
       if (!G?.visible) return;
-      hoverG = G;
-      const wHex = SQ3 * cam.k;
+      hoverG = G; theme = th;
+      const wHex = SQ3 * cam.k, CP = th.CP || { opacity: 1, content: wHex >= 44 ? 'mini' : 'dot', dotFrom: 5, color: '#e6fbff' }, PL = th.PL || { opacity: 1, color: '#ffb547', ring: 2 };
 
       // Prefetch spatial audio tiles in view whenever hover or crosshair audio is active
       if (wHex >= (crosshairEnabled ? CROSSHAIR_MIN_WHEX : 22)) {
         prefetchVisible(G, cam, W, H);
       }
 
-      if (wf && wHex >= 5 && wHex < 14 && (crosshairEnabled || hoverEnabled)) {
-        // zoomed out to a region: a dot on every hexagon that holds a clip, so it is plain where sound is
-        const cx0 = W / 2, cy0 = H / 2, rad = Math.max(1.2, wHex * 0.16);
-        ctx.save(); ctx.fillStyle = 'rgba(167, 243, 208, 0.85)'; ctx.beginPath();
+      if (wf && CP.opacity > 0.01 && wHex >= (CP.dotFrom || 5)) {
+        const cx0 = W / 2, cy0 = H / 2, Ri = th.Ri || cam.k, mini = CP.content !== 'dot';
+        let playFrac = -1;
+        if (curCell >= 0 && playDur > 0) { const elapsed = (performance.now() - playStartT) / 1000; playFrac = curLoop ? ((elapsed % playDur) / playDur) : Math.min(1, elapsed / playDur); }
+        const ink = CP.color || '#e6fbff', hot = PL.color || '#ffb547';
+        const rad = Math.max(1.2, Math.min(4.5, wHex * 0.13)), miniN = 6, span = wHex * 0.54, step = span / miniN, bw = Math.max(1, step * 0.62);
+        const maxH = Math.min(wHex * 0.2, 12), yShift = th.upper ? Ri * 0.16 : Ri * 0.05;
+        ctx.save(); ctx.globalAlpha = CP.opacity; ctx.fillStyle = ink;
+        let playing = null;
+        if (!mini) ctx.beginPath();
         for (const blk of G.visible) {
           if (blk.state !== 'ready' || !blk.orig) continue;
           const n = blk.n, qr = blk.qr, orig = blk.orig;
           for (let i = 0; i < n; i++) {
-            const off = orig[i] * stride;
+            const cid = orig[i], off = cid * stride;
             if (off + stride > wf.length || (wf[off + 4] === 0 && wf[off + 12] === 0 && wf[off + 20] === 0 && wf[off + 28] === 0)) continue;
             const q = qr[i * 2], r = qr[i * 2 + 1], sx = (SQ3 * (q + r / 2) - cam.cx) * cam.k + cx0, sy = (1.5 * r - cam.cy) * cam.k + cy0;
-            if (sx < -4 || sx > W + 4 || sy < -4 || sy > H + 4) continue;
-            ctx.moveTo(sx + rad, sy); ctx.arc(sx, sy, rad, 0, 6.2832);
-          }
-        }
-        ctx.fill(); ctx.restore();
-      }
-
-      if (wf && wHex >= 14) {
-        const cx0 = W / 2, cy0 = H / 2;
-        const fullMode = wHex >= 44;
-        const now = performance.now();
-        let playFrac = -1;
-        if (curCell >= 0 && playDur > 0) {
-          const elapsed = (now - playStartT) / 1000;
-          playFrac = curLoop ? ((elapsed % playDur) / playDur) : Math.min(1, elapsed / playDur);
-        }
-
-        ctx.save();
-        if (fullMode) {
-          const barSpanW = wHex * 0.68;
-          const barStep = barSpanW / nBins;
-          const barW = Math.max(1, barStep * 0.72);
-          const maxH = Math.min(wHex * 0.22, 22);
-          const yShift = wHex * 0.25;
-
-          for (const blk of G.visible) {
-            if (blk.state !== 'ready' || !blk.orig) continue;
-            const n = blk.n, qr = blk.qr, orig = blk.orig;
-            for (let i = 0; i < n; i++) {
-              const cid = orig[i];
-              const off = cid * stride;
-              if (off + stride > wf.length) continue;
-              if (wf[off + 4] === 0 && wf[off + 12] === 0 && wf[off + 20] === 0 && wf[off + 28] === 0) continue;
-              const q = qr[i * 2], r = qr[i * 2 + 1];
-              const mx = SQ3 * (q + r / 2), my = 1.5 * r;
-              const sx = (mx - cam.cx) * cam.k + cx0;
-              const sy = (my - cam.cy) * cam.k + cy0;
-              if (sx < -wHex || sx > W + wHex || sy < -wHex || sy > H + wHex) continue;
-
-              const baseY = sy + yShift;
-              const x0 = sx - barSpanW / 2;
-              const isPlaying = (cid === curCell);
-              ctx.fillStyle = isPlaying ? '#f8fafc' : centroidColor(wf[off + nBins], 0.86);
-              for (let b = 0; b < nBins; b++) {
-                const amp = wf[off + b] / 255;
-                const h = Math.max(1.5, amp * maxH);
-                if (isPlaying && b / nBins > playFrac) {
-                  ctx.fillStyle = centroidColor(wf[off + nBins], 0.42);
-                }
-                ctx.fillRect(x0 + b * barStep, baseY - h * 0.5, barW, h);
-              }
+            if (sx < -wHex || sx > W + wHex || sy < -wHex || sy > H + wHex) continue;
+            if (cid === curCell) { playing = [sx, sy, off]; continue; }
+            if (!mini) { ctx.moveTo(sx + rad, sy); ctx.arc(sx, sy, rad, 0, 6.2832); continue; }
+            for (let m = 0; m < miniN; m++) {
+              const amp = wf[off + Math.min(nBins - 1, Math.floor((m + 0.5) * nBins / miniN))] / 255, h = Math.max(1.5, amp * maxH);
+              ctx.fillRect(sx - span / 2 + m * step + (step - bw) / 2, sy + yShift - h / 2, bw, h);
             }
           }
-        } else {
-          // Medium zoom (14px <= wHex < 44px): compact 6-bar acoustic cue
-          const miniN = 6;
-          const barSpanW = wHex * 0.54;
-          const barStep = barSpanW / miniN;
-          const barW = Math.max(1, barStep * 0.65);
-          const maxH = Math.min(wHex * 0.24, 9);
-          const yShift = wHex * 0.22;
-
-          for (const blk of G.visible) {
-            if (blk.state !== 'ready' || !blk.orig) continue;
-            const n = blk.n, qr = blk.qr, orig = blk.orig;
-            for (let i = 0; i < n; i++) {
-              const cid = orig[i];
-              const off = cid * stride;
-              if (off + stride > wf.length) continue;
-              if (wf[off + 4] === 0 && wf[off + 12] === 0 && wf[off + 20] === 0 && wf[off + 28] === 0) continue;
-              const q = qr[i * 2], r = qr[i * 2 + 1];
-              const mx = SQ3 * (q + r / 2), my = 1.5 * r;
-              const sx = (mx - cam.cx) * cam.k + cx0;
-              const sy = (my - cam.cy) * cam.k + cy0;
-              if (sx < -wHex || sx > W + wHex || sy < -wHex || sy > H + wHex) continue;
-
-              const baseY = sy + yShift;
-              const x0 = sx - barSpanW / 2;
-              const isPlaying = (cid === curCell);
-              ctx.fillStyle = isPlaying ? '#f8fafc' : centroidColor(wf[off + nBins], 0.78);
-              for (let m = 0; m < miniN; m++) {
-                const amp = wf[off + Math.min(nBins - 1, Math.floor((m + 0.5) * nBins / miniN))] / 255;
-                const h = Math.max(1.5, amp * maxH);
-                ctx.fillRect(x0 + m * barStep, baseY - h * 0.5, barW, h);
-              }
-            }
+        }
+        if (!mini) ctx.fill();
+        if (playing) {      // the clip under way: accent bars up to the playhead, a ring inside its hexagon
+          const [sx, sy, off] = playing;
+          if (!mini) { ctx.fillStyle = hot; ctx.beginPath(); ctx.arc(sx, sy, rad * 1.25, 0, 6.2832); ctx.fill(); }
+          else for (let m = 0; m < miniN; m++) {
+            const amp = wf[off + Math.min(nBins - 1, Math.floor((m + 0.5) * nBins / miniN))] / 255, h = Math.max(1.5, amp * maxH);
+            ctx.globalAlpha = CP.opacity * (playFrac < 0 || m / miniN <= playFrac ? 1 : 0.4); ctx.fillStyle = hot;
+            ctx.fillRect(sx - span / 2 + m * step + (step - bw) / 2, sy + yShift - h / 2, bw, h);
           }
+          if (PL.opacity > 0.01 && wHex >= 8) { const ring = PL.ring || 2; ctx.globalAlpha = PL.opacity; traceHex(ctx, sx, sy, Math.max(2, Ri - ring / 2)); ctx.lineWidth = ring; ctx.strokeStyle = hot; ctx.stroke(); }
         }
         ctx.restore();
       }

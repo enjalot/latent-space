@@ -18,57 +18,100 @@ void main(){
   vFac = iFac; vL = h; vW = iPos + h; vLodC = iLodC; vLodS = iLodS; vQR = iQR; vCol = iCol; vInfo = iInfo;
   vSheet = ivec4(iLayer, iQR.x - 16 * (iQR.x >= 0 ? iQR.x / 16 : (iQR.x - 15) / 16), iQR.y - 16 * (iQR.y >= 0 ? iQR.y / 16 : (iQR.y - 15) / 16));
 }`;
+// the design system's colour rules (themes/system.js), shared by the cells and the far tiles so the hand-over never
+// changes a colour: a cell's colour from its stored mean colour (picture maps: tuned for the mode) or its count (text and
+// audio maps: the mode's density ramp), then the selection's lighting (dimmed: a dark grey of its own colour in Deep
+// field, washed into the land in Atlas; lit: tinted with the accent far out)
+const LOOK = `
+uniform int uKind; uniform float uSat, uFloor, uCeil, uTintMix, uFade, uLight; uniform vec3 uTint, uLandC;
+uniform vec4 uRamp[6]; uniform int uNRamp; uniform vec3 uCwS;
+uniform int uHlStyle; uniform float uHlDim, uGlow; uniform vec3 uWash, uLit;
+float lum(vec3 c){ return dot(c, vec3(.3, .59, .11)); }
+// count on the map's shared scale from the log count byte (255 log1p(count) / log1p(count_p995), as far-meta and block-worker)
+float cwOf(float g){ float c = exp(g * uCwS.x) - 1.; return clamp((log(max(c, 1.)) - uCwS.y) * uCwS.z, 0., 1.); }
+vec3 rampAt(float t){ vec3 c = uRamp[0].rgb; for (int i = 1; i < 6; i++) { if (i >= uNRamp) break; float p0 = uRamp[i - 1].a, p1 = uRamp[i].a;
+  if (t >= p0) c = mix(uRamp[i - 1].rgb, uRamp[i].rgb, clamp((t - p0) / max(p1 - p0, 1e-4), 0., 1.)); } return c; }
+vec3 tune(vec3 c, float cw){
+  float l = lum(c); c = mix(vec3(l), c, uSat);
+  if (uFloor > 0.) { l = lum(c); if (l < uFloor) c = min(vec3(1.), c * (uFloor / max(l, 6. / 255.))); }      // dark: lift dark pictures off the black
+  if (uCeil > 0.) { l = lum(c); if (l > uCeil) c *= uCeil / l; }                                            // light: pale pictures a step darker than the land
+  c = mix(c, uTint, uTintMix);
+  c = mix(c, uLandC, uFade * (1. - cw));                                                                      // light: sparse cells fade toward the land
+  return c * (1. + (.42 + .58 * cw - 1.) * uLight);                                                           // dark: sparse cells dimmer
+}
+vec3 cellColour(vec3 stored, float cw){ return uKind == 1 ? rampAt(cw) : uKind == 0 ? tune(stored, cw) : stored; }
+vec3 lighting(vec3 c, float sel){
+  if (uHlStyle == 0) { float g = min(lum(c), .8) * uHlDim * 1.25; c = mix(vec3(g), c, sel); }
+  else { vec3 grey = mix(vec3(lum(c)), c, .25); c = mix(mix(uWash, grey, uHlDim), c, sel); }
+  return mix(c, uLit, uGlow * sel);
+}
+// signed distance (px) to a pointy-top hexagon with flat sides at +-r on x, corners rounded by rad (iq's sdHexagon, axes swapped)
+float sdHex(vec2 p, float r, float rad){
+  const vec3 k = vec3(-0.866025404, 0.5, 0.577350269);
+  p = abs(p.yx); r -= rad; p -= 2.0 * min(dot(k.xy, p), 0.0) * k.xy; p -= vec2(clamp(p.x, -k.z * r, k.z * r), r);
+  return length(p) * sign(p.y) - rad;
+}`;
 const HEX_FS = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2DArray;
-uniform sampler2DArray uT32, uT96, uTL; uniform int uMode, uDensity, uThumb, uLand, uFacet; uniform uint uOn; uniform float uDim, uInset, uK, uLodScale, uAlpha, uCountLit; uniform vec2 uFacRamp;
-uniform vec3 uLandCol, uGlow; uniform ivec3 uSel; uniform ivec2 uOpen[48]; uniform int uNOpen;
+uniform sampler2DArray uT32, uT96, uTL; uniform int uMode, uDensity, uThumb, uLand, uFacet; uniform uint uOn; uniform float uDim, uK, uLodScale, uAlpha; uniform vec2 uFacRamp;
+uniform vec3 uGlowC; uniform ivec3 uSel; uniform ivec2 uOpen[48]; uniform int uNOpen;
+uniform float uGap, uRad, uEdgeW, uEdgeA, uEdgeByD, uThumbA, uMat, uTRad, uTSat, uFrameW, uFrameA, uPaleW, uPaleA, uHlEdge; uniform vec3 uGapC, uEdgeC, uMatC, uFrameC, uPaleC;
+${LOOK}
 in vec2 vL; in vec2 vW; flat in vec4 vCol; flat in uvec4 vInfo; flat in ivec4 vSheet; flat in vec3 vLodC; flat in ivec2 vLodS; flat in ivec2 vQR; flat in float vFac; out vec4 o;
-float hexd(vec2 p){ p = abs(p); return max(p.x, p.x * .5 + p.y * .8660254) / .8660254; }
 void main(){
+  vec2 p = vL * uK; float ap = uK * .8660254;
   // each hexagon reaches ~0.75 px past its edge: neighbours overlap instead of leaving pixels where none covers the
   // pixel centre (the dotted lines along rows of hexagon tips at some zooms)
-  float d = hexd(vL); if (d > 1. + .75 / max(uK, 1e-3)) discard;
-  if (uLand == 1) { o = vec4(uLandCol, uAlpha); return; }
+  if (sdHex(p, ap, 0.) > .75) discard;
+  if (uLand == 1) { o = vec4(uGapC, uAlpha); return; }
   uint fl = vInfo.x, coll = vInfo.y; float lit = 1.;
-  float cw = float(vInfo.w) / 255.;                        // count, log scale
-  float cl = mix(1., mix(.42, 1., cw), uCountLit);
+  float cw = cwOf(float(vInfo.w) / 255.);                  // count on the map's shared scale
   // lit or dimmed is decided per cell from its own arrival share / flags, never from a preview picture; a cell with only a
-  // few joined arrivals is partly lit (ramp over 2%..20% of its pictures), so a scattering of arrivals does not read as a new region
-  // holding any arrivals lights a cell part way; the share brightens it to full (same rule in the far view)
+  // few joined arrivals is partly lit (ramp over 2%..20% of its pictures); any arrival lights it part way
   if (uMode == 1) lit = max(mix(uDim, 1., smoothstep(.02, .2, vCol.a)), (fl & 1u) != 0u ? mix(uDim, 1., .55) : 0.);
-  // a facet filter (a year range): the share of the cell's pictures in range, on the same ramp; any picture in range
-  // lights it part way, none leaves it dimmed. With the additions lit too, the two selections multiply.
-  // uFacRamp: the share at which a cell is fully lit and the floor for any share at all (.2 and .35 unless the page says otherwise)
+  // a facet filter: the share of the cell's pictures in range, on the same ramp; with the additions lit too, the two multiply
   if (uFacet == 1) { float sf = vFac > 0. ? max(uFacRamp.y, smoothstep(.02, uFacRamp.x, vFac)) : 0.; lit = mix(uDim, 1., (lit - uDim) / (1. - uDim) * sf); }
   if (((uOn >> coll) & 1u) == 0u) lit = min(lit, uDim * .6);
-  vec3 ring = uLandCol;
-  if (uDensity == 1) ring = mix(uLandCol, uGlow, pow(float(vInfo.w) / 255., 1.6) * .8);
-  else if (uDensity == 2) ring = mix(uLandCol, uGlow, pow(float(vInfo.z) / 255., 2.) * .7);
-  if (uSel.z == 1) { /* selection drawn by the overlay */ }
-  if (uDensity == 1) ring = mix(uLandCol * .55, ring, smoothstep(0., .25, cw));     // near-empty cells: a dark rim
-  if (uInset < .999 && d > uInset) { o = vec4(ring * mix(.55, 1., lit), uAlpha); return; }      // no ring: the overlap past the edge is the cell itself
-  vec3 col = vCol.rgb;
-  for (int i = 0; i < 48; i++) { if (i >= uNOpen) break; if (uOpen[i] == vQR) { o = vec4(uLandCol * .7, uAlpha); return; } }   // opened: its pictures are drawn on top
+  float sel = clamp((lit - uDim) / (1. - uDim), 0., 1.); bool lighted = uMode != 0 || uFacet != 0 || lit < 1.;
+  // the space between cells: the mode's space colour, or the glow switch's count / packing ring
+  vec3 ring = uGapC;
+  if (uDensity == 1) { ring = mix(uGapC, uGlowC, pow(float(vInfo.w) / 255., 1.6) * .8); ring = mix(uGapC * .55, ring, smoothstep(0., .25, float(vInfo.w) / 255.)); }
+  else if (uDensity == 2) ring = mix(uGapC, uGlowC, pow(float(vInfo.z) / 255., 2.) * .7);
+  if (uDensity > 0 && lighted) ring *= mix(.55, 1., sel);
+  for (int i = 0; i < 48; i++) { if (i >= uNOpen) break; if (uOpen[i] == vQR) { o = vec4(uGapC, uAlpha); return; } }   // opened: its pictures are drawn on top
+  float di = sdHex(p, ap - uGap * .5, uRad);              // the cell inside the space, corners rounded
+  vec3 col = cellColour(vCol.rgb, cw);
   if (uThumb == 3) {          // continent preview: the group's picture, spread over all of the group's cells
     if (vLodS.x >= 0) {
-      vec2 uv = clamp((vW - vLodC.xy) / vLodC.z * .5 + .5, vec2(.004), vec2(.996));   // the picture covers the group's own cells
+      vec2 uv = clamp((vW - vLodC.xy) / vLodC.z * .5 + .5, vec2(.004), vec2(.996));
       vec2 sc = (vec2(float(vLodS.y % 16), float((vLodS.y / 16) % 16)) + uv) / 16.;
       vec4 t = texture(uTL, vec3(sc, float(vLodS.x))); if (t.a > .5) col = t.rgb;
     }
-  } else if (uThumb > 0) {
-    vec2 uv = clamp(vL / uInset * .5 + .5, vec2(.02), vec2(.98));
-    vec2 sc = (vec2(vSheet.zw) + uv) / 16.;
-    if (uThumb == 2 && vSheet.y >= 0) col = texture(uT96, vec3(sc, float(vSheet.y))).rgb;
-    else if (vSheet.x >= 0) col = texture(uT32, vec3(sc, float(vSheet.x))).rgb;
-    else if (vSheet.y >= 0) col = texture(uT96, vec3(sc, float(vSheet.y))).rgb;
+  } else if (uThumb > 0 && uThumbA > 0.) {
+    // the representative picture: a square of side 2 Rt (Rt = the cell's circumradius less the mat) clipped to the rounded
+    // hexagon; the mat around it in the mode's mat colour; a hairline frame (Atlas) and a darker edge on pale pictures
+    float Rt = max(1., (ap - uGap * .5 - uMat) / .8660254);
+    vec2 sc = (vec2(vSheet.zw) + clamp(p / Rt * .5 + .5, vec2(.02), vec2(.98))) / 16.;
+    bool has = true; vec3 tc;
+    if (uThumb == 2 && vSheet.y >= 0) tc = texture(uT96, vec3(sc, float(vSheet.y))).rgb;
+    else if (vSheet.x >= 0) tc = texture(uT32, vec3(sc, float(vSheet.x))).rgb;
+    else if (vSheet.y >= 0) tc = texture(uT96, vec3(sc, float(vSheet.y))).rgb;
+    else has = false;
+    if (has) {
+      tc = mix(vec3(lum(tc)), tc, uTSat);
+      float dt = sdHex(p, Rt * .8660254, uTRad), inPic = clamp(.5 - dt, 0., 1.);
+      if (uFrameW > 0.) tc = mix(tc, uFrameC, uFrameA * smoothstep(-uFrameW - .5, -uFrameW + .5, dt));
+      if (uPaleW > 0. && lum(vCol.rgb) > 175. / 255.) tc = mix(tc, uPaleC, uPaleA * smoothstep(-uPaleW - .5, -uPaleW + .5, dt));
+      col = mix(col, mix(uMat > .05 ? uMatC : col, tc, inPic), uThumbA);
+    }
   }
-  // dimming after the picture is sampled, the same at every level: a dimmed cell becomes a dark grey of its own picture,
-  // capped, so a bright picture cannot read as lit
-  if (uMode != 0 || uFacet != 0 || lit < 1.) {
-    float sel = clamp((lit - uDim) / (1. - uDim), 0., 1.), g = dot(col, vec3(.3, .59, .11));
-    col = mix(vec3(min(g, .8)) * uDim * 1.25, col, sel);
-  }
-  o = vec4(col * cl, uAlpha);
+  // dimming after the picture is sampled, the same at every level
+  if (lighted) col = lighting(col, sel);
+  // the cell's own frame (Deep field: cyan, its brightness the cell's count) and the lit cells' outline
+  if (uEdgeW > 0.) col = mix(col, uEdgeC, smoothstep(-uEdgeW - .5, -uEdgeW + .5, di) * uEdgeA * (uEdgeByD > .5 ? .25 + .75 * cw : 1.));
+  if (lighted && uHlEdge > 0. && sel >= .5 && (uMode != 0 || uFacet != 0)) col = mix(col, uLit, smoothstep(-uHlEdge - .5, -uHlEdge + .5, di));
+  float t = uGap > .05 ? clamp(.5 - di, 0., 1.) : 1.;
+  o = vec4(mix(ring, col, t), uAlpha);
 }`;
 const LINE_VS = `#version 300 es
 in vec2 a; in vec4 iSeg; uniform vec3 uCam; uniform vec2 uView; uniform float uW; out float vX;
@@ -85,14 +128,20 @@ void main(){ float e = clamp(uW * .5 + .5 - abs(vX), 0., 1.); o = vec4(uColor.rg
 const WATER_VS = `#version 300 es
 in vec2 a; out vec2 vS; void main(){ vS = a; gl_Position = vec4(a, 0., 1.); }`;
 const WATER_FS = `#version 300 es
-precision highp float; uniform vec3 uCam; uniform vec2 uView; uniform vec2 uO; uniform vec3 uCol; in vec2 vS; out vec4 o;
-float h(vec2 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * (p.x + p.y)); }   // no sin(): it bands at large inputs
-float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
-  return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+precision highp float; uniform vec3 uCam; uniform vec2 uView; uniform vec2 uO; uniform vec3 uCol; uniform vec4 uGrid; uniform vec2 uGridU; uniform int uTicks; in vec2 vS; out vec4 o;
+// px (CSS) from w to the nearest line of a square grid of unit map units, per axis
+vec2 gd(vec2 w, float unit){ return abs(fract(w / unit + .5) - .5) * unit * uCam.z; }
 void main(){
   vec2 w = uCam.xy + uO + vec2(vS.x * uView.x * .5, -vS.y * uView.y * .5) / uCam.z;   // map point under this pixel
-  float t = n(w * .045) * .6 + n(w * .19) * .3 + n(w * .8) * .1;
-  o = vec4(uCol * (0.9 + 0.22 * t), 1.);
+  vec3 c = uCol;
+  if (uGrid.a > .001) {
+    // a graticule anchored to the map: spacing a power of two in map units, the finer level fading in (nothing crawls)
+    vec2 a = gd(w, uGridU.x), b = gd(w, uGridU.x * .5);
+    float g = (1. - smoothstep(.3, .8, min(a.x, a.y))) * uGrid.a + (1. - smoothstep(.3, .8, min(b.x, b.y))) * uGrid.a * uGridU.y * .6;
+    if (uTicks == 1 && ((a.x < .6 && a.y < 3.6) || (a.y < .6 && a.x < 3.6))) g = max(g, min(1., uGrid.a * 2.2));
+    c = mix(c, uGrid.rgb, clamp(g, 0., 1.));
+  }
+  o = vec4(c, 1.);
 }`;
 const IMG_VS = `#version 300 es
 in vec2 a; in vec4 iRect; in vec4 iUv; in float iLit; uniform vec2 uView; out vec2 vUv; out float vLit;
@@ -110,11 +159,12 @@ in vec2 a; uniform vec4 uRect; uniform vec2 uView; out vec2 vUv;
 void main(){ vec2 p = mix(uRect.xy, uRect.zw, a); gl_Position = vec4(p.x / (uView.x * .5), -p.y / (uView.y * .5), 0., 1.); vUv = a; }`;
 const FAR_FS = `#version 300 es
 precision highp float; precision highp int;
-uniform sampler2D uTex, uAdd, uFlag, uShare; uniform int uMode, uHasAdd, uAddFmt, uFacet; uniform uint uOn; uniform float uDim, uCountLit, uAlpha; uniform vec4 uTileMap, uShareBox; uniform vec2 uFacRamp; in vec2 vUv; out vec4 o;
+uniform sampler2D uTex, uAdd, uFlag, uShare; uniform int uMode, uHasAdd, uAddFmt, uFacet, uHasFlag; uniform uint uOn; uniform float uDim, uAlpha; uniform vec4 uTileMap, uShareBox; uniform vec2 uFacRamp;
+${LOOK}
+in vec2 vUv; out vec4 o;
 void main(){
   // the colour tile is uploaded premultiplied, so filtering never mixes in the black of the water; the coast is the
-  // alpha = 0.5 line, antialiased over one device pixel: the same edge at every level and every magnification, so a
-  // level change or a zoom never widens, narrows or brightens a coast (the halo that flickered)
+  // alpha = 0.5 line, antialiased over one device pixel: the same edge at every level and every magnification
   vec4 c = texture(uTex, vUv);
   float cov = clamp((c.a - .5) / max(fwidth(c.a), 1e-3) + .5, 0., 1.); if (cov <= 0.) discard;
   c.rgb /= max(c.a, 1e-3);
@@ -132,25 +182,25 @@ void main(){
       if (land > 0. && wb > best) { best = wb; cid = uint(t.r * 255. + .5); }
     }
     vec4 f2 = texelFetch(uFlag, ivec2(vUv * vec2(textureSize(uFlag, 0))), 0);
-    coll = cid; fl = (f2.g > .5 ? 2u : 0u) | (f2.b > .5 ? 1u : 0u); m = wsum > 0. ? vec4(b / wsum, 0., 0., g / wsum) : vec4(0.);
+    coll = cid; fl = uHasFlag == 1 ? (f2.g > .5 ? 2u : 0u) | (f2.b > .5 ? 1u : 0u) : 0u; m = wsum > 0. ? vec4(b / wsum, 0., 0., g / wsum) : vec4(0.);
   }
   if (uAddFmt == 2) {     // baked-2 far-meta: R collection, G log count, B arrival share; flags from far-add (G new cluster)
     vec4 f2 = texelFetch(uFlag, ivec2(vUv * vec2(textureSize(uFlag, 0))), 0);
-    coll = uint(m.r * 255. + .5); fl = (f2.g > .5 ? 2u : 0u) | (f2.b > .5 ? 1u : 0u); m = vec4(m.b, 0., 0., m.g);
+    coll = uint(m.r * 255. + .5); fl = uHasFlag == 1 ? (f2.g > .5 ? 2u : 0u) | (f2.b > .5 ? 1u : 0u) : 0u; m = vec4(m.b, 0., 0., m.g);
   }
   if (uMode == 1) lit = max(mix(uDim, 1., smoothstep(.02, .2, m.r)), (fl & 1u) != 0u ? mix(uDim, 1., .55) : 0.);
   if (((uOn >> coll) & 1u) == 0u) lit = min(lit, uDim * .6);
   // a facet filter far out (maps too large to draw every cell): the share picture made by facet-worker.js over the land
-  // (R share x weight, G weight; linear filtering gives the count-weighted mean), on the same ramp as the cells
   if (uFacet == 1) {
     vec2 su = (mix(uTileMap.xy, uTileMap.zw, vUv) - uShareBox.xy) * uShareBox.zw; vec2 t = texture(uShare, su).rg;
     float sh = (t.g > .02 && su.x >= 0. && su.y >= 0. && su.x <= 1. && su.y <= 1.) ? t.r / t.g : 0.;
     float sf = sh > .002 ? max(uFacRamp.y, smoothstep(.02, uFacRamp.x, sh)) : 0.; lit = mix(uDim, 1., (lit - uDim) / (1. - uDim) * sf);
   }
-  vec3 col = c.rgb;
-  if (uMode != 0 || lit < 1.) { float sel = clamp((lit - uDim) / (1. - uDim), 0., 1.), g = dot(col, vec3(.3, .59, .11)); col = mix(vec3(min(g, .8)) * uDim * 1.25, col, sel); }
-  float cl = mix(1., mix(.42, 1., m.a), uCountLit * float(uHasAdd) * hasCount);
-  o = vec4(col * cl, uAlpha * cov);
+  // count on the shared scale where the tile carries it (far-meta), else a typical cell
+  float cw = uHasAdd == 1 && hasCount > 0. ? cwOf(m.a) : .75;
+  vec3 col = cellColour(c.rgb, cw);
+  if (uMode != 0 || uFacet != 0 || lit < 1.) col = lighting(col, clamp((lit - uDim) / (1. - uDim), 0., 1.));
+  o = vec4(col, uAlpha * cov);
 }`;
 
 function program(gl, vs, fs) {
@@ -258,12 +308,32 @@ export function createRenderer(canvas) {
   R.putInPage = (t, bm, x, y) => { gl.bindTexture(gl.TEXTURE_2D, t); gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, gl.RGBA, gl.UNSIGNED_BYTE, bm); };
 
   // ---- drawing ----------------------------------------------------------------------------------------------
-  R.begin = c => {
+  /** the frame's look (themes/, resolved at this zoom by main.js): water, the colour rules and the cell treatments */
+  let look = null;
+  const setLookU = (P) => {
+    const u = P.u, L = look; gl.useProgram(P.p);
+    gl.uniform1i(u.uKind, L.kind); gl.uniform1f(u.uSat, L.sat); gl.uniform1f(u.uFloor, L.floor); gl.uniform1f(u.uCeil, L.ceil); gl.uniform1f(u.uTintMix, L.tintMix);
+    gl.uniform1f(u.uFade, L.fade); gl.uniform1f(u.uLight, L.light); gl.uniform3f(u.uTint, ...L.tint); gl.uniform3f(u.uLandC, ...L.land);
+    gl.uniform4fv(u['uRamp[0]'], L.ramp); gl.uniform1i(u.uNRamp, L.ramp.length / 4); gl.uniform3f(u.uCwS, ...L.cwS);
+    gl.uniform1i(u.uHlStyle, L.hlStyle); gl.uniform1f(u.uHlDim, L.hlDim); gl.uniform1f(u.uGlow, L.glow); gl.uniform3f(u.uWash, ...L.wash); gl.uniform3f(u.uLit, ...L.lit);
+  };
+  R.setLook = L => {
+    look = L; setLookU(hexP); setLookU(farP);
+    const u = hexP.u; gl.useProgram(hexP.p);
+    gl.uniform1f(u.uGap, L.gap); gl.uniform1f(u.uRad, L.rad); gl.uniform3f(u.uGapC, ...L.gapC);
+    gl.uniform1f(u.uEdgeW, L.edgeW); gl.uniform1f(u.uEdgeA, L.edgeA); gl.uniform1f(u.uEdgeByD, L.edgeByD ? 1 : 0); gl.uniform3f(u.uEdgeC, ...L.edgeC);
+    gl.uniform1f(u.uThumbA, L.thumbA); gl.uniform1f(u.uMat, L.mat); gl.uniform3f(u.uMatC, ...L.matC); gl.uniform1f(u.uTRad, L.trad); gl.uniform1f(u.uTSat, L.tsat);
+    gl.uniform1f(u.uFrameW, L.frameW); gl.uniform1f(u.uFrameA, L.frameA); gl.uniform3f(u.uFrameC, ...L.frameC);
+    gl.uniform1f(u.uPaleW, L.paleW); gl.uniform1f(u.uPaleA, L.paleA); gl.uniform3f(u.uPaleC, ...L.paleC); gl.uniform1f(u.uHlEdge, L.hlEdge);
+  };
+  R.begin = (c, L) => {
     cam = c; gl.viewport(0, 0, canvas.width, canvas.height);
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+    if (L) R.setLook(L);
+    const wl = look || { water: [0.075, 0.105, 0.13], grid: [0, 0, 0, 0], gridU: [1, 0], ticks: 0 };
     gl.useProgram(waterP.p); gl.bindVertexArray(waterVao);
     gl.uniform3f(waterP.u.uCam, cam.cx - O[0], cam.cy - O[1], cam.k); gl.uniform2f(waterP.u.uView, W, H); gl.uniform2f(waterP.u.uO, O[0], O[1]);
-    gl.uniform3f(waterP.u.uCol, 0.075, 0.105, 0.13);
+    gl.uniform3f(waterP.u.uCol, ...wl.water); gl.uniform4f(waterP.u.uGrid, ...wl.grid); gl.uniform2f(waterP.u.uGridU, ...wl.gridU); gl.uniform1i(waterP.u.uTicks, wl.ticks);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   };
   R.rel = (x0, y0, x1, y1) => [(x0 - cam.cx) * cam.k, (y0 - cam.cy) * cam.k, (x1 - cam.cx) * cam.k, (y1 - cam.cy) * cam.k];
@@ -274,10 +344,10 @@ export function createRenderer(canvas) {
     const u = hexP.u;
     gl.uniform3f(u.uCam, cam.cx - O[0], cam.cy - O[1], cam.k); gl.uniform2f(u.uView, W, H);
     gl.uniform1i(u.uLand, o.land ? 1 : 0); gl.uniform1i(u.uMode, o.mode | 0); gl.uniform1i(u.uFacet, o.facet ? 1 : 0); gl.uniform2f(u.uFacRamp, o.facRamp?.[0] ?? .2, o.facRamp?.[1] ?? .35); gl.uniform1ui(u.uOn, (o.on ?? 0xFFFFFFFF) >>> 0);
-    gl.uniform1f(u.uDim, o.dim ?? .25); gl.uniform1i(u.uDensity, o.density | 0); gl.uniform1f(u.uInset, o.inset ?? 1); gl.uniform1i(u.uThumb, o.thumb | 0);
-    gl.uniform3f(u.uLandCol, ...(o.landCol || [0.16, 0.17, 0.165])); gl.uniform3f(u.uGlow, ...(o.glow || [0.98, 0.86, 0.6]));
+    gl.uniform1f(u.uDim, o.dim ?? .25); gl.uniform1i(u.uDensity, o.density | 0); gl.uniform1i(u.uThumb, o.thumb | 0);
+    gl.uniform3f(u.uGlowC, ...(o.glow || [0.98, 0.86, 0.6]));
     const op = o.open || []; gl.uniform1i(u.uNOpen, Math.min(48, op.length / 2)); if (op.length) gl.uniform2iv(u['uOpen[0]'], new Int32Array(op.slice(0, 96).concat(Array(Math.max(0, 96 - op.length)).fill(-32768))));
-    gl.uniform3i(u.uSel, 0, 0, 0); gl.uniform1f(u.uK, cam.k); gl.uniform1f(u.uLodScale, o.lodScale || 1); gl.uniform1f(u.uCountLit, o.countLit || 0); gl.uniform1f(u.uMinPx, o.minPx || 0); gl.uniform1f(u.uAlpha, o.alpha ?? 1);
+    gl.uniform3i(u.uSel, 0, 0, 0); gl.uniform1f(u.uK, cam.k); gl.uniform1f(u.uLodScale, o.lodScale || 1); gl.uniform1f(u.uMinPx, o.minPx || 0); gl.uniform1f(u.uAlpha, o.alpha ?? 1);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D_ARRAY, o.tl || emptyArr); gl.uniform1i(u.uTL, 2);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, o.t32 || emptyArr); gl.uniform1i(u.uT32, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, o.t96 || emptyArr); gl.uniform1i(u.uT96, 1);
@@ -330,7 +400,7 @@ export function createRenderer(canvas) {
     gl.useProgram(farP.p); gl.bindVertexArray(farVao); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     const u = farP.u; gl.uniform4f(u.uRect, ...R.rel(...r)); gl.uniform2f(u.uView, W, H);
     gl.uniform1i(u.uMode, o.mode | 0); gl.uniform1ui(u.uOn, (o.on ?? 0xFFFFFFFF) >>> 0); gl.uniform1f(u.uDim, o.dim ?? .25);
-    gl.uniform1f(u.uCountLit, o.countLit || 0); gl.uniform1f(u.uAlpha, o.alpha ?? 1); gl.uniform1i(u.uHasAdd, add ? 1 : 0); gl.uniform1i(u.uAddFmt, o.addFormat | 0);
+    gl.uniform1f(u.uAlpha, o.alpha ?? 1); gl.uniform1i(u.uHasAdd, add ? 1 : 0); gl.uniform1i(u.uHasFlag, flag ? 1 : 0); gl.uniform1i(u.uAddFmt, o.addFormat | 0);
     const sh = o.share; gl.uniform1i(u.uFacet, sh ? 1 : 0); gl.uniform2f(u.uFacRamp, o.facRamp?.[0] ?? .2, o.facRamp?.[1] ?? .35); gl.uniform1i(u.uShare, sh ? 3 : 0);
     if (sh) { gl.uniform4f(u.uTileMap, r[0], r[1], r[2], r[3]); gl.uniform4f(u.uShareBox, sh.box[0], sh.box[1], 1 / (sh.box[2] - sh.box[0]), 1 / (sh.box[3] - sh.box[1])); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, sh.tex); }
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(u.uTex, 0);

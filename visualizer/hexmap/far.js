@@ -7,6 +7,7 @@ import { polylineSegments } from './polyline.js';
 
 export function createFar(B, R, O, opts = {}) {
   const f = B.baked.farGeom, base = B.base + 'baked/', cap = opts.tileCap ?? 64;
+  const dens = !!opts.density && !!B.baked.far?.meta && (!f.present || !!f.present['far-meta']);      // a text map's count tiles (exact, 8 bit)
   // only tiles with land exist: baked-5 lists them (manifest.baked.present); for older bundles a 404 is remembered so it is never asked again
   const tiles = new Map(); let frame = 0, inflight = 0; const FADE_MS = 220;      // a newly arrived finer tile fades in once, over this
   const F = { stats: { tiles: 0 }, onChange: () => {}, lines: null };
@@ -22,7 +23,9 @@ export function createFar(B, R, O, opts = {}) {
     const t = { z, x, y, state: 'loading', used: frame, ctrl: new AbortController() }; tiles.set(k, t); inflight++;
     const get = d => (has(d, z, x, y) ? fetchBitmap(`${base}${d}/${z}/${x}_${y}.webp`, 'far', t.ctrl.signal) : Promise.resolve(null));
     // baked-2: far-meta carries collection, count and share; far-add is only needed for its new-cluster flag ("Only new regions")
-    Promise.all([get('far'), f.plain ? null : !f.meta || F.needFlags ? get('far-add').catch(() => null) : null, f.meta ? get(f.meta3 ? 'far-meta3' : 'far-meta').catch(() => null) : null])      // plain (text maps): the colour tile alone
+    // text maps (plain) read far-meta for the count alone: the design draws them on the mode's density ramp, not the stored colour
+    const metaName = f.plain ? (dens ? 'far-meta' : null) : f.meta ? (f.meta3 ? 'far-meta3' : 'far-meta') : null;
+    Promise.all([get('far'), f.plain ? null : !f.meta || F.needFlags ? get('far-add').catch(() => null) : null, metaName ? get(metaName).catch(() => null) : null])      // plain (text maps): the colour tile and its count
       .then(([a, b, c]) => { if (!a) { t.state = 'none'; return; } t.tex = R.tileTex(a, false); t.add = b ? R.tileTex(b, true) : null; t.meta = c ? R.tileTex(c, true) : null; a.close?.(); b?.close?.(); c?.close?.(); t.state = 'ready'; t.readyAt = performance.now(); F.stats.tiles++; })
       .catch(e => { if (e.name === 'AbortError') tiles.delete(k); else t.state = 'none'; })
       .finally(() => { inflight--; F.onChange(); });
@@ -79,7 +82,7 @@ export function createFar(B, R, O, opts = {}) {
       if (t.z < F.zt && covered(t, v)) continue; t.used = frame;
       const fa = t.z === F.zt && t.z > 0 ? Math.min(1, (performance.now() - t.readyAt) / FADE_MS) : 1; if (fa < 1) F.fading = true;   // monotonic: from arrival, never restarted
       const ot = { ...o, alpha: (o.alpha ?? 1) * fa };
-      if (t.meta) R.farTile(t.tex, t.meta, r, { ...ot, addFormat: f.meta3 ? 3 : 2 }, t.add); else R.farTile(t.tex, t.add, r, { ...ot, addFormat: 1 }); }
+      if (t.meta) R.farTile(t.tex, t.meta, r, { ...ot, addFormat: f.meta3 && !f.plain ? 3 : 2 }, t.add); else R.farTile(t.tex, t.add, r, { ...ot, addFormat: 1 }); }
   };
   F.pending = () => inflight + (F.fading ? 1 : 0);
   F.dispose = () => { for (const t of tiles.values()) { t.ctrl?.abort(); R.dropTex(t.tex); R.dropTex(t.add); } R.dropLines(F.lines?.cluster); R.dropLines(F.lines?.family); };

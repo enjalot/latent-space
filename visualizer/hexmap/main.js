@@ -16,6 +16,10 @@ import { createList } from './list.js';
 import { createFacets, rangeText } from './facets.js';
 import { createSearch } from './search.js';
 import { createAudio } from './audio.js';
+import { createAppearance, themeFor } from './themes/index.js';
+import { resolve, value, rgb1, css, smooth } from './keyframes.js';
+import { drawName, pill, pillFits, resetMeasures as MW_RESET } from './marks.js';
+import { createPicker } from './picker.js';
 
 const OPEN_MAX = 91;           // a cell opens into its own pictures on the map up to this many; bigger ones open as a book
 
@@ -34,9 +38,19 @@ const R = createRenderer(canvas);
 let B = null, G = null, N = null, PV = null, FAR = null, TXT = null, FC = null, AUD = null, O = [0, 0];      // G: the block manager (cell lookups); TXT: a text map's names and cell text; FC: facet filters (facets.js); AUD: audio waveforms/Opus (audio.js)
 let W = innerWidth, H = innerHeight; const DPR = Math.min(devicePixelRatio || 1, 3);      // full device resolution up to 3x (it was capped at 2: blurry on 3x phones)
 const cam = { cx: 0, cy: 0, k: 1 };
-const state = { mode: 0, off: new Set(), glow: 1, previews: false, famOutline: false, guide: false, panel: true, ready: false, hover: null };
+const state = { mode: 0, off: new Set(), glow: 0, previews: false, famOutline: false, guide: false, panel: true, ready: false, hover: null };
 let dirty = true, anim = null;
-const M = window.hexmap = { cam, state, stats, cpu: [], frames: [], get B() { return B; }, get N() { return N; }, get G() { return G; }, get PV() { return PV; }, get FAR() { return FAR; }, get TXT() { return TXT; }, get FC() { return FC; }, get AUD() { return AUD; } };
+// the design system (themes/): Deep field (dark) or Atlas (light), from the system setting unless the options say otherwise
+const APP = createAppearance();
+let TH = null;      // the current mode's theme for this kind of map (themes/index.js themeFor)
+const kindOf = () => (!B ? 'pictures' : AUD ? 'audio' : B.text ? 'text' : 'pictures');
+const theme = () => TH || (TH = themeFor(APP.mode, kindOf()));
+// the bundled faces the map's canvas uses: asked for at once (a canvas does not ask for a face it has not been given
+// yet), and the map is redrawn when they arrive, so names never appear later than the frame that should show them
+const FACES = ['400 12px "Source Sans 3"', '600 12px "Source Sans 3"', '400 12px "Source Code Pro"', '600 12px "Source Code Pro"'];
+const fontsReady = document.fonts ? Promise.all(FACES.map(f => document.fonts.load(f).catch(() => null))) : Promise.resolve();
+document.fonts?.addEventListener?.('loadingdone', () => { MW_RESET(); TXT?.resetLayouts(); dirty = true; });
+const M = window.hexmap = { cam, state, stats, get theme() { return theme(); }, get appearance() { return APP; }, cpu: [], frames: [], get B() { return B; }, get N() { return N; }, get G() { return G; }, get PV() { return PV; }, get FAR() { return FAR; }, get TXT() { return TXT; }, get FC() { return FC; }, get AUD() { return AUD; } };
 
 function resize() {
   W = innerWidth; H = innerHeight; R.resize(W, H, DPR);
@@ -97,7 +111,7 @@ const textRungs = () => { const t = textW(); return [
   { id: 'world', label: 'Whole map', w: null, says: `the whole map, coloured by how many ${nouns()} share a cell` },
   { id: 'families', label: 'Families', w: 2.2, says: 'groups of neighbouring regions' },
   { id: 'regions', label: 'Regions', w: 7, says: 'named regions' },      // a little past where region names start (5.5), so the rung lands on names
-  { id: 'districts', label: 'Districts', w: Math.min(t.cell * 0.7, Math.max(t.district * 1.5, Math.sqrt(t.district * t.cell) * 1.2)), says: 'named districts, a few dozen cells each' },
+  { id: 'districts', label: 'Districts', w: Math.min(t.cell * 0.7, theme().stops.label.w * 0.8, Math.max(t.district * 1.5, Math.sqrt(t.district * t.cell) * 1.2)), says: 'named districts, a few dozen cells each' },      // before the cells' own words take over (themes/: label)
   { id: 'cells', label: 'Cells', w: Math.min(TEXT_MAX_W, t.cell * 1.3), says: `each cell says what its ${nouns()} are about, with its count` },
 ]; };
 const rungs = () => (B?.text ? textRungs() : RUNGS.filter(r => r.id !== 'previews' || state.previews).map(r => (r.id === 'cells' && !state.previews ? { ...r, w: 24 } : r)));
@@ -107,7 +121,7 @@ const rungW = r => (r.w === null ? SQ3 * homeView().k : Math.max(r.w, SQ3 * home
 let hashTimer = 0;
 function hashNow() {
   const p = new URLSearchParams(); if (MAPS.length > 1) p.set('map', mapOf(B.name).id); p.set('bundle', B.name); p.set('x', cam.cx.toFixed(3)); p.set('y', cam.cy.toFixed(3)); p.set('z', Math.log2(cam.k).toFixed(3));
-  if (state.mode) p.set('show', state.mode); if (state.off.size) p.set('off', [...state.off].join(',')); if (state.glow !== 1) p.set('glow', state.glow); if (state.previews) p.set('pv', 1); if (state.famOutline) p.set('fo', 1); if (state.guide) p.set('zg', 1);
+  if (state.mode) p.set('show', state.mode); if (state.off.size) p.set('off', [...state.off].join(',')); if (state.glow) p.set('glow', state.glow); if (state.previews) p.set('pv', 1); if (state.famOutline) p.set('fo', 1); if (state.guide) p.set('zg', 1);
   if (FC?.sel.size) p.set('fc', FC.hash());
   history.replaceState(history.state, '', '#' + p);
 }
@@ -138,10 +152,12 @@ const endPtr = e => {
   if (!ptrs.has(e.pointerId)) return; ptrs.delete(e.pointerId); canvas.classList.remove('dragging');
   if (gesture?.kind === 'pan' && !ptrs.size && gesture.moved < 8 && performance.now() - gesture.t < 500 && e.type === 'pointerup') tap(e.clientX, e.clientY);
   if (!ptrs.size) gesture = null; else if (ptrs.size === 1) gesture = { kind: 'pan', moved: 99, t: 0 };
+  dirty = true;      // draw the same frame once more as the gesture ends: headless Chromium showed a stale overlay buffer otherwise (test/gesture.mjs)
 };
 canvas.addEventListener('pointerup', endPtr); canvas.addEventListener('pointercancel', endPtr);
 canvas.addEventListener('pointerleave', () => { state.hover = null; dirty = true; });
-canvas.addEventListener('wheel', e => { e.preventDefault(); anim = null; hideHint(); const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY; zoomAt(e.clientX, e.clientY, Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0018))); }, { passive: false });
+canvas.addEventListener('wheel', e => { e.preventDefault(); anim = null; hideHint(); const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY; zoomAt(e.clientX, e.clientY, Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0018))); clearTimeout(wheelEnd); wheelEnd = setTimeout(() => { dirty = true; }, 120); }, { passive: false });
+let wheelEnd = 0;
 function tap(sx, sy) {
   const now = performance.now();
   if (lastTap && now - lastTap.t < 320 && Math.hypot(sx - lastTap.x, sy - lastTap.y) < 30) {
@@ -344,7 +360,7 @@ function buildFacets() {
       const W2 = cv.clientWidth || 260, H2 = cv.clientHeight || 40; cv.width = W2 * DPR; cv.height = H2 * DPR;
       const c = cv.getContext('2d'); c.setTransform(DPR, 0, 0, DPR, 0, 0); c.clearRect(0, 0, W2, H2);
       const mx = Math.sqrt(Math.max(1, ...tot.slice(0, nb))), bw = W2 / nb;      // square-root heights: one huge decade does not flatten the rest
-      for (let i = 0; i < nb; i++) { const h = Math.max(tot[i] ? 1.5 : 0, Math.sqrt(tot[i] || 0) / mx * (H2 - 2)); c.fillStyle = !whole && i >= a && i <= z ? 'rgba(240,194,90,0.9)' : 'rgba(200,196,186,0.35)'; c.fillRect(i * bw + (bw > 3 ? 0.5 : 0), H2 - h, Math.max(1, bw - (bw > 3 ? 1 : 0)), h); }
+      for (let i = 0; i < nb; i++) { const h = Math.max(tot[i] ? 1.5 : 0, Math.sqrt(tot[i] || 0) / mx * (H2 - 2)); c.fillStyle = !whole && i >= a && i <= z ? `rgb(${cssVar('--accent-rgb')} / 0.9)` : `rgb(${cssVar('--fg-rgb')} / 0.3)`; c.fillRect(i * bw + (bw > 3 ? 0.5 : 0), H2 - h, Math.max(1, bw - (bw > 3 ? 1 : 0)), h); }
     };
     let t = 0;
     const apply = () => { clearTimeout(t); t = setTimeout(() => {
@@ -367,8 +383,30 @@ M.setFacet = (key, from, to, clear = false) => { const bins = clear ? null : FC.
 /** checks: choose values of a category facet by label ([] clears it) */
 M.setFacetValues = (key, labels) => { const f = FC.list.find(x => x.key === key && x.kind === 'category'); if (!f) return Promise.resolve(false);
   return FC.setValues(key, labels.map(l => f.labels.indexOf(l))).then(() => { buildFacets(); changed(); return true; }); };
-const LAND = [0.165, 0.172, 0.168];
-// glow: amber, so it is not mistaken for a border
+/** what the renderer needs of the theme at this zoom (gl.js R.setLook): the colour rules, the space between cells, the
+ *  cell's frame, the picture's mat and frame, the selection's lighting, the water and its graticule */
+const cwScale = () => {      // the shared density scale: (log count - log lo) / (log hi - log lo), from the count byte
+  if (B.cwS) return B.cwS;
+  const P995 = B.baked.count_p995 || 64, st = B.manifest.cells_per_picture_stats || {};
+  const lo = Math.max(1, B.text?.ramp?.count_lo || B.manifest.count_lo || st.p02 || st.p05 || 1), hi = Math.max(lo * 1.5, B.text?.ramp?.count_p995 || P995);
+  return (B.cwS = [Math.log1p(P995), Math.log(lo), 1 / (Math.log(hi) - Math.log(lo))]);
+};
+function lookOf(T, L, w) {
+  const P = T.palette, F = L.fill, D = L.density, H = L.highlight, E = L.edge || {}, Th = L.thumb || {}, Wt = L.water, k = w / SQ3;
+  const ramp = []; for (const [p, c] of T.density.stops.slice(0, 6)) ramp.push(...rgb1(c), p);
+  const l2 = Math.log2((Wt.gridPx || 120) / k), n0 = Math.floor(l2), ed = E.opacity > 0.005 && E.width > 0.01;
+  return {
+    kind: F.source === 'density' ? 1 : F.source === 'mean' ? 0 : 2,
+    sat: F.saturation ?? 1, floor: F.lumFloor || 0, ceil: F.lumCeil || 0, tint: rgb1(F.tint || P.land), tintMix: F.tintMix || 0,
+    fade: (D.fade || 0) * D.opacity, light: (D.light || 0) * D.opacity, land: rgb1(P.land), ramp, cwS: cwScale(),
+    hlStyle: H.style === 'wash' ? 1 : 0, hlDim: H.dim ?? 0.24, glow: (H.glow || 0) * H.opacity, wash: rgb1(H.washColor || P.land), lit: rgb1(H.litColor || P.accent), hlEdge: (H.edge || 0) * H.opacity,
+    water: rgb1(Wt.color), grid: Wt.texture === 'grid' && Wt.textureStrength > 0.001 ? [...rgb1(Wt.textureColor), Wt.textureStrength] : [0, 0, 0, 0], gridU: [2 ** (n0 + 1), 1 - (l2 - n0)], ticks: Wt.ticks ? 1 : 0,
+    gap: Math.max(0, L.gap.width || 0), rad: F.radius || 0, gapC: rgb1(L.land.color?.[0] === '#' ? L.land.color : P.space),
+    edgeW: ed ? E.width : 0, edgeA: ed ? E.opacity : 0, edgeByD: !!E.byDensity, edgeC: rgb1(E.color || '#ffffff'),
+    thumbA: Th.opacity || 0, mat: Th.inset || 0, matC: rgb1(Th.matColor || P.space), trad: Th.radius ?? F.radius ?? 0, tsat: Th.saturation ?? 1,
+    frameW: Th.frame || 0, frameA: Th.frameOpacity ?? 1, frameC: rgb1(Th.frameColor || '#ffffff'), paleW: Th.paleFrame || 0, paleA: Th.paleOpacity ?? 0.8, paleC: rgb1(Th.paleColor || '#888888'),
+  };
+}
 
 // ---- frame ----------------------------------------------------------------------------------------------------------------
 let lastFrame = performance.now();
@@ -404,22 +442,22 @@ function frame(now, once) {
   const text = !!B.text; if (TXT) want += TXT.update(v, Math.log2(cam.k) >= B.text.zDistrict - 0.3);      // cell text and district ids by block, from a little before district names show
   if (PV && A <= maxL + 1) want += PV.update((t > 0.02 ? [A, A + 1] : [A]).filter(L => L >= 1 && L <= maxL), vis.slice().sort((a, b) => ((a.box[0] + a.box[2]) / 2 - v.cx) ** 2 + ((a.box[1] + a.box[3]) / 2 - v.cy) ** 2 - (((b.box[0] + b.box[2]) / 2 - v.cx) ** 2 + ((b.box[1] + b.box[3]) / 2 - v.cy) ** 2)));
   M.lastWant = want;
-  R.begin(cam);
+  const T = theme(), L = resolve(T, w); M.L = L;
+  R.begin(cam, lookOf(T, L, w));
   const mode = B.hasArrivals ? state.mode : 0, on = onMask();
   // count as brightness at far and preview levels when the glow shows count (cells carry it in the ring instead)
   // far: full range; previews: gentler, so a continent stays filled; cells: the ring carries it
   // one strength at every zoom: a level-dependent strength made cells change brightness as levels crossed
-  const pvOn = !!PV?.levels.length, ringFrom = pvOn ? 30 : 6;
-  const farCount = !!B.baked?.farGeom?.meta, countLit = text ? 0 : state.glow === 1 ? 0.45 * (farCount ? 1 : cellA) : 0;     // baked-2 far tiles carry count; a text map's colour already is its count
-  const base = { mode, on, facet: fOn, facRamp, minPx: fAll && w < wHand ? 1.6 : 0, dim: DIM, countLit, density: !text && w >= ringFrom ? state.glow : 0, landCol: LAND, glow: [0.95, 0.72, 0.38], t32: N.tex().small, t96: N.tex().big, tl: PV?.tex };
+  // count is in the colour (themes/: tuned brightness or fade on picture maps, the density ramp on text maps); the space
+  // between cells is the mode's space colour, or the glow switch's ring (pictures per cell, packing) when chosen
+  const pvOn = !!PV?.levels.length;
+  const base = { mode, on, facet: fOn, facRamp, minPx: fAll && w < wHand ? 1.6 : 0, dim: DIM, density: !text ? state.glow : 0, glow: [0.95, 0.72, 0.38], t32: N.tex().small, t96: N.tex().big, tl: PV?.tex };
   const minPx = 1.6;
   // countries (family land with a coast) only while zoomed out; nearer, the borders hug each territory's own cells
   const famA = 1 - Math.min(1, Math.max(0, (w - 4) / 5));
-  if (farOn) FAR.draw(v, { mode, on, dim: DIM, countLit: farCount ? countLit : 0, share: fOn && !fAll ? shareTex : null, facRamp });
+  if (farOn) FAR.draw(v, { mode, on, dim: DIM, share: fOn && !fAll ? shareTex : null, facRamp });
   const blks = drawA > 0 ? G.visible : [];
-  // the ring between cells grows in with the hexagons (from 6 px without previews, 30 px with), at most ~5 px
-  // a text map keeps the ring thin (2.5 px): the hexagon is the page its text is written on
-  const inset = w < ringFrom ? 1 : 1 - Math.min(0.12 * Math.min(1, (w - ringFrom) / 24), (text ? 2.5 : 5) / cam.k);
+  const inset = 1;      // the space between cells is the theme's gap (lookOf)
   const open = []; for (const i of N.openedReady()) open.push(B.cells.q[i], B.cells.r[i]);
   const each = (o, alpha = 1) => { for (const b of blks) R.hexes(b.set, null, { ...o, alpha: alpha * drawA }); };
   const drawLevel = (L, alpha) => {
@@ -438,8 +476,8 @@ function frame(now, once) {
   M.level = { Lf: +Lf.toFixed(2), A, t: +t.toFixed(2), w: +w.toFixed(1), cellA: +cellA.toFixed(2) };
   // borders: cluster edges fade in once hexagons are a couple of pixels; family edges always
   const ca = Math.min(1, Math.max(0, (w - 1.2) / 2.5));
-  // far: thin dark-ish region lines so the land's colour leads; families a little heavier and lighter
-  const cw = w < 8 ? 0.7 : w < 30 ? (text && w >= 14 ? 2 : 1.1) : text ? 3 : 1.5, cc = w < 6 ? [0.05, 0.07, 0.08, 0.55 * ca] : [0.88, 0.85, 0.77, 0.8 * ca];
+  // region outlines in the mode's coast colour and width (themes/: regionBorder)
+  const RB = L.regionBorder, cw = RB.width, cc = [...rgb1(RB.color), RB.opacity * ca];
   // family outlines only when asked (switch), from the families rung through regions; thin and quiet
   const famLineA = 0;      // the baked family borders wrap each territory: too busy to read as one area; outlines are hulls (overlay)
   const fc = [0.9, 0.86, 0.74, 0.5 * famLineA];
@@ -448,12 +486,13 @@ function frame(now, once) {
   // zoom where district names show; under the region borders, a little stronger than the gap between cells near in
   if (TXT && cellA > 0) {
     const zd = Math.log2(cam.k) - B.text.zDistrict, da = Math.min(1, Math.max(0, zd / 0.25)) * cellA;
-    if (da > 0.02) { const near = w >= TXT.W0, dc = near ? [0.96, 0.93, 0.84, 0.8 * da] : [0.95, 0.92, 0.84, 0.7 * da]; let n = 0;
-      for (const b of blks) { const ls = TXT.lines(b); if (ls) { R.lines(ls, null, near ? 2 : w >= 28 ? 1.6 : 1.2, dc); n += ls.n; } } M.districtEdges = n; } else M.districtEdges = 0;
+    const DB = L.districtBorder;
+    if (da > 0.02) { const dc = [...rgb1(DB.color), DB.opacity * da]; let n = 0;
+      for (const b of blks) { const ls = TXT.lines(b); if (ls) { R.lines(ls, null, DB.width, dc); n += ls.n; } } M.districtEdges = n; } else M.districtEdges = 0;
   }
   for (const b of blks) { R.lines(b.lineC, null, cw, [cc[0], cc[1], cc[2], cc[3] * cellA]); R.lines(b.lineF, null, 1, [fc[0], fc[1], fc[2], fc[3] * cellA]); }
   for (const p of N.pictureDraw(R, litOf)) if (p.n) R.images(p.tex, p.data, p.n);
-  drawOverlay(v, w, vis);
+  drawOverlay(v, w, vis, T, L);
   hud(v, w);
   if (M.afterFrame) M.afterFrame(R.gl, canvas);      // checks: read the drawing buffer in the same task (tools/sweep.mjs)
   const cpu = performance.now() - t0; M.cpu.push(cpu); if (M.cpu.length > 600) M.cpu.shift(); M.frames.push(dt); if (M.frames.length > 600) M.frames.shift();
@@ -462,55 +501,63 @@ function frame(now, once) {
 
 // ---- names ---------------------------------------------------------------------------------------------------------------
 const sx = x => (x - cam.cx) * cam.k + W / 2, sy = y => (y - cam.cy) * cam.k + H / 2;
-function drawOverlay(v, w, vis) {
+function drawOverlay(v, w, vis, T, L) {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H);
-  // names straight from the baked table (labels.json, baked-1): shown for z_min <= z < z_max, box centred on the anchor;
-  // short fades at the ends of a range; the phone set below 700 CSS px wide
+  // a frame that only clears the canvas let Chromium later show an older buffer (names reappearing after a gesture,
+  // test/gesture.mjs): every frame also draws one invisible pixel under the header
+  ctx.fillStyle = 'rgba(0,0,0,0.004)'; ctx.fillRect(0, 0, 1, 1);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
-  const busy = w >= 12, z = Math.log2(cam.k), set = W < 700 ? 'phone' : 'desktop', FADE = 0.25; let nNames = 0;
-  // baked-4 ranges follow the owner's rules (no names at the world view; cluster names until the 14 px thumbnail zoom):
-  // the table is used as it is. Older tables get the same rules as guards.
+  const z = Math.log2(cam.k), set = W < 700 ? 'phone' : 'desktop', FADE = 0.25, fonts = T.fonts, text = !!B.text; let nNames = 0;
+  const FA = freeArea(), LOG = globalThis.__labelLog || null; if (LOG) LOG.push(['#', 0]);      // checks (test/gesture.mjs): every label's type size, per draw
+  // the cell level first, names over it: a picture cell's count pill (from 64 px), a text or audio cell's words and pill
+  const CT = L.cellTag, Ri = Math.max(1, cam.k - (L.gap.width || 0) / 2 / 0.8660254);
+  if (!text && CT.opacity > 0.01 && pillFits(CT, Ri) && G.visible) {
+    const opened = new Set(N.openedReady()); let np = 0;
+    for (const b of G.visible) {
+      if (b.state !== 'ready' || !b.qr) continue;
+      for (let i = 0; i < b.n; i++) {
+        const q = b.qr[i * 2], r = b.qr[i * 2 + 1], x = sx(SQ3 * (q + r / 2)), y = sy(1.5 * r);
+        if (x < FA.x0 - Ri || x > W + Ri || y < FA.y0 - Ri || y > H + Ri || opened.has(b.orig[i])) continue;
+        if (pill(ctx, CT, fonts.tag, b.count[i], x, y, Ri)) np++;
+      }
+    }
+    M.pillsShown = np;
+  } else M.pillsShown = 0;
+  // a text map's two deeper levels of names: districts until the cells speak, then each cell's own words on its hexagon
+  if (TXT) {
+    M.districtsShown = TXT.drawDistricts(ctx, cam, W, H, z, L.districtLabel, fonts.region);
+    const fa = facetOn() ? FC.active : null, hi = fa ? Math.min(0.2, Math.max(0.05, 2 * fa.total / Math.max(1, B.manifest.n_rows))) : 0;      // the shader's ramp (frame: facRamp)
+    const litOf = fa ? (b, i) => { const sh = b.facShare && b.facV === FC.version ? b.facShare[i] : 0; if (!(sh > 0)) return 0; const t = Math.min(1, Math.max(0, (sh - 0.02) / (hi - 0.02))); return Math.max(0.42, t * t * (3 - 2 * t)); } : null;
+    const at = wb => ({ Ri: Math.max(1, wb / SQ3 - value(T, T.layers.gap.width, wb) / 2 / 0.8660254), up: Math.round(20 * value(T, T.layers.cellTag.opacity, wb)) / 20 });
+    const keyA = 1 - smooth(T.stops.wrap.w / 1.08, T.stops.wrap.w, w);
+    M.cellTextShown = TXT.drawCells(ctx, cam, W, H, { CL: L.cellLabel, CT, stack: fonts.cell, tagStack: fonts.tag, at, keyA, litOf, area: FA, log: LOG });
+  }
+  if (AUD) AUD.draw(ctx, G, cam, W, H, O, { CP: L.clip, PL: L.playing, upper: L.cellLabel.opacity > 0.01, Ri });
+  // names straight from the baked table (labels.json): shown for z_min <= z < z_max, centred on the anchor, short fades
+  // at the ends of a range; the phone set below 700 CSS px wide. Styled by the mode (familyLabel, regionLabel).
   const famW = rungW(RUNGS[1]), baked4 = !!B.baked?.labels4;
   const wA = baked4 ? 1 : Math.min(1, Math.max(0, (w - famW * 0.75) / (famW * 0.25)));
   const thumbA = baked4 ? 1 : 1 - Math.min(1, Math.max(0, (w - 14) / 4));
-  const FA = freeArea(), vx0 = FA.x0 + 8, vx1 = FA.x1 - 8, vy0 = FA.y0 + 6, vy1 = FA.y1 - 30;
+  const FL = L.familyLabel, RL = L.regionLabel;
   for (const l of labelsBy[set] || []) {
     const clu = l.kind === 'cluster';
     if (z < l.z_min || ((!clu || baked4) && z >= l.z_max) || wA <= 0) continue;
     const a = wA * Math.min(1, l.z_min < -50 ? 1 : (z - l.z_min) / FADE, clu ? (baked4 ? Math.min(1, (l.z_max - z) / 0.12) : thumbA) : (l.z_max - z) / FADE); if (a < 0.03) continue;
-    let x = sx(l.x), y = sy(l.y);
-    // drawn at the baked anchor only: the bake guarantees no two names overlap there; a name moved to stay on screen
-    // could land on another, so names whose anchor leaves the view simply leave with it
+    const x = sx(l.x), y = sy(l.y);
+    // drawn at the baked anchor only: the bake guarantees no two names overlap there
     if (x < -l.w || x > W + l.w || y < -40 || y > H + 40) continue;
     nNames++;
-    const fam = l.kind === 'family', sub = l.kind === 'subfamily', lh = fam ? 19 : (sub ? 17 : 16 * l.s), y0 = y - (l.lines.length - 1) * lh / 2;
-    if (fam) {
-      ctx.font = `400 15px Georgia, 'Times New Roman', serif`; ctx.letterSpacing = '3px';
-      l.lines.forEach((t, i) => { const T = t.toUpperCase(); ctx.lineWidth = 5; ctx.strokeStyle = `rgba(8,11,14,${0.9 * a})`; ctx.strokeText(T, x, y0 + i * lh); ctx.fillStyle = `rgba(246,236,206,${a})`; ctx.fillText(T, x, y0 + i * lh); });
-      ctx.letterSpacing = '0px'; continue;
+    if (l.kind === 'family') {
+      const f = B.famById.get(l.id);
+      drawName(ctx, FL, fonts.family, l.lines, x, y, FL.size, a * FL.opacity, null, f && FL.readout ? `${many(f.n_clusters, 'region')} · ${fmt(f.n)}`.toUpperCase() : null); continue;
     }
-    if (sub) {
-      ctx.font = `500 14px Georgia, 'Times New Roman', serif`; ctx.letterSpacing = '0.8px';
-      l.lines.forEach((t, i) => { ctx.lineWidth = 4.5; ctx.strokeStyle = `rgba(8,11,14,${0.9 * a})`; ctx.strokeText(t, x, y0 + i * lh); ctx.fillStyle = `rgba(240,234,218,${a})`; ctx.fillText(t, x, y0 + i * lh); });
-      ctx.letterSpacing = '0px'; continue;
-    }
+    if (l.kind === 'subfamily') { drawName(ctx, { ...FL, readout: 0, tracking: (FL.tracking || 0) * 0.5 }, fonts.family, l.lines, x, y, FL.size * 0.92, a * FL.opacity); continue; }
     const c = B.byId.get(l.id), weak = c?.rec ? (c.name_overlap ?? 1) < 0.5 : !!c?.weak;     // baked-3 startup carries the flag
-    ctx.font = `${weak ? 'italic ' : ''}600 ${13 * l.s}px system-ui, sans-serif`;      // baked-7 size: labels.json scale
-    if (busy) { ctx.fillStyle = `rgba(16,18,20,${0.78 * a})`; roundRect(x - l.w / 2, y - l.h / 2, l.w, l.h, 5); ctx.fill(); }
-    const fill = (B.hasArrivals && state.mode && c?.state === 'new') ? `rgba(240,194,90,${a})` : `rgba(244,240,230,${a * (weak ? 0.88 : 1)})`;
-    l.lines.forEach((t, i) => { if (!busy) { ctx.lineWidth = 4.5; ctx.strokeStyle = `rgba(8,11,14,${0.92 * a})`;      // strong halo: names may overhang water and other land
-      ctx.strokeText(t, x, y0 + i * lh); } ctx.fillStyle = fill; ctx.fillText(t, x, y0 + i * lh); });
+    const col = (B.hasArrivals && state.mode && c?.state === 'new') ? L.highlight.labelColor : null;
+    drawName(ctx, weak ? { ...RL, italic: true } : RL, fonts.region, l.lines, x, y, (RL.size || 13) * (l.s || 1), a * RL.opacity, col);
+    if (LOG) LOG.push([`r${l.id}`, (RL.size || 13) * (l.s || 1)]);
   }
   M.namesShown = nNames;
-  // a text map's two deeper levels of names: districts until z_cell, then each cell's own text on its hexagon
-  if (TXT) {
-    const zc = B.text.zCell;
-    M.districtsShown = z < zc ? TXT.drawDistricts(ctx, cam, W, H, z, roundRect) : 0;
-    const fa = facetOn() ? FC.active : null, hi = fa ? Math.min(0.2, Math.max(0.05, 2 * fa.total / Math.max(1, B.manifest.n_rows))) : 0;      // the shader's ramp (frame: facRamp)
-    const litOf = fa ? (b, i) => { const sh = b.facShare && b.facV === FC.version ? b.facShare[i] : 0; if (!(sh > 0)) return 0; const t = Math.min(1, Math.max(0, (sh - 0.02) / (hi - 0.02))); return Math.max(0.42, t * t * (3 - 2 * t)); } : null;
-    M.cellTextShown = z >= zc ? TXT.drawCells(ctx, cam, W, H, Math.min(1, 0.35 + (z - zc) / 0.1), FA, litOf) : 0;
-  }
-  if (AUD) AUD.draw(ctx, G, cam, W, H, O);
   // family outlines (switch): baked locate index closed and smoothed per family, from the families rung through regions
   if (state.famOutline && famHulls) {
     const fa = Math.min(1, Math.max(0, (w - famW * 0.75) / (famW * 0.25))) * (1 - Math.min(1, Math.max(0, (w - 12) / 6)));
@@ -520,19 +567,21 @@ function drawOverlay(v, w, vis) {
         ctx.beginPath();
         for (let i = 0; i < P.length; i++) { const x = sx(P[i][0]), y = sy(P[i][1]); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
         ctx.closePath();
-        ctx.lineWidth = 3; ctx.strokeStyle = `rgba(8,11,14,${0.45 * fa})`; ctx.stroke();
-        ctx.lineWidth = 1.2; ctx.strokeStyle = `rgba(236,226,198,${0.55 * fa})`; ctx.stroke();
+        ctx.lineWidth = 3; ctx.strokeStyle = css(T.palette.water, 0.45 * fa); ctx.stroke();
+        ctx.lineWidth = 1.2; ctx.strokeStyle = css(T.palette.familyLine, 0.6 * fa); ctx.stroke();
       }
       ctx.setLineDash([]);
     }
   }
   // search results overlay (pins at far/mid zoom, glowing hexagon outlines at near zoom)
   SR.draw(ctx, sx, sy, cam, W, H, w);
-  // the cell under the pointer (desktop) or the book's cell: a hexagon outline
+  // the cell under the pointer (desktop) or the opened cell: an outline inside the hexagon on a casing (one state
+  // language: hovered = a thin outline in the mode's hover colour, selected = a thicker one in its select colour)
+  const SEL = L.select;
   const mark = (i, colour, lw) => {
-    const C = B.cells, cx = sx(C.x[i]), cy = sy(C.y[i]), r = cam.k;
+    const C = B.cells, cx = sx(C.x[i]), cy = sy(C.y[i]), r = Math.max(2, Ri - lw / 2);
     ctx.beginPath(); for (let k = 0; k < 6; k++) { const an = (Math.PI / 180) * (60 * k - 30); const px = cx + r * Math.cos(an), py = cy + r * Math.sin(an); k ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
-    ctx.closePath(); ctx.lineWidth = lw; ctx.strokeStyle = colour; ctx.stroke();
+    ctx.closePath(); ctx.lineJoin = 'round'; ctx.lineWidth = lw + 2; ctx.strokeStyle = css(SEL.casing, 0.7); ctx.stroke(); ctx.lineWidth = lw; ctx.strokeStyle = colour; ctx.stroke();
   };
   const tag = $('tag');
   let tagText = '';
@@ -540,13 +589,13 @@ function drawOverlay(v, w, vis) {
   if (state.hover && w >= 14 && !book.open) {
     const [mx, my] = toMap(...state.hover), c = G.cellAt(mx, my);
     if (c >= 0) {
-      mark(c, 'rgba(240,194,90,0.95)', 2);
+      mark(c, SEL.hover, 1.6);
       if (c !== bookCell) tipCell = c;
     }
   }
   if (tipCell >= 0 && !gesture) tip.show(tipCell, state.hover[0], state.hover[1]); else tip.hide();
   if (AUD) AUD.hover(!gesture && tipCell >= 0 ? tipCell : -1, tipCell >= 0 ? (TXT?.of(tipCell)?.text || '') : '');
-  if (bookCell >= 0) mark(bookCell, '#f0c25a', 2.5);
+  if (bookCell >= 0) mark(bookCell, SEL.color, Math.max(2, Math.min(3, cam.k * 0.08)));
   if (tag.textContent !== tagText) tag.textContent = tagText; tag.hidden = !tagText;
 }
 function cellLine(c) {
@@ -770,6 +819,7 @@ function buildLadder() {
   });
 }
 
+const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 // ---- controls ---------------------------------------------------------------------------------------------------------------
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2800); }
 /** the options panel: open by default on desktop, closed on phones; the choice is remembered (local storage) */
@@ -793,6 +843,9 @@ $('copy').addEventListener('click', () => {
   if (!ok) { const ta = document.createElement('textarea'); ta.value = url; document.body.append(ta); ta.select(); try { ok = document.execCommand('copy'); } catch {} ta.remove(); }
   toast(ok ? 'Link copied' : url);
 });
+$('appearance').addEventListener('click', e => { const b = e.target.closest('button'); if (b) APP.set(b.dataset.ap); });
+APP.onPref = () => sync();
+APP.onChange = () => { TH = null; TXT?.resetLayouts(); if (B) { buildLegend(); buildLadder(); syncFacets(); } picker.refresh(); hudKey = ''; dirty = true; M.modeChangedAt = performance.now(); };
 $('show').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.mode = +b.dataset.mode; sync(); changed(); book.refreshLit(); });
 $('glow').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.glow = +b.dataset.glow; sync(); changed(); });
 function sync() {
@@ -801,6 +854,7 @@ function sync() {
   for (const b of $('previews').querySelectorAll('button')) b.classList.toggle('on', (b.dataset.pv === '1') === state.previews);
   for (const b of $('famoutline').querySelectorAll('button')) b.classList.toggle('on', (b.dataset.fo === '1') === state.famOutline);
   for (const b of $('zoomguide').querySelectorAll('button')) b.classList.toggle('on', (b.dataset.zg === '1') === state.guide);
+  for (const b of $('appearance').querySelectorAll('button')) { const on = b.dataset.ap === APP.pref; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
 }
 const jumpAt = new Map();
 /** description, licence, credit and home page of a collection, from manifest.info.collections (nothing per collection here) */
@@ -878,7 +932,7 @@ function buildLegend() {
   const el = $('legend'), r = B.text?.ramp; el.hidden = !r?.stops?.length; if (el.hidden) return;
   const top = Math.max(2, r.count_p995 || r.count_max || 2), lo = Math.max(1, r.count_lo || 1), at = n => Math.min(1, Math.max(0, (Math.log(n) - Math.log(lo)) / (Math.log(top) - Math.log(lo))));      // count_lo: where the scale starts (1 on older bundles)
   $('lg-t').textContent = `${nouns()[0].toUpperCase()}${nouns().slice(1)} per cell`;
-  $('lg-bar').style.background = `linear-gradient(to right, ${r.stops.map(([p, c]) => `${c} ${(p * 100).toFixed(1)}%`).join(', ')})`;
+  $('lg-bar').style.background = `linear-gradient(to right, ${theme().density.stops.map(([p, c]) => `${c} ${(p * 100).toFixed(1)}%`).join(', ')})`;      // the mode's density ramp (cells are drawn on it)
   // 1, the median and the top of the scale (99.5% of cells hold fewer); a power of ten between them where there is room
   const ticks = [[lo, lo > 1 ? `${fmt(lo)} or fewer` : '1'], [top, `${fmt(top)}${(r.count_max || 0) > top ? '+' : ''}`]];
   const room = n => ticks.every(([m]) => Math.abs(at(m) - at(n)) >= 0.17);
@@ -892,6 +946,16 @@ function buildLegend() {
 const MAPS = config.maps?.length ? config.maps : [{ id: 'map', bundle: config.defaultBundle, toggle: config.toggle || [] }];
 const mapOf = name => MAPS.find(m => m.bundle === name || (m.toggle || []).some(t => t.bundle === name)) || MAPS[0];
 M.maps = MAPS; M.mapOf = mapOf;
+/** the map chooser in the header (picker.js): a card per map with its thumbnail, count and kind */
+const picker = createPicker({
+  button: $('picker-btn'), root: $('picker'), getMaps: () => MAPS, getCurrent: () => (B ? mapOf(B.name) : null),
+  manifestUrl: name => `${dataRootOf(name)}${name}/manifest.json`,
+  thumbUrl: (name, j) => { const t = j.baked?.thumbnail?.file || j.thumbnail?.file || (typeof j.thumbnail === 'string' ? j.thumbnail : null); return t ? `${dataRootOf(name)}${name}/${t}` : null; },
+  nounOf: (m, j, kind) => { const v = m.noun || j.text?.noun || (kind === 'text' ? 'works' : kind === 'audio' ? 'clips' : 'pictures'); return Array.isArray(v) ? v[1] : /s$/.test(v) ? v : v + 's'; },
+  colours: () => theme().picker,
+  choose: m => switchMap(m).catch(e => { console.error('map', e); toast('Could not open that map: ' + e.message); }),
+});
+M.picker = picker;
 /** the map toggle: the two bundles named in the current map's toggle, when the current bundle is one of them */
 const titles = new Map();
 const titleOf = name => {
@@ -922,18 +986,8 @@ async function buildSwitches() {
 
 /** the map chooser (more than one map in config.maps) and the link to the 3D world of the same data (config.world3d) */
 async function buildMapChooser() {
-  const g = $('g-map'), seg = $('maps'), cur = mapOf(B.name), nb = B;
-  if (g) {
-    g.hidden = MAPS.length < 2;
-    if (!g.hidden) {
-      const T = await Promise.all(MAPS.map(m => (m.label ? m.label : titleOf(m.bundle)))); if (B !== nb) return;
-      seg.replaceChildren(...MAPS.map((m, i) => {
-        const b = document.createElement('button'); b.textContent = T[i]; b.classList.toggle('on', m === cur);
-        b.onclick = () => { if (m !== mapOf(B.name)) switchMap(m).catch(e => { console.error('map', e); toast('Could not open that map: ' + e.message); }); };
-        return b;
-      }));
-    }
-  }
+  const cur = mapOf(B.name);
+  picker.refresh().catch(e => console.warn('picker', e.message));      // the header's map chooser replaces the panel's buttons
   const a = $('to3d');
   if (a) { const w = cur.world3d; a.hidden = !(w && config.world3dUrl); if (!a.hidden) { a.href = `${config.world3dUrl}#world=${w}`; a.textContent = '→ 3D version'; } }
 }
@@ -970,7 +1024,7 @@ async function load(name) {
   const nb = await openBundle(name);
   if (!nb.baked) throw new Error('this map needs baking (pipeline: bake.py), the page reads baked bundles only');
   N?.dispose(); PV?.dispose(); G?.dispose(); FAR?.dispose(); TXT?.dispose(); AUD?.dispose(); book.close(); list.close(); tip.hide();
-  B = nb; M.bundle = B.name; PV = null; TXT = null; AUD = null;
+  B = nb; M.bundle = B.name; PV = null; TXT = null; AUD = null; TH = null;
   syncCrosshairBtn(null);
   const b = B.fits.land; O = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; R.setOrigin(O);
   labelsBy = { desktop: B.labels.filter(l => (l.set || 'desktop') === 'desktop'), phone: B.labels.filter(l => (l.set || 'desktop') === 'phone') };
@@ -986,7 +1040,7 @@ async function load(name) {
     isDrawerOpen: () => !!list.open,
     onStateChange: st => { syncCrosshairBtn(st); list.syncAudio(); },
   });
-  syncCrosshairBtn(AUD?.getState());
+  syncCrosshairBtn(AUD?.getState()); TH = null;      // the kind of map (audio) is known now
     G.onLoad = blk => { N.addBlock(blk); PV?.addBlock(blk); facetToBlock(blk); dirty = true; };
   FC?.dispose(); R.dropTex(shareTex?.tex); shareTex = null;
   // over the cell budget: the worker also makes a share picture of the land (about one texel per hexagon, capped) for the far view
@@ -1089,6 +1143,7 @@ async function switchTo(name) {
   const t0 = performance.now(); const wait = () => (M.idle() || performance.now() - t0 > 8000 ? releasePicture() : setTimeout(wait, 50)); setTimeout(wait, 80);
   Object.assign(cam, keep); clampCam(); changed();
 }
+M.toMap = (x, y) => toMap(x, y);
 M.switchTo = switchTo; M.flyTo = flyTo; M.fitBox = (b, p) => fitBox(b, p);
 M.setView = (x, y, z) => { anim = null; cam.cx = x; cam.cy = y; cam.k = 2 ** z; clampCam(); changed(); };
 M.setHexW = (w, x = cam.cx, y = cam.cy) => M.setView(x, y, Math.log2(w / SQ3));
@@ -1099,9 +1154,10 @@ M.farTexelsPerDevicePx = () => { const f = B?.baked?.farGeom; if (!f || FAR?.zt 
 
 (async () => {
   const h = readHash(), name = h.bundle || (MAPS.find(m => m.id === h.map) || MAPS.find(m => m.id === config.defaultMap) || MAPS[0]).bundle;
+  await Promise.race([fontsReady, new Promise(r => setTimeout(r, 2500))]);      // the faces first (at most 2.5 s), so the first names drawn are the right ones
   try { await load(name); } catch (e) { $('loading').textContent = `This map could not be opened (${name}): ${e.message}`; console.error(e); return; }
   state.mode = h.show === '1' ? 1 : 0;      // 'Only new regions' (show=2) is gone: old links show everything
-  state.guide = h.zg === '1'; applyGuide(); state.glow = h.glow !== undefined ? +h.glow : 1; if (h.pv === '1' && !B.text) setPreviews(true); state.famOutline = h.fo === '1'; if (h.off) for (const k of h.off.split(',')) state.off.add(k);
+  state.guide = h.zg === '1'; applyGuide(); state.glow = h.glow !== undefined ? +h.glow : 0;      // the design system: the space between cells is plain (the ring is an option) if (h.pv === '1' && !B.text) setPreviews(true); state.famOutline = h.fo === '1'; if (h.off) for (const k of h.off.split(',')) state.off.add(k);
   if (h.fc && FC.list.length) { await FC.setHash(h.fc).catch(e => console.warn('facet', e.message)); buildFacets(); }
   buildControls();
   if (h.x && h.y && h.z) { cam.cx = +h.x; cam.cy = +h.y; cam.k = 2 ** +h.z; } else Object.assign(cam, homeView());

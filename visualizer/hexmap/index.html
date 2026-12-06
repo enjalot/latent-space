@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Latent Space — 2D Hexagon Atlas</title>
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#04070b">
+<script>/* the mode before anything paints (themes/index.js keeps it): the system setting unless the options chose one */
+(function () { var p = 'auto'; try { p = localStorage.getItem('hexmap.appearance') || 'auto'; } catch (e) {}
+  var m = p === 'light' || p === 'dark' ? p : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  document.documentElement.dataset.mode = m; })();</script>
 <link rel="stylesheet" href="./style.css">
 </head>
 <body>
@@ -12,7 +18,7 @@
 
 <header id="top">
   <button id="panel-btn" class="tb icon-btn" aria-controls="bar" aria-expanded="true" title="Show or hide the options"><span class="burger" aria-hidden="true"></span></button>
-  <div id="title" class="maptitle">Image atlas</div>
+  <button id="picker-btn" class="pk-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choose a map" hidden><span class="pk-cur-thumb" aria-hidden="true"></span><span id="title" class="maptitle">Image atlas</span><span class="pk-caret" aria-hidden="true"></span></button>
   <nav id="hud" class="trail" aria-label="What the view is centred on" aria-live="polite">
     <span class="part fam"><button id="h-fam" data-fit="home"></button><span id="h-fam-n" class="n"></span></span>
     <span id="h-sep" class="sep">›</span>
@@ -43,6 +49,8 @@
       <ul id="colls"></ul>
     </div>
     <div class="group" id="g-facets" hidden></div>
+    <div class="group" id="g-appearance"><div class="label">Appearance</div>
+      <div class="seg" id="appearance" role="group" aria-label="Appearance"><button data-ap="auto" title="Follow the system's light or dark setting">Auto</button><button data-ap="light">Light</button><button data-ap="dark">Dark</button></div></div>
     <div class="group"><div class="label">Zoom guide</div>
       <div class="seg" id="zoomguide"><button data-zg="0">Off</button><button data-zg="1">On</button></div></div>
     <div class="group" id="g-previews"><div class="label">Sample pictures over regions before cells show</div>
@@ -58,6 +66,9 @@
   </div>
 </aside>
 
+<div id="picker" class="pk" hidden><div class="pk-scrim"></div>
+  <div class="pk-sheet" role="dialog" aria-modal="true" aria-labelledby="pk-h"><div class="pk-head"><span id="pk-h">Maps</span><button class="pk-x" aria-label="Close the map chooser">×</button></div>
+    <div class="pk-list" role="listbox" aria-labelledby="pk-h"></div></div></div>
 <div id="tag" hidden></div>
 <div id="tip" hidden></div>
 <div id="legend" hidden><div id="lg-t"></div><div id="lg-bar"></div><div id="lg-ticks"></div></div>
