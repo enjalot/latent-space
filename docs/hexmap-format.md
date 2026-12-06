@@ -1,4 +1,4 @@
-# hexmap bundle format (`hexmap-2`, baked `baked-8`, per-picture `info-1`)
+# hexmap bundle format (`hexmap-2`, baked `baked-8`, per-picture `info-1`, design `design-1`)
 
 The single specification of what `python -m hexmap` writes and the visualizer reads. The history of each rule is in
 `studies/map2d/CONTRACT-CHANGES.md`; this file states the format as it is. Writer: `pipeline/hexmap/writer.py`,
@@ -273,8 +273,135 @@ except:
   district_stats, bytes}`; `baked/text.json` (`.gz`) adds `celltext: {file, blocks, member}`. Both `.json` files are
   in `present.gz`.
 
+## Design additions (`manifest.design`, `design-1`)
+
+Data for the 2D map's new design (`experiments/hexmap-design/`, `experiments/hexmap-color/`): a coast distance field,
+sets a visitor can colour by, and picker thumbnails. Written by `python -m hexmap.design all <bundle>`
+(`pipeline/hexmap/design*.py`) from a finished bundle's own files. **Not a baked version bump**: `manifest.baked` and
+every existing file are unchanged; the step only adds files under `baked/design/` and the top-level manifest key
+`design` (then rewrites `manifest.json.gz`). A page that does not know `design` works as before; a page that does
+checks `manifest.design.version === "design-1"`. `bake.py` keeps the top-level key when it re-bakes, but a re-bake
+changes the far tiles, so run `hexmap.design all` again after one (`design.made_from` records the `baked.version` and
+far frame it was made from; the page may ignore `design` if they differ from `manifest.baked`).
+
+`manifest.design = {version, made_from: {baked_version, frame_half, far_levels}, coast, sets, thumb, density, present,
+bytes, timing}`.
+
+### What exists: `design.present`
+
+The same rule as `manifest.baked.present`: the page never requests a tile the bundle has not listed.
+`design.present[pyramid] = {level: [y * 2^level + x, ...]}` (sorted) for the pyramids `coast` and `set:<key>` (one per
+set). Kept beside, not inside, `baked.present` because `bake.py --index-only` rebuilds that one from its own four
+pyramids. Whole files named below always exist; the `.json` files have a `.gz` copy, listed in `design.present.gz`.
+
+### Coast distance field (`baked/design/coast/{t}/{x}_{y}.webp`, `design.coast`)
+
+The signed distance from every point to the coast, in map units (hexagon circumradius = 1), for coast contours and
+water bands at fixed map distances drawn by the shader (`experiments/hexmap-design/themes/system.js`: contours at 24,
+12, 6 ... map units, each shown while 5 to 44 px from the coast).
+
+- **Land** = the union of the bundle's hexagons (every cell of `cells.bin`, exact hexagon outlines); water = everything
+  else, including the water between territories. Distance is Euclidean to the nearest point of the land's outline:
+  positive in water, negative on land.
+- **Tiling**: exactly the far pyramid's frame and addressing (`[-H, H]^2`, `H = baked.far.frame_half`, level `t` has
+  `2^t x 2^t` tiles of 1024 px, tile `(x, y)` covers `[-H + x s, -H + (x + 1) s)`, `s = 2H / 2^t`, y down), with levels
+  `0 .. design.coast.levels - 1`, deeper than the far pyramid: the deepest is the first whose texel is at most 0.15 map
+  units (`design.coast.texel` = its texel; 0.125 for every current bundle: far level `tmax + 2`). Texel `(i, j)` of a
+  tile is the value at the centre of that pixel. Sample with linear filtering and clamp-to-edge; magnify the deepest
+  level beyond it (a distance field stays smooth under bilinear magnification).
+- **Encoding** (lossless WebP, grey: R = G = B = v, A = 255; read R): coast at `v = 64`;
+  water `d = 32 * ((v - 64) / 191)^2` for `v >= 64`; land `d = -4 * ((64 - v) / 64)^2` for `v < 64`. So water is
+  clamped at 32 map units (`v = 255`, the outermost contour 24 plus a margin) and land at -4 (`v = 0`). The square root
+  spends the steps near the coast: a step is 0.014 map units at d = 0.1, 0.05 at 1.5, 0.2 at 24. In GLSL, with `f` the
+  sampled R in 0..1: `float u = f * 255.0 - 64.0; float d = u >= 0.0 ? 32.0 * (u / 191.0) * (u / 191.0) : -4.0 * (u / 64.0) * (u / 64.0);`.
+  Interpolate the raw `f` (as the hardware does), then decode.
+- **Absent tile** (not in `design.present.coast`): water at least 32 map units from land everywhere (`v = 255`): draw no
+  contour, request nothing. Tiles wholly on land deeper than 4 units are present (constant 0, about 100 bytes).
+- **Making**: the deepest level is computed per tile with a border of 32 map units plus 2 texels (so no seams): an exact
+  Euclidean distance transform on the hexagon raster gives each texel its nearest land (or water) texel; the distance is
+  then measured exactly to the hexagon of that texel and its six neighbours (a hexagon distance function), so it is the
+  distance to the true hexagon outline, not to pixel centres. Coarser levels are 2 x 2 means of the decoded distances
+  (an absent child counts as 32), re-encoded.
+- `design.coast = {file, tile_px: 1024, levels, z_of_level, texel, encoding: {coast_v: 64, water_max: 32, land_max: 4},
+  tiles, bytes}`; `z_of_level[t] = log2(1024 2^t / 2H)` as for the far pyramid.
+
+### Sets (`design.sets`, `baked/design/sets.json`, `baked/design/sets/`)
+
+A **set** is a way of grouping a map's items that a visitor can choose to colour by: `kind: "collection"` (the
+collections of a map with more than one: each item's collection byte) or `kind: "facet"` (a facet of
+`manifest.baked.facets`, regrouped). At most **12 groups** per set: an unordered set keeps its 11 largest values (by
+items over the whole map) and puts the rest in a last group `other: true`; an ordered set (number facets, and category
+facets whose values are numeric ranges such as durations) merges adjacent bins, smallest adjacent pair first, until 12
+remain. Items with no value form no group ("no group": a facet's `no_value`; never for collections).
+
+- `manifest.design.sets` = list of `{key, label, kind, source, ordered, groups: [{id, label, n, other?}], no_group:
+  {label, n}, n_items, files: {far, cells, table?}, tiles, bytes}`; `key` is `collection` for collections, else the
+  facet key; `source` is `"collections"` or `"facets.<key>"`; group `id` = index (0 .. G-1, G <= 12); `n` = items in
+  the group over the whole map. Group order: ordered sets in their natural order; unordered by size, largest first,
+  `other` last. This is the order the palette is assigned in.
+- `baked/design/sets.json` (`.gz`): `{version, sets: {key: {columns, blocks, adjacency}}}`:
+  - `columns`: for each source column (a facet's bins or values in order, then its no-value column; for collections the
+    collection ids), the group id it is counted in (-1 = no group).
+  - `blocks[i] = [offset, length]`: the gzip member of block `i` (ids of `baked/blocks.json`) in `files.cells`.
+  - `adjacency`: `G x G` (row-major) counts of neighbouring cell pairs (the 6 lattice neighbours, each pair once)
+    whose dominant groups are `i` and `j`; the diagonal counts same-group pairs. For the palette: give the pairs with
+    the largest off-diagonal counts the most different colours (unordered sets; ordered sets use their ramp).
+- **Cells by block** `files.cells` = `baked/design/sets/<key>.blk.gzm`: one gzip member per block; inflated = `u16`
+  `[n_cells of the block][G + 1]`, cells in the block's `cells.blk.bin` order, columns the groups then "no group".
+  Counts are exact (a cell holds at most 65,535 items).
+- **Cells in `cells.bin` order** (collection sets only; facets already have `baked/facets/<key>.bin`, regroup it with
+  `columns`): `files.table` = `baked/design/sets/collection.bin` (`.gz` in `design.present.gz`), `u16 [n_cells][G + 1]`.
+- **Far view** `files.far` = `baked/design/sets/<key>/{t}/{x}_{y}.webp`: lossless RGBA, the far pyramid's tiling and
+  levels (`0 .. baked.far.levels - 1`, 1024 px; listed in `design.present["set:<key>"]`), for drawing group outlines
+  (edges where R changes between neighbouring texels; sample R with `texelFetch` or nearest filtering, never linear) and
+  value-suppressed fills with no cell data:
+  - R: the dominant group id (0 .. G-1); 255 on land whose items have no group; 0 in water.
+  - G: purity = the dominant group's items / all items of the pixel (no-value items included), 16 steps:
+    `round(15 * share) * 17`.
+  - B: count, as `far-meta3` G (far-meta's `255 log1p(count) / log1p(count_p995)`, 16 steps).
+  - A: land share, 16 steps (`round(15 * share) * 17`; 255 on land at the deepest level, 0 in water).
+  - The deepest level holds each cell's own values (exact hexagons, 3 px wide). A coarser texel sums the per-group
+    items of the deepest-level texels under it (each cell weighted by the texels it covers): R = argmax, G = that
+    group's share; B the mean over land texels; A the land share. So ids are never averaged and a coarse texel's
+    dominant group is the true majority of the area it covers.
+- **Palette**: not baked. The study's search (`experiments/hexmap-color/colour.js`, `categorical('optimised', G, mode,
+  [water, land, space])` for unordered sets, `ordered('quarters', G, mode)` for ordered ones: its "automatic" choice)
+  takes 4 to 10 ms in node for 4 to 12 colours, and is deterministic. The page assigns its colours to groups so that
+  `adjacency`'s heaviest pairs get the most different colours.
+
+### Picker thumbnails (`baked/design/thumb-{dark,light}.webp`, `design.thumb`)
+
+The whole map, land only, on a transparent background, for the dataset picker's card on either mode's water:
+`design.thumb = {dark: {file, w, h, bytes}, light: {...}, bbox: [x0, y0, x1, y1] (map units shown), look}`. 320 px
+wide (a card about 160 CSS px wide at 2x), height by the land's aspect (at most 320), fitted to the land's bounding box
+with a 4% margin; lossy WebP with alpha, under 40 KB. Each pixel is the mean of 4 x 4 samples: alpha = the land share,
+colour = the mean of the land samples' cell colours. Picture maps: each cell's colour tuned for that mode as below
+(at the far end of the zoom, `w <= 0.5` px); text and audio maps: the shared density ramp of that mode. The card's
+title, item count and kind come from the manifest (`title`, `n_rows`, `kind`).
+
+### Shared density bounds and the tuned far colour (`design.density`)
+
+`design.density = {scale: "map", count_lo, count_hi}`: the map's 2nd and 99.5th percentile of count per cell, for the
+design system's shared density scale `cw = clamp((ln count - ln count_lo) / (ln count_hi - ln count_lo), 0, 1)`.
+On the far tiles count comes from far-meta (or far-meta3) G: `count = exp(G / 255 * ln(1 + count_p995)) - 1`.
+
+The approved far look for picture maps, "one colour per cell, tuned for the mode", needs **no baked data**: the far
+colour tile gives the colour, far-meta3 the count; the shader applies the study's per-cell rule (`render.js`
+`cellColour`, `lum = 0.3 R + 0.59 G + 0.11 B`, mixes linear in sRGB 0..255) with the mode's `pictureVariant`:
+
+- dark (Deep field): `c = mix(grey(lum c), c, 0.92)`; if `lum < 0.3 * 255`: `c = min(255, c * 0.3 * 255 / max(lum, 6))`;
+  then `c *= 1 + ((0.42 + 0.58 cw) - 1) * light`, `light` = 0.75 at 0.5 px hexagons easing (linear in log w) to 0.6
+  at 15 px.
+- light (Atlas): `c = mix(grey, c, 0.8)`; if `lum > 0.72 * 255`: `c *= 0.72 * 255 / lum`; `c = mix(c, #f3f0e9, 0.1)`;
+  then `c = mix(c, land #f3f0e9, fade * (1 - cw))`, `fade` = 0.5 at 0.5 px easing to 0.4 at 15 px.
+
+On coarser far levels the tile colour is already a mean of cells, so the tuning there is applied to a mean (close, not
+exact; the thumbnails apply it per cell before averaging).
+
 ## Versions
 
+- `design-1` (2026-12-06): `manifest.design` and `baked/design/` (coast distance field, sets, picker thumbnails,
+  density bounds); additive, no baked version change.
 - `baked-8` (2026-11-29): facets (`baked/facets/<key>.bin`, `manifest.baked.facets`); nothing else changed.
 - `baked-7` (2026-11-29): cluster names' line breaks, size (`scale`) and a small anchor shift chosen to fit their
   territory; `stats.fit` (share of text outside own land, on other land). Same placement range and thinning as baked-6.
