@@ -1,9 +1,21 @@
 # deploy: public static site + R2 data
 
-Live (2026-11-29): https://enjalot.github.io/latent-space/ (3D map, MONET 104M by default; British Library by
-`#world=world-v3-voronoi`) and https://enjalot.github.io/latent-space/hexmap/ (hexagon maps: MONET 103.6M with its
-plus-8-collections toggle, and the British Library 1.08M; `#map=bl1m`). Each page links to the same data in the other. The site is public;
-the repository is private.
+Live (2026-12-06, `gh-pages` c3aa849, built from `main` 0846ef0): https://enjalot.github.io/latent-space/ (3D map,
+unchanged: MONET 104M by default, British Library by `#world=world-v3-voronoi`, release `20261130a`) and
+https://enjalot.github.io/latent-space/hexmap/ (hexagon maps). The map chooser lists MONET + 8 collections (with its
+MONET 103.6M toggle), British Library 1.08M and LAION-Audio-XL 365M. Hidden from the chooser (`hidden: true` in
+`build-pages.sh`, one line each) but live by their links:
+
+| map | direct link | release |
+| --- | --- | --- |
+| FineWeb 1.01B / + OpenAlex 1.14B / + FineWeb 2.17B | https://enjalot.github.io/latent-space/hexmap/#map=fineweb (2.17B), `#map=fineweb&bundle=fineweb1b`, `#map=fineweb&bundle=fineweb1b-plus-openalex` | `hexmap-20261206c` |
+| OpenAlex 125.1M | https://enjalot.github.io/latent-space/hexmap/#map=openalex | `hexmap-20261206b` |
+| TreeOfLife 233M | https://enjalot.github.io/latent-space/hexmap/#map=treeoflife | `hexmap-20261206d` |
+| ReLAION-Natural 514M | https://enjalot.github.io/latent-space/hexmap/#map=relaion | `hexmap-20261206d` |
+
+MONET and British Library read `hexmap-20261206a`; LAION-Audio-XL reads `hexmap-20261206d`. TreeOfLife and Re-LAION stay
+hidden until the owner decides on thumbnail image rights and their pictureless regions (`studies/map2d/RELEASE.md`).
+The site is public; the repository is public.
 
 > **Moved by the restructure (2026-11-29), for this folder:** the explanation pages (`story*`, `shapes`, `breach`,
 > `gallery.css`, `story.css`, `membrane.js`, `surgery-view/`) left `visualizer/world3d/` for `experiments/explainers/`
@@ -34,9 +46,34 @@ The hexagon map (`visualizer/hexmap/`, bundles `monet104-base` and `monet104-plu
 | upload | same with `upload --publish` (resumable, never overwrites, immutable Cache-Control, `.gz`/`.gzm` stored as bytes) | R2 `hunt/hexmap-20261129a/` |
 | verify | same with `verify`: GETs and range requests from outside on every file kind and every store, bytes compared with the local files | reads public URLs |
 | build | `deploy/build-pages.sh` puts it at `/hexmap/` with a public `config.js` (`HEX_RELEASE`), and a link each way | `pages-dist` |
-| check | `node deploy/check-hexmap.mjs` (build folder, live R2) or `--site` (the live site): every zoom rung, open water at 4 zooms, a book, a picture's information, the toggle, every map of the chooser, MONET thumbnails through the rewrite; fails on any 4xx/5xx | nothing |
+| check | `EXPECT_LISTED=monet104,bl1m,audioxl node deploy/check-hexmap.mjs` (build folder `DIST`, live R2) or `--site` (the live site): every zoom rung, open water at 4 zooms, a book, a picture's information, the toggle, every map of the chooser; then every map and toggle bundle by its link in dark and light (names, credits, the chooser's list, atlas sheets, a book's pictures, Colour by on bl1m, Light the additions on MONET and FineWeb 2.17B, a clip on the audio map), MONET thumbnails through the rewrite; fails on any 4xx/5xx except analytics | nothing |
 
-Release `hunt/hexmap-20261130a/hexmap/` + `hunt/20261130a/` (staged 2026-11-30, awaiting Phase 7 cutover):
+Releases of 2026-12-06 (the v2 page and the design data: `baked/design/` and `manifest.design` in every bundle; objects
+under a release are immutable and manifests changed, so every map got a new prefix). Made with `deploy/hexmap/r2.py`
+under `systemd-run --user`, verified from outside with `r2.py verify` (design kinds coast, far-dark/light, sets and
+the picker thumbnails sampled per bundle, stores by range):
+
+| release | bundles | objects | GB | copied (from) | uploaded | verify |
+| --- | --- | --- | --- | --- | --- | --- |
+| `hexmap-20261206a` | monet104-base, monet104-plus8, bl1m + their stores | 56,043 | 26.22 | 54,617, 26.04 GB (`hexmap-20261130a`), 1,704 s | 1,426, 0.18 GB (design files, manifests) | 190/190 |
+| `hexmap-20261206b` | openalex125m | 854 | 9.77 | 455, 9.70 GB (`hexmap-20261130b`) | 399, 0.06 GB | 41/41 |
+| `hexmap-20261206c` | fineweb1b, fineweb1b-plus-openalex, fineweb2b-plus-openalex (each whole: the uploader shares no objects between bundles) | 7,977 | 57.46 | none | 7,977, 57.46 GB, 593 s | 120/120 |
+| `hexmap-20261206d` | treeoflife233m, audioxl365m, relaion514m + their stores | 105,799 | 277.72 | 102,951, 275.96 GB (`hexmap-20261204a`, staged, never published), 3,850 s | 2,848, 1.76 GB | 153/153 |
+
+Total 170,673 objects, 371.17 GB, USD 5.57 a month; 158,023 objects (311.70 GB) copied inside the bucket and
+12,650 (59.46 GB) uploaded. Against the staged `hexmap-20261204a`, `d` changed 31 objects (audio: 24 `baked/opus`
+tiles, the waveforms, both manifest files; TreeOfLife and Re-LAION: both manifest files each), added 2,817 design
+files and dropped none. No file is over 256 MiB, and the bundle folders hold only files of the format.
+`check-hexmap.mjs` (now every map and toggle bundle by its link, in dark and light) passed 125/125 against the build
+and against the live site, with 0 failed requests.
+
+Nothing published reads these prefixes any more. They are kept until the owner says to delete them
+(`r2.py delete --expect N`): `hunt/hexmap-20261130a/` (54,623 objects, 26.04 GB), `hunt/hexmap-20261130b/` (457,
+9.70 GB), `hunt/hexmap-20261204a/` (102,982, 277.32 GB), `hunt/hexmap-20261129g/` (49,536, 26.05 GB) and the 3D
+`hunt/20261127a/` (31,896, 30.28 GB): 369.39 GB, USD 5.54 a month. The `hunt/` prefixes together now hold 770.85 GB
+(USD 11.56 a month), and 401.46 GB (USD 6.02) once those are deleted.
+
+Release `hunt/hexmap-20261130a/hexmap/` + `hunt/20261130a/` (published 2026-11-30, `gh-pages` f1106df; hexmap part superseded 2026-12-06):
 Recipe v2 (`DREAMS-openTSNE`) partial rebuilds of `bl1m` (2D + `world-v3-voronoi` 3D) and `monet104`
 (`monet104-base` + `monet104-plus8` 2D + `world-monet-104m-voronoi-flat` 3D `1,821` rooms). Hexmap release:
 `54,623` objects, `26.04 GB` (`$0.39/mo`, `484` store shards copied server-side from `hexmap-20261129g`).

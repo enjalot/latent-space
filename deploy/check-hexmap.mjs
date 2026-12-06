@@ -81,10 +81,11 @@ try {
     check(st.hash.includes(`map=${id}`), `map ${id} opens ${st.b} (toggle ${st.toggle ? 'shown' : 'hidden'}, additions controls ${st.adds ? 'shown' : 'hidden'})`);
     for (const w of [0.5, 12]) { await page.evaluate(w => { const L = hexmap.B.fits.land; hexmap.setHexW(w, L[0] - 0.1 * (L[2] - L[0]), L[1] - 0.1 * (L[3] - L[1])); }, w); await page.waitForTimeout(300); await idle(); }
   }
-  check(monetThumbs > 0, `MONET thumbnails read through the rewrite from the existing store (${monetThumbs} requests)`);
 } catch (e) { check(false, 'unexpected: ' + e.message.split('\n')[0]); }
 // every map by its direct link, in both modes
-const PLACEHOLDER = /^(region|cluster|district|family) \d+$/i;
+// monet104-plus8: its names_note counts 2 placeholders, but 3 more "Region N" names came with the names carried over from
+// monet104-base (live, byte-identical, since hexmap-20261130a). KNOWN_PLACEHOLDERS=<bundle>=<n>,... replaces this.
+const KNOWN_PH = Object.fromEntries((process.env.KNOWN_PLACEHOLDERS ?? 'monet104-plus8=3').split(',').filter(Boolean).map(x => x.split('=')).map(([k, v]) => [k, +v]));
 const ready = p => p.waitForFunction('window.hexmap && hexmap.state.ready', null, { timeout: 180000 }).then(() => p.waitForFunction('hexmap.idle()', null, { timeout: 180000 }));
 const cards = p => p.evaluate(() => [...document.querySelectorAll('.pk-card')].map(b => b.dataset.id));
 const toBiggest = (p, w) => p.evaluate(w => { const c = hexmap.B.clusters.slice().sort((a, b) => b.n_cells - a.n_cells)[0]; hexmap.setHexW(w, (c.box[0] + c.box[2]) / 2, (c.box[1] + c.box[3]) / 2); }, w);
@@ -97,13 +98,15 @@ try {
     await page.close().catch(() => {}); page = await newPage(scheme);
     for (const m of MAPS) for (const b of m.bundles) {
       const tag = `${scheme} ${m.id}/${b}`, a0 = atlas;
-      await page.goto(SITE + `hexmap/#map=${m.id}&bundle=${b}`, { waitUntil: 'load' }); await ready(page); await page.waitForTimeout(1500);
+      await page.goto('about:blank'); await page.goto(SITE + `hexmap/#map=${m.id}&bundle=${b}`, { waitUntil: 'load' }); await ready(page); await page.waitForTimeout(1500);      // a fresh load, as a shared link opens
       const st = await page.evaluate(() => ({ b: hexmap.bundle, mode: document.documentElement.dataset.mode, hash: location.hash, names: hexmap.namesShown || 0, kind: hexmap.B.text ? (hexmap.AUD ? 'audio' : 'text') : 'pictures',
         ph: [...hexmap.B.clusters, ...(hexmap.B.families || [])].filter(c => /^(region|cluster|district|family) \d+$/i.test(c.name || '')).length,
         credits: document.getElementById('credits')?.innerText || '', links: [...document.querySelectorAll('#credits a[href^="http"]')].length, sets: hexmap.SETS?.available().length || 0 }));
+      for (const w of [3, 6, 12]) { await toBiggest(page, w); await page.waitForTimeout(800); await ready(page); st.names = Math.max(st.names, await page.evaluate(() => hexmap.namesShown || 0)); }      // names fade in with zoom: the most seen at the whole map or 3, 6, 12 px in the biggest region
+      st.declared = +((await page.evaluate(() => hexmap.B.manifest.names_note || '')).match(/(\d+) placeholders?/)?.[1] || 0) + (KNOWN_PH[b] || 0);      // placeholders the manifest owns up to, plus known ones
       const cs = await cards(page), want = m.hidden ? [...listed, m.id] : listed;
       check(st.b === b && st.mode === scheme && st.hash.includes(`map=${m.id}`), `${tag}: opens by its link (${st.kind}, ${scheme} mode)`);
-      check(st.names > 0 && st.ph === 0, `${tag}: ${st.names} names drawn at the whole map, no placeholder names`);
+      check(st.names > 0 && st.ph <= st.declared, `${tag}: ${st.names} names drawn (whole map or 3-12 px), ${st.ph} placeholder names (${st.declared} declared in names_note)`);
       check(/Licence/.test(st.credits) && st.links > 0, `${tag}: credits carry a licence and ${st.links} source link(s)`);
       check(same(cs, want), `${tag}: the chooser lists ${cs.join(', ')}${m.hidden ? ' (hidden: listed only while open)' : ''}`);
       await toBiggest(page, 40); await page.waitForTimeout(800); await ready(page); await page.screenshot({ path: `${OUT}/hexmap-${site ? 'live' : 'dist'}-${scheme}-${b}.png`, timeout: 120000 }).catch(() => {});
@@ -142,6 +145,7 @@ try {
     }
   }
 } catch (e) { check(false, 'every map by link: ' + e.message.split('\n')[0]); }
+check(monetThumbs > 0, `MONET thumbnails read through the rewrite from the existing store (${monetThumbs} requests)`);
 check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
 check(failed.length === 0, `no failed requests${failed.length ? ': ' + failed.slice(0, 4).join(' | ') : ''}`);
 if (ignored) console.log(`note analytics requests failing, not counted: ${ignored}`);

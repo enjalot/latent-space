@@ -53,7 +53,8 @@ def verify(groups, data_root: Path, release: str, n_per_group=3):
     kinds = {}
     for g, items in groups.items():
         for k, p, size in items:
-            parts = k.split('/'); kind = next((x for x in ('members', 'atlas', 'far-meta3', 'far-meta', 'far-add', 'far', 'info') if x in parts), None) or Path(k).suffix
+            parts = k.split('/'); kind = next((x for x in ('members', 'atlas', 'coast', 'far-dark', 'far-light', 'sets', 'far-meta3', 'far-meta', 'far-add', 'far', 'info') if x in parts), None) \
+                or ('thumb' if parts[-1].startswith('thumb-') else Path(k).suffix)      # design files (coast, tuned far, set tiles, picker thumbnails) each a kind
             kinds.setdefault((g.split(' ·')[0] if ' · ' in g else g, kind), []).append((k, p, size))
     for (g, kind), items in sorted(kinds.items()):
         for k, p, size in rng.sample(items, min(n_per_group, len(items))):

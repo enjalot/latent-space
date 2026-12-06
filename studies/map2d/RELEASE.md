@@ -5,7 +5,30 @@ published. Data from the trial runs: `gsv:/data2/hunt-lab/hexmap/release-prep/` 
 `plan-104m.json`). Bundles: `generic-bl200k`, `generic-bl1m` under `gsv:/data2/hunt-lab/hexmap/` →
 `http://gsv.local:8800/hunt-lab/hexmap/#bundle=generic-bl1m`.
 
-## Release `hexmap-20261130a` (2026-11-30, staged, awaiting Phase 7 cutover): Recipe v2 (`DREAMS-openTSNE`) partial rebuilds
+## Releases `hexmap-20261206a`-`d` (2026-12-06, published, current): the v2 page, design data, hidden maps
+
+The owner approved the v2 page on 2026-12-06 and asked to hide FineWeb (1B and 2B) and OpenAlex from the index but
+keep them live. The managing session also hid TreeOfLife and Re-LAION, pending the owner (licence table and
+pictureless cells below). `gh-pages` c3aa849 is built from `main` 0846ef0 (merges b6e44e7 `maps[].hidden`, afda7de
+the empty atlas slot drawn as the cell's flat colour, 0846ef0 the releases in `build-pages.sh`).
+
+| map (chooser) | before (2026-11-30, f1106df) | after (2026-12-06, c3aa849) |
+| --- | --- | --- |
+| MONET + 8 collections (toggle MONET 103.6M), listed | `hexmap-20261130a` | `hexmap-20261206a` |
+| British Library 1.08M, listed | `hexmap-20261130a` | `hexmap-20261206a` |
+| LAION-Audio-XL 365M | not public (staged in `hexmap-20261204a`) | listed, `hexmap-20261206d` |
+| OpenAlex 125.1M | listed, `hexmap-20261130b` | hidden, `#map=openalex`, `hexmap-20261206b` |
+| TreeOfLife 233M | not public (staged in `hexmap-20261204a`) | hidden, `#map=treeoflife`, `hexmap-20261206d` |
+| ReLAION-Natural 514M | not public (staged in `hexmap-20261204a`) | hidden, `#map=relaion`, `hexmap-20261206d` |
+| FineWeb 1.01B / 1.14B / 2.17B | not on R2 | hidden, `#map=fineweb` (+ `&bundle=fineweb1b` or `&bundle=fineweb1b-plus-openalex`), `hexmap-20261206c` |
+| 3D site | `20261130a` | `20261130a` (unchanged) |
+
+Links: `https://enjalot.github.io/latent-space/hexmap/#map=<id>`. Objects, bytes, cost, verification and the prefixes
+nothing reads any more are in `deploy/README.md` (371.17 GB new, USD 5.57 a month; 369.39 GB superseded and kept until
+the owner says to delete). The LAN page `~/.agent/hunt-lab/hexmap` was redeployed from `main` 0846ef0 with every map listed;
+`hexmap-next` was left as it was. Not verified: a real phone, Safari / iOS (its audio goes through the WASM Opus fallback).
+
+## Release `hexmap-20261130a` (2026-11-30, published 2026-11-30; superseded 2026-12-06): Recipe v2 (`DREAMS-openTSNE`) partial rebuilds
 
 - **Rebuilt on Recipe v2 (`latent-basemap` tag `recipe-v2`, `FROZEN_RECIPE_V2_SHA256 = 860da7b0...`):**
   - **`bl1m` (2D):** `top = "dreams"` (`openTSNE 1.0.4`), `16,382` cells, `149` clusters, `12` families, `0` adjacent cluster conflicts, `0` split patches, single-neighbour cells halved (`12 -> 6`), `20/20` info read-back, `$0.035` Haiku naming, global Shepard $\rho$ **`0.4498` vs v1 `0.3088` (`+45.7%`)**, `wide15 = 76.33`, `wide400 = 35.29`, `B15 = 14.13`. Reuses existing 256 px shared store `stores/shared/bl-256`.
@@ -416,6 +439,24 @@ redistributing 128 px thumbnails on a free public demo. This is a reading, not l
 | NIH ChestX-ray14 | primary pages not readable (Box returned a script shell, nih.gov returned 403). A mirror card <https://huggingface.co/datasets/alkzar90/NIH-Chest-X-ray-dataset> quotes NIH: "There are no restrictions on the use of the NIH chest x-ray images"; it asks users to link the download site, cite Wang et al. (CVPR 2017) and "acknowledge that the NIH Clinical Center is the data provider" | **unclear**: probably yes, but NIH's own text was not read | as quoted | yes: read NIH's README on Box before publishing; medical images of patients, even de-identified |
 | Places365-Standard | <http://places2.csail.mit.edu/download-private.html>, terms of use: "You will use the data only for non-commercial research and educational purposes. You will NOT distribute the above images." <http://places.csail.mit.edu/>: "The copyright of all the images belongs to the image owners" | **no**, as written: hosting thumbnails publicly is distributing them | Zhou et al., MIT CSAIL | decided 2026-11-29: removed; `monet104-plus8` has no Places365 rows, thumbnails, names, credits or records |
 | Quick, Draw! | <https://github.com/googlecreativelab/quickdraw-dataset>: "made available by Google, Inc. under the Creative Commons Attribution 4.0 International license" | yes, with attribution | Google Creative Lab, Quick, Draw! (CC BY 4.0) | no (the README warns some drawings "may still contain inappropriate content") |
+
+Added 2026-12-06 for the maps first released that day. These rows quote each bundle's own manifest
+(`collections[0]`), which is what the page shows under credits. The upstream pages were not re-read.
+
+| collection | as the manifest states it | thumbnails OK? | attribution (manifest `credit`, `home`) | needs the owner |
+| --- | --- | --- | --- | --- |
+| TreeOfLife-200M (`treeoflife233m`) | "CC0-1.0 (embeddings & catalog metadata)", `licence_status` "clear", `commercial_ok` true | **unclear**: the licence covers the embeddings and catalog metadata, not the images we serve as thumbnails. Those come from GBIF, iNaturalist, EOL, BIOSCAN and FathomNet under their contributors' own (mixed) licences | "Imageomics Institute / TreeOfLife-200M-Embeddings (BioCLIP 2)", <https://huggingface.co/datasets/imageomics/TreeOfLife-200M-Embeddings> | **owner decision pending**: map published hidden (live by link) until decided |
+| ReLAION-Natural-514M (`relaion514m`) | "CC-BY-4.0 (embeddings & metadata)", `licence_status` "clear", `commercial_ok` true | **unclear**: the licence covers the embeddings and metadata, not the images. Those are web images from ReLAION-2B (LAION), owned by their web owners, as with MONET's LAION part | "Roth & Hebart (CCN 2025) / LAION-Natural Embeddings (CLIP ViT-H/14)", <https://huggingface.co/datasets/andropar/relaion2b-natural-embeddings> | **owner decision pending**: map published hidden (live by link) until decided |
+| LAION-Audio-XL (`audioxl365m`) | "Open / CC-BY / CC0 previews from open & sharealike splits; metadata from laion/laion-audio-xl", `licence_status` "clear", `commercial_ok` **false** (the page says "non-commercial use only"; note its `noncommercial` field says false) | the 3 s Opus previews come only from the open and share-alike splits; per-clip licence and attribution are shown in the clip list (`opus_meta`) | "LAION-Audio-XL (CLAPNaFlex-v3-M 640-d)", <https://huggingface.co/datasets/laion/laion-audio-xl-embeddings> | listed in the picker (managing session's call, 2026-12-06) |
+
+Cells without a picture (measured 2026-12-06 on the local bundles; the representative's ref points past the store's
+shards, or at an empty store row, i.e. a failed image). Until 2026-12-06 the page drew such a cell as a dark empty
+mat. Since then (`gl.js`, an empty atlas slot) it keeps the cell's flat colour:
+
+| map | cells | no picture | past the store | empty row | regions with 200+ cells: median / p90 | regions over 25% / 50% | worst regions |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Re-LAION | 2,095,721 | 5.38% | 4.13% | 1.25% | 3.9% / 9.5% | 29 / 7 of 2,281 | Art prints in room mockups 92%, Minimal walls, yellow 91%, Framed art in rooms 87%, Home interiors for rent 86%, Snowmobile riders 77% |
+| TreeOfLife | 957,919 | 5.69% | 5.62% | 0.06% | 1.2% / 14.5% | 38 / 13 of 1,271 | Slides and museum labels 98%, Microscope slide specimens 83%, Crabs and insect specimens 81%, Pressed broadleaf shrubs 76%, Museum moth specimens 69% |
 
 Of the ten collections, only three have a clear yes: the British Library, NCT-CRC-HE and Quick, Draw!. Places365 is a
 no as written. The other six are unclear: MONET, RxRx1, RxRx3, Prelinger, Galaxy Zoo 2 and NIH. The demo's own credits
