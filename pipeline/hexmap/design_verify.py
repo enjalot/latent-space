@@ -136,7 +136,10 @@ def verify(b: Bundle, shots: Path | None = None, n_points=4000, seed=0):
             if int(src) != int(f['pictures']):
                 extra['facet_file_vs_manifest_pictures'] = [int(src), int(f['pictures'])]
         else:
-            tot_ok &= int(M.sum()) == int(man['n_rows'])
+            cnt = int(b.c['count'].astype(np.int64).sum())         # sampled members + facet counts: exact to cells.bin
+            tot_ok &= int(M.sum()) in (int(man['n_rows']), cnt)
+            if int(M.sum()) != int(man['n_rows']):
+                extra['vs_n_rows'] = [int(M.sum()), int(man['n_rows'])]
         rep[f'set:{s["key"]}'] = dict(groups=G, far_tiles=s['tiles'], far_bytes=s['far_bytes'], cells_bytes=s['cells_bytes'],
                                        dominant_match=float((px[:, 0].astype(int) == dom[sel]).mean()), totals_ok=bool(tot_ok), **extra)
     rep['thumb_bytes'] = {m: D['thumb'][m]['bytes'] for m in ('dark', 'light')}

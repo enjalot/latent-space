@@ -333,11 +333,14 @@ A **set** is a way of grouping a map's items that a visitor can choose to colour
 collections of a map with more than one: each item's collection byte) or `kind: "facet"` (a facet of
 `manifest.baked.facets`, regrouped). At most **12 groups** per set: an unordered set keeps its 11 largest values (by
 items over the whole map) and puts the rest in a last group `other: true`; an ordered set (number facets, and category
-facets whose values are numeric ranges such as durations) merges adjacent bins, smallest adjacent pair first, until 12
+facets whose values are numeric ranges such as durations or `<250`, `1k–2k`, `2k+`) merges adjacent bins, smallest adjacent pair first, until 12
 remain. Items with no value form no group ("no group": a facet's `no_value`; never for collections).
 
 - `manifest.design.sets` = list of `{key, label, kind, source, ordered, groups: [{id, label, n, other?}], no_group:
-  {label, n}, n_items, files: {far, cells, table?}, tiles, bytes}`; `key` is `collection` for collections, else the
+  {label, n}, n_items, files: {far, cells, table?}, tiles, bytes, counted?}`; `counted` (collection sets) says how:
+  from the members when they hold every row, else (the 1B text maps keep 120 to 150 sampled members per cell) exactly
+  from facets that each cover one collection (`domain` covers FineWeb: FineWeb = its value columns, OpenAlex = the
+  rest of the cell), so `n` sums to the cells' counts; `key` is `collection` for collections, else the
   facet key; `source` is `"collections"` or `"facets.<key>"`; group `id` = index (0 .. G-1, G <= 12); `n` = items in
   the group over the whole map. Group order: ordered sets in their natural order; unordered by size, largest first,
   `other` last. This is the order the palette is assigned in.
@@ -374,11 +377,16 @@ remain. Items with no value form no group ("no group": a facet's `no_value`; nev
 ### Picker thumbnails (`baked/design/thumb-{dark,light}.webp`, `design.thumb`)
 
 The whole map, land only, on a transparent background, for the dataset picker's card on either mode's water:
-`design.thumb = {dark: {file, w, h, bytes}, light: {...}, bbox: [x0, y0, x1, y1] (map units shown), look}`. 320 px
-wide (a card about 160 CSS px wide at 2x), height by the land's aspect (at most 320), fitted to the land's bounding box
-with a 4% margin; lossy WebP with alpha, under 40 KB. Each pixel is the mean of 4 x 4 samples: alpha = the land share,
-colour = the mean of the land samples' cell colours. Picture maps: each cell's colour tuned for that mode as below
-(at the far end of the zoom, `w <= 0.5` px); text and audio maps: the shared density ramp of that mode. The card's
+`design.thumb = {dark: {file, w, h, bytes}, light: {...}, bbox: [x0, y0, x1, y1] (map units shown), look, ramp,
+picture_tuning_light}`. 320 px wide (a card about 160 CSS px wide at 2x), height by the land's aspect (at most 320),
+fitted to the bounding box of all land with a 4% margin; lossy WebP with alpha, under 40 KB; no text in the image.
+Per pixel: land share = the larger of 4 x 4 area samples and (cells whose centre falls in it) x hexagon area / pixel
+area, so no island is lost; alpha = sqrt(share), at least 0.45 on any pixel holding land (the map's shape reads at card
+size, where territories are under a pixel). Colour: picture maps, the mean of the cells' colours tuned for the mode
+as below, except that the light thumbnail caps luminance at 0.62 and does not fade sparse cells
+(`picture_tuning_light`: pale engravings otherwise sit at the water's lightness); text and audio maps, the cells'
+mean density position, stretched over the occupied pixels' 2nd to 99th percentile onto `ramp[mode]`: the mode's
+density ramp continued one step brighter (dark) or deeper (light), since no type sits on a thumbnail. The card's
 title, item count and kind come from the manifest (`title`, `n_rows`, `kind`).
 
 ### Shared density bounds and the tuned far colour (`design.density`)

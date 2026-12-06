@@ -35,8 +35,34 @@ class Members:
 
 
 def collection_counts(b: Bundle, chunk_cells=200_000):
-    """(n_cells, n_collections) int64: each cell's members per collection (members' collection byte)."""
-    idx = np.fromfile(b.dir / 'members.idx', '<u8'); n = len(b.c); K = len(b.man['collections'])
+    """(n_cells, n_collections) int64 and how it was counted. Exact from the members when they hold every row; else
+    (members are a sample, as in the 1B text maps: 120 to 150 medoids per cell) from facets that each cover exactly one
+    collection (values sum to that collection's n, no-value = everything else): that collection = the value columns,
+    the one collection left = the row total minus the others."""
+    idx = np.fromfile(b.dir / 'members.idx', '<u8'); n = len(b.c); colls = b.man['collections']; K = len(colls)
+    if int(idx[-1]) // 8 != int(b.man['n_rows']):
+        cover = {}
+        for fk, f in (b.man['baked'].get('facets') or {}).items():
+            cs = f.get('collections') or []
+            if len(cs) == 1 and cs[0] not in cover:
+                ci = [c['key'] for c in colls].index(cs[0])
+                if int(sum(f['totals'])) == int(colls[ci]['n']) and int(f['no_value']) == int(b.man['n_rows']) - int(colls[ci]['n']):
+                    cover[cs[0]] = (ci, fk, f)
+        if len(cover) >= K - 1:
+            out = np.zeros((n, K), np.int64); rowtot = None; used = []
+            for key, (ci, fk, f) in cover.items():
+                a = np.fromfile(b.dir / f['file'], '<u2').reshape(n, -1).astype(np.int64)
+                out[:, ci] = a[:, :-1].sum(1); rowtot = a.sum(1) if rowtot is None else rowtot; used.append(fk)
+            rest = [i for i in range(K) if colls[i]['key'] not in cover]
+            if rest:
+                out[:, rest[0]] = rowtot - out.sum(1)
+            return out, f'exact, from the facets {used} (each covers one collection; members are a sample)'
+        log(f'{b.dir.name}: members are a sample and no facets give exact collection counts: counting the sample')
+        return _member_counts(b, idx, n, K, chunk_cells), 'from the members sample (not exact)'
+    return _member_counts(b, idx, n, K, chunk_cells), 'exact, from the members'
+
+
+def _member_counts(b, idx, n, K, chunk_cells):
     assert len(idx) == n + 1, 'members.idx: one offset per cell plus one'
     mem = Members(b); out = np.zeros((n, K), np.int64)
     for a in range(0, n, chunk_cells):
@@ -50,7 +76,7 @@ def collection_counts(b: Bundle, chunk_cells=200_000):
 
 
 # ------------------------------------------------------------------ grouping
-NUMERIC = re.compile(r'^\s*([<>≤≥])?\s*(\d+(?:\.\d+)?)')
+NUMERIC = re.compile(r'^\s*([<>≤≥])?\s*(\d+(?:\.\d+)?)\s*([kKmM])?(\+)?')
 
 
 def numeric_order(values):
@@ -62,7 +88,8 @@ def numeric_order(values):
         m = NUMERIC.match(str(v))
         if not m:
             return None
-        x = float(m.group(2)); keys.append(x - 1e-3 if m.group(1) in ('<', '≤') else x + 1e-3 if m.group(1) in ('>', '≥') else x)
+        x = float(m.group(2)) * {'k': 1e3, 'm': 1e6}.get((m.group(3) or '').lower(), 1)      # '2k+' = 2000 and more
+        keys.append(x - 1e-3 if m.group(1) in ('<', '≤') else x + 1e-3 if m.group(1) in ('>', '≥') or m.group(4) else x)
     return keys
 
 
@@ -161,7 +188,10 @@ def sets(b: Bundle, workers=12):
     blk_idx = np.fromfile(b.dir / 'baked' / 'cells.blk.idx', '<u4').astype(np.int64)
     Ms, meta, index = [], [], {}
     for S in D:
-        raw = S['load'](); M = grouped(S, raw); G = len(S['groups'])
+        raw = S['load'](); how = None
+        if isinstance(raw, tuple):
+            raw, how = raw
+        M = grouped(S, raw); G = len(S['groups'])
         assert M.max() <= 65535
         parts, ranges, off = [], [], 0
         for bl in blocks:
@@ -183,7 +213,7 @@ def sets(b: Bundle, workers=12):
                          groups=[dict(id=g, label=gr['label'], n=int(n[g]), **({'other': True} if gr.get('other') else {}), **({'key': gr['key']} if gr.get('key') else {}))
                                  for g, gr in enumerate(S['groups'])],
                          no_group=dict(label=S['no_group_label'], n=int(n[G])) if S['no_group_label'] else None,
-                         n_items=int(n.sum()), files=files))
+                         n_items=int(n.sum()), files=files, **({'counted': how} if how else {})))
         Ms.append(M)
         log(f'{b.dir.name}: set {S["key"]} ({S["kind"]}, {"ordered" if S["ordered"] else "unordered"}): {G} groups '
             f'{[gr["label"] for gr in S["groups"]]}; cells by block {off / 1024:.0f} KiB')

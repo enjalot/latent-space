@@ -278,37 +278,73 @@ def tuned_colour(rgb, cw, mode):
     return np.clip(c, 0, 255)
 
 
-def cell_colours(b: Bundle, mode):
+THUMB_TUNING = {'light': dict(ceil=0.62, fade=0)}      # thumbnails: pale pictures one step darker on the light water, no fade
+
+
+def cell_colours(b: Bundle, mode, thumb=False):
     cw = cw_of(b)
     if b.is_pictures():
+        if thumb and mode in THUMB_TUNING:
+            saved = dict(MODES[mode]); MODES[mode].update(THUMB_TUNING[mode])
+            try:
+                return tuned_colour(np.c_[b.c['cr'], b.c['cg'], b.c['cb']], cw, mode)
+            finally:
+                MODES[mode].clear(); MODES[mode].update(saved)
         return tuned_colour(np.c_[b.c['cr'], b.c['cg'], b.c['cb']], cw, mode)
     return ramp(MODES[mode]['ramp'], cw)
 
 
-def thumb(b: Bundle, width=320, margin=0.04, ss=4, max_bytes=40_000):
+# thumbnails carry no type, so their density ramp is the mode's ramp continued one step brighter (dark) or deeper
+# (light) than the theme's, which is capped for type legibility; and it is stretched over the thumbnail's own pixels
+THUMB_RAMP = {'dark': [(0, '#10323e'), (0.3, '#11414f'), (0.55, '#185d70'), (0.75, '#1f7186'), (1, '#5fc4d8')],
+              'light': [(0, '#f3e9d5'), (0.3, '#eed6ab'), (0.55, '#e6bd85'), (0.75, '#dca468'), (1, '#b97a3c')]}
+ALPHA_FLOOR = 0.45
+
+
+def thumb(b: Bundle, width=320, margin=0.04, max_bytes=40_000):
+    """Land share per pixel = the larger of 4 x 4 area samples and cells-with-their-centre-there x hexagon area / pixel
+    area (so no island is lost); alpha = sqrt(share), at least ALPHA_FLOOR on any pixel holding a cell; colour = the mean of its cells'
+    colours (pictures: tuned for the mode) or, for text and audio maps, its cells' mean density position stretched
+    over the occupied pixels' 2nd..99th percentile onto THUMB_RAMP."""
     t0 = time.monotonic(); xy = H.hex_center(b.c['q'], b.c['r'])
     x0, y0 = xy.min(0) - 1; x1, y1 = xy.max(0) + 1; w, h = x1 - x0, y1 - y0
     x0 -= margin * w; x1 += margin * w; y0 -= margin * h; y1 += margin * h; w, h = x1 - x0, y1 - y0
     sc = min(width / w, width / h); W = max(1, int(round(w * sc))); Hp = max(1, int(round(h * sc)))
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2; x0, y0 = cx - W / sc / 2, cy - Hp / sc / 2        # centre the land in the image
-    u = 1 / (sc * ss); X = x0 + (np.arange(W * ss) + 0.5) * u; Y = y0 + (np.arange(Hp * ss) + 0.5) * u
-    XX, YY = np.meshgrid(X, Y); qq, rr = H.hex_round(np.stack([XX, YY], -1)); idx, hit = b.lookup().get(qq.ravel(), rr.ravel())
-    idx = idx.reshape(Hp * ss, W * ss); hit = hit.reshape(Hp * ss, W * ss)
-    out = {}; out_dir = b.out
+    px = np.clip(np.floor((xy[:, 0] - x0) * sc).astype(np.int64), 0, W - 1); py = np.clip(np.floor((xy[:, 1] - y0) * sc).astype(np.int64), 0, Hp - 1)
+    pix = py * W + px; n = np.bincount(pix, minlength=W * Hp).astype(np.float64)
+    # area coverage by 4 x 4 samples per pixel too: where cells are about a pixel or larger, centres alone leave holes
+    ss = 4; u = 1 / (sc * ss); X = x0 + (np.arange(W * ss) + 0.5) * u; Y = y0 + (np.arange(Hp * ss) + 0.5) * u
+    XX, YY = np.meshgrid(X, Y); qq, rr = H.hex_round(np.stack([XX, YY], -1)); sidx, shit = b.lookup().get(qq.ravel(), rr.ravel())
+    spix = ((np.arange(Hp * ss)[:, None] // ss) * W + (np.arange(W * ss)[None, :] // ss)).ravel()
+    sidx, spix = sidx[shit], spix[shit]; ns = np.bincount(spix, minlength=W * Hp).astype(np.float64)
+    use_s = ns > 0; on = use_s | (n > 0)
+    share = np.maximum(np.minimum(1.0, n * H.A_HEX * sc * sc), ns / (ss * ss)); alpha = np.where(on, np.maximum(ALPHA_FLOOR, np.sqrt(share)), 0)
+
+    def per_pixel(v):
+        a = np.bincount(pix, weights=v, minlength=W * Hp) / np.maximum(n, 1); bs = np.bincount(spix, weights=v[sidx], minlength=W * Hp) / np.maximum(ns, 1)
+        return np.where(use_s, bs, a)
+    out = {}; cwp = None
+    if not b.is_pictures():
+        cwp = per_pixel(cw_of(b))
+        lo, hi = np.percentile(cwp[on], [2, 99]); cwp = np.clip((cwp - lo) / max(hi - lo, 1e-6), 0, 1)
     for mode in ('dark', 'light'):
-        col = cell_colours(b, mode)
-        sm = np.zeros((Hp * ss, W * ss, 3)); sm[hit] = col[idx[hit]]
-        land = hit.reshape(Hp, ss, W, ss).mean((1, 3)); cs = sm.reshape(Hp, ss, W, ss, 3).sum((1, 3)) / np.maximum(land * ss * ss, 1)[..., None]
-        rgba = np.dstack([np.clip(np.round(cs), 0, 255), np.round(land * 255)]).astype(np.uint8); rgba[land == 0, :3] = 0
-        p = out_dir / f'thumb-{mode}.webp'
-        for q in (86, 80, 72, 64, 56, 48):
-            n = save_webp(p, rgba, 'RGBA', lossless=False, quality=q, method=6)
-            if n <= max_bytes:
+        if cwp is None:
+            col = cell_colours(b, mode, thumb=True); cs = np.stack([per_pixel(col[:, k]) for k in range(3)], -1)
+        else:
+            cs = ramp(THUMB_RAMP[mode], cwp)
+        rgba = np.dstack([np.clip(np.round(cs), 0, 255).reshape(Hp, W, 3), np.round(alpha * 255).reshape(Hp, W)]).astype(np.uint8); rgba[~on.reshape(Hp, W), :3] = 0
+        p = b.out / f'thumb-{mode}.webp'
+        for q in (86, 80, 72, 64, 56, 48, 40):
+            nb = save_webp(p, rgba, 'RGBA', lossless=False, quality=q, method=6)
+            if nb <= max_bytes:
                 break
-        out[mode] = dict(file=f'baked/design/thumb-{mode}.webp', w=int(W), h=int(Hp), bytes=int(n), quality=q)
-    look = 'pictures: one colour per cell, tuned for the mode (render.js cellColour + pictureVariant at w <= 0.5 px)' if b.is_pictures() \
-        else 'density: the mode\'s shared density ramp over design.density'
-    res = dict(**out, bbox=[round(float(v), 2) for v in (x0, y0, x0 + W / sc, y0 + Hp / sc)], margin=margin, supersample=ss, look=look)
+        out[mode] = dict(file=f'baked/design/thumb-{mode}.webp', w=int(W), h=int(Hp), bytes=int(nb), quality=q)
+    look = 'pictures: one colour per cell, tuned for the mode (render.js cellColour + pictureVariant at w <= 0.5 px), mean per pixel' if b.is_pictures() \
+        else 'density: mean density position per pixel, stretched over the occupied pixels (2nd..99th percentile), on the thumbnail ramp (the mode ramp continued one step)'
+    res = dict(**out, bbox=[round(float(v), 2) for v in (x0, y0, x0 + W / sc, y0 + Hp / sc)], margin=margin, splat='4 x 4 samples per pixel, plus cell centres (no island lost)',
+               picture_tuning_light=THUMB_TUNING['light'] if b.is_pictures() else None, alpha_floor=ALPHA_FLOOR, look=look,
+               ramp=THUMB_RAMP if cwp is not None else None)
     log(f'{b.dir.name}: thumbnails {out["dark"]["w"]}x{out["dark"]["h"]} px, {out["dark"]["bytes"]} + {out["light"]["bytes"]} bytes')
     return res, round(time.monotonic() - t0, 1)
 
