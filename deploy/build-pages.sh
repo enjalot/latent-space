@@ -3,7 +3,8 @@
 # (visualizer/hexmap) at /hexmap/, both reading their data from R2 releases.
 #   deploy/build-pages.sh                       # -> /data2/hunt-lab/pages-dist
 #   RELEASE=20261130a deploy/build-pages.sh     # which R2 release prefix the 3D map reads (hunt/<RELEASE>/)
-#   HEX_RELEASE=hexmap-20261130a                # which R2 release the hexagon map reads (hunt/<HEX_RELEASE>/hexmap/)
+#   HEX_RELEASE=hexmap-20261206a                # which R2 releases the hexagon map reads (hunt/<release>/hexmap/): HEX_RELEASE
+#                                               # (MONET, BL), OA_RELEASE (OpenAlex), FW_RELEASE (FineWeb), BIG_RELEASE (ToL, audio, Re-LAION)
 # Same snapshot as visualizer/world3d/deploy.sh (no build step, scripts in a per-build folder so browsers never mix
 # versions), plus a config.js that points at R2 and turns the LAN-only search service off.
 set -euo pipefail
@@ -36,20 +37,34 @@ mv "$OUT"/*.js "$OUT/shared" "$V/"; cp -r "$OUT/assets" "$V/assets"
 sed -i -E "s#\"\./shared/#\"./v/$STAMP/shared/#g; s#src=\"\./([a-z0-9]+\.js)\"#src=\"./v/$STAMP/\1\"#; s#href=\"\./([a-z]+)\.css\"#href=\"./\1.css?v=$STAMP\"#; s#href=\"/hunt-lab/\"#href=\"./\"#" "$OUT"/*.html
 # the hexagon map at /hexmap/: visualizer/hexmap with a public config.js (bundles and stores on the R2 hexmap release,
 # MONET thumbnails rewritten to the store already in the bucket)
-HEX_RELEASE=${HEX_RELEASE:-hexmap-20261130a}
+HEX_RELEASE=${HEX_RELEASE:-hexmap-20261206a}            # MONET (base, plus 8) and the British Library, with their stores
 HEX_DATA=${HEX_DATA:-$ASSETS/hunt/$HEX_RELEASE/hexmap/}
-OA_RELEASE=${OA_RELEASE:-hexmap-20261130b}                # the OpenAlex text map's own release
+OA_RELEASE=${OA_RELEASE:-hexmap-20261206b}                # the OpenAlex text map's own release
 OA_DATA=${OA_DATA:-$ASSETS/hunt/$OA_RELEASE/hexmap/}
+FW_RELEASE=${FW_RELEASE:-hexmap-20261206c}                # FineWeb: its three bundles
+FW_DATA=${FW_DATA:-$ASSETS/hunt/$FW_RELEASE/hexmap/}
+BIG_RELEASE=${BIG_RELEASE:-hexmap-20261206d}              # TreeOfLife, LAION-Audio-XL, Re-LAION, with their stores
+BIG_DATA=${BIG_DATA:-$ASSETS/hunt/$BIG_RELEASE/hexmap/}
 HEX_CONF=$(mktemp /data2/hunt-lab/cache/hexmap-config.XXXXXX.js)
+# hidden: true = not in the map chooser, live by its link (#map=<id>). To list a map, delete its "hidden: true".
 cat > "$HEX_CONF" <<JS
-/** Public build ($(git rev-parse --short HEAD), hexmap release $HEX_RELEASE). Written by deploy/build-pages.sh. */
+/** Public build ($(git rev-parse --short HEAD), hexmap releases $HEX_RELEASE, $OA_RELEASE, $FW_RELEASE, $BIG_RELEASE). Written by deploy/build-pages.sh. */
 export default {
   dataRoot: '$HEX_DATA',
   maps: [
-    { id: 'monet104', label: 'MONET 103.6M', bundle: 'monet104-plus8', world3d: 'world-monet-104m-voronoi-flat',
+    { id: 'monet104', label: 'MONET + 8 collections', bundle: 'monet104-plus8', world3d: 'world-monet-104m-voronoi-flat',
       toggle: [{ bundle: 'monet104-base', label: 'MONET 103.6M' }, { bundle: 'monet104-plus8', label: 'plus 8 collections' }] },
     { id: 'bl1m', label: 'British Library 1.08M', bundle: 'bl1m', world3d: 'world-v3-voronoi' },
-    { id: 'openalex', label: 'OpenAlex 125.1M', bundle: 'openalex125m', noun: ['work', 'works'], dataRoot: '$OA_DATA' },      // a text map in its own release: no pictures, no 3D world
+    { id: 'audioxl', label: 'LAION-Audio-XL 365M', bundle: 'audioxl365m', noun: ['clip', 'clips'], dataRoot: '$BIG_DATA' },
+    { id: 'treeoflife', label: 'TreeOfLife 233M', bundle: 'treeoflife233m', noun: ['organism', 'organisms'], dataRoot: '$BIG_DATA',
+      hidden: true },      // TreeOfLife: hidden until the owner decides on thumbnail image rights and pictureless regions (2026-12-06)
+    { id: 'relaion', label: 'ReLAION-Natural 514M', bundle: 'relaion514m', noun: ['photo', 'photos'], dataRoot: '$BIG_DATA',
+      hidden: true },      // Re-LAION: hidden until the owner decides on thumbnail image rights and pictureless regions (2026-12-06)
+    { id: 'openalex', label: 'OpenAlex 125.1M', bundle: 'openalex125m', noun: ['work', 'works'], dataRoot: '$OA_DATA',
+      hidden: true },      // OpenAlex: hidden, to be replaced by the monthly-update build (owner, 2026-12-06)
+    { id: 'fineweb', label: 'FineWeb + OpenAlex 2.17B', bundle: 'fineweb2b-plus-openalex', noun: ['document', 'documents'], dataRoot: '$FW_DATA',
+      toggle: [{ bundle: 'fineweb1b', label: 'FineWeb 1.01B' }, { bundle: 'fineweb1b-plus-openalex', label: '+ OpenAlex 125M' }, { bundle: 'fineweb2b-plus-openalex', label: '+ FineWeb 1.03B more' }],
+      hidden: true },      // FineWeb 1.01B / 1.14B / 2.17B: hidden from the index, live by link (owner, 2026-12-06)
   ],
   defaultMap: 'monet104',
   world3dUrl: '../',

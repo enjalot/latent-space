@@ -2,6 +2,11 @@
 // rung is reached, a book opens with pictures, a picture's information shows, the toggle switches bundles at the same view.
 //   node deploy/check-hexmap.mjs            the page from the build folder (DIST) at the GitHub Pages address, data from R2
 //   node deploy/check-hexmap.mjs --site     the page from the live site (after publish-pages.sh --push)
+// Then every map of the config, listed or hidden, by its direct link (#map=<id>&bundle=<b>, every bundle of its toggle), in
+// dark and light: it opens, names are drawn (none a placeholder), credits carry a licence and a link, the chooser lists
+// exactly the listed maps plus the open one if it is hidden; picture maps load atlas sheets near in and a book's pictures;
+// "Colour by" on bl1m, "Light the additions" on MONET and FineWeb 2.17B, a clip plays on the audio map.
+//   EXPECT_LISTED=monet104,bl1m,audioxl   the chooser must list exactly these (else: the config's maps without hidden)
 // Env: DIST (built site, default /data2/hunt-lab/pages-dist), OUT (screenshots), PLAYWRIGHT (folder with
 // node_modules/playwright-core; tools/playwright.cjs). Prints one line per check; exits 1 on a failed check, request or page error
 // (requests to the analytics hosts googletagmanager.com and google-analytics.com are not counted; the number ignored is printed).
@@ -11,18 +16,23 @@ const DIST = process.env.DIST || '/data2/hunt-lab/pages-dist', OUT = process.env
 const SITE = 'https://enjalot.github.io/latent-space/';
 const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', webp: 'image/webp', png: 'image/png', svg: 'image/svg+xml' };
 mkdirSync(OUT, { recursive: true });
-const browser = await pw.launch();
-const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
-const errors = [], failed = [], hosts = {}; let requests = 0; let monetThumbs = 0, release = 0;
+const browser = await pw.launch({ args: [...pw.SOFTWARE_GL, '--autoplay-policy=no-user-gesture-required'] });      // a clip may play without a click
+const errors = [], failed = [], hosts = {}; let requests = 0; let monetThumbs = 0, release = 0, atlas = 0;
 const ANALYTICS = /(^|\.)(googletagmanager|google-analytics)\.com$/; let ignored = 0;      // page analytics: not data, never counted
 const skip = u => ANALYTICS.test(new URL(u).host) && ++ignored;
-page.on('pageerror', e => errors.push(String(e.message).slice(0, 200)));
-page.on('response', r => { requests++; const u = new URL(r.url()); hosts[u.host] = (hosts[u.host] || 0) + 1; if (u.pathname.startsWith('/monet/thumbs/full-128-20260908a/')) monetThumbs++; if (u.pathname.startsWith('/hunt/')) release++; if (r.status() >= 400 && !skip(r.url())) failed.push(`${r.status()} ${r.url()}`); });      // any 4xx/5xx fails: the page asks only for files the bundle lists
-page.on('requestfailed', r => { const t = r.failure()?.errorText || ''; if (!/ABORTED/.test(t) && r.method() !== 'HEAD' && !skip(r.url())) failed.push(`${t} ${r.url()}`); });
-if (!site) await page.route(SITE + '**', route => {
-  const p = new URL(route.request().url()).pathname.replace('/latent-space/', '').replace(/\/$/, '/index.html') || 'index.html', f = `${DIST}/${p}`;
-  return existsSync(f) ? route.fulfill({ path: f, contentType: TYPES[p.split('.').pop()] || 'application/octet-stream' }) : route.fulfill({ status: 404, body: 'not found' });
-});
+/** a page in a new context (colour scheme), its errors and failed requests counted, the build served for SITE unless --site */
+async function newPage(colorScheme = 'dark') {
+  const p = await (await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme })).newPage();
+  p.on('pageerror', e => errors.push(String(e.message).slice(0, 200)));
+  p.on('response', r => { requests++; const u = new URL(r.url()); hosts[u.host] = (hosts[u.host] || 0) + 1; if (u.pathname.startsWith('/monet/thumbs/full-128-20260908a/')) monetThumbs++; if (u.pathname.startsWith('/hunt/')) release++; if (/\/atlas\//.test(u.pathname) && r.status() < 400) atlas++; if (r.status() >= 400 && !skip(r.url())) failed.push(`${r.status()} ${r.url()}`); });      // any 4xx/5xx fails: the page asks only for files the bundle lists
+  p.on('requestfailed', r => { const t = r.failure()?.errorText || ''; if (!/ABORTED/.test(t) && r.method() !== 'HEAD' && !skip(r.url())) failed.push(`${t} ${r.url()}`); });
+  if (!site) await p.route(SITE + '**', route => {
+    const q = new URL(route.request().url()).pathname.replace('/latent-space/', '').replace(/\/$/, '/index.html') || 'index.html', f = `${DIST}/${q}`;
+    return existsSync(f) ? route.fulfill({ path: f, contentType: TYPES[q.split('.').pop()] || 'application/octet-stream' }) : route.fulfill({ status: 404, body: 'not found' });
+  });
+  return p;
+}
+let page = await newPage();
 let bad = 0; const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) bad++; };
 const idle = () => page.waitForFunction('window.hexmap && hexmap.idle()', null, { timeout: 120000 });
 const shot = name => page.screenshot({ path: `${OUT}/hexmap-${site ? 'live' : 'dist'}-${name}.png`, timeout: 120000 }).catch(() => {});
@@ -73,6 +83,65 @@ try {
   }
   check(monetThumbs > 0, `MONET thumbnails read through the rewrite from the existing store (${monetThumbs} requests)`);
 } catch (e) { check(false, 'unexpected: ' + e.message.split('\n')[0]); }
+// every map by its direct link, in both modes
+const PLACEHOLDER = /^(region|cluster|district|family) \d+$/i;
+const ready = p => p.waitForFunction('window.hexmap && hexmap.state.ready', null, { timeout: 180000 }).then(() => p.waitForFunction('hexmap.idle()', null, { timeout: 180000 }));
+const cards = p => p.evaluate(() => [...document.querySelectorAll('.pk-card')].map(b => b.dataset.id));
+const toBiggest = (p, w) => p.evaluate(w => { const c = hexmap.B.clusters.slice().sort((a, b) => b.n_cells - a.n_cells)[0]; hexmap.setHexW(w, (c.box[0] + c.box[2]) / 2, (c.box[1] + c.box[3]) / 2); }, w);
+try {
+  const MAPS = await page.evaluate(() => hexmap.maps.map(m => ({ id: m.id, hidden: !!m.hidden, bundles: [...new Set([m.bundle, ...(m.toggle || []).map(t => t.bundle)])] })));
+  const listed = process.env.EXPECT_LISTED ? process.env.EXPECT_LISTED.split(',') : MAPS.filter(m => !m.hidden).map(m => m.id);
+  const same = (a, b) => a.length === b.length && a.every(x => b.includes(x));
+  check(same(MAPS.filter(m => !m.hidden).map(m => m.id), listed), `the config lists ${listed.join(', ')}; hidden: ${MAPS.filter(m => m.hidden).map(m => m.id).join(', ') || 'none'}`);
+  for (const scheme of ['dark', 'light']) {
+    await page.close().catch(() => {}); page = await newPage(scheme);
+    for (const m of MAPS) for (const b of m.bundles) {
+      const tag = `${scheme} ${m.id}/${b}`, a0 = atlas;
+      await page.goto(SITE + `hexmap/#map=${m.id}&bundle=${b}`, { waitUntil: 'load' }); await ready(page); await page.waitForTimeout(1500);
+      const st = await page.evaluate(() => ({ b: hexmap.bundle, mode: document.documentElement.dataset.mode, hash: location.hash, names: hexmap.namesShown || 0, kind: hexmap.B.text ? (hexmap.AUD ? 'audio' : 'text') : 'pictures',
+        ph: [...hexmap.B.clusters, ...(hexmap.B.families || [])].filter(c => /^(region|cluster|district|family) \d+$/i.test(c.name || '')).length,
+        credits: document.getElementById('credits')?.innerText || '', links: [...document.querySelectorAll('#credits a[href^="http"]')].length, sets: hexmap.SETS?.available().length || 0 }));
+      const cs = await cards(page), want = m.hidden ? [...listed, m.id] : listed;
+      check(st.b === b && st.mode === scheme && st.hash.includes(`map=${m.id}`), `${tag}: opens by its link (${st.kind}, ${scheme} mode)`);
+      check(st.names > 0 && st.ph === 0, `${tag}: ${st.names} names drawn at the whole map, no placeholder names`);
+      check(/Licence/.test(st.credits) && st.links > 0, `${tag}: credits carry a licence and ${st.links} source link(s)`);
+      check(same(cs, want), `${tag}: the chooser lists ${cs.join(', ')}${m.hidden ? ' (hidden: listed only while open)' : ''}`);
+      await toBiggest(page, 40); await page.waitForTimeout(800); await ready(page); await page.screenshot({ path: `${OUT}/hexmap-${site ? 'live' : 'dist'}-${scheme}-${b}.png`, timeout: 120000 }).catch(() => {});
+      if (st.kind === 'pictures') {
+        check(atlas > a0, `${tag}: atlas sheets near in (${atlas - a0} loaded)`);
+        if (scheme === 'dark') {
+          const cell = await page.evaluate(() => { let best = -1, n = 0; for (const blk of hexmap.G.ready()) for (let i = 0; i < blk.n; i++) if (blk.count[i] > n) { n = blk.count[i]; best = blk.orig[i]; } return best; });
+          await page.evaluate(c => hexmap.openBook(c), cell);
+          await page.waitForFunction(() => [...document.querySelectorAll('#book .card img')].filter(i => i.complete && i.naturalWidth > 0).length >= 3, null, { timeout: 60000 }).catch(() => {});
+          const pics = await page.evaluate(() => { const im = [...document.querySelectorAll('#book .card img')]; return { ok: im.filter(i => i.complete && i.naturalWidth > 0).length, n: document.querySelectorAll('#book .card').length }; });
+          check(pics.ok >= 3, `${tag}: a book's pictures load from the store (${pics.ok} of ${pics.n} cards shown)`);
+          await page.evaluate(() => document.querySelector('#book .b-x')?.click());
+        }
+      }
+      if (st.kind === 'audio' && scheme === 'dark') {
+        const r = await page.evaluate(async () => { let c = -1; for (const blk of hexmap.G.ready()) { for (let i = 0; i < blk.n && c < 0; i++) if (hexmap.AUD.hasWaveform(blk.orig[i])) c = blk.orig[i]; if (c >= 0) break; }
+          if (c < 0) return { c }; const ok = await hexmap.AUD.playCell(c, '', { maxDur: 3 }); return { c, ok, st: hexmap.AUD.getState() }; });
+        check(r.c >= 0 && r.ok && r.st?.playing, `${tag}: a clip plays (cell ${r.c}, ${r.st?.duration?.toFixed?.(1)} s${r.st?.error ? ', ' + r.st.error : ''})`);
+        await page.evaluate(() => hexmap.AUD.stop());
+      }
+      if (m.id === 'bl1m' && st.sets) {
+        const key = await page.evaluate(() => hexmap.SETS.available()[0].key);
+        await page.evaluate(k => document.querySelector(`.col-btn[data-key="${k}"]`).click(), key);
+        await page.waitForFunction(k => hexmap.SETS.key === k && hexmap.SETS.ix, key, { timeout: 60000 }).catch(() => {}); await ready(page);
+        const rows = await page.evaluate(() => ({ rows: document.querySelectorAll('#set-legend .sl-row').length, segs: hexmap.G.visible.reduce((a, b) => a + (hexmap.SETS.lines(b)?.n || 0), 0) }));
+        check(rows.rows > 0 && rows.segs > 0, `${tag}: Colour by ${key}: ${rows.rows} legend rows, ${rows.segs} outline segments near in`);
+        await page.screenshot({ path: `${OUT}/hexmap-${site ? 'live' : 'dist'}-${scheme}-${b}-colourby.png`, timeout: 120000 }).catch(() => {});
+      }
+      if (b === 'monet104-plus8' || b === 'fineweb2b-plus-openalex') {
+        await page.evaluate(() => hexmap.setHexW(3)); const shown = await page.evaluate(() => !document.getElementById('g-show').hidden);
+        await page.evaluate(() => document.querySelectorAll('#show button')[1]?.click()); await page.waitForTimeout(800); await ready(page);
+        check(shown && await page.evaluate(() => hexmap.state.mode) === 1, `${tag}: Light the additions is offered and lights them`);
+        await page.screenshot({ path: `${OUT}/hexmap-${site ? 'live' : 'dist'}-${scheme}-${b}-additions.png`, timeout: 120000 }).catch(() => {});
+        await page.evaluate(() => document.querySelectorAll('#show button')[0]?.click());
+      }
+    }
+  }
+} catch (e) { check(false, 'every map by link: ' + e.message.split('\n')[0]); }
 check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
 check(failed.length === 0, `no failed requests${failed.length ? ': ' + failed.slice(0, 4).join(' | ') : ''}`);
 if (ignored) console.log(`note analytics requests failing, not counted: ${ignored}`);
