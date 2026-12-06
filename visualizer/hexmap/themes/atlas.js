@@ -49,5 +49,11 @@ export default system({
     // count is never in a picture map's fill (owner, 2026-12-06): it reads from the pill or the glow
     'layers.density.fade': 0,
     'density.label': 'One colour per cell, tuned for the mode; count is not in the fill',
+    // names over pictures and pale tuned colours: a soft paper plate behind each (a halo alone was hard to read, owner
+    // 2026-12-06); padding in em so names at 88% keep their proportions; radius as the count pill
+    'layers.regionLabel.plate': 0.84, 'layers.regionLabel.plateColor': '#fbfaf6', 'layers.regionLabel.plateRadius': 8, 'layers.regionLabel.plateSoft': 3,
+    'layers.regionLabel.padEm': [0.55, 0.16], 'layers.regionLabel.halo': 0,
+    'layers.familyLabel.plate': 0.78, 'layers.familyLabel.plateColor': '#fbfaf6', 'layers.familyLabel.plateRadius': 8, 'layers.familyLabel.plateSoft': 3,
+    'layers.familyLabel.padEm': [0.6, 0.2], 'layers.familyLabel.halo': 0,
   },
 });

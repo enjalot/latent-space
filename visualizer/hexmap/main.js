@@ -18,7 +18,7 @@ import { createSearch } from './search.js';
 import { createAudio } from './audio.js';
 import { createAppearance, themeFor } from './themes/index.js';
 import { resolve, value, rgb1, css, smooth } from './keyframes.js';
-import { drawName, pill, pillFits, resetMeasures as MW_RESET } from './marks.js';
+import { drawName, nameBox, pill, pillFits, resetMeasures as MW_RESET } from './marks.js';
 import { createPicker } from './picker.js';
 import { createDesign } from './design.js';
 import { createSets } from './sets.js';
@@ -578,25 +578,35 @@ function drawOverlay(v, w, vis, T, L) {
   const wA = baked4 ? 1 : Math.min(1, Math.max(0, (w - famW * 0.75) / (famW * 0.25)));
   const thumbA = baked4 ? 1 : 1 - Math.min(1, Math.max(0, (w - 14) / 4));
   const FL = L.familyLabel, RL = L.regionLabel;
-  for (const l of labelsBy[set] || []) {
-    const clu = l.kind === 'cluster';
-    if (z < l.z_min || ((!clu || baked4) && z >= l.z_max) || wA <= 0) continue;
-    const a = wA * Math.min(1, l.z_min < -50 ? 1 : (z - l.z_min) / FADE, clu ? (baked4 ? Math.min(1, (l.z_max - z) / 0.12) : thumbA) : (l.z_max - z) / FADE); if (a < 0.03) continue;
+  // Region names start at the regions rung (5.5 px hexagons: the baked z_min of all but the thinned ones) and fade in
+  // over the 35% of zoom before it (from 3.6 px), while family names are still up; in that early stretch a name is drawn only where its
+  // plate meets no name already drawn (families first, then regions in the table's order, most pictures first), so the
+  // two never collide. Names thinned by the bake (a later z_min) keep their baked start: before it they would overlap.
+  const zReg = B.zRegions ?? (B.zRegions = Math.min(...(labelsBy[set] || []).filter(l => l.kind === 'cluster' && l.z_min > -50).map(l => l.z_min))), EARLY = Math.log2(1 / 0.65);
+  const placed = [], free = (x, y, bw, bh) => { const r = [x - bw / 2 - 2, y - bh / 2 - 2, x + bw / 2 + 2, y + bh / 2 + 2]; for (const p of placed) if (r[0] < p[2] && r[2] > p[0] && r[1] < p[3] && r[3] > p[1]) return false; return true; };
+  const keep = (x, y, bw, bh) => placed.push([x - bw / 2, y - bh / 2, x + bw / 2, y + bh / 2]);
+  const list = labelsBy[set] || []; let nReg = 0, nRegFull = 0;
+  for (const pass of [0, 1]) for (const l of list) {
+    const clu = l.kind === 'cluster'; if (clu !== (pass === 1)) continue;
+    const start = clu && Math.abs(l.z_min - zReg) < 0.02 ? l.z_min - EARLY : l.z_min, early = clu && z < l.z_min;
+    if (z < start || ((!clu || baked4) && z >= l.z_max) || wA <= 0) continue;
+    const a = wA * Math.min(1, l.z_min < -50 ? 1 : start < l.z_min ? (z - start) / EARLY : (z - l.z_min) / FADE, clu ? (baked4 ? Math.min(1, (l.z_max - z) / 0.12) : thumbA) : (l.z_max - z) / FADE); if (a < 0.03) continue;
     const x = sx(l.x), y = sy(l.y);
-    // drawn at the baked anchor only: the bake guarantees no two names overlap there
+    // drawn at the baked anchor only: the bake guarantees no two names overlap there from z_min on
     if (x < -l.w || x > W + l.w || y < -40 || y > H + 40) continue;
-    nNames++;
     if (l.kind === 'family') {
-      const f = B.famById.get(l.id);
-      drawName(ctx, FL, fonts.family, l.lines, x, y, FL.size, a * FL.opacity, null, f && FL.readout ? `${many(f.n_clusters, 'region')} · ${fmt(f.n)}`.toUpperCase() : null); continue;
+      const f = B.famById.get(l.id), ro = f && FL.readout ? `${many(f.n_clusters, 'region')} · ${fmt(f.n)}`.toUpperCase() : null;
+      const [bw, bh] = drawName(ctx, FL, fonts.family, l.lines, x, y, FL.size, a * FL.opacity, null, ro); keep(x, y, bw, bh); nNames++; continue;
     }
-    if (l.kind === 'subfamily') { drawName(ctx, { ...FL, readout: 0, tracking: (FL.tracking || 0) * 0.5 }, fonts.family, l.lines, x, y, FL.size * 0.92, a * FL.opacity); continue; }
+    if (l.kind === 'subfamily') { const [bw, bh] = drawName(ctx, { ...FL, readout: 0, tracking: (FL.tracking || 0) * 0.5 }, fonts.family, l.lines, x, y, FL.size * 0.92, a * FL.opacity); keep(x, y, bw, bh); nNames++; continue; }
     const c = B.byId.get(l.id), weak = c?.rec ? (c.name_overlap ?? 1) < 0.5 : !!c?.weak;     // baked-3 startup carries the flag
-    const col = (B.hasArrivals && state.mode && c?.state === 'new') ? L.highlight.labelColor : null;
-    drawName(ctx, weak ? { ...RL, italic: true } : RL, fonts.region, l.lines, x, y, (RL.size || 13) * (l.s || 1), a * RL.opacity, col);
-    if (LOG) LOG.push([`r${l.id}`, (RL.size || 13) * (l.s || 1)]);
+    const col = (B.hasArrivals && state.mode && c?.state === 'new') ? L.highlight.labelColor : null, T2 = weak ? { ...RL, italic: true } : RL, size = (RL.size || 13) * (l.s || 1);
+    const [bw, bh] = nameBox(ctx, T2, fonts.region, l.lines, size);
+    if (early && !free(x, y, bw, bh)) continue;
+    drawName(ctx, T2, fonts.region, l.lines, x, y, size, a * RL.opacity, col); keep(x, y, bw, bh); nNames++; nReg++; if (a > 0.9) nRegFull++;
+    if (LOG) LOG.push([`r${l.id}`, size]);
   }
-  M.namesShown = nNames;
+  M.namesShown = nNames; M.regionNames = [nReg, nRegFull];
   // search results overlay (pins at far/mid zoom, glowing hexagon outlines at near zoom)
   SR.draw(ctx, sx, sy, cam, W, H, w);
   // the cell under the pointer (desktop) or the opened cell: an outline inside the hexagon on a casing (one state

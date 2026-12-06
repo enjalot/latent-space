@@ -20,7 +20,9 @@ function rrect(ctx, x, y, w, h, r) { r = Math.max(0, Math.min(r, w / 2, h / 2));
 /** a plate behind a name or a count: rounded box, optional hairline and a rule bar on the left (Deep field) */
 export function plate(ctx, T, x, y, w, h, a) {
   if (!(T.plate > 0.005)) return;
-  ctx.globalAlpha = a * T.plate; ctx.fillStyle = T.plateColor || '#000'; rrect(ctx, x - w / 2, y - h / 2, w, h, T.plateRadius ?? 4); ctx.fill();
+  ctx.globalAlpha = a * T.plate; ctx.fillStyle = T.plateColor || '#000'; rrect(ctx, x - w / 2, y - h / 2, w, h, T.plateRadius ?? 4);
+  if (T.plateSoft > 0) { ctx.shadowColor = T.plateColor || '#000'; ctx.shadowBlur = T.plateSoft; }      // a soft edge: the plate's own colour feathered out
+  ctx.fill(); if (T.plateSoft > 0) { ctx.shadowBlur = 0; ctx.shadowColor = 'transparent'; }
   if (T.plateLine > 0) { ctx.lineWidth = T.plateLine; ctx.strokeStyle = T.plateLineColor || '#fff'; ctx.stroke(); }
   if (T.plateRule > 0) { ctx.fillStyle = T.plateLineColor || '#fff'; ctx.fillRect(x - w / 2, y - h / 2, T.plateRule, h); }
   ctx.globalAlpha = 1;
@@ -33,11 +35,17 @@ export function textBlock(ctx, T, lines, x, y, size, a, colour) {
   ctx.globalAlpha = 1;
 }
 /** a name (family, region, district) at (x, y): plate, lines, optional readout line under it; returns [w, h] drawn */
-export function drawName(ctx, T, stack, lines, x, y, size, a, colour, readout = null) {
+/** a name's plate size [w, h] at this size (padding in em when the layer gives padEm: [x, y]), without drawing it */
+export function nameBox(ctx, T, stack, lines, size) {
   setFont(ctx, T, stack, size);
+  const L = T.upper ? lines.map(t => t.toUpperCase()) : lines, lh = size * (T.lineHeight || 1.25); let tw = 0; for (const t of L) tw = Math.max(tw, mw(ctx, t));
+  const px = T.padEm ? T.padEm[0] * size : (T.padX ?? 6), py = T.padEm ? T.padEm[1] * size : (T.padY ?? 3);
+  ctx.letterSpacing = '0px';
+  return [tw + 2 * px, L.length * lh + 2 * py];
+}
+export function drawName(ctx, T, stack, lines, x, y, size, a, colour, readout = null) {
+  const [bw, bh] = nameBox(ctx, T, stack, lines, size); setFont(ctx, T, stack, size);
   const L = T.upper ? lines.map(t => t.toUpperCase()) : lines;
-  const lh = size * (T.lineHeight || 1.25); let tw = 0; for (const t of L) tw = Math.max(tw, mw(ctx, t));
-  const bw = tw + 2 * (T.padX ?? 6), bh = L.length * lh + 2 * (T.padY ?? 3);
   const ro = readout && (T.readout || 0) > 0.01 ? T.readout : 0, rs = T.readoutSize || size * 0.75, extra = ro ? rs * 1.4 : 0;
   plate(ctx, T, x, y + extra / 2, bw, bh + extra, a);
   textBlock(ctx, T, L, x, y, size, a, colour);
