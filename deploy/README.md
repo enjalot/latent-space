@@ -1,20 +1,18 @@
 # deploy: public static site + R2 data
 
-Live (2026-12-06, `gh-pages` c3aa849, built from `main` 0846ef0): https://enjalot.github.io/latent-space/ (3D map,
+Live (2026-12-06, `gh-pages` 28a379c, built from `main` 0331303): https://enjalot.github.io/latent-space/ (3D map,
 unchanged: MONET 104M by default, British Library by `#world=world-v3-voronoi`, release `20261130a`) and
 https://enjalot.github.io/latent-space/hexmap/ (hexagon maps). The map chooser lists MONET + 8 collections (with its
-MONET 103.6M toggle), British Library 1.08M and LAION-Audio-XL 365M. Hidden from the chooser (`hidden: true` in
-`build-pages.sh`, one line each) but live by their links:
+MONET 103.6M toggle), British Library 1.08M, TreeOfLife 233M, LAION-Audio-XL 365M and ReLAION-Natural 514M (TreeOfLife
+and Re-LAION listed since the owner accepted their thumbnails on 2026-12-06). Hidden from the chooser (`hidden: true` in
+`build-pages.sh`) but live by their links:
 
 | map | direct link | release |
 | --- | --- | --- |
 | FineWeb 1.01B / + OpenAlex 1.14B / + FineWeb 2.17B | https://enjalot.github.io/latent-space/hexmap/#map=fineweb (2.17B), `#map=fineweb&bundle=fineweb1b`, `#map=fineweb&bundle=fineweb1b-plus-openalex` | `hexmap-20261206c` |
 | OpenAlex 125.1M | https://enjalot.github.io/latent-space/hexmap/#map=openalex | `hexmap-20261206b` |
-| TreeOfLife 233M | https://enjalot.github.io/latent-space/hexmap/#map=treeoflife | `hexmap-20261206d` |
-| ReLAION-Natural 514M | https://enjalot.github.io/latent-space/hexmap/#map=relaion | `hexmap-20261206d` |
 
-MONET and British Library read `hexmap-20261206a`; LAION-Audio-XL reads `hexmap-20261206d`. TreeOfLife and Re-LAION stay
-hidden until the owner decides on thumbnail image rights and their pictureless regions (`studies/map2d/RELEASE.md`).
+MONET and British Library read `hexmap-20261206a`; TreeOfLife, LAION-Audio-XL and Re-LAION read `hexmap-20261206d`.
 The site is public; the repository is public.
 
 > **Moved by the restructure (2026-11-29), for this folder:** the explanation pages (`story*`, `shapes`, `breach`,
@@ -67,11 +65,23 @@ files and dropped none. No file is over 256 MiB, and the bundle folders hold onl
 `check-hexmap.mjs` (now every map and toggle bundle by its link, in dark and light) passed 125/125 against the build
 and against the live site, with 0 failed requests.
 
-Nothing published reads these prefixes any more. They are kept until the owner says to delete them
-(`r2.py delete --expect N`): `hunt/hexmap-20261130a/` (54,623 objects, 26.04 GB), `hunt/hexmap-20261130b/` (457,
-9.70 GB), `hunt/hexmap-20261204a/` (102,982, 277.32 GB), `hunt/hexmap-20261129g/` (49,536, 26.05 GB) and the 3D
-`hunt/20261127a/` (31,896, 30.28 GB): 369.39 GB, USD 5.54 a month. The `hunt/` prefixes together now hold 770.85 GB
-(USD 11.56 a month), and 401.46 GB (USD 6.02) once those are deleted.
+Deleted 2026-12-06 with the owner's word ("delete superseded data"), after the live check passed and the live config
+files were confirmed to name none of them (`r2.py delete --expect N`: count checked, deleted, listed empty):
+`hunt/hexmap-20261130a/` (54,623 objects, 26.04 GB), `hunt/hexmap-20261130b/` (457, 9.70 GB), `hunt/hexmap-20261204a/`
+(102,982, 277.32 GB), `hunt/hexmap-20261129g/` (49,536, 26.05 GB) and the 3D `hunt/20261127a/` (31,896, 30.28 GB).
+
+On R2 under `hunt/` afterwards (all read by the live site):
+
+| prefix | reads it | objects | GB | USD / month |
+| --- | --- | --- | --- | --- |
+| `hunt/20261130a/` | 3D site | 32,297 | 30.29 | 0.45 |
+| `hunt/hexmap-20261206a/` | MONET, British Library | 56,043 | 26.22 | 0.39 |
+| `hunt/hexmap-20261206b/` | OpenAlex (hidden) | 854 | 9.77 | 0.15 |
+| `hunt/hexmap-20261206c/` | FineWeb (hidden) | 7,977 | 57.46 | 0.86 |
+| `hunt/hexmap-20261206d/` | TreeOfLife, LAION-Audio-XL, Re-LAION | 105,799 | 277.72 | 4.17 |
+| total | | 202,970 | 401.46 | 6.02 |
+
+The MONET 128 px thumbnail store under `monet/` (latent-craft's) is outside `hunt/` and was not touched.
 
 Release `hunt/hexmap-20261130a/hexmap/` + `hunt/20261130a/` (published 2026-11-30, `gh-pages` f1106df; hexmap part superseded 2026-12-06):
 Recipe v2 (`DREAMS-openTSNE`) partial rebuilds of `bl1m` (2D + `world-v3-voronoi` 3D) and `monet104`

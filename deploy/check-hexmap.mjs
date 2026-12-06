@@ -86,7 +86,9 @@ try {
 // monet104-plus8: its names_note counts 2 placeholders, but 3 more "Region N" names came with the names carried over from
 // monet104-base (live, byte-identical, since hexmap-20261130a). KNOWN_PLACEHOLDERS=<bundle>=<n>,... replaces this.
 const KNOWN_PH = Object.fromEntries((process.env.KNOWN_PLACEHOLDERS ?? 'monet104-plus8=3').split(',').filter(Boolean).map(x => x.split('=')).map(([k, v]) => [k, +v]));
-const ready = p => p.waitForFunction('window.hexmap && hexmap.state.ready', null, { timeout: 180000 }).then(() => p.waitForFunction('hexmap.idle()', null, { timeout: 180000 }));
+const ready = p => p.waitForFunction('window.hexmap && hexmap.state.ready', null, { timeout: 180000 }).then(() => p.waitForFunction('hexmap.idle()', null, { timeout: 180000 })).catch(async e => {      // say what is still pending
+  const w = await p.evaluate(() => JSON.stringify({ b: hexmap.bundle, N: hexmap.N?.pending(), FAR: hexmap.FAR?.pending(), G: hexmap.G?.pending(), TXT: hexmap.TXT?.pending?.(), DS: hexmap.DS?.pending(), SETS: hexmap.SETS?.pending(), PV: hexmap.PV?.pending?.(), want: hexmap.lastWant, set: hexmap.SETS?.key })).catch(() => '?');
+  throw new Error(`not idle after 180 s: ${w}`); });
 const cards = p => p.evaluate(() => [...document.querySelectorAll('.pk-card')].map(b => b.dataset.id));
 const toBiggest = (p, w) => p.evaluate(w => { const c = hexmap.B.clusters.slice().sort((a, b) => b.n_cells - a.n_cells)[0]; hexmap.setHexW(w, (c.box[0] + c.box[2]) / 2, (c.box[1] + c.box[3]) / 2); }, w);
 try {

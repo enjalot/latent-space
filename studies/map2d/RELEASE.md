@@ -8,8 +8,8 @@ published. Data from the trial runs: `gsv:/data2/hunt-lab/hexmap/release-prep/` 
 ## Releases `hexmap-20261206a`-`d` (2026-12-06, published, current): the v2 page, design data, hidden maps
 
 The owner approved the v2 page on 2026-12-06 and asked to hide FineWeb (1B and 2B) and OpenAlex from the index but
-keep them live. The managing session also hid TreeOfLife and Re-LAION, pending the owner (licence table and
-pictureless cells below). `gh-pages` c3aa849 is built from `main` 0846ef0 (merges b6e44e7 `maps[].hidden`, afda7de
+keep them live. TreeOfLife and Re-LAION were first published hidden, then listed the same day when the owner accepted
+their thumbnails (licence table and pictureless cells below). `gh-pages` 28a379c is built from `main` 0331303 (first c3aa849 from 0846ef0) (merges b6e44e7 `maps[].hidden`, afda7de
 the empty atlas slot drawn as the cell's flat colour, 0846ef0 the releases in `build-pages.sh`).
 
 | map (chooser) | before (2026-11-30, f1106df) | after (2026-12-06, c3aa849) |
@@ -18,14 +18,15 @@ the empty atlas slot drawn as the cell's flat colour, 0846ef0 the releases in `b
 | British Library 1.08M, listed | `hexmap-20261130a` | `hexmap-20261206a` |
 | LAION-Audio-XL 365M | not public (staged in `hexmap-20261204a`) | listed, `hexmap-20261206d` |
 | OpenAlex 125.1M | listed, `hexmap-20261130b` | hidden, `#map=openalex`, `hexmap-20261206b` |
-| TreeOfLife 233M | not public (staged in `hexmap-20261204a`) | hidden, `#map=treeoflife`, `hexmap-20261206d` |
-| ReLAION-Natural 514M | not public (staged in `hexmap-20261204a`) | hidden, `#map=relaion`, `hexmap-20261206d` |
+| TreeOfLife 233M | not public (staged in `hexmap-20261204a`) | listed (owner, 2026-12-06), `hexmap-20261206d` |
+| ReLAION-Natural 514M | not public (staged in `hexmap-20261204a`) | listed (owner, 2026-12-06), `hexmap-20261206d` |
 | FineWeb 1.01B / 1.14B / 2.17B | not on R2 | hidden, `#map=fineweb` (+ `&bundle=fineweb1b` or `&bundle=fineweb1b-plus-openalex`), `hexmap-20261206c` |
 | 3D site | `20261130a` | `20261130a` (unchanged) |
 
 Links: `https://enjalot.github.io/latent-space/hexmap/#map=<id>`. Objects, bytes, cost, verification and the prefixes
-nothing reads any more are in `deploy/README.md` (371.17 GB new, USD 5.57 a month; 369.39 GB superseded and kept until
-the owner says to delete). The LAN page `~/.agent/hunt-lab/hexmap` was redeployed from `main` 0846ef0 with every map listed;
+the deleted prefixes are in `deploy/README.md`. After the owner's "delete superseded data" the five superseded prefixes
+(`hexmap-20261130a`, `hexmap-20261130b`, `hexmap-20261204a`, `hexmap-20261129g`, 3D `20261127a`; 239,494 objects,
+369.39 GB) were deleted: `hunt/` now holds the five prefixes the site reads, 202,970 objects, 401.46 GB, USD 6.02 a month. The LAN page `~/.agent/hunt-lab/hexmap` was redeployed from `main` 0846ef0 with every map listed;
 `hexmap-next` was left as it was. Not verified: a real phone, Safari / iOS (its audio goes through the WASM Opus fallback).
 
 ## Release `hexmap-20261130a` (2026-11-30, published 2026-11-30; superseded 2026-12-06): Recipe v2 (`DREAMS-openTSNE`) partial rebuilds
