@@ -55,13 +55,11 @@ export default {
     { id: 'monet104', label: 'MONET + 8 collections', bundle: 'monet104-plus8', world3d: 'world-monet-104m-voronoi-flat',
       toggle: [{ bundle: 'monet104-base', label: 'MONET 103.6M' }, { bundle: 'monet104-plus8', label: 'plus 8 collections' }] },
     { id: 'bl1m', label: 'British Library 1.08M', bundle: 'bl1m', world3d: 'world-v3-voronoi' },
-    { id: 'audioxl', label: 'LAION-Audio-XL 365M', bundle: 'audioxl365m', noun: ['clip', 'clips'], dataRoot: '$BIG_DATA' },
-    { id: 'treeoflife', label: 'TreeOfLife 233M', bundle: 'treeoflife233m', noun: ['organism', 'organisms'], dataRoot: '$BIG_DATA',
-      hidden: true },      // TreeOfLife: hidden until the owner decides on thumbnail image rights and pictureless regions (2026-12-06)
-    { id: 'relaion', label: 'ReLAION-Natural 514M', bundle: 'relaion514m', noun: ['photo', 'photos'], dataRoot: '$BIG_DATA',
-      hidden: true },      // Re-LAION: hidden until the owner decides on thumbnail image rights and pictureless regions (2026-12-06)
     { id: 'openalex', label: 'OpenAlex 125.1M', bundle: 'openalex125m', noun: ['work', 'works'], dataRoot: '$OA_DATA',
       hidden: true },      // OpenAlex: hidden, to be replaced by the monthly-update build (owner, 2026-12-06)
+    { id: 'treeoflife', label: 'TreeOfLife 233M', bundle: 'treeoflife233m', noun: ['organism', 'organisms'], dataRoot: '$BIG_DATA' },      // TreeOfLife: listed (owner accepted its thumbnails, 2026-12-06)
+    { id: 'audioxl', label: 'LAION-Audio-XL 365M', bundle: 'audioxl365m', noun: ['clip', 'clips'], dataRoot: '$BIG_DATA' },
+    { id: 'relaion', label: 'ReLAION-Natural 514M', bundle: 'relaion514m', noun: ['photo', 'photos'], dataRoot: '$BIG_DATA' },      // Re-LAION: listed (owner accepted its thumbnails, 2026-12-06)
     { id: 'fineweb', label: 'FineWeb + OpenAlex 2.17B', bundle: 'fineweb2b-plus-openalex', noun: ['document', 'documents'], dataRoot: '$FW_DATA',
       toggle: [{ bundle: 'fineweb1b', label: 'FineWeb 1.01B' }, { bundle: 'fineweb1b-plus-openalex', label: '+ OpenAlex 125M' }, { bundle: 'fineweb2b-plus-openalex', label: '+ FineWeb 1.03B more' }],
       hidden: true },      // FineWeb 1.01B / 1.14B / 2.17B: hidden from the index, live by link (owner, 2026-12-06)

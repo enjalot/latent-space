@@ -8,7 +8,7 @@ Instead of rendering one undifferentiated point cloud or a rigid 3D voxel grid, 
 
 ## Published worlds
 
-The viewer runs directly in the browser on GitHub Pages, with static data hosted on Cloudflare R2 (`https://assets.latent.download/hunt/20261127a/`):
+The viewer runs directly in the browser on GitHub Pages, with static data hosted on Cloudflare R2 (`https://assets.latent.download/hunt/20261130a/`):
 
 | World | Images | Rooms | What it shows | Direct hash |
 | --- | ---: | ---: | --- | --- |
@@ -95,7 +95,7 @@ See [`deploy/README.md`](deploy/README.md) for the full R2 + GitHub Pages releas
 
 ```bash
 # Build static site pointed at the R2 release
-RELEASE=20261127a deploy/build-pages.sh
+RELEASE=20261130a deploy/build-pages.sh
 
 # Verify cross-origin R2 loading in headless Chromium
 node deploy/check-site.mjs --live

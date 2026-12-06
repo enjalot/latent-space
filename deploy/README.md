@@ -34,7 +34,7 @@ latent-craft, whose `docs/r2-operations.md` covers the bucket, tokens and cache 
 | 1. what will be sent, what it costs | `uv run --with boto3 deploy/r2.py plan [--worlds …]` | nothing |
 | 2. send the data | `uv run --with boto3 deploy/r2.py upload --publish` | R2 (resumable, never overwrites) |
 | 3. check the bucket from outside | `uv run --with boto3 deploy/r2.py check` | reads public URLs |
-| 4. build the site | `RELEASE=20261127a deploy/build-pages.sh` | `gsv:/data2/hunt-lab/pages-dist` |
+| 4. build the site | `RELEASE=20261130a deploy/build-pages.sh` | `gsv:/data2/hunt-lab/pages-dist` |
 | 5. check the site in a browser | `node deploy/check-site.mjs --live` (without `--live`: R2 answered from the LAN copy) | nothing |
 | 6. publish the site | `deploy/publish-pages.sh --push` | `gh-pages` branch |
 

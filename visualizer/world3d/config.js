@@ -8,7 +8,7 @@ const useLocal = params.get('local') === '1' || location.hostname === 'gsv.local
 const use128 = params.get('thumbs') === '128';
 
 const R2_ASSETS = 'https://assets.latent.download';
-const R2_RELEASE = '20261127a';
+const R2_RELEASE = '20261130a';
 
 export const DATA = useLocal ? '/hunt-lab/data/' : `${R2_ASSETS}/hunt/${R2_RELEASE}/`;
 export const MONET_THUMBS = useLocal

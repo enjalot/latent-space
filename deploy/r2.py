@@ -126,7 +126,7 @@ def check(groups, n):
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('cmd', choices=['plan', 'upload', 'check']); ap.add_argument('--release', default='20261127a')
+    ap.add_argument('cmd', choices=['plan', 'upload', 'check']); ap.add_argument('--release', default='20261130a')
     ap.add_argument('--worlds', nargs='+', default=list(WORLDS), choices=list(WORLDS)); ap.add_argument('--publish', action='store_true')
     ap.add_argument('--workers', type=int, default=4); ap.add_argument('--samples', type=int, default=40)
     a = ap.parse_args(); G = inventory(a.worlds, a.release)
