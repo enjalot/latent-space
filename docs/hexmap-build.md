@@ -177,7 +177,7 @@ Re-run after a re-bake. Code: `pipeline/hexmap/design.py` (CLI, shared parts, th
 
 | step | does |
 | --- | --- |
-| coast | signed distance to the coast (map units, water clamped at 32, land at -4) as a tile pyramid on the far frame, two levels deeper than the far pyramid (texel 0.125 map units): exact EDT per tile with a 32-unit border, refined to the true hexagon outline; coarser levels by 2 x 2 means |
+| coast | signed distance to the coast (map units, water clamped at 32, land at -4) as a tile pyramid on the far frame, one level deeper than the far pyramid (texel 0.25 map units; `--texel 0.15` for 0.125): exact EDT per tile with a 32-unit border, refined to the true hexagon outline; coarser levels by 2 x 2 means |
 | sets | the collections (maps with more than one) and every facet, regrouped to at most 12 groups; per-block cell counts, a far pyramid per set (dominant group, purity, count, land), adjacency of groups for the palette |
 | thumb | `thumb-dark.webp`, `thumb-light.webp`: the whole map, land only, 320 px wide, tuned colour per cell (pictures) or the mode's density ramp (text, audio) |
 

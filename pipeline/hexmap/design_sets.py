@@ -7,7 +7,7 @@ and `sets.json` (source columns -> groups, block ranges, adjacency). Format: doc
 """
 from __future__ import annotations
 
-import gzip, json, math, re
+import gzip, json, math, re, shutil
 
 import numpy as np
 
@@ -152,6 +152,7 @@ def adjacency(b: Bundle, M):
 # ------------------------------------------------------------------ the step
 def sets(b: Bundle, workers=12):
     D = define(b); out = b.out / 'sets'
+    shutil.rmtree(out, ignore_errors=True)
     if not D:
         log(f'{b.dir.name}: no sets (one collection, no facets)')
         write_json_gz(b.out / 'sets.json', dict(version='design-1', sets={}))

@@ -57,5 +57,5 @@ def test_design(tmp_path):
     for k in ('collection', 'shade'):
         assert rep[f'set:{k}']['totals_ok'] and rep[f'set:{k}']['dominant_match'] > 0.99
     assert max(rep['thumb_bytes'].values()) <= 40_000 and (tmp_path / 'shots' / 'bundle.png').exists()
-    # every listed tile is on disk; deepest coast level texel <= 0.15
-    assert D['coast']['texel'] <= 0.15 and D['coast']['levels'] > Bundle(b).tmax + 1
+    # every listed tile is on disk; deepest coast level texel <= 0.3
+    assert D['coast']['texel'] <= 0.3 and D['coast']['levels'] > Bundle(b).tmax + 1

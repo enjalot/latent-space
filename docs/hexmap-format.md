@@ -305,8 +305,10 @@ water bands at fixed map distances drawn by the shader (`experiments/hexmap-desi
   positive in water, negative on land.
 - **Tiling**: exactly the far pyramid's frame and addressing (`[-H, H]^2`, `H = baked.far.frame_half`, level `t` has
   `2^t x 2^t` tiles of 1024 px, tile `(x, y)` covers `[-H + x s, -H + (x + 1) s)`, `s = 2H / 2^t`, y down), with levels
-  `0 .. design.coast.levels - 1`, deeper than the far pyramid: the deepest is the first whose texel is at most 0.15 map
-  units (`design.coast.texel` = its texel; 0.125 for every current bundle: far level `tmax + 2`). Texel `(i, j)` of a
+  `0 .. design.coast.levels - 1`, one deeper than the far pyramid: the deepest is the first whose texel is at most 0.3 map
+  units (`design.coast.texel` = its texel; 0.25 for every current bundle: far level `tmax + 1`; contours read from it
+  are within 0.07 map units of the exact ones at p99 near the coast, under a pixel up to 15 px hexagons and 1.6 px at
+  38 px; `--texel 0.15` adds a level at 0.125 for half the error and about 3x the bytes). Texel `(i, j)` of a
   tile is the value at the centre of that pixel. Sample with linear filtering and clamp-to-edge; magnify the deepest
   level beyond it (a distance field stays smooth under bilinear magnification).
 - **Encoding** (lossless WebP, grey: R = G = B = v, A = 255; read R): coast at `v = 64`;

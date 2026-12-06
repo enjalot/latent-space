@@ -7,7 +7,7 @@ Coarser levels: 2 x 2 means of the decoded distance (absent = WATER_MAX). Format
 """
 from __future__ import annotations
 
-import math
+import math, shutil
 
 import numpy as np
 
@@ -17,7 +17,8 @@ from .design import TILE, Bundle, build_pyramid, pixel_centres, quad, save_webp,
 WATER_MAX = 32.0          # map units: the outermost contour (24) plus a margin
 LAND_MAX = 4.0
 COAST_V = 64
-TEXEL_MAX = 0.15          # deepest level: the first whose texel is at most this many map units
+TEXEL_MAX = 0.3           # deepest level: the first whose texel is at most this many map units (0.25 for every current
+                          # bundle: far tmax + 1; 0.15 gives 0.125, about 3x the bytes, for half the error near the coast)
 
 
 def encode(d):
@@ -32,9 +33,9 @@ def decode(v):
     return np.where(u >= 0, WATER_MAX * (u / (255 - COAST_V)) ** 2, -LAND_MAX * (u / COAST_V) ** 2)
 
 
-def deepest_level(Hh):
+def deepest_level(Hh, texel_max=TEXEL_MAX):
     t = 0
-    while 2 * Hh / (TILE * 2 ** t) > TEXEL_MAX:
+    while 2 * Hh / (TILE * 2 ** t) > texel_max:
         t += 1
     return t
 
@@ -83,8 +84,9 @@ def tile_field(lk, Hh, T, x, y):
     return D.astype(np.float32)
 
 
-def coast(b: Bundle, workers=12):
-    T = deepest_level(b.Hh); n = 1 << T; s = 2 * b.Hh / n; lk = b.lookup(); out = b.out / 'coast'
+def coast(b: Bundle, workers=12, texel_max=TEXEL_MAX):
+    T = deepest_level(b.Hh, texel_max); n = 1 << T; s = 2 * b.Hh / n; lk = b.lookup(); out = b.out / 'coast'
+    shutil.rmtree(out, ignore_errors=True)          # a re-run replaces every tile (none stale)
     xy = H.hex_center(b.c['q'], b.c['r']); occ = set(); m = WATER_MAX + 2
     for ox in (-m, 0.0, m):
         for oy in (-m, 0.0, m):
@@ -102,7 +104,7 @@ def coast(b: Bundle, workers=12):
         return None if a is None or a.min() >= WATER_MAX else a
 
     def save(t, x, y, D):
-        return save_webp(out / str(t) / f'{x}_{y}.webp', encode(D), 'L', lossless=True, quality=100, method=4)
+        return save_webp(out / str(t) / f'{x}_{y}.webp', encode(D), 'L', lossless=True, quality=100, method=6)
 
     st = build_pyramid(T, occ, leaf, reduce4, save, split=min(3, T), workers=workers)
     log(f'{b.dir.name}: coast field {st["tiles"]} tiles, {st["bytes"] / 2**20:.1f} MiB')

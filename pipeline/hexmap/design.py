@@ -314,13 +314,13 @@ def thumb(b: Bundle, width=320, margin=0.04, ss=4, max_bytes=40_000):
 
 
 # ------------------------------------------------------------------ CLI
-def run(step, bdir, workers=12, shots=None):
+def run(step, bdir, workers=12, shots=None, texel=None):
     bdir = Path(bdir); b = Bundle(bdir); b.out.mkdir(parents=True, exist_ok=True)
     lo, hi = density_bounds(b)
     dens = dict(scale='map', count_lo=lo, count_hi=hi, rule='cw = clamp((ln count - ln count_lo) / (ln count_hi - ln count_lo), 0, 1); count_lo, count_hi = the 2nd and 99.5th percentile of count per cell')
     if step in ('coast', 'all'):
         from .design_coast import coast
-        t = time.monotonic(); meta = coast(b, workers=workers); dt = round(time.monotonic() - t, 1)
+        t = time.monotonic(); meta = coast(b, workers=workers, **({'texel_max': texel} if texel else {})); dt = round(time.monotonic() - t, 1)
         update_design(bdir, coast=meta, density=dens, present=dict(coast=tile_ids(b.out / 'coast')), timing=dict(coast_s=dt))
     if step in ('sets', 'all'):
         from .design_sets import sets
@@ -343,8 +343,9 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog='python -m hexmap.design', description=__doc__.split('\n')[0])
     ap.add_argument('step', choices=['all', 'coast', 'sets', 'thumb', 'verify', 'clean'])
     ap.add_argument('bundle'); ap.add_argument('--workers', type=int, default=12); ap.add_argument('--shots', default=None)
+    ap.add_argument('--texel', type=float, default=None, help='coast: deepest level = first texel <= this (map units; default 0.3)')
     a = ap.parse_args(argv)
-    t = time.monotonic(); run(a.step, a.bundle, a.workers, a.shots); log(f'{Path(a.bundle).name}: design {a.step} done in {time.monotonic() - t:.1f} s')
+    t = time.monotonic(); run(a.step, a.bundle, a.workers, a.shots, a.texel); log(f'{Path(a.bundle).name}: design {a.step} done in {time.monotonic() - t:.1f} s')
 
 
 if __name__ == '__main__':
