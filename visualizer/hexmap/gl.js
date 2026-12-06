@@ -106,11 +106,13 @@ void main(){
     // hexagon; the mat around it in the mode's mat colour; a hairline frame (Atlas) and a darker edge on pale pictures
     float Rt = max(1., (ap - uGap * .5 - uMat) / .8660254);
     vec2 sc = (vec2(vSheet.zw) + clamp(p / Rt * .5 + .5, vec2(.02), vec2(.98))) / 16.;
-    bool has = true; vec3 tc;
-    if (uThumb == 2 && vSheet.y >= 0) tc = texture(uT96, vec3(sc, float(vSheet.y))).rgb;
-    else if (vSheet.x >= 0) tc = texture(uT32, vec3(sc, float(vSheet.x))).rgb;
-    else if (vSheet.y >= 0) tc = texture(uT96, vec3(sc, float(vSheet.y))).rgb;
+    bool has = true; vec4 t4 = vec4(0.);
+    if (uThumb == 2 && vSheet.y >= 0) t4 = texture(uT96, vec3(sc, float(vSheet.y)));
+    else if (vSheet.x >= 0) t4 = texture(uT32, vec3(sc, float(vSheet.x)));
+    else if (vSheet.y >= 0) t4 = texture(uT96, vec3(sc, float(vSheet.y)));
     else has = false;
+    vec3 tc = t4.rgb;
+    if (has && t4.a < .5) has = false;      // an empty atlas slot (no picture in the store): the cell's flat colour, as before its sheet arrives, not a dark mat
     if (has) {
       tc = mix(vec3(lum(tc)), tc, uTSat);
       float dt = sdHex(p, Rt * .8660254, uTRad), inPic = clamp(.5 - dt, 0., 1.);
