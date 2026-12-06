@@ -1068,14 +1068,16 @@ function buildLegend() {
   $('lg-ticks').replaceChildren(...ticks.map(([n, label]) => { const t = document.createElement('span'); t.textContent = label; t.style.left = `${(at(n) * 100).toFixed(1)}%`; if (n === r.count_median) t.title = 'the median cell'; return t; }));
   M.legend = ticks.map(t => t[1]);
 }
-/** maps: config.maps = [{ id, label?, bundle, toggle?: [{ bundle, label? }, ...], world3d? }]; older configs give one map
+/** maps: config.maps = [{ id, label?, bundle, toggle?: [{ bundle, label? }, ...], world3d?, hidden? }]; older configs give one map
  *  from defaultBundle + toggle. A map's bundles are its default bundle and its toggle's; titles come from manifests. */
 const MAPS = config.maps?.length ? config.maps : [{ id: 'map', bundle: config.defaultBundle, toggle: config.toggle || [] }];
 const mapOf = name => MAPS.find(m => m.bundle === name || (m.toggle || []).some(t => t.bundle === name)) || MAPS[0];
-M.maps = MAPS; M.mapOf = mapOf;
+/** the maps the chooser lists: a hidden map (config hidden: true) opens by its link (#map=<id>) and is listed only while it is the one open */
+const listed = () => { const cur = B && mapOf(B.name); return MAPS.filter(m => !m.hidden || m === cur); };
+M.maps = MAPS; M.mapOf = mapOf; M.listed = listed;
 /** the map chooser in the header (picker.js): a card per map with its thumbnail, count and kind */
 const picker = createPicker({
-  button: $('picker-btn'), root: $('picker'), getMaps: () => MAPS, getCurrent: () => { if (!B) return null; const m = mapOf(B.name); return m.bundle === B.name || (m.toggle || []).some(t => t.bundle === B.name) ? m : { id: B.name, bundle: B.name }; },      // a bundle opened by the link but not in the config is shown as itself
+  button: $('picker-btn'), root: $('picker'), getMaps: listed, getCurrent: () => { if (!B) return null; const m = mapOf(B.name); return m.bundle === B.name || (m.toggle || []).some(t => t.bundle === B.name) ? m : { id: B.name, bundle: B.name }; },      // a bundle opened by the link but not in the config is shown as itself
   manifestUrl: name => `${dataRootOf(name)}${name}/manifest.json`,
   thumbUrl: (name, j) => { const t = j.design?.version === 'design-1' ? j.design.thumb?.[APP.mode]?.file : null; return t ? `${dataRootOf(name)}${name}/${t}` : null; },      // the baked thumbnail of the current mode (design-1)
   nounOf: (m, j, kind) => { const v = m.noun || j.text?.noun || (kind === 'text' ? 'works' : kind === 'audio' ? 'clips' : 'pictures'); return Array.isArray(v) ? v[1] : /s$/.test(v) ? v : v + 's'; },

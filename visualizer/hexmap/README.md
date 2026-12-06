@@ -17,7 +17,7 @@ Everything deployment-specific is in `config.js`:
 | `defaultBundle` | bundle opened when the URL names none |
 | `toggle` | `[{ bundle, label }, { bundle, label }]`: the two-way map switch (bundles sharing one frame; the view is kept). `[]` hides it |
 | `rewrite` | `[[from, to], ...]` URL prefixes applied to every URL a manifest names (thumbnail stores, info files) |
-| `maps` | `[{ id, label, bundle, toggle?, world3d?, noun?, colourBy? }]`: the maps offered (replaces `defaultBundle` + `toggle`); `defaultMap` names the one opened first. `colourBy`: the set (a key of `manifest.design.sets`) coloured by when the map opens; none when missing |
+| `maps` | `[{ id, label, bundle, toggle?, world3d?, noun?, colourBy?, hidden? }]`: the maps offered (replaces `defaultBundle` + `toggle`); `defaultMap` names the one opened first. `colourBy`: the set (a key of `manifest.design.sets`) coloured by when the map opens; none when missing. `hidden: true`: not listed in the map chooser, but live and opened by its link (`#map=<id>`) |
 
 Titles, collections, licences, credits and per-picture fields come from each bundle's `manifest.json`.
 `config.example-r2.js` shows a static host with data on an object store (R2/S3: range requests and CORS needed).
@@ -86,6 +86,8 @@ the book on a picture map, the list on a text map, the clip list on an audio map
 The header's button (the current map's thumbnail and title) opens a panel of cards, one per map in `config.maps`: the
 map's baked thumbnail for the current mode (`design.thumb`) on the mode's water colour, its title, item count and kind;
 the current one is marked. Arrow keys, Home / End, Enter, Esc; Tab stays inside. A sheet from the bottom on a phone.
+A map with `hidden: true` has no card; opened by its link (`#map=<id>`) it is shown as the current map and listed
+while it is open, without the other hidden maps.
 A map without a baked thumbnail gets a placeholder drawn from its id. Switching keeps the mode and fits the new map.
 
 ## Colour by a set
@@ -214,8 +216,9 @@ HEXMAP_DATA=<data folder> PLAYWRIGHT=<folder with node_modules/playwright-core> 
 
 `HEXMAP_DESIGN=bl1m` (bundles with `manifest.design`) checks coast contours, "Colour by" (none at first, outlines near
 and far, legend isolation and keeping, the hover breakdown, the fill toggle, the link) and the baked picker thumbnail.
-Every run also checks that the mode follows the system setting, that Appearance overrides it and is remembered, and the
-map chooser's keyboard behaviour.
+Every run also checks that the mode follows the system setting, that Appearance overrides it and is remembered, the
+map chooser's keyboard behaviour, and hidden maps (the page again at `/hidden/` with one listed and two hidden maps: none
+hidden in the chooser, one opened by `#map=<id>` listed as current without the other, gone again after choosing another).
 
 `test/gesture.mjs` (GPU Chromium on the served page, default `http://127.0.0.1:8800/hunt-lab/hexmap-next/`, 2x and 3x,
 both modes): pinch anchoring, lifting a finger, pan, wheel, "the picture after release is the picture before it", and

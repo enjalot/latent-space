@@ -16,10 +16,14 @@ import { decodeRGB } from './png.mjs';      // PLAYWRIGHT=<folder with node_modu
 
 const TYPES = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp' };
 const CONFIG = `export default { dataRoot: '/data/', defaultBundle: '${BUNDLE}', toggle: [{ bundle: '${OTHER}' }, { bundle: '${BUNDLE}' }], rewrite: [] };`;
+// the same page at /hidden/ with hidden maps (config maps[].hidden): one listed map, two hidden ones
+const HIDDEN = `export default { dataRoot: '/data/', maps: [{ id: 'shown', label: 'Shown', bundle: '${BUNDLE}' }, { id: 'secret', label: 'Secret', bundle: '${OTHER}', hidden: true },
+  { id: 'secret2', label: 'Secret two', bundle: 'no-such-bundle', hidden: true }], defaultMap: 'shown', rewrite: [] };`;
 const server = createServer((req, res) => {
   const url = decodeURIComponent(req.url.split('?')[0]);
   if (url === '/page/config.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(CONFIG); }
-  const [root, rest] = url.startsWith('/data/') ? [DATA, url.slice(6)] : url.startsWith('/page/') ? [PAGE, url.slice(6) || 'index.html'] : [null];
+  if (url === '/hidden/config.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(HIDDEN); }
+  const [root, rest] = url.startsWith('/data/') ? [DATA, url.slice(6)] : url.startsWith('/page/') ? [PAGE, url.slice(6) || 'index.html'] : url.startsWith('/hidden/') ? [PAGE, url.slice(8) || 'index.html'] : [null];
   const file = root && normalize(join(root, rest));
   if (!file || !file.startsWith(normalize(root)) || !existsSync(file) || statSync(file).isDirectory()) { res.writeHead(404); return res.end(); }
   const size = statSync(file).size, type = TYPES[extname(file)] || 'application/octet-stream', m = /bytes=(\d+)-(\d*)/.exec(req.headers.range || '');
@@ -130,6 +134,25 @@ try {
     await ctx.close();
   }
 } catch (e) { check(false, 'design system: ' + e.message); }
+// Hidden maps (config maps[].hidden): not in the chooser, open by their link, and while one is open the chooser lists it
+// as the current map but not the other hidden ones
+try {
+  const hp = await browser.newPage({ viewport: { width: 1000, height: 700 } }), herr = [], hbad = []; hp.on('pageerror', e => herr.push(String(e)));
+  hp.on('response', r => { if (r.status() >= 400) hbad.push(`${r.status()} ${r.url()}`); });
+  const hb = base.replace(/page\/$/, 'hidden/'), cards = () => hp.evaluate(() => [...document.querySelectorAll('.pk-card')].map(b => b.dataset.id + (b.classList.contains('on') ? '*' : '')).join(','));
+  await hp.goto(hb + 'index.html', { waitUntil: 'load' }); await hp.waitForFunction('window.hexmap && hexmap.state.ready', null, { timeout: 60000 }); await hp.waitForTimeout(500);
+  const c0 = await cards();
+  check(await hp.evaluate(() => hexmap.bundle) === BUNDLE && c0 === 'shown*' && await hp.evaluate(() => document.getElementById('picker-btn').classList.contains('single')), `hidden maps are not in the chooser (cards: ${c0})`);
+  await hp.goto(hb + 'index.html#map=secret', { waitUntil: 'load' }); await hp.reload({ waitUntil: 'load' });
+  await hp.waitForFunction('window.hexmap && hexmap.state.ready', null, { timeout: 60000 }); await hp.waitForTimeout(500);
+  const c1 = await cards(), h1 = await hp.evaluate(() => ({ b: hexmap.bundle, hash: location.hash }));
+  check(h1.b === OTHER && c1 === 'shown,secret*' && /map=secret(&|$)/.test(h1.hash), `a hidden map opens by its link (#map=secret: ${h1.b}); the chooser lists it as current, not the other hidden one (cards: ${c1})`);
+  await hp.evaluate(() => document.querySelector('.pk-card[data-id="shown"]').click()); await hp.waitForFunction(b => hexmap.bundle === b, BUNDLE, { timeout: 30000 }).catch(() => {}); await hp.waitForTimeout(500);
+  const c2 = await cards();
+  check(c2 === 'shown*', `choosing a listed map drops the hidden one from the chooser (cards: ${c2})`);
+  check(herr.length === 0 && hbad.length === 0, `hidden maps: no page errors or 4xx/5xx${herr.length + hbad.length ? ': ' + [...herr, ...hbad].slice(0, 3).join(' | ') : ''}`);
+  await hp.close();
+} catch (e) { check(false, 'hidden maps: ' + e.message); }
 // A picture map keeps one tuned colour per cell from the whole-map view until pictures take over (15 px): the colour at the
 // centres of the same cells, read at six zooms through the far-tile hand-over and the cell layer (1 to 13 px), stays that
 // of the far view, never the density ramp. Compared per zoom against the far view: a hue histogram weighted by chroma and

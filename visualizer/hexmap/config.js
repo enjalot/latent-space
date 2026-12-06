@@ -7,7 +7,8 @@ export default {
   /** the maps offered (a chooser shows when there are several). Each: id (in the URL hash), bundle (opened first),
    *  optional toggle (bundles sharing one frame, switched at the same view; a missing label is the manifest title),
    *  optional world3d (the 3D world of the same data, linked when world3dUrl is set), optional noun ([one, many]: what a
-   *  row is called; pictures, or works on a text map, when missing). Labels default to manifest titles. */
+   *  row is called; pictures, or works on a text map, when missing), optional hidden (true: not in the chooser, opened by its
+   *  link #map=<id>; the public build hides some, this LAN config shows all). Labels default to manifest titles. */
   maps: [
     { id: 'monet104', label: 'MONET + 8 collections', bundle: 'monet104-plus8',      // the card counts what opens: 106M (103.6M + 2.4M added); the toggle offers MONET 103.6M alone
       world3d: 'world-monet-104m-voronoi-flat',
