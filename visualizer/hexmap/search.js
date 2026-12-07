@@ -46,9 +46,9 @@ async function mapLimit(items, limit, fn) {
 }
 
 /** Per-bundle work_id -> { cell, q, r, x, y } locator (lazy-loaded on first search). */
-function createLocator(B) {
+function createLocator(B, extra = null) {
   const base = `${dataRootOf(B.name)}${B.name}/`;
-  const idxRel = B.manifest.baked?.work_locate;
+  const idxRel = B.manifest.baked?.work_locate || extra;      // the bundle's own locator, else the map's (config.js maps[].search.workLocate)
   const workerUrl = config.locateUrl || B.manifest.search?.locate_url || null;
   let metaP = null;
   const blockCache = new Map();
@@ -232,7 +232,7 @@ async function fetchJSONTimed(url, signal, timeoutMs = 15000) {
   }
 }
 
-export function createSearch({ root, getB, flyTo, fitBox, openCell, openPanel, onChange, toast }) {
+export function createSearch({ root, getB, flyTo, fitBox, openCell, openPanel, onChange, toast, locateOf = () => null, onLocate = null }) {
   let provider = 'auto';        // 'auto' | 'smr' | 'openalex'
   let curB = null;
   let locator = null;
@@ -245,7 +245,14 @@ export function createSearch({ root, getB, flyTo, fitBox, openCell, openPanel, o
   let lastMode = '';            // 'search' | 'similar'
   const queryCache = new Map(); // cacheKey -> { items, providerUsed, apiMs, fallbackNote, modeLabel }
 
+  // in the header bar: the box, then a drop-down (source, credit, results) while the box has focus or there are results
   root.innerHTML = `
+    <form class="sr-form" autocomplete="off" role="search">
+      <input class="sr-in" type="search" placeholder="Search papers…  (/)" aria-label="Search papers by meaning or &quot;exact phrase&quot;">
+      <button class="sr-go" type="submit">Go</button>
+      <button class="sr-clr" type="button" title="Clear search results" aria-label="Clear search results" hidden>×</button>
+    </form>
+    <div class="sr-drop">
     <div class="sr-head">
       <div class="label">Search papers</div>
       <div class="seg sr-prov" role="group" aria-label="Search source">
@@ -254,11 +261,6 @@ export function createSearch({ root, getB, flyTo, fitBox, openCell, openPanel, o
         <button type="button" data-p="openalex" title="OpenAlex full-text &amp; metadata search">OpenAlex</button>
       </div>
     </div>
-    <form class="sr-form" autocomplete="off">
-      <input class="sr-in" type="search" placeholder="Search by meaning or &quot;exact phrase&quot;…  (/)" aria-label="Search papers">
-      <button class="sr-go" type="submit">Go</button>
-      <button class="sr-clr" type="button" title="Clear search results" hidden>×</button>
-    </form>
     <div class="sr-credit">
       Search by <a href="${SMR_ASK}" target="_blank" rel="noopener noreferrer">ScienceMadeReadable</a>
       · fallback <a href="${OA_HOME}" target="_blank" rel="noopener noreferrer">OpenAlex</a>
@@ -271,6 +273,7 @@ export function createSearch({ root, getB, flyTo, fitBox, openCell, openPanel, o
       </span>
     </div>
     <ol class="sr-list" hidden></ol>
+    </div>
   `;
 
   const $ = s => root.querySelector(s);
@@ -289,7 +292,7 @@ export function createSearch({ root, getB, flyTo, fitBox, openCell, openPanel, o
   function clearResults() {
     ctl?.abort(); ctl = null;
     results = []; byCell = new Map(); activeIdx = -1; hoverIdx = -1; lastQuery = ''; lastMode = '';
-    bar.hidden = true; listEl.hidden = true; listEl.replaceChildren();
+    bar.hidden = true; listEl.hidden = true; listEl.replaceChildren(); root.classList.remove('has-results');
     clrBtn.hidden = !input.value.trim();
     syncDebug();
     onChange?.();
@@ -326,6 +329,7 @@ export function createSearch({ root, getB, flyTo, fitBox, openCell, openPanel, o
       if (!g) byCell.set(r.loc.cell, g = { ...r.loc, hits: [] });
       g.hits.push({ idx: i, item: r });
     }
+    root.classList.toggle('has-results', results.length > 0);
   }
 
   function fitResults() {
@@ -355,7 +359,7 @@ export function createSearch({ root, getB, flyTo, fitBox, openCell, openPanel, o
     for (const li of listEl.children) li.classList.toggle('active', Number(li.dataset.idx) === idx);
     const li = listEl.querySelector(`li[data-idx="${idx}"]`);
     li?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    if (shouldFly && item?.loc) flyToCell(item.loc);
+    if (shouldFly && item?.loc) { flyToCell(item.loc); onLocate?.(item); }
     syncDebug();
     onChange?.();
   }
@@ -680,9 +684,9 @@ export function createSearch({ root, getB, flyTo, fitBox, openCell, openPanel, o
   function onBundle(B) {
     curB = B;
     clearResults();
-    const enabled = !!(B?.manifest?.baked?.work_locate || config.locateUrl);
+    const extra = locateOf(B), enabled = !!(B?.manifest?.baked?.work_locate || extra || config.locateUrl);
     root.hidden = !enabled;
-    locator = enabled ? createLocator(B) : null;
+    locator = enabled ? createLocator(B, extra) : null;
     syncDebug();
   }
 
@@ -695,7 +699,8 @@ export function createSearch({ root, getB, flyTo, fitBox, openCell, openPanel, o
       nResults: results.length,
       nCells: byCell.size,
       activeIdx,
-      run: q => runSearch(q),
+      run: q => runSearch(q), select: i => selectResult(i, true),
+      items: () => results.map(r => ({ wid: r.wid, title: r.title, loc: r.loc ? { cell: r.loc.cell, x: r.loc.x, y: r.loc.y } : null })),
       clear: clearResults,
     };
   }

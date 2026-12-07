@@ -78,7 +78,7 @@ export function createTimeline(B, R, D, G, opts = {}) {
   T.uniforms = theme => {
     const M = months[T.m], A = M.added / Math.max(1, M.total), Y = (M.total - months[0].total) / Math.max(1, M.total), acc = theme.palette.accent;
     const a1 = rgb1(acc), ground = rgb1(theme.mode === 'light' ? theme.palette.land : theme.palette.space), a2 = a1.map((v, j) => v * 0.55 + ground[j] * 0.45);
-    return { m: T.m, mf: T.mf, mode: T.coloured ? 2 : T.mode, last, r: [A * 0.8, A * 4], r2: [Y * 0.6, Math.min(0.95, Y * 3)], acc: a1, acc2: a2 };
+    return { m: T.m, mf: T.mf, mode: T.coloured || T.quiet ? 2 : T.mode, last, r: [A * 0.8, A * 4], r2: [Y * 0.6, Math.min(0.95, Y * 3)], acc: a1, acc2: a2 };
   };
   /** step the eased month; true while a transition runs (the frame loop keeps drawing) */
   T.tick = now => {

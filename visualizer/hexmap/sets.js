@@ -45,6 +45,7 @@ export function createSets(B, R, D, G, O) {
   S.palette = (mode, grounds) => {
     if (!S.set) return null; const k = S.key + mode; if (k === palKey) return pal;
     const set = { ...S.set, groups: S.set.groups.map((g, i) => ({ ...g, other: g.other || !!(groundMask >> i & 1) })) };
+    if (S.set === D.timeline) set.dates = S.set.groups.map((g, i) => D.timelineMeta?.months?.[i]?.date ?? null);      // months: the calendar quarters
     pal = setPalette(set, mode, grounds, S.ix?.adjacency || null); palKey = k; return pal;
   };
   S.groundMask = () => groundMask;
@@ -57,7 +58,7 @@ export function createSets(B, R, D, G, O) {
     const Gn = S.set.groups.length, C = d.counts, m = isoMask();
     for (let i = 0; i < blk.n; i++) {
       let s = 0, t = 0; for (let g = 0; g <= Gn; g++) { const v = C[i * (Gn + 1) + g]; t += v; if (g < Gn && (m >> g & 1)) s += v; }
-      d.iset[i * 4 + 2] = m ? Math.round(255 * (t ? s / t : 0)) : 255;
+      d.iset[i * 4 + 2] = m ? (s > 0 ? Math.max(1, Math.round(255 * s / t)) : 0) : 255;      // one item is enough to light a cell (a share under 0.2% rounded to nothing)
     }
     R.updateSet(blk.set, d.iset);
   }
@@ -83,12 +84,15 @@ export function createSets(B, R, D, G, O) {
     for (let i = 0; i < blk.n; i++) {
       const g = d.dom[i]; if (g < 0) continue;
       const q = blk.qr[i * 2], r = blk.qr[i * 2 + 1], x = SQ3 * (q + r / 2) - O[0], y = 1.5 * r - O[1];
+      // with the fill on, a lone cell (fewer than two neighbours of its group) gets no outline: the fill already shows it,
+      // and rings around scattered single cells read as noise; territories of three or more touching cells keep theirs
+      if (S.fillOn) { let k = 0; for (let e = 0; e < 6 && k < 2; e++) if (memberAt(q + NB[e][0], r + NB[e][1]) === g) k++; if (k < 2) continue; }
       for (let e = 0; e < 6; e++) {
         const m = memberAt(q + NB[e][0], r + NB[e][1]); if (m === null) { complete = false; continue; } if (m === g) continue;
         segs.push(x + COS[e], y + SIN[e], x + COS[e + 1], y + SIN[e + 1]); grp.push(g);
       }
     }
-    R.dropSetLines(d.lines); d.lines = R.setLineSet(new Float32Array(segs), new Uint8Array(grp)); d.stale = false; d.partial = !complete;      // a missing neighbour marks it stale when its data arrives S.stats.built++;
+    R.dropSetLines(d.lines); d.lines = R.setLineSet(new Float32Array(segs), new Uint8Array(grp)); d.stale = false; d.partial = !complete; S.stats.built++;      // a missing neighbour marks it stale when its data arrives
   }
   /** fetch and prepare the set data of the blocks being drawn; build outlines within a time budget. Returns how many are missing. */
   S.update = (blocks, needLines) => {
@@ -114,6 +118,9 @@ export function createSets(B, R, D, G, O) {
   S.addBlock = blk => { const d = data.get(blk.id); if (d?.state === 'ready' && blk.set) { d.stale = true; if (S.iso) applyIso(blk); else R.updateSet(blk.set, d.iset); } };
   S.removeBlock = blk => { const d = data.get(blk.id); if (d) { R.dropSetLines(d.lines); d.ctrl?.abort(); data.delete(blk.id); } };
   S.lines = blk => data.get(blk.id)?.lines || null;
+  S.fillOn = false;
+  /** the fill switched: outlines are rebuilt (lone cells are left to the fill while it is on) */
+  S.setFill = on => { if (S.fillOn === !!on) return; S.fillOn = !!on; for (const d of data.values()) d.stale = true; S.onChange(); };
   S.pending = () => inflight;
   /** cell c's breakdown: [{ g, label, n, share }] largest first, then "no group"; null until its block's data is here */
   S.breakdown = c => {

@@ -56,7 +56,7 @@ export function createPicker({ button, root, getMaps, manifestUrl, thumbUrl, get
       const I = all[i], b = document.createElement('button'), on = m === cur || m.id === cur.id;
       b.type = 'button'; b.className = 'pk-card' + (on ? ' on' : ''); b.setAttribute('role', 'option'); b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; b.dataset.id = m.id;
       b.innerHTML = `<span class="pk-th">${thumbHTML(m, I)}${on ? '<span class="pk-badge">Current</span>' : ''}${I.n ? `<span class="pk-n">${blockCount(I.n)}</span>` : ''}${I.j && !thumbUrl(m.bundle, I.j) ? '<span class="pk-none">no thumbnail yet</span>' : ''}</span><span class="pk-t">${esc(I.title)}</span>`
-        + `<span class="pk-m">${I.failed ? 'details could not be loaded' : `${about(I.n)} ${esc(I.noun)}`}${I.kind ? ` · <span class="pk-k ${I.kind}">${KIND[I.kind]}</span>` : ''}</span>`;
+        + `<span class="pk-m">${I.failed ? 'details could not be loaded' : `${about(I.n)} ${esc(I.noun)}${m.note ? ` · ${esc(m.note)}` : ''}`}${I.kind ? ` · <span class="pk-k ${I.kind}">${KIND[I.kind]}</span>` : ''}</span>`;
       b.title = I.full;
       b.onclick = () => { setOpen(false); if (m !== getCurrent()) choose(m); };
       return b;

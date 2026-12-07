@@ -10,11 +10,13 @@ const HEX_VS = `#version 300 es
 in vec2 a; in vec2 iPos; in vec4 iCol; in uvec4 iInfo; in ivec2 iQR; in ivec2 iLayer; in vec3 iLodC; in ivec2 iLodS; in float iFac; in uvec4 iSet; flat out uvec4 vSet;
 in uvec4 iTL0, iTL1, iTL2; flat out uvec4 vT0, vT1, vT2; in float iAdd; flat out float vAdd;
 uniform vec3 uCam; uniform vec2 uView; uniform float uMinPx;
-out vec2 vL; out vec2 vW; flat out vec4 vCol; flat out uvec4 vInfo; flat out ivec4 vSheet; flat out vec3 vLodC; flat out ivec2 vLodS; flat out ivec2 vQR; flat out float vFac;
+out vec2 vL; out vec2 vW; flat out float vGrow; flat out vec4 vCol; flat out uvec4 vInfo; flat out ivec4 vSheet; flat out vec3 vLodC; flat out ivec2 vLodS; flat out ivec2 vQR; flat out float vFac;
 void main(){
-  vec2 c = (iPos - uCam.xy) * uCam.z; vec2 h = a * vec2(0.8660254, 1.0) * (1. + 1.5 / max(uCam.z, 1e-3));   // quad a little larger than the hexagon: room for the seam overlap below
-  float grow = max(1., uMinPx / (2. * uCam.z));        // far: never smaller than uMinPx on screen, so continents stay solid
-  vec2 p = c + h * uCam.z * grow;
+  // far: never smaller than uMinPx on screen, so continents stay solid; the quad a little (1.5 px) larger than the grown
+  // hexagon, room for the seam overlap below (in px of the grown cell: margins in map units blew sub-pixel cells up)
+  float grow = max(1., uMinPx / (2. * uCam.z)), s = uCam.z * grow;
+  vec2 c = (iPos - uCam.xy) * uCam.z; vec2 h = a * vec2(0.8660254, 1.0) * (1. + 1.5 / max(s, 1e-3));
+  vec2 p = c + h * s; vGrow = grow;
   gl_Position = vec4(p.x / (uView.x * .5), -p.y / (uView.y * .5), 0., 1.);
   vAdd = iAdd; vSet = iSet; vT0 = iTL0; vT1 = iTL1; vT2 = iTL2; vFac = iFac; vL = h; vW = iPos + h; vLodC = iLodC; vLodS = iLodS; vQR = iQR; vCol = iCol; vInfo = iInfo;
   vSheet = ivec4(iLayer, iQR.x - 16 * (iQR.x >= 0 ? iQR.x / 16 : (iQR.x - 15) / 16), iQR.y - 16 * (iQR.y >= 0 ? iQR.y / 16 : (iQR.y - 15) / 16));
@@ -82,9 +84,10 @@ uint tlc(int k){ uvec4 v = k < 4 ? vT0 : k < 8 ? vT1 : vT2; int j = k & 3; retur
 ${LOOK}
 ${SETS}
 flat in uvec4 vSet;
-in vec2 vL; in vec2 vW; flat in vec4 vCol; flat in uvec4 vInfo; flat in ivec4 vSheet; flat in vec3 vLodC; flat in ivec2 vLodS; flat in ivec2 vQR; flat in float vFac; out vec4 o;
+in vec2 vL; in vec2 vW; flat in float vGrow; flat in vec4 vCol; flat in uvec4 vInfo; flat in ivec4 vSheet; flat in vec3 vLodC; flat in ivec2 vLodS; flat in ivec2 vQR; flat in float vFac; out vec4 o;
 void main(){
-  vec2 p = vL * uK; float ap = uK * .8660254;
+  // in px of the cell as drawn (grown far out); a cell under a few px has no space or rounding (they made it a blob)
+  float gk = uK * vGrow; vec2 p = vL * gk; float ap = gk * .8660254, fine = smoothstep(3., 8., 2. * ap), gap = uGap * fine, rad = uRad * fine;
   // each hexagon reaches ~0.75 px past its edge: neighbours overlap instead of leaving pixels where none covers the
   // pixel centre (the dotted lines along rows of hexagon tips at some zooms)
   if (sdHex(p, ap, 0.) > .75) discard;
@@ -107,7 +110,7 @@ void main(){
   if ((uMode != 1 || vAdd < 0.) && ((uOn >> coll) & 1u) == 0u) lit = min(lit, uDim * .6);      // Everything, or no counts yet: a cell whose largest collection is switched off
   float sel = clamp((lit - uDim) / (1. - uDim), 0., 1.); bool lighted = uMode != 0 || uFacet != 0 || uSetIso == 1 || lit < 1.;
   vec3 ring = uGapC;      // the space between cells: the mode's space colour
-  float di = sdHex(p, ap - uGap * .5, uRad);              // the cell inside the space, corners rounded
+  float di = sdHex(p, ap - gap * .5, rad);              // the cell inside the space, corners rounded
   float tlA = 1., tl1 = 0., tl2 = 0.;
   if (uTLon == 1) {
     float tot = 0., to = 0., cm = 0., cy = 0.; int born = 99;
@@ -122,7 +125,14 @@ void main(){
     }
   }
   vec3 col = cellColour(vCol.rgb, cw), setCol = col; bool setOn = uSetFill == 1 && vSet.x != 255u;
-  if (setOn) col = setCol = vsup(int(vSet.x), float(vSet.y) / 255., cw, uOwnGround == 1 ? col : groundOf(cw));
+  vec3 own = col; if (setOn) col = setCol = vsup(int(vSet.x), float(vSet.y) / 255., cw, uOwnGround == 1 ? col : groundOf(cw));
+  // isolated groups: a cell holding any of them takes that group's colour (the dominant one if it is isolated), stronger with
+  // the isolated share, as the set's far tiles draw it; the rest keep the quiet ground. Before, such cells kept their
+  // dominant group's fill (mostly another group, so grey) under the filter's accent edge: a colourless picture that did
+  // not change from far out to the cells and read as frozen.
+  int ig = -1;
+  if (uSetIso == 1 && vSet.x != 255u) { int d = int(vSet.x); if (d < 12 && ((uIso >> uint(d)) & 1u) != 0u) ig = d; else for (int k = 0; k < 12; k++) if (ig < 0 && ((uIso >> uint(k)) & 1u) != 0u) ig = k; }
+  if (ig >= 0 && uSetFill == 1 && vSet.z > 0u) col = setCol = mix(uOwnGround == 1 ? own : groundOf(cw), uPal[ig], strength(float(vSet.z) / 255.));
   if (uThumb == 3) {          // continent preview: the group's picture, spread over all of the group's cells
     if (vLodS.x >= 0) {
       vec2 uv = clamp((vW - vLodC.xy) / vLodC.z * .5 + .5, vec2(.004), vec2(.996));
@@ -132,7 +142,7 @@ void main(){
   } else if (uThumb > 0 && uThumbA > 0.) {
     // the representative picture: a square of side 2 Rt (Rt = the cell's circumradius less the mat) clipped to the rounded
     // hexagon; the mat around it in the mode's mat colour; a hairline frame (Atlas) and a darker edge on pale pictures
-    float Rt = max(1., (ap - uGap * .5 - uMat) / .8660254);
+    float Rt = max(1., (ap - gap * .5 - uMat) / .8660254);
     vec2 sc = (vec2(vSheet.zw) + clamp(p / Rt * .5 + .5, vec2(.02), vec2(.98))) / 16.;
     bool has = true; vec4 t4 = vec4(0.);
     if (uThumb == 2 && vSheet.y >= 0) t4 = texture(uT96, vec3(sc, float(vSheet.y)));
@@ -152,12 +162,15 @@ void main(){
   // with a set's fill on, pictures keep a frame in the cell's set colour
   if (setOn && uThumbA > 0. && uThumb > 0 && uThumb < 3) col = mix(col, setCol, smoothstep(-2.6, -1.6, di) * uThumbA);
   // dimming after the picture is sampled, the same at every level
-  if (lighted) col = lighting(col, sel);
-  if (uTLon == 1) { if (uTLmode == 0) { col = mix(col, uTLacc2, tl2 * .55); col = mix(col, uTLacc, tl1 * .9); } else if (uTLmode == 1) col = mix(col, uTLacc, tl2 * .9); }      // 2: coloured by month, no accent
+  // (an isolated group's cells keep their group colour where lit: the filters' glow toward the accent is for filters)
+  if (lighted) col = ig >= 0 ? mix(lighting(col, sel), col, sel) : lighting(col, sel);
+  // the arrivals' accent (2: none, the months coloured or another set coloured) only where a filter leaves the cell lit:
+  // the time bar says what exists, a filter which of it is lit, so dimmed cells are not relit by their arrivals
+  if (uTLon == 1) { float tg = uFacet != 0 || uSetIso == 1 ? sel : 1.; if (uTLmode == 0) { col = mix(col, uTLacc2, tl2 * .55 * tg); col = mix(col, uTLacc, tl1 * .9 * tg); } else if (uTLmode == 1) col = mix(col, uTLacc, tl2 * .9 * tg); }
   // the cell's own frame (Deep field: cyan, its brightness the cell's count) and the lit cells' outline
   if (uEdgeW > 0.) col = mix(col, uEdgeC, smoothstep(-uEdgeW - .5, -uEdgeW + .5, di) * uEdgeA * (uEdgeByD > .5 ? .25 + .75 * cw : 1.));
-  if (lighted && uHlEdge > 0. && sel >= .5 && (uMode != 0 || uFacet != 0 || uSetIso == 1)) col = mix(col, uLit, smoothstep(-uHlEdge - .5, -uHlEdge + .5, di));
-  float t = uGap > .05 ? clamp(.5 - di, 0., 1.) : 1.;
+  if (lighted && uHlEdge > 0. && sel >= .5 && (uMode != 0 || uFacet != 0 || uSetIso == 1)) col = mix(col, ig >= 0 ? uPal[ig] : uLit, smoothstep(-uHlEdge - .5, -uHlEdge + .5, di));      // an isolated group's cells: its colour
+  float t = gap > .05 ? clamp(.5 - di, 0., 1.) : 1.;
   o = vec4(mix(ring, col, t), uAlpha * tlA);
 }`;
 const LINE_VS = `#version 300 es
@@ -211,7 +224,7 @@ void main(){
 // a set far out (themes/ + colour.js), from its baked pyramid (R dominant group, G purity, B count, A land): the
 // value-suppressed fill, and outlines where the dominant group changes, uLineW CSS px wide on each side
 const SETFAR_FS = `#version 300 es
-precision highp float; precision highp int; uniform sampler2D uSet; uniform int uFill, uLine; uniform float uLineW, uDpr, uAlpha;
+precision highp float; precision highp int; uniform sampler2D uSet, uPres; uniform int uFill, uLine, uHasPres; uniform float uLineW, uDpr, uAlpha;
 ${LOOK}
 ${SETS}
 in vec2 vUv; out vec4 o;
@@ -221,16 +234,21 @@ void main(){
   vec4 t = texelFetch(uSet, clamp(ip, ivec2(0), ts - 1), 0); if (t.a < .3) discard;
   int g = int(t.r * 255. + .5); if (g == 255) g = -2;
   float pur = t.g, cw = cwOf(t.b);
+  // presence-1: an isolated group present under the texel but not its largest (a minority everywhere, a thin month) is
+  // still shown, in its colour at the weakest strength
+  int pg = -1; if (uIso != 0u && uHasPres == 1 && !(g >= 0 && ((uIso >> uint(g)) & 1u) != 0u)) {
+    vec4 pt = texelFetch(uPres, clamp(ip, ivec2(0), textureSize(uPres, 0) - 1), 0); uint pm = (uint(pt.r * 255. + .5) | (uint(pt.g * 255. + .5) << 8)) & uIso;
+    for (int k = 0; k < 16; k++) if (pg < 0 && ((pm >> uint(k)) & 1u) != 0u) pg = k; }
   vec4 c = vec4(0.);
   if (uFill == 1 && uOwnGround == 1) {
     // picture maps: the ground is the far tile's own tuned colour under this one, so each tier is laid over it with the
     // alpha the cells mix with (certain 1, branch 0.8, uncertain 0.3), and the ground is left as it is
     bool in_ = g >= 0 && ((uIso >> uint(g)) & 1u) != 0u;
-    if (uIso != 0u) c = in_ ? vec4(uPal[g], strength(pur)) : vec4(uDimTo, uDimMix);
+    if (uIso != 0u) c = in_ ? vec4(uPal[g], strength(pur)) : pg >= 0 ? vec4(uPal[pg], .55) : vec4(uDimTo, uDimMix);
     else if (!isGround(g)) { float u = pow(min(smoothstep(.35, .9, pur), smoothstep(.1, .65, cw)), .85); c = u > .66 ? vec4(uPal[g], 1.) : u > .33 ? vec4(uMid[g], .8) : vec4(uLow[g], .3); }
   } else if (uFill == 1) {
     vec3 gr = groundOf(cw), col = vsup(g, pur, cw, gr);
-    if (uIso != 0u) { bool in_ = g >= 0 && ((uIso >> uint(g)) & 1u) != 0u; col = mix(mix(gr, uDimTo, uDimMix), in_ ? uPal[g] : gr, in_ ? strength(pur) : 0.); }
+    if (uIso != 0u) { bool in_ = g >= 0 && ((uIso >> uint(g)) & 1u) != 0u; col = mix(mix(gr, uDimTo, uDimMix), in_ ? uPal[g] : pg >= 0 ? uPal[pg] : gr, in_ ? strength(pur) : pg >= 0 ? .55 : 0.); }
     c = vec4(col, 1.);
   }
   if (uLine == 1 && g >= 0 && !isGround(g) && pur >= .1 && (uIso == 0u || ((uIso >> uint(g)) & 1u) != 0u)) {
@@ -269,6 +287,7 @@ void main(){ vec2 p = mix(uRect.xy, uRect.zw, a); gl_Position = vec4(p.x / (uVie
 const FAR_FS = `#version 300 es
 precision highp float; precision highp int;
 uniform sampler2D uTex, uAdd, uFlag, uShare; uniform int uMode, uHasAdd, uAddFmt, uFacet, uHasFlag, uTuned; uniform vec3 uAddR;
+uniform sampler2D uPres, uStr; uniform int uHasPres, uHasStr; uniform uint uPresMask;
 uniform int uTLon, uTLm, uTLmode, uTLlast, uHasTLt, uSubsetF; uniform float uTLmf; uniform vec2 uTLR2; uniform vec3 uTLacc, uTLacc2; uniform sampler2D uTLt; uniform uint uOn; uniform float uDim, uAlpha; uniform vec4 uTileMap, uShareBox; uniform vec2 uFacRamp;
 ${LOOK}
 in vec2 vUv; out vec4 o;
@@ -302,6 +321,9 @@ void main(){
   // subset selected the tiles hold only the dominant collection, so a texel is lit when that one is selected: approximate,
   // a selected collection that is a minority in every texel (one picture here and there) is not shown far out, and is
   // exact again from the cell zoom (counts per cell)
+  // presence-1: a texel is lit when any selected collection is present under it (exact for presence at every level)
+  uint pm = 0u; if (uHasPres == 1) { vec4 pt = texelFetch(uPres, ivec2(vUv * vec2(textureSize(uPres, 0))), 0); pm = uint(pt.r * 255. + .5) | (uint(pt.g * 255. + .5) << 8); }
+  if (uMode == 1 && uSubsetF == 1 && uHasPres == 1) lit = (pm & uPresMask) != 0u ? mix(uDim, 1., max(uAddR.z, .55)) : uDim; else
   if (uMode == 1) lit = uSubsetF == 1 ? (((uOn >> coll) & 1u) != 0u && coll != 0u ? mix(uDim, 1., max(uAddR.z, .55)) : uDim)
     : max(mix(uDim, 1., smoothstep(uAddR.x, uAddR.y, m.r)), (fl & 1u) != 0u ? mix(uDim, 1., max(uAddR.z, .3)) : 0.);
   if (uMode != 1 && ((uOn >> coll) & 1u) == 0u) lit = min(lit, uDim * .6);
@@ -318,21 +340,32 @@ void main(){
   // a timeline map far out: a texel exists as of the month its dominant collection arrived (new land is wholly one month's;
   // base land is the base's) and is lit when that month is the current one; the year so far also lights by the arrival
   // share at the latest month (far-meta B). The bake's timeline pyramid will replace this approximation.
-  float tlA = 1.;
+  float tlA = 1.; vec3 c0 = col; float tg = uMode != 0 || uFacet != 0 ? clamp((lit - uDim) / (1. - uDim), 0., 1.) : 1.;      // the accent only where a filter leaves the texel lit
   if (uTLon == 1 && uHasTLt == 1) {
     // timeline-1 far tile: R birth, G the month with most arrivals, B the additions' final share (sqrt)
     vec4 tt = texelFetch(uTLt, ivec2(vUv * vec2(textureSize(uTLt, 0))), 0);
     float born = floor(tt.r * 255. + .5); int gm = int(tt.g * 255. + .5); float sh = tt.b * tt.b;
     tlA = clamp(uTLmf - born + 1., 0., 1.); if (tlA <= 0.) discard;
     float st = smoothstep(uTLR2.x, uTLR2.y, sh);
+    if (uHasStr == 1) {
+      // presence-1 strength: each month's few / some / many under the texel (its strongest cell), the cells' count rule in
+      // three steps: this month in the accent, earlier months of the year in the quieter one; the year so far, the largest
+      vec4 sv = texelFetch(uStr, ivec2(vUv * vec2(textureSize(uStr, 0))), 0); uint bits = uint(sv.r * 255. + .5) | (uint(sv.g * 255. + .5) << 8) | (uint(sv.b * 255. + .5) << 16);
+      float sNow = 0., sPrev = 0.; for (int k = 1; k < 12; k++) { if (k > uTLm) break; float q = float((bits >> uint(2 * k)) & 3u); if (k == uTLm) sNow = q; else sPrev = max(sPrev, q); }
+      float a1 = sNow > 0. ? .45 + .55 * (sNow - 1.) / 2. : 0., a0 = sPrev > 0. ? .45 + .55 * (sPrev - 1.) / 2. : 0.;
+      if (uTLmode == 0) { col = mix(col, uTLacc2, .55 * a0); col = mix(col, uTLacc, .9 * a1); }
+      else if (uTLmode == 1) col = mix(col, uTLacc, .9 * max(a0, a1));
+    } else {
     if (uTLmode == 0) { if (gm == uTLm && uTLm >= 1) col = mix(col, uTLacc, .9 * max(st, .5)); else if (gm >= 1 && gm < uTLm) col = mix(col, uTLacc2, .55 * st); }
     else if (uTLmode == 1 && gm >= 1 && gm <= uTLm) col = mix(col, uTLacc, .9 * st);
+    }
   } else if (uTLon == 1 && uHasAdd == 1) {
     float born = float(coll); tlA = clamp(uTLmf - born + 1., 0., 1.); if (tlA <= 0.) discard;
     if (uTLmode == 0) { if (int(coll) == uTLm && uTLm >= 1) col = mix(col, uTLacc, .9); else if (int(coll) >= 1 && int(coll) < uTLm) col = mix(col, uTLacc2, .5); }
     else if (int(coll) >= 1 && int(coll) <= uTLm) col = mix(col, uTLacc, .9);
     else if (uTLm == uTLlast) col = mix(col, uTLacc, .9 * smoothstep(uTLR2.x, uTLR2.y, m.r));
   }
+  col = mix(c0, col, tg);
   o = vec4(col, uAlpha * cov * tlA);
 }`;
 
@@ -506,6 +539,7 @@ export function createRenderer(canvas) {
     const u = setP.u; gl.uniform4f(u.uRect, ...R.rel(...r)); gl.uniform2f(u.uView, W, H);
     gl.uniform1i(u.uFill, o.fill ? 1 : 0); gl.uniform1i(u.uLine, o.line ? 1 : 0); gl.uniform1f(u.uLineW, o.lineW); gl.uniform1f(u.uDpr, o.dpr); gl.uniform1f(u.uAlpha, o.alpha ?? 1);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(u.uSet, 0);
+    gl.uniform1i(u.uHasPres, o.pres ? 1 : 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, o.pres || tex); gl.uniform1i(u.uPres, 1);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   };
   R.begin = (c, L) => {
@@ -579,6 +613,8 @@ export function createRenderer(canvas) {
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(u.uTex, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, add || tex); gl.uniform1i(u.uAdd, 1);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, flag || add || tex); gl.uniform1i(u.uFlag, 2);
+    gl.uniform1i(u.uHasPres, o.pres ? 1 : 0); gl.uniform1ui(u.uPresMask, (o.presMask ?? 0) >>> 0); gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, o.pres || tex); gl.uniform1i(u.uPres, 5);
+    gl.uniform1i(u.uHasStr, o.str ? 1 : 0); gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, o.str || tex); gl.uniform1i(u.uStr, 6);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   };
   R.dropSet = set => { if (!set) return; for (const b of Object.values(set.bufs || {})) gl.deleteBuffer(b.b); gl.deleteVertexArray(set.vao); };

@@ -84,7 +84,7 @@ export function createDesign(B, R, opts = {}) {
   const M = B.manifest.design, bk = B.baked;
   const ok = !!M && M.version === 'design-1' && (!M.made_from || ((M.made_from.baked_version ?? bk.version) === bk.version && (M.made_from.frame_half ?? bk.far.frame_half) === bk.far.frame_half));
   const D = { ok, density: ok ? M.density || null : null, sets: ok ? (M.sets || []) : [], thumb: M?.thumb || null, onChange: () => {}, stats: { blocks: 0, blockFailed: 0 } };
-  if (!ok) { D.coast = null; D.update = () => 0; D.pending = () => 0; D.dispose = () => {}; D.setTiles = () => null; return D; }
+  if (!ok) { D.coast = null; D.update = () => 0; D.pending = () => 0; D.dispose = () => {}; D.setTiles = () => null; D.presTiles = () => null; D.strTiles = () => null; D.updateExtra = () => 0; return D; }
   const base = B.base, pres = Object.fromEntries(Object.entries(M.present || {}).filter(([k]) => k !== 'gz').map(([k, lv]) => [k, Object.fromEntries(Object.entries(lv).map(([z, ids]) => [z, new Set(ids)]))]));
   const tpl = (file, z, x, y) => base + file.replace('{t}', z).replace('{x}', x).replace('{y}', y);
   const C = M.coast;
@@ -101,6 +101,19 @@ export function createDesign(B, R, opts = {}) {
     setPyr.set(key, p); return p;
   };
   D.dropSet = key => { setPyr.get(key)?.dispose(); setPyr.delete(key); };
+  // presence-1 (design.presence): per far texel, a bit per group of a set present under it (R | G << 8), and on a timeline
+  // the months' strength (2 bits per month, R | G << 8 | B << 16); the same frame and levels as the set tiles
+  const PR = M.presence?.version === 'presence-1' ? M.presence : null, extra = new Map();
+  const extraPyr = (name, file) => {
+    if (extra.has(name)) return extra.get(name);
+    const p = file && pres[name] ? pyramid(B, R, { url: (z, x, y) => tpl(file, z, x, y), present: pres[name], levels: bk.far.levels, tilePx: 1024, nearest: true, cap: opts.setCap ?? 40 }) : null;
+    if (p) p.onChange = () => D.onChange(); extra.set(name, p); return p;
+  };
+  /** the presence pyramid of set `key`, or null (bundles before presence-1) */
+  D.presTiles = key => extraPyr('presence:' + key, PR?.sets?.[key]?.file);
+  /** the timeline's month strength pyramid, or null */
+  D.strTiles = () => (PR?.strength ? extraPyr('strength:' + PR.strength.set, PR.strength.file) : null);
+  D.updateExtra = (v, names) => { let w = 0; for (const p of names) w += p?.update(v, true) || 0; return w; };
   // sets.json: per set the column -> group map, block ranges and adjacency (fetched once, when a set is first chosen)
   let index = null;
   D.index = () => index || (index = (async () => {
@@ -134,8 +147,8 @@ export function createDesign(B, R, opts = {}) {
   D.coastBase = CBASE && D.coast && pres['coast-base'] ? pyramid(B, R, { url: (z, x, y) => tpl(CBASE.file, z, x, y), present: pres['coast-base'], levels: CBASE.levels || C.levels, tilePx: C.tile_px || 1024, nearest: false, cap: opts.coastCap ?? 48 }) : null;
   if (D.coastBase) D.coastBase.onChange = () => D.onChange();
   D.update = (v, coastOn, setKey) => (D.coast ? D.coast.update(v, coastOn) : 0) + (D.coastBirth && coastOn ? D.coastBirth.update(v, true) : 0) + (D.coastBase && coastOn ? D.coastBase.update(v, true) : 0) + (setKey ? D.setTiles(setKey)?.update(v, true) || 0 : 0);
-  D.pending = () => (D.coast?.pending() || 0) + (D.coastBirth?.pending() || 0) + (D.coastBase?.pending() || 0) + [...setPyr.values()].reduce((a, p) => a + (p?.pending() || 0), 0);
-  D.dispose = () => { D.coast?.dispose(); D.coastBirth?.dispose(); D.coastBase?.dispose(); for (const p of setPyr.values()) p?.dispose(); setPyr.clear(); };
+  D.pending = () => (D.coast?.pending() || 0) + (D.coastBirth?.pending() || 0) + (D.coastBase?.pending() || 0) + [...setPyr.values(), ...extra.values()].reduce((a, p) => a + (p?.pending() || 0), 0);
+  D.dispose = () => { D.coast?.dispose(); D.coastBirth?.dispose(); D.coastBase?.dispose(); for (const p of [...setPyr.values(), ...extra.values()]) p?.dispose(); setPyr.clear(); extra.clear(); };
   return D;
 }
 export { SQ3 };

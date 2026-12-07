@@ -51,7 +51,7 @@ export function simulate(c, kind) {
  *  then lightness and chroma for brown, grey, pink, navy and olive. */
 export function colourName(c) {
   const [L, C, h] = toLch(c);
-  if (C < 0.03) return L > 0.88 ? 'white' : L < 0.28 ? 'black' : 'grey';
+  if (C < 0.03) return L > 0.88 ? 'white' : L < 0.28 ? 'black' : 'gray';
   if (h >= 30 && h < 85 && L < 0.6) return 'brown';
   if (h >= 85 && h < 130 && L < 0.62) return 'olive';
   if (h >= 345 || h < 40) return L > 0.78 && C < 0.14 ? 'pink' : 'red';
@@ -130,8 +130,12 @@ export const mixOk = (a, b, t) => { const A = rgbToOklab(a), B = rgbToOklab(b); 
  *  2018): the branch colour (an ordered set's quarter mean; an unordered group's colour at 45% chroma) and 20% chroma. */
 export function setPalette(set, mode, grounds, adjacency = null) {
   const G = set.groups.length, other = set.groups.map(g => !!g.other), n = G - other.filter(Boolean).length;
-  let cols;
-  if (set.ordered) cols = ordered('quarters', G, mode, false).map(hexToRgb);
+  let cols; const cal = set.dates ? set.dates.map(d => { const m = /^\d{4}-(\d\d)$/.exec(d || ''); return m ? +m[1] - 1 : -1; }) : null;
+  // a timeline (groups are calendar months, set.dates 'YYYY-MM'): the quarters by the calendar, a hue per quarter and its
+  // three months as three lightness steps, so a month keeps its colour as months are added (eleven months: the fourth
+  // quarter has its first two steps); groups without a month (the base) are the ground
+  if (cal) { const lc = ordered('quarters', 12, mode, false).map(hexToRgb), grey = mode === 'light' ? lch(0.62, 0, 0) : lch(0.7, 0, 0); cols = cal.map(m => (m >= 0 ? lc[m] : grey)); }
+  else if (set.ordered) cols = ordered('quarters', G, mode, false).map(hexToRgb);
   else {
     const base = optimised(Math.max(1, n), mode, grounds, true).map(hexToRgb), ids = set.groups.map((g, i) => i).filter(i => !other[i]);
     // assignment: start in palette order, then swaps (a fixed sequence) that raise the sum of adjacency x min(ΔE, 40)
@@ -147,9 +151,9 @@ export function setPalette(set, mode, grounds, adjacency = null) {
     for (let g = 0; g < G; g++) if (other[g]) cols[g] = grey;
   }
   const mid = cols.map((c, g) => {
-    if (!set.ordered) return withC(c, 0.45);
-    const q = Math.floor(g * 4 / G), lo = Math.round(q * G / 4), hi = Math.max(lo + 1, Math.round((q + 1) * G / 4)); let A = [0, 0, 0];
-    for (let k = lo; k < hi; k++) { const o = rgbToOklab(cols[k]); A = A.map((v, j) => v + o[j] / (hi - lo)); }
+    if (!set.ordered && !cal) return withC(c, 0.45);
+    const ks = cal ? (cal[g] < 0 ? [g] : cal.map((m, k) => (m >= 0 && (m / 3 | 0) === (cal[g] / 3 | 0) ? k : -1)).filter(k => k >= 0)) : (() => { const q = Math.floor(g * 4 / G), lo = Math.round(q * G / 4), hi = Math.max(lo + 1, Math.round((q + 1) * G / 4)); return Array.from({ length: hi - lo }, (_, k) => lo + k); })();
+    let A = [0, 0, 0]; for (const k of ks) { const o = rgbToOklab(cols[k]); A = A.map((v, j) => v + o[j] / ks.length); }
     return withC(oklabToRgb(A), 0.75);
   });
   const low = cols.map(c => withC(c, 0.2)), r = c => c.map(v => Math.max(0, Math.min(255, Math.round(v))));

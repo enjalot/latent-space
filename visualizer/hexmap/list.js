@@ -6,7 +6,22 @@
 
 import { centroidColor } from './audio.js';
 
-export function createList({ root, getB, describe, onClose, getFacet = () => null, getAudio = () => null, getG = () => null, onJumpCell = null }) {
+/** the source ids of a cell's works (manifest.baked.ids: 5-byte unsigned integers in members order, sharded), or null */
+export async function cellIdsOf(B, cell, n) {
+const I = B.manifest?.baked?.ids; if (!I?.shards?.length || !n) return null;
+const st = await B.memberStart(cell), rb = I.record_bytes || 5, out = new Array(n); let a = st * rb, end = (st + n) * rb, k = 0, base = 0, parts = [];
+for (const sh of I.shards) {
+  const lo = Math.max(a, base), hi = Math.min(end, base + sh.bytes);
+  if (lo < hi) parts.push(fetch(B.base + sh.file, { headers: { Range: `bytes=${lo - base}-${hi - base - 1}` } }).then(r => { if (r.status !== 206) throw new Error(`ids: HTTP ${r.status}`); return r.arrayBuffer(); }));
+  base += sh.bytes;
+}
+const bufs = await Promise.all(parts), all = new Uint8Array(n * rb); let o = 0; for (const b of bufs) { all.set(new Uint8Array(b), o); o += b.byteLength; }
+if (o !== n * rb) return null;
+for (; k < n; k++) { const p = k * rb; out[k] = all[p] + all[p + 1] * 256 + all[p + 2] * 65536 + all[p + 3] * 16777216 + all[p + 4] * 4294967296; }
+return out;
+}
+
+export function createList({ root, getB, describe, onClose, getFacet = () => null, getAudio = () => null, getG = () => null, onJumpCell = null, rowsOf = () => null }) {
   let open = null, gen = 0, ours = 0, audioRaf = 0;
   root.innerHTML = `<div class="l-sheet" role="dialog" aria-label="The works in this cell">
     <header><div class="l-where"><div class="l-title"></div><div class="l-path"></div><div class="l-count"></div><button class="l-only small" hidden>Only these</button></div>
@@ -153,20 +168,7 @@ export function createList({ root, getB, describe, onClose, getFacet = () => nul
   const linkOf = v => { const s = String(v).trim(); return /^https?:\/\//i.test(s) ? s : /^10\.\d{4,9}\//.test(s) ? 'https://doi.org/' + s : /^doi:/i.test(s) ? 'https://doi.org/' + s.slice(4).trim() : null; };
   const shortLink = u => u.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
   const STEP = 150; let made = 0;
-  /** the source ids of a cell's works (manifest.baked.ids: 5-byte unsigned integers in members order, sharded), or null */
-  async function cellIds(cell, n) {
-    const B = getB(), I = B.manifest?.baked?.ids; if (!I?.shards?.length || !n) return null;
-    const st = await B.memberStart(cell), rb = I.record_bytes || 5, out = new Array(n); let a = st * rb, end = (st + n) * rb, k = 0, base = 0, parts = [];
-    for (const sh of I.shards) {
-      const lo = Math.max(a, base), hi = Math.min(end, base + sh.bytes);
-      if (lo < hi) parts.push(fetch(B.base + sh.file, { headers: { Range: `bytes=${lo - base}-${hi - base - 1}` } }).then(r => { if (r.status !== 206) throw new Error(`ids: HTTP ${r.status}`); return r.arrayBuffer(); }));
-      base += sh.bytes;
-    }
-    const bufs = await Promise.all(parts), all = new Uint8Array(n * rb); let o = 0; for (const b of bufs) { all.set(new Uint8Array(b), o); o += b.byteLength; }
-    if (o !== n * rb) return null;
-    for (; k < n; k++) { const p = k * rb; out[k] = all[p] + all[p + 1] * 256 + all[p + 2] * 65536 + all[p + 3] * 16777216 + all[p + 4] * 4294967296; }
-    return out;
-  }
+  const cellIds = (cell, n) => cellIdsOf(getB(), cell, n);
   function more() {
     if (!open?.recs) return;
     const B = getB(), coll = B.collections[0], F = B.info?.collections?.[coll?.key]?.fields || [];
@@ -239,7 +241,9 @@ export function createList({ root, getB, describe, onClose, getFacet = () => nul
     try { recs = await getB().cellInfo(cell); } catch (e) { if (g === gen) note.textContent = 'Could not load this cell: ' + e.message; return; }
     if (g !== gen || !open) return;
     if (!recs?.length) { note.textContent = 'No records for this cell.'; return; }
-    const ids = await idsP; if (g !== gen) return;
+    let ids = await idsP; if (g !== gen) return;
+    const keep = await rowsOf(cell); if (g !== gen) return;      // a timeline map: only the works arrived by its month
+    if (keep) { recs = keep(recs); ids = ids && keep(ids); if (!recs.length) { note.textContent = 'No works here yet.'; return; } }
     // On audio maps (no per-work ids array), hoist rows with rich captions & source links to the top
     if (!ids && recs.some(r => r && r.u)) {
       const rankRow = r => {

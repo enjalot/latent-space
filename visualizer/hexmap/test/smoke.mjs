@@ -399,14 +399,16 @@ for (const name of (process.env.HEXMAP_DESIGN || '').split(',').filter(Boolean))
     await dp.mouse.click(row.x + 30, row.y + row.height / 2); await dp.mouse.move(5, 790); await dp.waitForTimeout(200);
     const lock = await dp.evaluate(() => ({ iso: [...(hexmap.SETS.iso || [])], lock: [...hexmap.SETS.lock] }));
     check(iso.join() === '1' && lock.iso.join() === '1' && lock.lock.join() === '1', `${name}: hovering a legend row isolates its group (${iso}); a click keeps it after the pointer leaves (${lock.iso})`);
+    const fill0 = await dp.evaluate(() => hexmap.state.setFill);      // outlines and the fill by largest group are both on by default
     await dp.evaluate(() => { document.getElementById('set-fill').click(); }); await dp.waitForTimeout(400);
     const at = await dp.evaluate(() => { const c = hexmap.G.nearCell(hexmap.cam.cx, hexmap.cam.cy, 4), C = hexmap.B.cells, k = hexmap.cam.k; return { x: innerWidth / 2 + (C.x[c] - hexmap.cam.cx) * k, y: innerHeight / 2 + (C.y[c] - hexmap.cam.cy) * k }; });
     await dp.mouse.move(at.x - 2, at.y - 2); await dp.mouse.move(at.x, at.y); await dp.waitForTimeout(800);
     const tip = await dp.evaluate(() => ({ rows: document.querySelectorAll('#tip .tp-sr').length, fill: hexmap.state.setFill, hash: location.hash }));
-    check(tip.rows > 0 && tip.fill && /cb=/.test(tip.hash) && /sv=1/.test(tip.hash) && /iso=1/.test(tip.hash), `${name}: the hover card shows the cell's ${key} breakdown (${tip.rows} rows); fill on; the link carries it (${tip.hash.match(/cb=[^&]*|sv=1|iso=[^&]*/g)?.join(' ')})`);
+    check(fill0 && tip.rows > 0 && !tip.fill && /cb=/.test(tip.hash) && /sv=0/.test(tip.hash) && /iso=1/.test(tip.hash), `${name}: the fill is on by default; the hover card shows the cell's ${key} breakdown (${tip.rows} rows); fill switched off; the link carries it (${tip.hash.match(/cb=[^&]*|sv=0|iso=[^&]*/g)?.join(' ')})`);
+    await dp.evaluate(() => localStorage.removeItem('hexmap.setopts'));      // the link alone, not the remembered choice
     await dp.reload({ waitUntil: 'load' }); await dp.waitForFunction('window.hexmap && hexmap.state.ready', null, { timeout: 90000 });
     const back = await dp.evaluate(() => ({ key: hexmap.SETS.key, fill: hexmap.state.setFill, lock: [...hexmap.SETS.lock].join() }));
-    check(back.key === key && back.fill && back.lock === '1', `${name}: a link with cb= opens the same colouring (${JSON.stringify(back)})`);
+    check(back.key === key && !back.fill && back.lock === '1', `${name}: a link with cb= opens the same colouring (${JSON.stringify(back)})`);
   }
   await dp.waitForFunction(() => document.querySelector('.pk-cur-thumb img')?.naturalWidth > 0, null, { timeout: 15000 }).catch(() => {});
   const th = await dp.evaluate(() => document.querySelector('.pk-cur-thumb img')?.naturalWidth || 0);
@@ -493,6 +495,37 @@ for (const name of (process.env.HEXMAP_ADDITIONS || '').split(',').filter(Boolea
       await ap.waitForFunction(() => hexmap.bookSel, null, { timeout: 30000 }).catch(() => {});
       const bs = await ap.evaluate(() => ({ ...hexmap.bookSel, text: document.querySelector('#book .b-adds-t')?.textContent, only: document.querySelector('#book .b-only')?.textContent }));
       check(bs.n === tab[litCell * G1 + g] && (bs.by?.[c0.key] || 0) === bs.n && Object.keys(bs.by || {}).length === 1, `${name}: ${c0.name} alone: the book says "${bs.text}" (baked: ${tab[litCell * G1 + g]}), button "${bs.only}"`);
+    }
+    // far out (presence-1): at the whole map a texel is lit exactly when the collection's bit is set in the presence tile
+    // under it; sampled at screen points whose 3 x 3 texel neighbourhood agrees (no edge cases), from a screenshot
+    if (man.design.presence?.sets?.collection) {
+      await ap.keyboard.press('Escape'); await ap.waitForTimeout(300);
+      // far out around its first place: level-0 presence texels about 4 px (cells under 2 px, so the far view is drawn)
+      await ap.evaluate(key => { const f = hexmap.B.find[key][0], fg = hexmap.B.baked.farGeom; hexmap.setView(f[2], f[3], Math.log2(4 * 1024 / fg.side)); }, c0.key);
+      await ap.waitForFunction(() => hexmap.idle() && hexmap.presence?.add && hexmap.presence.mask > 0 && hexmap.presence.zt !== null, null, { timeout: 90000 });
+      await ap.waitForTimeout(800);
+      const pts = await ap.evaluate(async g => {
+        const fg = hexmap.B.baked.farGeom, M = hexmap.B.manifest.design, P = M.presence.sets.collection, lv = hexmap.presence.zt;      // the level the page draws
+        const p0 = hexmap.toMap(0, 0), p1 = hexmap.toMap(1, 0), px = p1[0] - p0[0];
+        const tiles = new Map(), out = []; const W = innerWidth, H = innerHeight;
+        const bitAt = async (mx, my) => { const s = fg.side / 2 ** lv, tx = Math.floor((mx - fg.origin[0]) / s), ty = Math.floor((my - fg.origin[1]) / s); if (tx < 0 || ty < 0 || tx >= 2 ** lv || ty >= 2 ** lv) return null;
+          const k = `${tx}_${ty}`; if (!tiles.has(k)) tiles.set(k, M.present['presence:collection'][lv]?.includes(ty * 2 ** lv + tx) ? fetch(hexmap.B.base + P.file.replace('{t}', lv).replace('{x}', tx).replace('{y}', ty)).then(r => r.blob()).then(createImageBitmap).then(bm => { const c = new OffscreenCanvas(bm.width, bm.height), x = c.getContext('2d'); x.drawImage(bm, 0, 0); return x.getImageData(0, 0, bm.width, bm.height).data; }) : Promise.resolve(null));
+          const d = await tiles.get(k); if (!d) return -1; const u = Math.floor(((mx - fg.origin[0]) / s - tx) * 1024), v = Math.floor(((my - fg.origin[1]) / s - ty) * 1024), i = (v * 1024 + u) * 4;
+          if (d[i + 3] === 0) return -1; return (((d[i] | d[i + 1] << 8) >> g) & 1); };
+        for (let y = 90; y < H - 40; y += 4) for (let x = 360; x < W - 20; x += 4) {
+          const [mx, my] = hexmap.toMap(x, y), s = Math.max(fg.side / 2 ** lv / 1024, 1.5 * px); const vals = [];      // a neighbourhood of a texel or 1.5 px
+          for (const dy of [-1, 0, 1]) for (const dx of [-1, 0, 1]) vals.push(await bitAt(mx + dx * s, my + dy * s));
+          if (vals.every(v => v === vals[0]) && vals[0] !== null && vals[0] >= 0) out.push([x, y, vals[0]]);
+        }
+        return { lv, out };
+      }, ix.columns[c0.id]);
+      await ap.evaluate(() => { document.getElementById('overlay').style.visibility = 'hidden'; });
+      const { decodeRGB } = await import('./png.mjs'), img = decodeRGB(await ap.screenshot()), px3 = (x, y) => { const i = (y * img.W + x) * 3; return [img.rgb[i], img.rgb[i + 1], img.rgb[i + 2]]; };
+      // distance from the typical unlit colour (names and pills hidden for the screenshot, so only the map is compared)
+      const offc = pts.out.filter(p => p[2] === 0).map(p => px3(p[0], p[1])), med = [0, 1, 2].map(j => offc.map(c => c[j]).sort((a, b) => a - b)[offc.length >> 1] ?? 0), lum = (x, y) => { const c = px3(x, y); return Math.hypot(c[0] - med[0], c[1] - med[1], c[2] - med[2]); };
+      const on = pts.out.filter(p => p[2] === 1).map(p => lum(p[0], p[1])), offv = pts.out.filter(p => p[2] === 0).map(p => lum(p[0], p[1])).sort((a, b) => a - b);
+      const cut = offv[Math.floor(offv.length * 0.98)] ?? 0, litOn = on.filter(v => v > cut).length;
+      check(on.length >= 2 && offv.length > 50 && litOn >= on.length * 0.9, `${name}: ${c0.name} alone far out (presence level ${pts.lv}, points whose neighbourhood agrees): ${litOn} of ${on.length} points over its bit lit (farther from the unlit colour than 98% of ${offv.length} points without it)`);
     }
     check(aerr.length === 0, `${name}: ${c0.name} alone: no page errors${aerr.length ? ': ' + aerr.slice(0, 2).join(' | ') : ''}`);
     await ap.close();

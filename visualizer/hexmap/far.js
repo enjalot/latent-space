@@ -88,7 +88,7 @@ export function createFar(B, R, O, opts = {}) {
     for (const t of list) { const r = rect(t.z, t.x, t.y); if (r[0] > v.x1 || r[2] < v.x0 || r[1] > v.y1 || r[3] < v.y0) continue;
       if (t.z < F.zt && covered(t, v)) continue; t.used = frame;
       const fa = t.z === F.zt && t.z > 0 ? Math.min(1, (performance.now() - t.readyAt) / FADE_MS) : 1; if (fa < 1) F.fading = true;   // monotonic: from arrival, never restarted
-      const ot = { ...o, alpha: (o.alpha ?? 1) * fa, tuned: !!tuned, tlt: t.tl || null };
+      const ex = o.extra?.(t.z, t.x, t.y), ot = { ...o, alpha: (o.alpha ?? 1) * fa, tuned: !!tuned, tlt: t.tl || null, pres: ex?.pres || null, str: ex?.str || null };      // presence-1 tiles of the same (z, x, y)
       if (t.meta) R.farTile(t.tex, t.meta, r, { ...ot, addFormat: f.meta3 && !f.plain ? 3 : 2 }, t.add); else R.farTile(t.tex, t.add, r, { ...ot, addFormat: 1 }); }
   };
   /** the page's mode ('dark' | 'light'): with tuned tiles, the other pyramid is drawn from now on */
