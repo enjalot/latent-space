@@ -50,6 +50,8 @@ def test_design(tmp_path):
     assert len(S['collection']['groups']) == 3 and S['collection']['kind'] == 'collection'
     sh = S['shade']; assert len(sh['groups']) == 12 and sh['groups'][-1].get('other') and not sh['ordered']
     assert [g['label'] for g in sh['groups'][:3]] == ['shade 0', 'shade 1', 'shade 2']
+    pres = run('presence', b, workers=4)          # checks itself (raises on a wrong bit)
+    assert set(pres) == {'collection', 'shade'} and all(r['texels'] for v in pres.values() for r in v.values())
     rep = run('verify', b, shots=tmp_path / 'shots')
     assert rep['tiles_listed_ok']
     e = rep['coast_err']; assert e['water_p99'] < e['texel'] and e['water_max'] < 2 * e['texel'] and e['land_max'] < e['texel']
@@ -80,5 +82,8 @@ def test_timeline(tmp_path):
     assert T['months'][-1]['cumulative'] == man['n_rows'] and T['months'][-1]['cells'] == n
     assert len(T['clusters']['birth']) == man['n_clusters'] and sum(map(sum, T['clusters']['counts'])) == man['n_rows']
     assert D['present']['timeline-far'] and D['present']['coast-birth']
+    pres = run('presence', b, workers=4)
+    assert all(r['strength_ok'] == r['texels'] for r in pres['collection'].values())
+    D = json.loads((b / 'manifest.json').read_text())['design']; assert D['presence']['strength']['set'] == 'collection'
     rep = run('verify', b)
     assert rep['tiles_listed_ok']

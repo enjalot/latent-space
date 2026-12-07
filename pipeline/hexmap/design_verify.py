@@ -94,7 +94,9 @@ def verify(b: Bundle, shots: Path | None = None, n_points=4000, seed=0):
         if pk == 'gz':
             assert all((b.dir / f).exists() and (b.dir / (f + '.gz')).exists() for f in pres), pk
             continue
-        root = b.out / ({'timeline-far': 'timeline/far', 'coast-birth': 'timeline/coast-birth', 'coast-base': 'timeline/coast-base'}.get(pk) or (pk if pk in ('coast', 'far-dark', 'far-light') else 'sets/' + pk.split(':', 1)[1]))
+        root = b.out / ({'timeline-far': 'timeline/far', 'coast-birth': 'timeline/coast-birth', 'coast-base': 'timeline/coast-base'}.get(pk)
+                        or (pk if pk in ('coast', 'far-dark', 'far-light') else
+                            'sets/' + pk.split(':', 1)[1] + '-presence' if pk.startswith('presence:') else 'sets/collection-strength' if pk.startswith('strength:') else 'sets/' + pk.split(':', 1)[1]))
         listed = sum(len(v) for v in pres.values()); on_disk = len(list(root.rglob('*.webp')))
         assert listed == on_disk, f'{pk}: {listed} listed, {on_disk} on disk'
     rep['tiles_listed_ok'] = True

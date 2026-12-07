@@ -6,6 +6,7 @@
     python -m hexmap.design far    <bundle dir>                     # picture maps: far colour tuned per cell, per mode
     python -m hexmap.design timeline <bundle dir> [--ledger monthly-ledger.jsonl]   # maps that grow by month (after sets)
     python -m hexmap.design names  <bundle dir> [--model M --cap USD]   # clean names for regions added by surgery (override)
+    python -m hexmap.design presence <bundle dir>                     # per-texel group presence (+ timeline strength), checked
     python -m hexmap.design thumb  <bundle dir>
     python -m hexmap.design verify <bundle dir> [--shots DIR]       # checks and verification renders
 
@@ -366,6 +367,18 @@ def run(step, bdir, workers=12, shots=None, texel=None, base=None, ledger=None, 
             log(f"  {r['id']}: {r['was']!r} -> {r['name']!r}")
         for f in out['findings']:
             log(f'  finding: {f}')
+    if step == 'presence':
+        from .design_presence import presence, check
+        t = time.monotonic(); b = Bundle(bdir); meta = presence(b, workers=workers); dt = round(time.monotonic() - t, 1)
+        if meta:
+            pres = {f'presence:{k}': tile_ids(b.out / 'sets' / f'{k}-presence') for k in meta['sets']}
+            if meta['strength']:
+                pres[f'strength:{meta["strength"]["set"]}'] = tile_ids(b.out / 'sets' / 'collection-strength')
+            update_design(bdir, drop_present=('presence:', 'strength:'), presence=meta, present=pres, timing=dict(presence_s=dt))
+            rep = check(Bundle(bdir)); log(f'{bdir.name}: presence check {json.dumps(rep)}')
+            bad = [(k, lv) for k, v in rep.items() for lv, r in v.items() if r['presence_ok'] != r['texels'] or r.get('strength_ok', r['texels']) != r['texels']]
+            assert not bad, f'presence check failed: {bad}'
+            return rep
     if step in ('thumb', 'all'):
         meta, dt = thumb(b)
         update_design(bdir, thumb=meta, density=dens, timing=dict(thumb_s=dt))
@@ -380,7 +393,7 @@ def run(step, bdir, workers=12, shots=None, texel=None, base=None, ledger=None, 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog='python -m hexmap.design', description=__doc__.split('\n')[0])
-    ap.add_argument('step', choices=['all', 'coast', 'sets', 'far', 'timeline', 'names', 'thumb', 'verify', 'clean'])
+    ap.add_argument('step', choices=['all', 'coast', 'sets', 'far', 'timeline', 'names', 'presence', 'thumb', 'verify', 'clean'])
     ap.add_argument('bundle'); ap.add_argument('--workers', type=int, default=12); ap.add_argument('--shots', default=None)
     ap.add_argument('--base', default=None, help='sets: a bundle with the same cells whose collection counts are exact (a growth bundle\'s base)')
     ap.add_argument('--ledger', default=None, help='timeline: the build\'s monthly ledger (JSON lines: month, top_topics, docked_pct, outskirt_pct)')
