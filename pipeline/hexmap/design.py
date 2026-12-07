@@ -5,6 +5,7 @@
     python -m hexmap.design sets   <bundle dir>
     python -m hexmap.design far    <bundle dir>                     # picture maps: far colour tuned per cell, per mode
     python -m hexmap.design timeline <bundle dir> [--ledger monthly-ledger.jsonl]   # maps that grow by month (after sets)
+    python -m hexmap.design names  <bundle dir> [--model M --cap USD]   # clean names for regions added by surgery (override)
     python -m hexmap.design thumb  <bundle dir>
     python -m hexmap.design verify <bundle dir> [--shots DIR]       # checks and verification renders
 
@@ -333,7 +334,7 @@ def thumb(b: Bundle, width=320, margin=0.04, max_bytes=40_000):
 
 
 # ------------------------------------------------------------------ CLI
-def run(step, bdir, workers=12, shots=None, texel=None, base=None, ledger=None):
+def run(step, bdir, workers=12, shots=None, texel=None, base=None, ledger=None, model='deepseek/deepseek-v4-flash', cap=0.5):
     bdir = Path(bdir); b = Bundle(bdir); b.out.mkdir(parents=True, exist_ok=True)
     lo, hi = density_bounds(b)
     dens = dict(scale='map', count_lo=lo, count_hi=hi, rule='cw = clamp((ln count - ln count_lo) / (ln count_hi - ln count_lo), 0, 1); count_lo, count_hi = the 2nd and 99.5th percentile of count per cell')
@@ -356,6 +357,15 @@ def run(step, bdir, workers=12, shots=None, texel=None, base=None, ledger=None):
         update_design(bdir, timeline=meta, present={'timeline-far': tile_ids(b.out / 'timeline' / 'far'), 'coast-birth': tile_ids(b.out / 'timeline' / 'coast-birth'),
                                                     'coast-base': tile_ids(b.out / 'timeline' / 'coast-base')},
                       timing=dict(timeline_s=dt))
+    if step == 'names':
+        from .design_names import names, retitle_timeline
+        t = time.monotonic(); out, meta = names(Bundle(bdir), model=model, cap=cap)
+        n = retitle_timeline(Bundle(bdir), {r['id']: r['name'] for r in out['regions']}); meta['timeline_names_updated'] = n
+        update_design(bdir, names=meta, timing=dict(names_s=round(time.monotonic() - t, 1)))
+        for r in out['regions']:
+            log(f"  {r['id']}: {r['was']!r} -> {r['name']!r}")
+        for f in out['findings']:
+            log(f'  finding: {f}')
     if step in ('thumb', 'all'):
         meta, dt = thumb(b)
         update_design(bdir, thumb=meta, density=dens, timing=dict(thumb_s=dt))
@@ -370,13 +380,15 @@ def run(step, bdir, workers=12, shots=None, texel=None, base=None, ledger=None):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog='python -m hexmap.design', description=__doc__.split('\n')[0])
-    ap.add_argument('step', choices=['all', 'coast', 'sets', 'far', 'timeline', 'thumb', 'verify', 'clean'])
+    ap.add_argument('step', choices=['all', 'coast', 'sets', 'far', 'timeline', 'names', 'thumb', 'verify', 'clean'])
     ap.add_argument('bundle'); ap.add_argument('--workers', type=int, default=12); ap.add_argument('--shots', default=None)
     ap.add_argument('--base', default=None, help='sets: a bundle with the same cells whose collection counts are exact (a growth bundle\'s base)')
     ap.add_argument('--ledger', default=None, help='timeline: the build\'s monthly ledger (JSON lines: month, top_topics, docked_pct, outskirt_pct)')
+    ap.add_argument('--model', default='deepseek/deepseek-v4-flash', help='names: the OpenRouter model')
+    ap.add_argument('--cap', type=float, default=0.5, help='names: spending cap in USD (ledger baked/design/names-ledger.jsonl)')
     ap.add_argument('--texel', type=float, default=None, help='coast: deepest level = first texel <= this (map units; default 0.3)')
     a = ap.parse_args(argv)
-    t = time.monotonic(); run(a.step, a.bundle, a.workers, a.shots, a.texel, a.base, a.ledger); log(f'{Path(a.bundle).name}: design {a.step} done in {time.monotonic() - t:.1f} s')
+    t = time.monotonic(); run(a.step, a.bundle, a.workers, a.shots, a.texel, a.base, a.ledger, a.model, a.cap); log(f'{Path(a.bundle).name}: design {a.step} done in {time.monotonic() - t:.1f} s')
 
 
 if __name__ == '__main__':

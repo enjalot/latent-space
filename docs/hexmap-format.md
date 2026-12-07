@@ -477,8 +477,31 @@ and so on; "as of m" = the works of groups `0..m`. Written by `python -m hexmap.
   month's emerging topics as the build reported them, each with the regions whose name is that topic and that received
   works that month (empty when none matches). Month 0 (the base) has `works` and `cumulative` only.
 
+### Region names (`design.names`, `baked/design/names.json`; regions added by surgery)
+
+An add-only override of region names and their labels, for regions whose bundle names are poor (the OpenAlex live
+2026 regions: month suffixes, numbering, one placeholder). The bundle's `clusters.json` and `baked/labels.json` are
+not changed; **the page applies the override over them**:
+
+- `names.json` (`.gz`): `{version: "names-1", model, spent_usd, ledger, regions: [{id, name, was, covers, works,
+  topics}], labels: [label entries], findings: [...]}`. For each `regions[i]`, use `name` for cluster `id` wherever a
+  region's name is shown (labels, lists, the book, search). `labels` holds complete `labels.json` entries (same
+  fields, `kind` and `id`): replace the bundle's entry of the same kind and id with it. They are the bundle's own
+  label rules (`bake.place_labels`: anchor, wrap, size, zoom range, thinned against every other name) run with the
+  new names; every entry that differs from `labels.json` is listed (for OpenAlex live: the 44 renamed, no others).
+- `design.names = {file, version, regions, labels, model, spent_usd, rule, timeline_names_updated}`. When a bundle has
+  a timeline, `timeline.json` already carries the new names, and its months' `topics[].regions` are matched by the
+  topics the regions' works carry (at least 10% of a sample), not by name.
+- Made by `python -m hexmap.design names <bundle>` (`pipeline/hexmap/design_names.py`): a text model (OpenRouter, the
+  model the map's other names came from; every call in `baked/design/names-ledger.jsonl`, under a spending cap)
+  drafts a name from a sample of each region's titles, topics, fields and kinds of work and the names around it; one
+  pass over all drafts groups regions of genuinely the same subject under one name and keeps the others distinct; a
+  group's regions in separate places get a qualifier from their own works ("Species Occurrence Datasets: Spiders");
+  adjacent ones would keep one name and be reported in `findings` (a surgery finding, not a naming one).
+
 ## Versions
 
+- `names-1` (2026-12-07): `design.names`, `baked/design/names.json`: region name and label overrides; additive.
 - `timeline-1` (2026-12-07): `design.timeline`, `baked/design/timeline*` for maps that grow by month; additive.
 - `design-1` (2026-12-06): `manifest.design` and `baked/design/` (coast distance field, sets, picker thumbnails,
   density bounds, tuned far colour per mode for picture maps); additive, no baked version change.
