@@ -38,9 +38,10 @@ export const CVD = {
   deutan: [0.367322, 0.860646, -0.227968, 0.280085, 0.672501, 0.047413, -0.011820, 0.042940, 0.968881],
   tritan: [1.255528, -0.076749, -0.178779, -0.078411, 0.930809, 0.147602, 0.004733, 0.691367, 0.303900],
 };
+export const luminance = c => { const [r, g, b] = c.map(lin); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 export function simulate(c, kind) {
   if (!kind || kind === 'none') return c;
-  if (kind === 'grey') { const y = luminance(c); const v = unlin(y); return [v, v, v]; }
+  if (kind === 'grey') { const v = unlin(luminance(c)); return [v, v, v]; }
   const M = CVD[kind], [r, g, b] = c.map(lin);
   return [M[0] * r + M[1] * g + M[2] * b, M[3] * r + M[4] * g + M[5] * b, M[6] * r + M[7] * g + M[8] * b].map(v => unlin(Math.max(0, Math.min(1, v))));
 }

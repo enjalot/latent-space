@@ -109,7 +109,7 @@ try {
       const cs = await cards(page), want = m.hidden ? [...listed, m.id] : listed;
       check(st.b === b && st.mode === scheme && st.hash.includes(`map=${m.id}`), `${tag}: opens by its link (${st.kind}, ${scheme} mode)`);
       check(st.names > 0 && st.ph <= st.declared, `${tag}: ${st.names} names drawn (whole map or 3-12 px), ${st.ph} placeholder names (${st.declared} declared in names_note)`);
-      check(/Licence/.test(st.credits) && st.links > 0, `${tag}: credits carry a licence and ${st.links} source link(s)`);
+      check(/Licen[cs]e/.test(st.credits) && st.links > 0, `${tag}: credits carry a license and ${st.links} source link(s)`);
       check(same(cs, want), `${tag}: the chooser lists ${cs.join(', ')}${m.hidden ? ' (hidden: listed only while open)' : ''}`);
       await toBiggest(page, 40); await page.waitForTimeout(800); await ready(page); await page.screenshot({ path: `${OUT}/hexmap-${site ? 'live' : 'dist'}-${scheme}-${b}.png`, timeout: 120000 }).catch(() => {});
       if (st.kind === 'pictures') {

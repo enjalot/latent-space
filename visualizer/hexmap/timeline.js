@@ -25,12 +25,27 @@ export function createTimeline(B, R, D, G, opts = {}) {
     const key = mm0?.[i]?.key || B.collections[i]?.key || g.label, mm = /^(\d{4})-(\d\d)$/.exec(mm0?.[i]?.date || key);
     return { i, key, label: i === 0 ? (mm0?.[0]?.label || 'Before 2026') : mm ? `${MONTHS[+mm[2] - 1]} ${mm[1]}` : g.label, short: i === 0 ? 'Base' : mm ? MONTHS[+mm[2] - 1].slice(0, 3) : g.label, added: g.n };
   });
+  const tlYear = months.find(m => /^\d{4}-\d\d$/.test(m.key))?.key.slice(0, 4) || '2026';
   let run = 0; for (const m of months) { run += m.added; m.total = run; }
-  const data = new Map(); let inflight = 0, anim = null, playT = 0;
+  const data = new Map(); let inflight = 0, anim = null, playT = 0, disposed = false, indexCtrl = null, ro = null;
   const T = { m: last, mf: last, mode: 0, playing: false, months, last, set, index: null, onChange: () => {}, onStep: () => {}, stats: { blocks: 0 } };
   // timeline.json (timeline-1): regions' and families' birth and works by month, and each month's numbers, new regions and
   // the regions where most works landed; fetched once, retried, verified as JSON
-  if (meta?.index) (async () => { for (let i = 0; i < 4; i++) { try { const r = await fetch(D.base + meta.index, { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); T.index = await r.json(); T.onChange(); T.onIndex?.(); return; } catch { await new Promise(r => setTimeout(r, BACKOFF[i])); } } })();
+  if (meta?.index) (async () => {
+    for (let i = 0; i < 4 && !disposed; i++) {
+      try {
+        indexCtrl = new AbortController();
+        const r = await fetch(D.base + meta.index, { cache: 'no-cache', signal: indexCtrl.signal });
+        if (!r.ok) throw new Error(r.status);
+        const j = await r.json();
+        if (disposed) return;
+        T.index = j; T.onChange(); T.onIndex?.(); return;
+      } catch (e) {
+        if (disposed || e?.name === 'AbortError') return;
+        await new Promise(r => setTimeout(r, BACKOFF[i]));
+      }
+    }
+  })();
 
   // ---- per-cell works by month, by block ---------------------------------------------------------------------------
   function ingest(blk, c) {
@@ -58,7 +73,7 @@ export function createTimeline(B, R, D, G, opts = {}) {
   T.addBlock = blk => { const d = data.get(blk.id); if (d?.state === 'ready' && blk.set) R.updateTL(blk.set, d.p); };
   T.removeBlock = blk => { const d = data.get(blk.id); d?.ctrl?.abort(); data.delete(blk.id); };
   T.pending = () => inflight + (anim ? 1 : 0);
-  T.dispose = () => { T.pause(); for (const d of data.values()) d.ctrl?.abort(); data.clear(); bar?.remove(); };
+  T.dispose = () => { disposed = true; indexCtrl?.abort(); ro?.disconnect(); T.pause(); for (const d of data.values()) d.ctrl?.abort(); data.clear(); bar?.remove(); document.body.style.removeProperty('--tb-h'); };
   const slotOf = (b, i) => data.get(b.id);
   /** cell i of block b: does it exist as of the current month (null: not known yet) */
   T.bornOf = (b, i) => { const d = slotOf(b, i); return d?.state === 'ready' ? d.born[i] : null; };
@@ -103,7 +118,7 @@ export function createTimeline(B, R, D, G, opts = {}) {
     <div class="tb-track" role="slider" tabindex="0" aria-label="Month" aria-valuemin="0" aria-valuemax="${last}">${months.map(m => `<span class="tb-step" data-i="${m.i}" title="${m.label}: +${fmt(m.added)}"><i></i><b>${m.short}</b></span>`).join('')}</div>
     <button class="tb-next" aria-label="Next month">›</button>
     <div class="tb-read"><span class="tb-month"></span><span class="tb-n"></span></div>
-    <div class="tb-mode"><button data-mode="0" title="Works that arrived in this month">This month</button><button data-mode="1" title="Everything added in 2026 up to this month">2026 so far</button></div>`;
+    <div class="tb-mode"><button data-mode="0" title="Works added in this month">This month</button><button data-mode="1" title="All works added in ${tlYear} through this month">${tlYear} so far</button></div>`;
   document.body.append(bar); document.body.classList.add('has-timeline');
   const $ = s => bar.querySelector(s), track = $('.tb-track');
   function sync() {
@@ -132,6 +147,6 @@ export function createTimeline(B, R, D, G, opts = {}) {
   bar.querySelector('.tb-mode').addEventListener('click', e => { const b = e.target.closest('button'); if (b) T.setMode(+b.dataset.mode); });
   T.bar = bar; sync();
   // the legend and other bottom-left things keep above the bar, one row or two
-  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => document.body.style.setProperty('--tb-h', `${bar.offsetHeight}px`)).observe(bar);
+  if (typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(() => document.body.style.setProperty('--tb-h', `${bar.offsetHeight}px`)); ro.observe(bar); }
   return T;
 }

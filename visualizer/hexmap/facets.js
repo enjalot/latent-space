@@ -27,7 +27,7 @@ function normalise(key, f) {
 /** a range of bins in words: "1840 to 1869", "up to 1699", "1900 and later" */
 export function rangeText(f, a, z) {
   const from = f.lo(a), to = f.hi(z);
-  if (from === -Infinity && to === Infinity) return 'any year';
+  if (from === -Infinity && to === Infinity) return `any ${f.label.toLowerCase()}`;
   if (from === -Infinity) return `up to ${to - 1}`;
   if (to === Infinity) return `${from} and later`;
   return `${from} to ${to - 1}`;
@@ -39,7 +39,7 @@ function category(key, f) {
     width: nb + 1, u16: /u2|u16/.test(f.dtype || ''), file: f.file, totals: f.totals || [], none: f.no_value ?? f.none ?? 0 };
 }
 /** a set of values in words: "Medicine", "Medicine or Engineering", "3 fields" */
-const valuesText = (f, idx) => (idx.length <= 2 ? idx.map(i => f.labels[i]).join(' or ') : `${idx.length} of ${f.nb} ${f.label.toLowerCase()}s`);
+const valuesText = (f, idx) => (idx.length <= 2 ? idx.map(i => f.labels[i]).join(' or ') : `${idx.length} of ${f.nb} selected`);
 
 /** opts.far: null, or { size } = also make the low-resolution share picture for the far view (maps over the cell budget) */
 export function createFacets(B, opts = {}) {

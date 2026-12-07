@@ -95,6 +95,6 @@ export function createFar(B, R, O, opts = {}) {
   F.setMode = m => { mode = m; F.onChange(); };
   F.tuned = !!tuned;
   F.pending = () => inflight + (F.fading ? 1 : 0);
-  F.dispose = () => { for (const t of tiles.values()) { t.ctrl?.abort(); R.dropTex(t.tex); R.dropTex(t.add); } R.dropLines(F.lines?.cluster); R.dropLines(F.lines?.family); };
+  F.dispose = () => { for (const t of tiles.values()) { t.ctrl?.abort(); R.dropTex(t.tex); R.dropTex(t.add); R.dropTex(t.meta); R.dropTex(t.tl); } tiles.clear(); R.dropLines(F.lines?.cluster); R.dropLines(F.lines?.family); };
   return F;
 }

@@ -23,7 +23,7 @@ return out;
 
 export function createList({ root, getB, describe, onClose, getFacet = () => null, getAudio = () => null, getG = () => null, onJumpCell = null, rowsOf = () => null }) {
   let open = null, gen = 0, ours = 0, audioRaf = 0;
-  root.innerHTML = `<div class="l-sheet" role="dialog" aria-label="The works in this cell">
+  root.innerHTML = `<div class="l-sheet" role="dialog" aria-label="Items in this cell">
     <header><div class="l-where"><div class="l-title"></div><div class="l-path"></div><div class="l-count"></div><button class="l-only small" hidden>Only these</button></div>
       <button class="l-x icon" aria-label="Close">×</button></header>
     <div class="l-audio" hidden></div>
@@ -114,7 +114,7 @@ export function createList({ root, getB, describe, onClose, getFacet = () => nul
         ${!hasOwn && onJumpCell ? `<button type="button" class="l-aud-jump" title="Open the nearest cell that has audio">Nearest hex →</button>` : ''}
       </div>
       <canvas class="l-aud-wave" aria-label="Audio waveform"></canvas>
-      <div class="l-aud-meta">${hasOwn ? 'Open-licensed 3s Opus preview' : 'This cell has no open audio — playing nearest preview nearby'}</div>`;
+      <div class="l-aud-meta">${hasOwn ? 'Open-licensed 3s Opus preview' : 'This cell has no open audio — playing nearest preview'}</div>`;
 
     audioPlayBtn = audioBox.querySelector('.l-aud-play');
     audioLoopBtn = audioBox.querySelector('.l-aud-loop');
@@ -238,8 +238,9 @@ export function createList({ root, getB, describe, onClose, getFacet = () => nul
     open = { cell, recs: null };
     renderAudioCard(cell);
     let recs;
-    const idsP = Promise.resolve().then(() => getB().cellInfo(cell)).then(r => cellIds(cell, r?.length || 0)).catch(() => null);
-    try { recs = await getB().cellInfo(cell); } catch (e) { if (g === gen) note.textContent = 'Could not load this cell: ' + e.message; return; }
+    const recsP = getB().cellInfo(cell);
+    const idsP = recsP.then(r => cellIds(cell, r?.length || 0)).catch(() => null);
+    try { recs = await recsP; } catch (e) { if (g === gen) note.textContent = 'Could not load this cell: ' + e.message; return; }
     if (g !== gen || !open) return;
     if (!recs?.length) { note.textContent = 'No records for this cell.'; return; }
     let ids = await idsP; if (g !== gen) return;
@@ -260,7 +261,7 @@ export function createList({ root, getB, describe, onClose, getFacet = () => nul
     if (k >= 0) {
       while (made <= k) more();
       const li = rows.children[k]; li.classList.add('l-focus');
-      if (focus.via) { const n = document.createElement('div'); n.className = 'l-via'; n.textContent = `Shown here as its ${recs[k]?.ty || 'other version'}: the version of this work that is on the map`; li.prepend(n); }
+      if (focus.via) { const n = document.createElement('div'); n.className = 'l-via'; n.textContent = `Matched via its ${recs[k]?.ty || 'alternate version'} on this map.`; li.prepend(n); }
       li.scrollIntoView({ block: 'center' });
     }
     window.hexmap && (window.hexmap.listFocus = k >= 0 ? { k, via: !!focus.via, note: rows.children[k].querySelector('.l-via')?.textContent || null } : null);

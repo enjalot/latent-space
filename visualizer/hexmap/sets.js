@@ -18,7 +18,7 @@ const COS = [], SIN = []; for (let c = 0; c < 7; c++) { const a = Math.PI / 180 
 
 export function createSets(B, R, D, G, O) {
   const BS = B.baked.block, data = new Map();      // block id -> { state, counts, dom, pur, iset, lines, stale, tries, next }
-  const S = { key: null, set: null, fill: false, line: true, iso: null, lock: new Set(), hover: null, ix: null, version: 0, onChange: () => {}, stats: { built: 0, buildMs: 0 } };
+  const S = { key: null, set: null, fill: false, line: true, iso: null, lock: new Set(), filter: null, hover: null, ix: null, version: 0, onChange: () => {}, stats: { built: 0, buildMs: 0 } };
   let inflight = 0, palKey = '', pal = null, groundMask = 0;
   /** the sets worth offering: a set whose largest group holds three quarters or more of the items (leaving out a map's
    *  base collection, which is the ground) shows nothing a viewer can read, so it is not offered (tree of life source,
@@ -34,7 +34,7 @@ export function createSets(B, R, D, G, O) {
     for (const [, d] of data) { R.dropSetLines(d.lines); d.ctrl?.abort(); }
     for (const blk of G.ready()) if (blk.set) R.updateSet(blk.set, new Uint8Array(blk.n * 4).fill(255));
     data.clear(); if (S.key) D.dropSet(S.key);
-    S.key = key; S.set = key ? D.sets.find(s => s.key === key) || null : null; S.ix = null; S.lock = new Set(); S.hover = null; S.iso = null; palKey = ''; S.version++;
+    S.key = key; S.set = key ? D.sets.find(s => s.key === key) || null : null; S.ix = null; S.lock = new Set(); S.filter = null; S.hover = null; S.iso = null; palKey = ''; S.version++;
     if (!S.set) { S.key = null; S.onChange(); return; }
     const ix = (await D.index())[key]; if (S.key !== key) return;
     S.ix = ix; groundMask = 0;
@@ -51,8 +51,8 @@ export function createSets(B, R, D, G, O) {
   S.groundMask = () => groundMask;
   const isoMask = () => { let m = 0; for (const g of S.iso || []) m |= 1 << g; return m; };
   S.isoMask = isoMask;
-  /** the isolated groups: hover wins over the locked ones; null = none */
-  S.setIso = () => { const s = S.hover ? new Set(S.hover) : S.lock.size ? new Set(S.lock) : null; const was = [...(S.iso || [])].join(); S.iso = s; if ([...(s || [])].join() !== was) { for (const blk of G.ready()) applyIso(blk); S.version++; S.onChange(); } };
+  /** the isolated groups: hover wins over manually pinned groups (lock), which win over active category filter values; null = none */
+  S.setIso = () => { const base = S.lock.size ? S.lock : S.filter?.size ? S.filter : null; const s = S.hover ? new Set(S.hover) : base ? new Set(base) : null; const was = [...(S.iso || [])].join(); S.iso = s; if ([...(s || [])].join() !== was) { for (const blk of G.ready()) applyIso(blk); S.version++; S.onChange(); } };
   function applyIso(blk) {
     const d = data.get(blk.id); if (!d?.iset || !blk.set) return;
     const Gn = S.set.groups.length, C = d.counts, m = isoMask();

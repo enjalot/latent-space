@@ -30,7 +30,8 @@ function pyramid(B, R, { url, present, levels, tilePx, nearest, cap = 64, inflig
       setTimeout(() => P.onChange(), BACKOFF[Math.min(t.tries - 1, 3)] + 20);
     }).finally(() => { inflight--; P.onChange(); });
   }
-  addEventListener('online', () => { for (const t of tiles.values()) if (t.state === 'retry') t.next = 0; P.onChange(); });
+  const onOnline = () => { for (const t of tiles.values()) if (t.state === 'retry') t.next = 0; P.onChange(); };
+  addEventListener('online', onOnline);
   /** v: map rect + k + dpr; on: drawn this frame. Returns how many wanted tiles are missing. */
   P.update = (v, on) => {
     frame++; if (!on) return 0;
@@ -76,7 +77,7 @@ function pyramid(B, R, { url, present, levels, tilePx, nearest, cap = 64, inflig
   P.texAt = (z, x, y) => { const t = tiles.get(`${z}/${x}_${y}`); if (t) t.used = frame; return t?.state === 'ready' ? t.tex : null; };
   P.has = has;
   P.pending = () => inflight;
-  P.dispose = () => { for (const t of tiles.values()) { t.ctrl?.abort(); R.dropTex(t.tex); } tiles.clear(); };
+  P.dispose = () => { removeEventListener('online', onOnline); for (const t of tiles.values()) { t.ctrl?.abort(); R.dropTex(t.tex); } tiles.clear(); };
   return P;
 }
 

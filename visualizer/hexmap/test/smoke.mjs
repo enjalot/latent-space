@@ -246,7 +246,7 @@ for (const name of (process.env.HEXMAP_TEXT || '').split(',').filter(Boolean)) t
   await tp.goto(base + 'index.html#bundle=' + name + '&zg=1', { waitUntil: 'load' });
   await tp.waitForFunction('window.hexmap && hexmap.state.ready', null, { timeout: 90000 }); await tidle();
   check(await tp.evaluate(() => !!hexmap.B.text && hexmap.B.manifest.kind === 'text'), `${name}: opens as a text map`);
-  check(await tp.evaluate(() => ['g-previews', 'g-glow', 'g-show'].every(id => document.getElementById(id).hidden) && document.getElementById('to3d').hidden), `${name}: picture controls hidden (previews, glow, additions, 3D link)`);
+  check(await tp.evaluate(() => ['g-previews', 'g-show'].every(id => document.getElementById(id).hidden) && document.getElementById('to3d').hidden), `${name}: picture controls hidden (previews, additions, 3D link)`);
   const legend = await tp.evaluate(() => ({ shown: !document.getElementById('legend').hidden, ticks: hexmap.legend, title: document.getElementById('lg-t').textContent }));
   check(legend.shown && legend.ticks?.length >= 2 && legend.ticks[0] === '1', `${name}: density legend "${legend.title}" with ticks ${legend.ticks?.join(', ')}`);
   const rungs = await tp.evaluate(() => [...document.querySelectorAll('#ladder .rung')].map(b => b.textContent.trim()));
@@ -366,7 +366,7 @@ for (const name of (process.env.HEXMAP_TEXT || '').split(',').filter(Boolean)) t
   }
   const pics = urls.filter(u => /\/atlas\/|\/lod\d|far-meta|far-add|members|\.blob|stores\//.test(u));
   check(pics.length === 0, `${name}: nothing about pictures requested (${urls.length} requests)${pics.length ? ': ' + pics.slice(0, 3).join(' | ') : ''}`);
-  check(await tp.evaluate(() => hexmap.cam.k * Math.sqrt(3)) <= 200.01 && await tp.evaluate(() => { hexmap.setHexW(999); return hexmap.cam.k * Math.sqrt(3); }) >= 160, `${name}: zoom stops with hexagons 160 to 200 px wide`);
+  check(await tp.evaluate(() => hexmap.cam.k * Math.sqrt(3)) <= 256.5 && await tp.evaluate(() => { hexmap.setHexW(999); return hexmap.cam.k * Math.sqrt(3); }) >= 255.5, `${name}: zoom stops at 256 px hexagons`);
   check(tbad.length === 0, `${name}: no 4xx/5xx responses${tbad.length ? ': ' + tbad.slice(0, 4).join(' | ') : ''}`);
   check(terr.length === 0, `${name}: no page errors${terr.length ? ': ' + terr.slice(0, 3).join(' | ') : ''}`);
   await tp.close();

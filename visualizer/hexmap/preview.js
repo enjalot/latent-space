@@ -93,6 +93,6 @@ export function createPreview(B, R, O, opts = {}) {
   };
   P.level = level;
   P.pending = () => inflight;
-  P.dispose = () => { for (const lv of P.levels) for (const st of lv.sheets.values()) st.ctrl?.abort(); for (const b of [...blocks]) P.removeBlock(b); };
+  P.dispose = () => { for (const lv of P.levels) for (const st of lv.sheets.values()) st.ctrl?.abort(); for (const b of [...blocks]) P.removeBlock(b); R.dropTex(tex); };
   return P;
 }

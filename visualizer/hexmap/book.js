@@ -3,7 +3,7 @@
  *  at a time, large. Back closes the large picture, then the book (each adds a history entry), as do Esc, × and a tap
  *  outside. Feel copied from visualizer/world3d/sheet.js. */
 
-export function createBook({ root, getB, describe, onStep, onClose, getLit = () => null, colourOf = () => null }) {
+export function createBook({ root, getB, describe, onStep, onClose, getLit = () => null, colourOf = () => null, nounOf = () => ['picture', 'pictures'] }) {
   // a collection's colour exists only while the map is coloured by collection (main.js: the set palette); else none
   let open = null, ours = 0, depth = 0;
   const STEP = 120;
@@ -174,14 +174,14 @@ export function createBook({ root, getB, describe, onStep, onClose, getLit = () 
     if (!on) return;
     if (fOn) {
       const ready = open.fv === L.facet, n = ready ? open.all.filter(it => hitOf(L, it)).length : 0;
-      $('.b-adds-t').textContent = ready ? `${n.toLocaleString('en-US')} of ${open.all.length.toLocaleString('en-US')}${L.mode === 1 ? ' additions' : ''} in ${L.facet.text}` : `counting the pictures in ${L.facet.text}…`;
+      $('.b-adds-t').textContent = ready ? `${n.toLocaleString('en-US')} of ${open.all.length.toLocaleString('en-US')}${L.mode === 1 ? ' additions' : ''} in ${L.facet.text}` : `Counting ${nounOf()[1]} in ${L.facet.text}…`;
       $('.b-only').textContent = 'Only in range'; $('.b-first').textContent = 'First in range';
       window.hexmap && (window.hexmap.bookFacet = ready ? { n, total: open.all.length } : null);
     } else {
       // the numbers of the selection only: "12 of 340 are from Prelinger Archives"
       const sel = [...open.adds.by.entries()].filter(([id]) => !L.off.has(keyOf(id))).sort((a, b) => b[1] - a[1]), n = sel.reduce((a, e) => a + e[1], 0);
       const names = sel.map(([id, k]) => (sel.length > 1 ? `${B.collections.find(c => c.id === id)?.name} ${k.toLocaleString('en-US')}` : B.collections.find(c => c.id === id)?.name));
-      $('.b-adds-t').textContent = n ? `${n.toLocaleString('en-US')} of ${open.all.length.toLocaleString('en-US')} are from ${L.subset ? names.join(', ') : `the additions: ${names.join(', ')}`}` : `none of ${open.all.length.toLocaleString('en-US')} are from ${L.selName || 'the selected collections'}`;
+      $('.b-adds-t').textContent = n ? `${n.toLocaleString('en-US')} of ${open.all.length.toLocaleString('en-US')} from ${L.subset ? names.join(', ') : `additions: ${names.join(', ')}`}` : `None of ${open.all.length.toLocaleString('en-US')} are from ${L.selName || 'the selected collections'}`;
       const what = L.subset ? (L.selName && L.selName !== 'the selected collections' ? L.selName : 'selected collections') : 'additions';
       $('.b-only').textContent = `Only ${what}`; $('.b-first').textContent = `First of ${what}`;
       $('.b-first').disabled = !n; $('.b-first').title = n ? 'Scroll to the first of them and mark it' : `This cell holds none of ${what}`; $('.b-only').disabled = !n;
