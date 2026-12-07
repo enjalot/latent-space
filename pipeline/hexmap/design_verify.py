@@ -94,7 +94,9 @@ def verify(b: Bundle, shots: Path | None = None, n_points=4000, seed=0):
         if pk == 'gz':
             assert all((b.dir / f).exists() and (b.dir / (f + '.gz')).exists() for f in pres), pk
             continue
-        root = b.out / (pk if pk in ('coast', 'far-dark', 'far-light') else 'sets/' + pk.split(':', 1)[1])
+        root = b.out / ({'timeline-far': 'timeline/far', 'coast-birth': 'timeline/coast-birth', 'coast-base': 'timeline/coast-base'}.get(pk)
+                        or (pk if pk in ('coast', 'far-dark', 'far-light') else
+                            'sets/' + pk.split(':', 1)[1] + '-presence' if pk.startswith('presence:') else 'sets/collection-strength' if pk.startswith('strength:') else 'sets/' + pk.split(':', 1)[1]))
         listed = sum(len(v) for v in pres.values()); on_disk = len(list(root.rglob('*.webp')))
         assert listed == on_disk, f'{pk}: {listed} listed, {on_disk} on disk'
     rep['tiles_listed_ok'] = True
@@ -144,6 +146,10 @@ def verify(b: Bundle, shots: Path | None = None, n_points=4000, seed=0):
                                        dominant_match=float((px[:, 0].astype(int) == dom[sel]).mean()), totals_ok=bool(tot_ok), **extra)
     if D.get('far_tuned'):
         rep['far_tuned'] = far_check(b, D, rng)
+    if D.get('timeline'):
+        rep['timeline'] = timeline_check(b, D)
+        if shots:
+            shots.mkdir(parents=True, exist_ok=True); render_timeline(b, D, shots / f'{b.dir.name}-timeline.png'); rep['timeline_render'] = str(shots / f'{b.dir.name}-timeline.png')
     rep['thumb_bytes'] = {m: D['thumb'][m]['bytes'] for m in ('dark', 'light')}
     assert max(rep['thumb_bytes'].values()) <= 40_000
     log(json.dumps(rep))
@@ -302,3 +308,63 @@ def far_check(b, D, rng, n_tiles=8):
                                        old_way_mean=[round(float(v), 2) for v in eo.mean(0)], old_way_p99=[round(float(v), 2) for v in np.percentile(eo, 99, 0)])
         out[mode] = res
     return out
+
+
+def timeline_check(b, D):
+    """birth per block = birth in cells order; month totals = the set's groups = the manifest; birth = first month with works"""
+    import zlib
+    tl = D['timeline']; TJ = json.loads((b.out / 'timeline.json').read_text())
+    birth = np.fromfile(b.out / 'timeline' / 'birth.bin', np.uint8)
+    blocks = json.loads((b.dir / 'baked' / 'blocks.json').read_text())['blocks']; idx = np.fromfile(b.dir / 'baked' / 'cells.blk.idx', '<u4')
+    raw = (b.out / 'timeline' / 'birth.blk.gzm').read_bytes(); ok_blk = True
+    for bl, (o, ln) in zip(blocks, TJ['birth']['blocks']):
+        cells = idx[bl['idx'][0] // 4:(bl['idx'][0] + bl['idx'][1]) // 4]
+        ok_blk &= np.array_equal(np.frombuffer(zlib.decompress(raw[o:o + ln], 31), np.uint8), birth[cells])
+    S = next(s for s in D['sets'] if s.get('timeline')); M = np.fromfile(b.dir / S['files']['table'], S['dtype']).reshape(len(b.c), -1).astype(np.int64)
+    ok_birth = np.array_equal(np.argmax(M > 0, 1), birth)
+    colls = b.man['collections']; key_n = {c['key']: int(c['n']) for c in colls}
+    ok_tot = all(m['works'] == key_n[m['key']] for m in TJ['months']) and TJ['months'][-1]['cumulative'] == int(b.man['n_rows'])
+    return dict(birth_blocks_ok=bool(ok_blk), birth_from_counts_ok=bool(ok_birth), month_totals_ok=bool(ok_tot),
+                cells_born=[m['cells_born'] for m in TJ['months']], regions_born=np.bincount(TJ['clusters']['birth'], minlength=len(TJ['months'])).tolist())
+
+
+def render_timeline(b, D, path, size=420):
+    """the far view as of a few months from the baked files alone: far colour, hidden land (R > m), arrivals lit
+    (1 <= G <= m, strength B), coast contours where coast birth <= m; the whole map and a close view on the last
+    month's busiest arrival region"""
+    from PIL import Image, ImageDraw
+    from .design_coast import decode
+    TJ = json.loads((b.out / 'timeline.json').read_text()); G = len(TJ['months'])
+    months = [m for m in (0, 3, 6, 9, G - 1) if m < G]; months = sorted(set(months))
+    far = Pyr(b, b.dir / 'baked' / 'far', b.man['baked']['present']['far'], 'RGBA', 0)
+    tlp = Pyr(b, b.out / 'timeline' / 'far', D['present']['timeline-far'], 'RGBA', 0)
+    co = Pyr(b, b.out / 'coast', D['present']['coast'], 'L', 255); cb = Pyr(b, b.out / 'timeline' / 'coast-birth', D['present']['coast-birth'], 'L', 0)
+    cbase = Pyr(b, b.out / 'timeline' / 'coast-base', D['present'].get('coast-base') or {}, 'L', 255)
+    xy = H.hex_center(b.c['q'], b.c['r']); x0, y0 = xy.min(0); x1, y1 = xy.max(0)
+    last = TJ['months'][-1]; tr = (last.get('top_regions') or [{}])[0]
+    views = [((x0 + x1) / 2, (y0 + y1) / 2, size / max(x1 - x0, y1 - y0) * 0.95, 'whole map')]
+    if tr.get('point'):
+        views.append((tr['point'][0], tr['point'][1], 1.3, f'near "{tr["name"]}"'))
+    # the month (after the first) with most cells born beside older land: its largest new region, close up
+    mo = max(TJ['months'][1:], key=lambda e: e.get('cells_born', 0) * e.get('placement', {}).get('new_cells_beside_land', 0))
+    rb = (mo.get('regions_born') or [{}])[0]
+    if rb.get('point'):
+        views.append((rb['point'][0], rb['point'][1], 3.0, f'{mo["label"]}: "{rb["name"]}"'))
+    water = np.array([4, 7, 11.]); amber = np.array([255, 181, 71.]); cyan = np.array([95, 211, 230.])
+    sheet = Image.new('RGB', (len(months) * (size + 6), len(views) * (size + 22)), (24, 24, 24)); dr = ImageDraw.Draw(sheet)
+    for vi, (cx, cy, k, vname) in enumerate(views):
+        g = (np.arange(size) + 0.5 - size / 2) / k; X, Y = np.meshgrid(cx + g, cy + g)
+        t = level_for(b, k, b.tmax); fa = far.sample(t, X, Y, nearest=True); ta = tlp.sample(t, X, Y, nearest=True)
+        tc = level_for(b, k, D['coast']['levels'] - 1); d = decode(co.sample(tc, X, Y)); cbv = cb.sample(tc, X, Y, nearest=True)
+        d0 = decode(cbase.sample(tc, X, Y))
+        for mi, m in enumerate(months):
+            land = (fa[..., 3] > 0) & (ta[..., 0] <= m)
+            img = np.broadcast_to(water, (size, size, 3)).copy(); al = (fa[..., 3:4] / 255)
+            img[land] = (img * (1 - al) + fa[..., :3] * al)[land]
+            lit = land & (ta[..., 1] >= 1) & (ta[..., 1] <= m); st = np.clip(3 * ta[..., 2] / 255, 0, 1)[..., None]      # sqrt(share) x 3: 11% and more full
+            img[lit] = (img * (1 - st) + amber * st)[lit]
+            dm = np.where(cbv <= m, d, d0)          # the rule: the final field where coast birth <= m, else the base land's
+            contour_overlay(img, dm, k, tuple(cyan), alpha=0.8)
+            x, y = mi * (size + 6), vi * (size + 22); sheet.paste(Image.fromarray(np.clip(img, 0, 255).astype(np.uint8)), (x, y + 20))
+            dr.text((x + 3, y + 4), f'as of {TJ["months"][m]["label"]} ({TJ["months"][m]["cumulative"]:,} works) - {vname}', fill=(230, 230, 230))
+    sheet.save(path); log(f'render {path}')

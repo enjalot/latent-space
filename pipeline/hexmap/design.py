@@ -4,6 +4,10 @@
     python -m hexmap.design coast  <bundle dir>                     # one step (each also updates manifest.design)
     python -m hexmap.design sets   <bundle dir>
     python -m hexmap.design far    <bundle dir>                     # picture maps: far colour tuned per cell, per mode
+    python -m hexmap.design timeline <bundle dir> [--ledger monthly-ledger.jsonl]   # maps that grow by month (after sets)
+    python -m hexmap.design names  <bundle dir> [--model M --cap USD]   # clean names for regions added by surgery (override)
+    python -m hexmap.design presence <bundle dir>                     # per-texel group presence (+ timeline strength), checked
+    python -m hexmap.design locate <bundle dir>                       # work id -> cell for paper search (baked/work_locate/)
     python -m hexmap.design thumb  <bundle dir>
     python -m hexmap.design verify <bundle dir> [--shots DIR]       # checks and verification renders
 
@@ -332,7 +336,7 @@ def thumb(b: Bundle, width=320, margin=0.04, max_bytes=40_000):
 
 
 # ------------------------------------------------------------------ CLI
-def run(step, bdir, workers=12, shots=None, texel=None, base=None):
+def run(step, bdir, workers=12, shots=None, texel=None, base=None, ledger=None, model='deepseek/deepseek-v4-flash', cap=0.5):
     bdir = Path(bdir); b = Bundle(bdir); b.out.mkdir(parents=True, exist_ok=True)
     lo, hi = density_bounds(b)
     dens = dict(scale='map', count_lo=lo, count_hi=hi, rule='cw = clamp((ln count - ln count_lo) / (ln count_hi - ln count_lo), 0, 1); count_lo, count_hi = the 2nd and 99.5th percentile of count per cell')
@@ -349,6 +353,44 @@ def run(step, bdir, workers=12, shots=None, texel=None, base=None):
         from .design_far import far_tuned
         t = time.monotonic(); meta = far_tuned(b, workers=workers); dt = round(time.monotonic() - t, 1)
         update_design(bdir, far_tuned=meta, present={f'far-{m}': tile_ids(b.out / f'far-{m}') for m in meta['files']}, timing=dict(far_tuned_s=dt))
+    if step == 'timeline' or (step == 'all' and any(st.get('timeline') for st in (json.loads((bdir / 'manifest.json').read_text()).get('design') or {}).get('sets') or [])):
+        from .design_timeline import timeline
+        t = time.monotonic(); b = Bundle(bdir); meta = timeline(b, ledger=Path(ledger) if ledger else None, workers=workers); dt = round(time.monotonic() - t, 1)
+        update_design(bdir, timeline=meta, present={'timeline-far': tile_ids(b.out / 'timeline' / 'far'), 'coast-birth': tile_ids(b.out / 'timeline' / 'coast-birth'),
+                                                    'coast-base': tile_ids(b.out / 'timeline' / 'coast-base')},
+                      timing=dict(timeline_s=dt))
+    if step == 'names':
+        from .design_names import names, retitle_timeline
+        t = time.monotonic(); out, meta = names(Bundle(bdir), model=model, cap=cap)
+        n = retitle_timeline(Bundle(bdir), {r['id']: r['name'] for r in out['regions']}); meta['timeline_names_updated'] = n
+        update_design(bdir, names=meta, timing=dict(names_s=round(time.monotonic() - t, 1)))
+        for r in out['regions']:
+            log(f"  {r['id']}: {r['was']!r} -> {r['name']!r}")
+        for f in out['findings']:
+            log(f'  finding: {f}')
+    if step == 'presence':
+        from .design_presence import presence, check
+        t = time.monotonic(); b = Bundle(bdir); meta = presence(b, workers=workers); dt = round(time.monotonic() - t, 1)
+        if meta:
+            pres = {f'presence:{k}': tile_ids(b.out / 'sets' / f'{k}-presence') for k in meta['sets']}
+            if meta['strength']:
+                pres[f'strength:{meta["strength"]["set"]}'] = tile_ids(b.out / 'sets' / 'collection-strength')
+            update_design(bdir, drop_present=('presence:', 'strength:'), presence=meta, present=pres, timing=dict(presence_s=dt))
+            rep = check(Bundle(bdir)); log(f'{bdir.name}: presence check {json.dumps(rep)}')
+            bad = [(k, lv) for k, v in rep.items() for lv, r in v.items() if r['presence_ok'] != r['texels'] or r.get('strength_ok', r['texels']) != r['texels']]
+            assert not bad, f'presence check failed: {bad}'
+            return rep
+    if step == 'locate-register':
+        from .design_locate import register, check
+        register(Bundle(bdir)); rep = check(Bundle(bdir)); log(f'{bdir.name}: locator check {json.dumps(rep)}')
+        assert rep['listed_by_located_cell'] == rep['sampled'], rep
+        return rep
+    if step == 'locate':
+        from .design_locate import locate, check
+        t = time.monotonic(); idx = locate(Bundle(bdir)); rep = check(Bundle(bdir)); rep['seconds'] = round(time.monotonic() - t, 1)
+        log(f'{bdir.name}: locator check {json.dumps(rep)}')
+        assert rep['listed_by_located_cell'] == rep['sampled'], rep
+        return rep
     if step in ('thumb', 'all'):
         meta, dt = thumb(b)
         update_design(bdir, thumb=meta, density=dens, timing=dict(thumb_s=dt))
@@ -363,12 +405,15 @@ def run(step, bdir, workers=12, shots=None, texel=None, base=None):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog='python -m hexmap.design', description=__doc__.split('\n')[0])
-    ap.add_argument('step', choices=['all', 'coast', 'sets', 'far', 'thumb', 'verify', 'clean'])
+    ap.add_argument('step', choices=['all', 'coast', 'sets', 'far', 'timeline', 'names', 'presence', 'locate', 'locate-register', 'thumb', 'verify', 'clean'])
     ap.add_argument('bundle'); ap.add_argument('--workers', type=int, default=12); ap.add_argument('--shots', default=None)
     ap.add_argument('--base', default=None, help='sets: a bundle with the same cells whose collection counts are exact (a growth bundle\'s base)')
+    ap.add_argument('--ledger', default=None, help='timeline: the build\'s monthly ledger (JSON lines: month, top_topics, docked_pct, outskirt_pct)')
+    ap.add_argument('--model', default='deepseek/deepseek-v4-flash', help='names: the OpenRouter model')
+    ap.add_argument('--cap', type=float, default=0.5, help='names: spending cap in USD (ledger baked/design/names-ledger.jsonl)')
     ap.add_argument('--texel', type=float, default=None, help='coast: deepest level = first texel <= this (map units; default 0.3)')
     a = ap.parse_args(argv)
-    t = time.monotonic(); run(a.step, a.bundle, a.workers, a.shots, a.texel, a.base); log(f'{Path(a.bundle).name}: design {a.step} done in {time.monotonic() - t:.1f} s')
+    t = time.monotonic(); run(a.step, a.bundle, a.workers, a.shots, a.texel, a.base, a.ledger, a.model, a.cap); log(f'{Path(a.bundle).name}: design {a.step} done in {time.monotonic() - t:.1f} s')
 
 
 if __name__ == '__main__':

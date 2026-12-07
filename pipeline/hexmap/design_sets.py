@@ -141,11 +141,41 @@ def fmt_edge(v):
     return str(int(v)) if float(v).is_integer() else f'{v:g}'
 
 
+MONTH = re.compile(r'^(\d{4})-(\d{2})$')
+MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+
+def timeline_of(colls):
+    """[{col, key, date, label}] in month order, base first, when the collections are one base plus one per month
+    (keys YYYY-MM, consecutive); else None"""
+    if len(colls) < 2:
+        return None
+    base = [i for i, c in enumerate(colls) if c.get('kind') == 'base']
+    months = [(i, MONTH.match(str(c['key']))) for i, c in enumerate(colls) if i not in base]
+    if len(base) != 1 or not months or not all(m for _, m in months):
+        return None
+    months.sort(key=lambda t: t[1].group(0)); ym = [int(m.group(1)) * 12 + int(m.group(2)) - 1 for _, m in months]
+    if any(b - a != 1 for a, b in zip(ym, ym[1:])):
+        return None
+    first = months[0][1]; y0, mo0 = int(first.group(1)), int(first.group(2))
+    end = f'{y0 - 1}' if mo0 == 1 else f'{MONTH_NAMES[mo0 - 2]} {y0}'
+    out = [dict(col=base[0], key=colls[base[0]]['key'], date=None, label=f'Up to {end}')]
+    for i, m in months:
+        out.append(dict(col=i, key=colls[i]['key'], date=m.group(0), label=f'{MONTH_NAMES[int(m.group(2)) - 1]} {m.group(1)}'))
+    return out
+
+
 def define(b: Bundle, base=None):
     """[{key, label, kind, source, ordered, groups: [{label, cols, other?}], ncols, no_value_col, no_group_label, load}]"""
     out = []
     colls = b.man['collections']
-    if len(colls) > 1:
+    tl = timeline_of(colls)
+    if tl:              # a base plus one collection per month: the collection set is the timeline (month order, no cap)
+        groups = [dict(label=g['label'], cols=[g['col']], key=g['key']) for g in tl]
+        out.append(dict(key='collection', label='Month added', kind='collection', source='collections', ordered=True, groups=groups,
+                        timeline=dict(unit='month', base=0, groups=[dict(id=i, key=g['key'], date=g['date'], label=g['label']) for i, g in enumerate(tl)]),
+                        ncols=len(colls), no_value_col=None, no_group_label=None, load=lambda: collection_counts(b, base=base)))
+    elif len(colls) > 1:
         tot = np.array([c['n'] for c in colls], np.int64); order = list(np.argsort(-tot, kind='stable'))
         if len(colls) <= MAX_GROUPS:
             groups = [dict(label=colls[i]['name'], cols=[int(i)], key=colls[i]['key']) for i in order]
@@ -248,7 +278,8 @@ def sets(b: Bundle, workers=12, base=None):
                          groups=[dict(id=g, label=gr['label'], n=int(n[g]), **({'other': True} if gr.get('other') else {}), **({'key': gr['key']} if gr.get('key') else {}))
                                  for g, gr in enumerate(S['groups'])],
                          no_group=dict(label=S['no_group_label'], n=int(n[G])) if S['no_group_label'] else None,
-                         n_items=int(n.sum()), files=files, dtype=dt, max_cell=int(M.max()), **({'counted': how} if how else {})))
+                         n_items=int(n.sum()), files=files, dtype=dt, max_cell=int(M.max()), **({'counted': how} if how else {}),
+                         **({'timeline': S['timeline']} if S.get('timeline') else {})))
         Ms.append(M)
         log(f'{b.dir.name}: set {S["key"]} ({S["kind"]}, {"ordered" if S["ordered"] else "unordered"}): {G} groups '
             f'{[gr["label"] for gr in S["groups"]]}; cells by block {off / 1024:.0f} KiB')

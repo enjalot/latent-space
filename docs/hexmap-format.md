@@ -393,6 +393,31 @@ remain. Items with no value form no group ("no group": a facet's `no_value`; nev
   takes 4 to 10 ms in node for 4 to 12 colours, and is deterministic. The page assigns its colours to groups so that
   `adjacency`'s heaviest pairs get the most different colours.
 
+### Set presence and timeline strength (`design.presence`; `baked/design/sets/<key>-presence/`, `collection-strength/`)
+
+The set far tiles store each texel's dominant group, so a group that is a minority everywhere (Prelinger on MONET plus
+8, a thin month on a timeline) cannot be found far out. A **presence** pyramid per set says which groups occur at all:
+
+- `baked/design/sets/<key>-presence/{t}/{x}_{y}.webp` for every set (listed in `design.present["presence:<key>"]`):
+  lossless RGBA, the set's far pyramid's frame, levels and tile set (1024 px, levels `0 .. baked.far.levels - 1`).
+  Bit `g` of the 16-bit mask `R | G << 8` is set when **some cell under the texel holds at least one item of group
+  `g`** (group ids as `design.sets[].groups`; sets have at most 16 groups; a timeline set with more than 16 months
+  would need a wider tile). B = 0; A = 255 where the texel holds land, 0 in water (read the bits only where A > 0).
+  Deepest level: the cell under each texel (the same pixel-to-cell rule as every far tile); coarser levels: the OR of
+  the 2 x 2 texels below, so a bit is set exactly when some deepest-level texel under it, i.e. some cell under it,
+  holds the group. Exact at every level: a group present anywhere in a texel's area is never lost. (A cell is under a
+  texel when it covers a deepest-level pixel centre inside it; every cell covers several, so none is missed.)
+- **Strength, timeline sets only** (`design.presence.strength`): `baked/design/sets/collection-strength/{t}/{x}_{y}.webp`
+  (listed in `design.present["strength:collection"]`), lossless RGBA, same tiling: 2 bits per month `m` at bit `2m`
+  of `R | G << 8 | B << 16` (up to 12 groups): 0 none, 1 few, 2 some, 3 many, by that month's own distribution of
+  per-cell counts (cells with any work of month `m`: at most its 33rd percentile = few, at most its 67th = some, above
+  = many; the thresholds are in `design.presence.strength.thresholds[m]`). A per cell as above. Coarser levels: the
+  largest strength of the 2 x 2 per month (so a texel shows the strongest cell under it). "Light by count" far out
+  can use it: as of month `m`, a texel's strength for months `1..m` (largest, or summed and clipped) matches the cell
+  view's per-cell rule at the level of these three steps.
+- `design.presence = {version: "presence-1", sets: {key: {file, groups, tiles, bytes}}, strength: {set, file,
+  thresholds, tiles, bytes} | null, rule}`. Written by `python -m hexmap.design presence <bundle>` after `sets`.
+
 ### Picker thumbnails (`baked/design/thumb-{dark,light}.webp`, `design.thumb`)
 
 The whole map, land only, on a transparent background, for the dataset picker's card on either mode's water:
@@ -438,8 +463,89 @@ cells, so even raw mean plus per-mode corrections needs six channels), so two ar
   rule above, per channel on land, 0..255: mean 0.25, p99 0.5 (rounding) at the deepest far level and at a level 3
   coarser (cells averaged over each texel's deepest-level pixels), on every picture map and mode.
 
+### Timeline (`design.timeline`, `baked/design/timeline.json`, `baked/design/timeline/`; maps that grow by month)
+
+For a map whose collections are a base plus one collection per month, each added by local surgery (OpenAlex live:
+`openalex_base` to the end of 2025, then `2026-01` ... `2026-11`), one bundle (the latest month) carries what the
+page needs to show the map **as of month m** at every zoom. Month index `m`: 0 = the base, 1 = the first added month,
+and so on; "as of m" = the works of groups `0..m`. Written by `python -m hexmap.design timeline <bundle>` after `sets`.
+
+- **The collection set is the timeline**: its `design.sets` entry has `ordered: true` and `timeline: {unit: "month",
+  base: 0, groups: [{id, key, date: "2026-01", label: "Jan 2026"}, ...]}`, groups in month order (group id = month
+  index; not capped at 12 groups). Per-cell per-month counts are that set's `files.cells` (per block) and
+  `files.table` (cells order), `dtype` as stated; totals equal the manifest's collections.
+- `manifest.design.timeline = {version: "timeline-1", unit, set: "collection", months: [{m, key, date, label}],
+  index: "baked/design/timeline.json", birth: {...}, far: {...}, coast_birth: {...}, coast_base: {...}, rule}`.
+- **Birth of a cell** = the first month in which it holds any work (0 for every cell of the base; the base's cells
+  never move). `baked/design/timeline/birth.blk.gzm`: one gzip member per block (ranges in `timeline.json`
+  `birth.blocks`, block ids in order), inflated = `u8` per cell in `cells.blk.bin` order; `birth.bin` (+ `.gz`): `u8`
+  per cell in `cells.bin` order. As of `m`, a cell with `birth > m` is not drawn; a cell's count as of `m` is the sum
+  of its set columns `0..m`. Derived from the counts on the final layout: where a later month's surgery moved an
+  earlier month's cells (it does, for a few hundred cells), "as of m" shows them where they are at the end, not where
+  they were in month m's own bundle.
+- **Regions and families**: `timeline.json` `clusters = {birth: [per cluster], counts: [[per month] per cluster]}`
+  and `families` the same (ids as `clusters.json`, `families.json`). Hide a region's name while `birth > m`; the
+  heads-up "as of March: N works" is the sum of `counts[0..m]`.
+- **Far view** `baked/design/timeline/far/{t}/{x}_{y}.webp` (listed in `design.present["timeline-far"]`): lossless RGBA,
+  the far pyramid's frame, levels and tiles (1024 px):
+  - R: birth. Deepest level: the cell's birth (exact). Coarser: the month by which at least half of the texel's final
+    land exists (area-weighted median of the deepest texels' birth).
+  - G: the month with the most arrivals among the additions (1 ..), 0 = none: argmax over months >= 1 of the works
+    summed over the texel's cells (each weighted by its deepest-level texels).
+  - B: the additions' share of all the texel's works at the end, `share = (B / 255)^2` (a square root, so the small
+    shares that are typical (additions are 3% of the works) keep their steps: 1% reads 26).
+  - A: land share, 16 steps (as the set tiles).
+  - **Rule** as of `m`: draw a texel's land when `R <= m`; light it as arrivals when `1 <= G <= m`, with strength B.
+    Exact per cell at the deepest level for land (R); approximate everywhere for lighting (a texel whose largest month
+    is after m but which already had smaller arrivals stays dark; B is the final share, not the share as of m), and
+    for land at coarser levels (a texel half born shows all or nothing). From the cell zoom the page uses the cells'
+    counts and birth: exact.
+- **Coast birth** `baked/design/timeline/coast-birth/{t}/{x}_{y}.webp` (`design.present["coast-birth"]`): lossless
+  grey (read R), the coast field's frame and levels: per texel the birth month of the land the coast distance is
+  measured to (water: of the nearest land texel; land: of the cell itself); coarser levels: the largest of the 2 x 2.
+  Tiles where every value is 0 are absent (= 0).
+- **Coast of the base land** `baked/design/timeline/coast-base/{t}/{x}_{y}.webp` (`design.present["coast-base"]`):
+  the coast field (same encoding) of the base land alone, for exactly the tiles listed in coast-birth (elsewhere it
+  equals the final field). The coast field is the final land's; as of `m`, **read the distance from `coast` where coast
+  birth <= m and from `coast-base` where it is > m**, so contours never ring land not yet born and older land keeps
+  whole contours. Exact for the base month; for months in between, land born before `m` inside such texels is
+  measured as water (a contour may cross its edge; the land is drawn over it).
+- **`timeline.json`** (`.gz`): `{version, unit, months: [{m, key, label, works, cumulative, cells_born, regions_born:
+  [{id, name, point: [x, y], works, works_this_month}], placement: {into_existing_cells, new_cells_beside_land,
+  new_islands} (shares of the month's works, from the data), ledger: {beside_existing, outskirts} (the build's own
+  shares), topics: [{topic, regions: [{id, name, point, works}]}], top_regions: [{id, name, point, works, share}]}],
+  clusters, families, birth: {blocks}}`. `top_regions` = the regions holding most of the month's works; `topics` = the
+  month's emerging topics as the build reported them, each with the regions whose name is that topic and that received
+  works that month (empty when none matches). Month 0 (the base) has `works` and `cumulative` only.
+
+### Region names (`design.names`, `baked/design/names.json`; regions added by surgery)
+
+An add-only override of region names and their labels, for regions whose bundle names are poor (the OpenAlex live
+2026 regions: month suffixes, numbering, one placeholder). The bundle's `clusters.json` and `baked/labels.json` are
+not changed; **the page applies the override over them**:
+
+- `names.json` (`.gz`): `{version: "names-1", model, spent_usd, ledger, regions: [{id, name, was, covers, works,
+  topics}], labels: [label entries], findings: [...]}`. For each `regions[i]`, use `name` for cluster `id` wherever a
+  region's name is shown (labels, lists, the book, search). `labels` holds complete `labels.json` entries (same
+  fields, `kind` and `id`): replace the bundle's entry of the same kind and id with it. They are the bundle's own
+  label rules (`bake.place_labels`: anchor, wrap, size, zoom range, thinned against every other name) run with the
+  new names; every entry that differs from `labels.json` is listed (for OpenAlex live: the 44 renamed, no others).
+- `design.names = {file, version, regions, labels, model, spent_usd, rule, timeline_names_updated}`. When a bundle has
+  a timeline, `timeline.json` already carries the new names, and its months' `topics[].regions` are matched by the
+  topics the regions' works carry (at least 10% of a sample), not by name.
+- Made by `python -m hexmap.design names <bundle>` (`pipeline/hexmap/design_names.py`): a text model (OpenRouter, the
+  model the map's other names came from; every call in `baked/design/names-ledger.jsonl`, under a spending cap)
+  drafts a name from a sample of each region's titles, topics, fields and kinds of work and the names around it; one
+  pass over all drafts groups regions of genuinely the same subject under one name and keeps the others distinct; a
+  group's regions in separate places get a qualifier from their own works ("Species Occurrence Datasets: Spiders");
+  adjacent ones would keep one name and be reported in `findings` (a surgery finding, not a naming one).
+
 ## Versions
 
+- `presence-1` (2026-12-07): `design.presence`, set presence pyramids (16 bits per texel) and timeline strength (2 bits
+  per month); additive.
+- `names-1` (2026-12-07): `design.names`, `baked/design/names.json`: region name and label overrides; additive.
+- `timeline-1` (2026-12-07): `design.timeline`, `baked/design/timeline*` for maps that grow by month; additive.
 - `design-1` (2026-12-06): `manifest.design` and `baked/design/` (coast distance field, sets, picker thumbnails,
   density bounds, tuned far colour per mode for picture maps); additive, no baked version change.
 - `baked-8` (2026-11-29): facets (`baked/facets/<key>.bin`, `manifest.baked.facets`); nothing else changed.
