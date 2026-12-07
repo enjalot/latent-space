@@ -5,7 +5,39 @@ published. Data from the trial runs: `gsv:/data2/hunt-lab/hexmap/release-prep/` 
 `plan-104m.json`). Bundles: `generic-bl200k`, `generic-bl1m` under `gsv:/data2/hunt-lab/hexmap/` →
 `http://gsv.local:8800/hunt-lab/hexmap/#bundle=generic-bl1m`.
 
-## Releases `hexmap-20261206a`-`d` (2026-12-06, published, current): the v2 page, design data, hidden maps
+## Releases `hexmap-20261207a`-`d` (2026-12-07, published, current): OpenAlex Live, dark by default, presence masks
+
+The owner approved OpenAlex Live and the other agents' edits ("make OpenAlex available publicly"), then asked for dark as
+the default on every map, British Library first in the chooser (MONET stays the map opened without a link), and, to get
+OpenAlex out at once, TreeOfLife, LAION-Audio-XL and Re-LAION hidden until they are announced. `gh-pages` c55e5fd is built
+from `main` 984e9e9 (1fc0511 dark default, b32ffd2 / b14d84c / ae38a4a the releases and picker, 9efcc44 another agent's
+Year-legend fix, 5a2720d the set outlines' loading state, 984e9e9 the checks).
+
+| map | before (2026-12-06, 28a379c) | after (2026-12-07, c55e5fd) |
+| --- | --- | --- |
+| British Library 1.08M | listed, `hexmap-20261206a` | listed first, `hexmap-20261207a` |
+| MONET + 8 collections (default map) | listed, `hexmap-20261206a` | listed, `hexmap-20261207a` |
+| OpenAlex | hidden, OpenAlex 125.1M (`openalex125m`), `hexmap-20261206b` | listed, OpenAlex Live `2026-11` (126,257,385 works, 1,053,250 cells, 1,867 regions, 12 months), `hexmap-20261207b` |
+| TreeOfLife 233M | listed, `hexmap-20261206d` | hidden (`#map=treeoflife`), `hexmap-20261207d` |
+| LAION-Audio-XL 365M | listed, `hexmap-20261206d` | hidden (`#map=audioxl`), `hexmap-20261207d` |
+| ReLAION-Natural 514M | listed, `hexmap-20261206d` | hidden (`#map=relaion`), `hexmap-20261207d` |
+| FineWeb (three steps) | hidden, `hexmap-20261206c` | hidden (`#map=fineweb`), `hexmap-20261207c` |
+| 3D site | `20261130a` | `20261130a` (unchanged) |
+
+OpenAlex Live was checked before upload: quiet for 30 minutes after another agent's rebuild (02:33 to 02:45 UTC), not
+open; `python -m hexmap.design verify` (tiles, coast, three sets, timeline month totals equal to the manifest, cells born
+summing to 1,053,250, regions to 1,867), the presence bit check (1,000 of 1,000 texels per set and level) and the locator
+check (200 of 200 works) passed; it opened in the page with no error. `2025-base`, the other months' bundles,
+`2026-11.pre-tier2`, `2026-single-jan-nov` and the rest of `live/openalex` were not uploaded, except the 390 info files
+`2026-11` names in `../2025-base/` and `../2026-01..10/` (see `deploy/README.md`: they live under those paths in
+`hexmap-20261207b` and belong to it).
+
+R2 afterwards: `hunt/20261130a/` and `hunt/hexmap-20261207a`-`d`, 208,110 objects, 423.99 GB, USD 6.36 a month;
+`hexmap-20261206a`-`d` (170,673 objects, 371.17 GB) were deleted with the owner's word once nothing read them. The
+hotlinked source pictures (TreeOfLife 96% of members, Re-LAION 97%, MONET 8%) are recorded in `deploy/README.md`.
+Not verified: a real phone, Safari / iOS.
+
+## Releases `hexmap-20261206a`-`d` (2026-12-06, published; superseded 2026-12-07, deleted): the v2 page, design data, hidden maps
 
 The owner approved the v2 page on 2026-12-06 and asked to hide FineWeb (1B and 2B) and OpenAlex from the index but
 keep them live. TreeOfLife and Re-LAION were first published hidden, then listed the same day when the owner accepted
