@@ -889,7 +889,8 @@ function hud(v, w) {
     : cellN ? `this cell: ${fa ? `${facInText(c)} of ${many(cellN, 'picture')} in range` : many(cellN, 'picture')} · ${phone ? 'tap' : 'click'} it to open the book` : `${many(cl.n_cells, 'cell')} · ${inr(cl.n, cluIn ?? (fa?.byCluster.get(cl.id) || 0), fa ? fa.estimated || cluIn === null : false)}`;
   // Light the additions: the region's items from the selected collections (its record's collection mix), the same selection
   // the family's total follows the selected collections as the region's does (the sum of its regions' collection mixes)
-  if (f && !TX && state.mode === 1 && B.hasArrivals && $('h-fam-n').textContent) { const k = (f.clusters || []).reduce((a2, id) => { const m = B.byId.get(id)?.collection_mix; return a2 + (m ? selectedColls().reduce((a3, c2) => a3 + (m[c2.key] || 0), 0) : 0); }, 0); $('h-fam-n').textContent += ` · ${fmt(k)} from ${selName()}`; M.famSel = k; }
+  if (f && !TX && state.mode === 1 && B.hasArrivals && $('h-fam-n').textContent) { const k = B.clusters.filter(c2 => c2.family === f.id).map(c2 => c2.id).reduce((a2, id) => { const m = B.byId.get(id)?.collection_mix;      // by the regions' own family (families.json lists only base regions)
+ return a2 + (m ? selectedColls().reduce((a3, c2) => a3 + (m[c2.key] || 0), 0) : 0); }, 0); $('h-fam-n').textContent += ` · ${fmt(k)} from ${selName()}`; M.famSel = k; }
   if (cl && !TX && !cellN && state.mode === 1 && B.hasArrivals && cl.collection_mix) { const k = selectedColls().reduce((a2, c2) => a2 + (cl.collection_mix[c2.key] || 0), 0); $('h-clu-n').textContent += ` · ${fmt(k)} from ${selName()}`; }
   // text maps: › district, then › the cell's text
   const showDis = !!dis, showCel = cellOn && !!ct; hudCell = showCel ? c : -1;

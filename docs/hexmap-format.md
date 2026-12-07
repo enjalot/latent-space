@@ -240,6 +240,22 @@ coverage, collections, clean_field`); written by `python -m hexmap facets` after
   `far-meta` holding per pixel the share of pictures in that bin, i.e. about `len(bins)` times the far-meta bytes
   (24 bins x 145 tiles for MONET), and the page summing the bins of the selected range per pixel. Not built: a facet
   on a large map is drawn only from the cell zoom on.
+## Work locator (`baked/work_locate/`, `manifest.baked.work_locate`, `work-locate-1`)
+
+Add-only, for maps of works with ids (OpenAlex): where a work is on the map, for the page's paper search. Made from the
+bundle's own `manifest.baked.ids` (5-byte ids in members order), `members.idx` and `cells.bin` by
+`tools/bake_work_locate.py <bundle> <bundle>/baked/work_locate baked/work_locate`; nothing else changes.
+
+- `baked/work_locate/index.json`: `{version: "work-locate-1", n_works, record_bytes: 12, block_records: 2048,
+  block_bytes: 24576, n_blocks, min_work_id, max_work_id, blocks_file, shards: [{file, bytes, block_start, blocks,
+  records}], source: {bundle, n_rows}}`; file paths are relative to the bundle (or absolute URL paths).
+- `blocks.u64`: little-endian u64 per block, the block's first work id (a binary search finds a work's block).
+- `s{k}.bin`: records sorted by work id, 8192 blocks per shard: `u40 work id, u24 cell (index in cells.bin), i16 q,
+  i16 r`. The page reads one 24 KB block per work by range request.
+- `manifest.baked.work_locate = "baked/work_locate/index.json"` names it; until a bundle's manifest says so, a map's
+  config may name the same path (`maps[].search.workLocate`). Search settings (`manifest.search`: `smr_base`, `smr_home`,
+  `smr_ask`, `openalex_base`, `default_k`) are optional; the page has defaults.
+
 ## Text maps (`manifest.kind = "text"`, `manifest.baked.text`, `text-1`)
 
 A map of titled rows with no pictures (`[map] kind = "text"`; writer `pipeline/hexmap/text.py`). Everything above holds

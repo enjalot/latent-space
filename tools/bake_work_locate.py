@@ -1,7 +1,7 @@
 """Bake a work locator (work-locate-1, the format search.js reads) for a text bundle that has per-member work ids
 (manifest.baked.ids: 5-byte ids in members order) but no locator: every work id, sorted, with its cell and (q, r).
 
-    uv run --with numpy tools/bake_work_locate.py <bundle dir> <out dir> <url prefix of out dir>
+    uv run --no-project --with numpy python tools/bake_work_locate.py <bundle> <bundle>/baked/work_locate baked/work_locate
 
 Records (12 bytes): u40 work id, u24 cell (index in cells.bin), i16 q, i16 r; blocks of 2048 records; blocks.u64 holds
 each block's first id; shards of 8192 blocks. index.json names files by <url prefix>/..., so the locator can live

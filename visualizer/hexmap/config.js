@@ -18,8 +18,9 @@ export default {
     { id: 'bl1m', label: 'British Library 1.08M', bundle: 'bl1m', world3d: 'world-v3-voronoi' },
     // OpenAlex Live: one bundle (2026-11) shown month by month with the time bar (its design data: timeline-1); replaces openalex125m
     { id: 'openalex', label: 'OpenAlex', note: 'updated monthly', bundle: '2026-11', dataRoot: '/hunt-lab/data/hexmap/live/openalex/bundles/',
-      // paper search (ScienceMadeReadable, OpenAlex fallback) located on this bundle by its own work locator (tools/bake_work_locate.py)
-      search: { workLocate: '/hunt-lab/data/hexmap/live/openalex/locate/2026-11/index.json' }, noun: ['work', 'works'] },
+      // paper search (ScienceMadeReadable, OpenAlex fallback) located by the bundle's work locator (baked/work_locate/, added by
+      // tools/bake_work_locate.py; named here until the manifest lists it as manifest.baked.work_locate)
+      search: { workLocate: 'baked/work_locate/index.json' }, noun: ['work', 'works'] },
     { id: 'treeoflife', label: 'TreeOfLife 233M', bundle: 'treeoflife233m', noun: ['organism', 'organisms'] },
     { id: 'audioxl', label: 'LAION-Audio-XL 365M', bundle: 'audioxl365m', noun: ['clip', 'clips'] },
     { id: 'relaion', label: 'ReLAION-Natural 514M', bundle: 'relaion514m', noun: ['photo', 'photos'] },
