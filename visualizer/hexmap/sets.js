@@ -110,7 +110,9 @@ export function createSets(B, R, D, G, O) {
         .finally(() => { inflight--; S.onChange(); });
     }
     if (needLines) { const t0 = performance.now();
-      for (const blk of blocks) { const d = data.get(blk.id); if (d?.state === 'ready' && (d.stale || !d.lines)) { build(blk); if (performance.now() - t0 > 6) { want++; break; } } }
+      const needs = blk => { const d = data.get(blk.id); return d?.state === 'ready' && (d.stale || !d.lines); };
+      for (const blk of blocks) { if (needs(blk)) { build(blk); if (performance.now() - t0 > 6) {      // over the frame's budget: the rest next frame, which is asked for (nothing else may ask: no load is pending)
+        if (blocks.some(needs)) { want++; S.onChange(); } break; } } }
       S.stats.buildMs = Math.max(S.stats.buildMs, performance.now() - t0); }
     return want;
   };
