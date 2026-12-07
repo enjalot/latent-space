@@ -422,8 +422,60 @@ cells, so even raw mean plus per-mode corrections needs six channels), so two ar
   rule above, per channel on land, 0..255: mean 0.25, p99 0.5 (rounding) at the deepest far level and at a level 3
   coarser (cells averaged over each texel's deepest-level pixels), on every picture map and mode.
 
+### Timeline (`design.timeline`, `baked/design/timeline.json`, `baked/design/timeline/`; maps that grow by month)
+
+For a map whose collections are a base plus one collection per month, each added by local surgery (OpenAlex live:
+`openalex_base` to the end of 2025, then `2026-01` ... `2026-11`), one bundle (the latest month) carries what the
+page needs to show the map **as of month m** at every zoom. Month index `m`: 0 = the base, 1 = the first added month,
+and so on; "as of m" = the works of groups `0..m`. Written by `python -m hexmap.design timeline <bundle>` after `sets`.
+
+- **The collection set is the timeline**: its `design.sets` entry has `ordered: true` and `timeline: {unit: "month",
+  base: 0, groups: [{id, key, date: "2026-01", label: "Jan 2026"}, ...]}`, groups in month order (group id = month
+  index; not capped at 12 groups). Per-cell per-month counts are that set's `files.cells` (per block) and
+  `files.table` (cells order), `dtype` as stated; totals equal the manifest's collections.
+- `manifest.design.timeline = {version: "timeline-1", unit, set: "collection", months: [{m, key, date, label}],
+  index: "baked/design/timeline.json", birth: {...}, far: {...}, coast_birth: {...}, rule}`.
+- **Birth of a cell** = the first month in which it holds any work (0 for every cell of the base; the base's cells
+  never move). `baked/design/timeline/birth.blk.gzm`: one gzip member per block (ranges in `timeline.json`
+  `birth.blocks`, block ids in order), inflated = `u8` per cell in `cells.blk.bin` order; `birth.bin` (+ `.gz`): `u8`
+  per cell in `cells.bin` order. As of `m`, a cell with `birth > m` is not drawn; a cell's count as of `m` is the sum
+  of its set columns `0..m`. Derived from the counts on the final layout: where a later month's surgery moved an
+  earlier month's cells (it does, for a few hundred cells), "as of m" shows them where they are at the end, not where
+  they were in month m's own bundle.
+- **Regions and families**: `timeline.json` `clusters = {birth: [per cluster], counts: [[per month] per cluster]}`
+  and `families` the same (ids as `clusters.json`, `families.json`). Hide a region's name while `birth > m`; the
+  heads-up "as of March: N works" is the sum of `counts[0..m]`.
+- **Far view** `baked/design/timeline/far/{t}/{x}_{y}.webp` (listed in `design.present["timeline-far"]`): lossless RGBA,
+  the far pyramid's frame, levels and tiles (1024 px):
+  - R: birth. Deepest level: the cell's birth (exact). Coarser: the month by which at least half of the texel's final
+    land exists (area-weighted median of the deepest texels' birth).
+  - G: the month with the most arrivals among the additions (1 ..), 0 = none: argmax over months >= 1 of the works
+    summed over the texel's cells (each weighted by its deepest-level texels).
+  - B: the additions' share of all the texel's works at the end, 16 steps (`round(15 * share) * 17`).
+  - A: land share, 16 steps (as the set tiles).
+  - **Rule** as of `m`: draw a texel's land when `R <= m`; light it as arrivals when `1 <= G <= m`, with strength B.
+    Exact per cell at the deepest level for land (R); approximate everywhere for lighting (a texel whose largest month
+    is after m but which already had smaller arrivals stays dark; B is the final share, not the share as of m), and
+    for land at coarser levels (a texel half born shows all or nothing). From the cell zoom the page uses the cells'
+    counts and birth: exact.
+- **Coast birth** `baked/design/timeline/coast-birth/{t}/{x}_{y}.webp` (`design.present["coast-birth"]`): lossless
+  grey (read R), the coast field's frame and levels: per texel the birth month of the land the coast distance is
+  measured to (water: of the nearest land texel; land: of the cell itself); coarser levels: the largest of the 2 x 2.
+  Tiles where every value is 0 are absent (= 0). The coast field is the final land's; as of `m`, **draw contours and
+  bands only where coast birth <= m**: around land not yet born they would ring empty water. Approximate: the contours
+  of older land are then missing (not redrawn farther out) next to land born later, a band about the width of that
+  land.
+- **`timeline.json`** (`.gz`): `{version, unit, months: [{m, key, label, works, cumulative, cells_born, regions_born:
+  [{id, name, point: [x, y], works, works_this_month}], placement: {into_existing_cells, new_cells_beside_land,
+  new_islands} (shares of the month's works, from the data), ledger: {beside_existing, outskirts} (the build's own
+  shares), topics: [{topic, regions: [{id, name, point, works}]}], top_regions: [{id, name, point, works, share}]}],
+  clusters, families, birth: {blocks}}`. `top_regions` = the regions holding most of the month's works; `topics` = the
+  month's emerging topics as the build reported them, each with the regions whose name is that topic and that received
+  works that month (empty when none matches). Month 0 (the base) has `works` and `cumulative` only.
+
 ## Versions
 
+- `timeline-1` (2026-12-07): `design.timeline`, `baked/design/timeline*` for maps that grow by month; additive.
 - `design-1` (2026-12-06): `manifest.design` and `baked/design/` (coast distance field, sets, picker thumbnails,
   density bounds, tuned far colour per mode for picture maps); additive, no baked version change.
 - `baked-8` (2026-11-29): facets (`baked/facets/<key>.bin`, `manifest.baked.facets`); nothing else changed.
