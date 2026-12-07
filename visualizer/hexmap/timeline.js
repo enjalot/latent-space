@@ -131,5 +131,7 @@ export function createTimeline(B, R, D, G, opts = {}) {
   $('.tb-play').onclick = () => (T.playing ? T.pause() : T.play());
   bar.querySelector('.tb-mode').addEventListener('click', e => { const b = e.target.closest('button'); if (b) T.setMode(+b.dataset.mode); });
   T.bar = bar; sync();
+  // the legend and other bottom-left things keep above the bar, one row or two
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => document.body.style.setProperty('--tb-h', `${bar.offsetHeight}px`)).observe(bar);
   return T;
 }

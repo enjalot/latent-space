@@ -507,15 +507,18 @@ for (const name of (process.env.HEXMAP_ADDITIONS || '').split(',').filter(Boolea
       const pts = await ap.evaluate(async g => {
         const fg = hexmap.B.baked.farGeom, M = hexmap.B.manifest.design, P = M.presence.sets.collection, lv = hexmap.presence.zt;      // the level the page draws
         const p0 = hexmap.toMap(0, 0), p1 = hexmap.toMap(1, 0), px = p1[0] - p0[0];
-        const tiles = new Map(), out = []; const W = innerWidth, H = innerHeight;
-        const bitAt = async (mx, my) => { const s = fg.side / 2 ** lv, tx = Math.floor((mx - fg.origin[0]) / s), ty = Math.floor((my - fg.origin[1]) / s); if (tx < 0 || ty < 0 || tx >= 2 ** lv || ty >= 2 ** lv) return null;
-          const k = `${tx}_${ty}`; if (!tiles.has(k)) tiles.set(k, M.present['presence:collection'][lv]?.includes(ty * 2 ** lv + tx) ? fetch(hexmap.B.base + P.file.replace('{t}', lv).replace('{x}', tx).replace('{y}', ty)).then(r => r.blob()).then(createImageBitmap).then(bm => { const c = new OffscreenCanvas(bm.width, bm.height), x = c.getContext('2d'); x.drawImage(bm, 0, 0); return x.getImageData(0, 0, bm.width, bm.height).data; }) : Promise.resolve(null));
-          const d = await tiles.get(k); if (!d) return -1; const u = Math.floor(((mx - fg.origin[0]) / s - tx) * 1024), v = Math.floor(((my - fg.origin[1]) / s - ty) * 1024), i = (v * 1024 + u) * 4;
-          if (d[i + 3] === 0) return -1; return (((d[i] | d[i + 1] << 8) >> g) & 1); };
-        for (let y = 90; y < H - 40; y += 4) for (let x = 360; x < W - 20; x += 4) {
-          const [mx, my] = hexmap.toMap(x, y), s = Math.max(fg.side / 2 ** lv / 1024, 1.5 * px); const vals = [];      // a neighbourhood of a texel or 1.5 px
-          for (const dy of [-1, 0, 1]) for (const dx of [-1, 0, 1]) vals.push(await bitAt(mx + dx * s, my + dy * s));
-          if (vals.every(v => v === vals[0]) && vals[0] !== null && vals[0] >= 0) out.push([x, y, vals[0]]);
+        // the presence tiles under the view, decoded once; then every pixel centre: the texel the shader reads there (nearest)
+        const W = innerWidth, H = innerHeight, S = fg.side / 2 ** lv, tiles = new Map(), out = [], c0 = hexmap.toMap(360, 90), c1 = hexmap.toMap(W - 20, H - 40);
+        for (let ty = Math.floor((c0[1] - fg.origin[1]) / S); ty <= Math.floor((c1[1] - fg.origin[1]) / S); ty++) for (let tx = Math.floor((c0[0] - fg.origin[0]) / S); tx <= Math.floor((c1[0] - fg.origin[0]) / S); tx++) {
+          if (!M.present['presence:collection'][lv]?.includes(ty * 2 ** lv + tx)) continue;
+          const bm = await fetch(hexmap.B.base + P.file.replace('{t}', lv).replace('{x}', tx).replace('{y}', ty)).then(r => r.blob()).then(createImageBitmap);
+          const c = new OffscreenCanvas(bm.width, bm.height), x = c.getContext('2d'); x.drawImage(bm, 0, 0); tiles.set(`${tx}_${ty}`, x.getImageData(0, 0, bm.width, bm.height).data);
+        }
+        let nOff = 0;
+        for (let y = 90; y < H - 40; y++) for (let x = 360; x < W - 20; x++) {
+          const [mx, my] = hexmap.toMap(x + .5, y + .5), tx = Math.floor((mx - fg.origin[0]) / S), ty = Math.floor((my - fg.origin[1]) / S), d = tiles.get(`${tx}_${ty}`); if (!d) continue;
+          const u = Math.floor(((mx - fg.origin[0]) / S - tx) * 1024), v = Math.floor(((my - fg.origin[1]) / S - ty) * 1024), i = (v * 1024 + u) * 4; if (d[i + 3] === 0) continue;
+          const bit = ((d[i] | d[i + 1] << 8) >> g) & 1; if (bit) out.push([x, y, 1]); else if (nOff++ % 7 === 0) out.push([x, y, 0]);
         }
         return { lv, out };
       }, ix.columns[c0.id]);
@@ -525,7 +528,8 @@ for (const name of (process.env.HEXMAP_ADDITIONS || '').split(',').filter(Boolea
       const offc = pts.out.filter(p => p[2] === 0).map(p => px3(p[0], p[1])), med = [0, 1, 2].map(j => offc.map(c => c[j]).sort((a, b) => a - b)[offc.length >> 1] ?? 0), lum = (x, y) => { const c = px3(x, y); return Math.hypot(c[0] - med[0], c[1] - med[1], c[2] - med[2]); };
       const on = pts.out.filter(p => p[2] === 1).map(p => lum(p[0], p[1])), offv = pts.out.filter(p => p[2] === 0).map(p => lum(p[0], p[1])).sort((a, b) => a - b);
       const cut = offv[Math.floor(offv.length * 0.98)] ?? 0, litOn = on.filter(v => v > cut).length;
-      check(on.length >= 2 && offv.length > 50 && litOn >= on.length * 0.9, `${name}: ${c0.name} alone far out (presence level ${pts.lv}, points whose neighbourhood agrees): ${litOn} of ${on.length} points over its bit lit (farther from the unlit colour than 98% of ${offv.length} points without it)`);
+      check(on.length >= 20 && offv.length > 50 && litOn >= on.length * 0.85,      // pixels on a texel edge (rounding, the fade-in of a finer tile) miss about one in ten
+         `${name}: ${c0.name} alone far out (presence level ${pts.lv}, pixels sampled from the tiles' bits): ${litOn} of ${on.length} points over its bit lit (farther from the unlit colour than 98% of ${offv.length} points without it)`);
     }
     check(aerr.length === 0, `${name}: ${c0.name} alone: no page errors${aerr.length ? ': ' + aerr.slice(0, 2).join(' | ') : ''}`);
     await ap.close();

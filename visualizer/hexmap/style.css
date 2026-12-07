@@ -466,7 +466,7 @@ body.text-map #hint { bottom: 74px; }
   backdrop-filter: blur(6px); transition: left .18s ease; }
 body.panel-closed #timebar { left: 50%; width: min(1040px, calc(100vw - 24px)); }
 body.has-timeline #hint { display: none; }
-body.has-timeline #legend { bottom: 76px; }
+body.has-timeline #legend { bottom: calc(var(--tb-h, 52px) + 24px); }      /* above the time bar however many rows it has (--tb-h: its height, timeline.js) */
 #timebar button { height: 30px; padding: 0 9px; font-size: 13px; flex: none; }
 #timebar .tb-play { width: 34px; padding: 0; font-size: 12px; } #timebar .tb-play.on { background: rgb(var(--signal-rgb) / .2); border-color: rgb(var(--signal-rgb) / .6); }
 #timebar .tb-prev, #timebar .tb-next { width: 28px; padding: 0; font-size: 18px; line-height: 1; }
@@ -487,7 +487,7 @@ body.has-timeline #legend { bottom: 76px; }
   /* two rows on a phone: play and the months across the width, then the month read and the tools (they overlapped) */
   #timebar { flex-wrap: wrap; row-gap: 2px; } .tb-track { flex: 1 1 calc(100% - 44px); height: 30px; }
   .tb-read { flex: 1 1 auto; } .tb-step b { max-width: 100%; overflow: hidden; letter-spacing: -.2px; }
-  body.has-timeline #legend { bottom: 92px; }
+  body.has-timeline #legend { bottom: calc(var(--tb-h, 76px) + 16px); }
 }
 #timebar .tb-tools { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
 /* narrower desktops: the months keep 240 px and the tools go to a second row rather than over the read */
@@ -514,3 +514,6 @@ body.has-timeline #legend { bottom: 76px; }
 /* the time bar's note (filters and months, timeline maps): a line above the bar, not in its row */
 #timebar .tb-note { position: absolute; left: 8px; right: 8px; bottom: calc(100% + 6px); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 5px 10px; border-radius: 8px; background: var(--sheet); border: 1px solid var(--line); font-size: 12px; color: var(--text); box-shadow: 0 4px 14px var(--shadow); }
 #timebar .tb-note[hidden] { display: none; }
+/* the works list: a work found by search (its own entry, or the version of it that is on the map) */
+.l-rows li.l-focus { background: rgb(var(--accent-rgb) / .12); box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / .55); border-radius: 6px; }
+.l-rows .l-via { font-size: 11.5px; color: var(--dim); margin-bottom: 3px; }

@@ -122,8 +122,8 @@ the end of 2025 and one collection per month of 2026) is shown month by month fr
 ## Paper search
 
 On maps whose bundle has a work locator (`manifest.baked.work_locate`) or whose config names one
-(`maps[].search.workLocate`, a path in the bundle: the OpenAlex map's `baked/work_locate/index.json`, baked by
-`tools/bake_work_locate.py` from the bundle's per-member ids; format in `docs/hexmap-format.md`), the header bar holds a search box (ScienceMadeReadable, OpenAlex as fallback; `/` focuses it; on a phone an icon
+(`maps[].search.workLocate`), as the OpenAlex bundle's `baked/work_locate/` made by `python -m hexmap.design locate`
+from its per-member ids (format in `docs/hexmap-format.md`), the header bar holds a search box (ScienceMadeReadable, OpenAlex as fallback; `/` focuses it; on a phone an icon
 opens it under the bar). Results drop down under the box, each located on the map; every work in the lists links to
 OpenAlex and SMR.
 

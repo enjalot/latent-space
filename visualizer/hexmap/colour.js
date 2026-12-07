@@ -121,6 +121,14 @@ export function ordered(kind, n, mode, cyclic) {
 }
 
 
+/** the twelve calendar months: the quarters' hues, a month's place in its quarter as one of three lightness steps, in a
+ *  narrower band than ordered sets get, so every month keeps colour (chroma 0.10 or more) on its mode's field: the
+ *  lightest steps of the full band went nearly white on Deep field (March 0.05, December 0.07) */
+export function monthColours(mode) {
+  const L = mode === 'light' ? [0.47, 0.60, 0.72] : [0.58, 0.68, 0.78], hue = mode === 'light' ? [285, 180, 90, 15] : [270, 150, 105, 0];
+  return Array.from({ length: 12 }, (_, m) => rgbToHex(lch(L[m % 3], 0.14, hue[m / 3 | 0])));
+}
+
 // ---- what the page adds -------------------------------------------------------------------------------------------------
 export const withC = (c, cmul) => { const [L, C, h] = toLch(c); return lch(L, C * cmul, h); };
 export const mixOk = (a, b, t) => { const A = rgbToOklab(a), B = rgbToOklab(b); return oklabToRgb([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, A[2] + (B[2] - A[2]) * t]); };
@@ -134,7 +142,7 @@ export function setPalette(set, mode, grounds, adjacency = null) {
   // a timeline (groups are calendar months, set.dates 'YYYY-MM'): the quarters by the calendar, a hue per quarter and its
   // three months as three lightness steps, so a month keeps its colour as months are added (eleven months: the fourth
   // quarter has its first two steps); groups without a month (the base) are the ground
-  if (cal) { const lc = ordered('quarters', 12, mode, false).map(hexToRgb), grey = mode === 'light' ? lch(0.62, 0, 0) : lch(0.7, 0, 0); cols = cal.map(m => (m >= 0 ? lc[m] : grey)); }
+  if (cal) { const lc = monthColours(mode).map(hexToRgb), grey = mode === 'light' ? lch(0.62, 0, 0) : lch(0.7, 0, 0); cols = cal.map(m => (m >= 0 ? lc[m] : grey)); }
   else if (set.ordered) cols = ordered('quarters', G, mode, false).map(hexToRgb);
   else {
     const base = optimised(Math.max(1, n), mode, grounds, true).map(hexToRgb), ids = set.groups.map((g, i) => i).filter(i => !other[i]);

@@ -249,11 +249,11 @@ const list = createList({
 });
 // the search box sits in the header bar; on phones an icon opens it as a row under the bar (and closes it again)
 $('search-btn').addEventListener('click', () => { const g = $('g-search'), on = !g.classList.contains('open'); g.classList.toggle('open', on); $('search-btn').setAttribute('aria-expanded', on); if (on) g.querySelector('.sr-in')?.focus(); });
-function openList(i) { bookCell = i; M.bookCell = i; dirty = true; tip.hide(); return list.show(i); }
-M.openList = async i => { if (!B.cells.have[i]) await B.cellRecord(i); return openList(i); };
+function openList(i, focus = null) { bookCell = i; M.bookCell = i; dirty = true; tip.hide(); return list.show(i, focus); }
+M.openList = async (i, focus = null) => { if (!B.cells.have[i]) await B.cellRecord(i); return openList(i, focus); };
 const SR = createSearch({
   root: $('g-search'), getB: () => B, flyTo, fitBox,
-  openCell: c => M.openList(c),
+  openCell: (c, focus) => M.openList(c, focus),      // focus: the located work (or the version of it on the map)
   openPanel: () => { $('g-search').classList.add('open'); $('search-btn').setAttribute('aria-expanded', 'true'); },      // '/': on phones the box opens under the bar
   locateOf: b => mapOf(b.name)?.search?.workLocate || null,
   // a timeline map: a located work that had not arrived by the current month moves the time bar to its month, and says so

@@ -405,7 +405,7 @@ export function createSearch({ root, getB, flyTo, fitBox, openCell, openPanel, o
           selectResult(idx, true);
           const B = getB();
           try { await B.cellRecord(r.loc.cell); } catch {}
-          openCell?.(r.loc.cell);
+          openCell?.(r.loc.cell, { wid: r.locWid, via: r.via });
         }));
       }
       if (r.wid) {
@@ -480,9 +480,9 @@ export function createSearch({ root, getB, flyTo, fitBox, openCell, openPanel, o
     const found = await locator.locateMany(allWids, signal);
     let n = 0;
     for (const it of items) {
-      let loc = it.wid ? found.get(it.wid) : null;
-      if (!loc && it.versionWids?.length) {
-        for (const vw of it.versionWids) { loc = found.get(vw); if (loc) break; }
+      let loc = it.wid ? found.get(it.wid) : null; it.locWid = loc ? it.wid : 0; it.via = false;
+      if (!loc && it.versionWids?.length) {      // on the map as another version of the work (often its preprint)
+        for (const vw of it.versionWids) { loc = found.get(vw); if (loc) { it.locWid = vw; it.via = true; break; } }
       }
       it.loc = loc || null;
       if (it.loc) n++;
@@ -700,7 +700,7 @@ export function createSearch({ root, getB, flyTo, fitBox, openCell, openPanel, o
       nCells: byCell.size,
       activeIdx,
       run: q => runSearch(q), select: i => selectResult(i, true),
-      items: () => results.map(r => ({ wid: r.wid, title: r.title, loc: r.loc ? { cell: r.loc.cell, x: r.loc.x, y: r.loc.y } : null })),
+      items: () => results.map(r => ({ wid: r.wid, locWid: r.locWid, via: r.via, title: r.title, loc: r.loc ? { cell: r.loc.cell, x: r.loc.x, y: r.loc.y } : null })),
       clear: clearResults,
     };
   }

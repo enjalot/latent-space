@@ -244,7 +244,7 @@ coverage, collections, clean_field`); written by `python -m hexmap facets` after
 
 Add-only, for maps of works with ids (OpenAlex): where a work is on the map, for the page's paper search. Made from the
 bundle's own `manifest.baked.ids` (5-byte ids in members order), `members.idx` and `cells.bin` by
-`tools/bake_work_locate.py <bundle> <bundle>/baked/work_locate baked/work_locate`; nothing else changes.
+`python -m hexmap.design locate <bundle>` (`pipeline/hexmap/design_locate.py`); nothing else changes.
 
 - `baked/work_locate/index.json`: `{version: "work-locate-1", n_works, record_bytes: 12, block_records: 2048,
   block_bytes: 24576, n_blocks, min_work_id, max_work_id, blocks_file, shards: [{file, bytes, block_start, blocks,
@@ -252,8 +252,8 @@ bundle's own `manifest.baked.ids` (5-byte ids in members order), `members.idx` a
 - `blocks.u64`: little-endian u64 per block, the block's first work id (a binary search finds a work's block).
 - `s{k}.bin`: records sorted by work id, 8192 blocks per shard: `u40 work id, u24 cell (index in cells.bin), i16 q,
   i16 r`. The page reads one 24 KB block per work by range request.
-- `manifest.baked.work_locate = "baked/work_locate/index.json"` names it; until a bundle's manifest says so, a map's
-  config may name the same path (`maps[].search.workLocate`). Search settings (`manifest.search`: `smr_base`, `smr_home`,
+- `manifest.baked.work_locate = "baked/work_locate/index.json"` names it (the page searches only where it is named;
+  a map's config may still name one, `maps[].search.workLocate`, for a bundle that has none). Search settings (`manifest.search`: `smr_base`, `smr_home`,
   `smr_ask`, `openalex_base`, `default_k`) are optional; the page has defaults.
 
 ## Text maps (`manifest.kind = "text"`, `manifest.baked.text`, `text-1`)

@@ -229,7 +229,8 @@ export function createList({ root, getB, describe, onClose, getFacet = () => nul
     $('.l-only').hidden = !fa || hits === null; $('.l-only').classList.toggle('on', only); root.classList.toggle('only', only && !!fa);
     window.hexmap && (window.hexmap.listFacet = fa && hits !== null ? { n: hits, total: open.recs.length } : null);
   }
-  async function show(cell) {
+  /** focus ({ wid, via }): a work to scroll to and mark (a search result); via: it is on the map as another version */
+  async function show(cell, focus = null) {
     const g = ++gen; head(cell);
     rows.replaceChildren(); rows.scrollTop = 0; made = 0;
     const note = document.createElement('li'); note.className = 'l-note'; note.textContent = 'Loading…'; rows.append(note);
@@ -255,6 +256,14 @@ export function createList({ root, getB, describe, onClose, getFacet = () => nul
       recs = recs.map((r, i) => [rankRow(r), i, r]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
     }
     open.recs = recs; open.ids = ids; rows.replaceChildren(); more(); head(cell);        // the header again: the cell's text may have arrived meanwhile
+    const k = focus?.wid && ids ? ids.indexOf(focus.wid) : -1;
+    if (k >= 0) {
+      while (made <= k) more();
+      const li = rows.children[k]; li.classList.add('l-focus');
+      if (focus.via) { const n = document.createElement('div'); n.className = 'l-via'; n.textContent = `Shown here as its ${recs[k]?.ty || 'other version'}: the version of this work that is on the map`; li.prepend(n); }
+      li.scrollIntoView({ block: 'center' });
+    }
+    window.hexmap && (window.hexmap.listFocus = k >= 0 ? { k, via: !!focus.via, note: rows.children[k].querySelector('.l-via')?.textContent || null } : null);
     window.hexmap && (window.hexmap.listShown = { cell, n: recs.length, rows: made });
   }
   function close(fromHistory = false) {
