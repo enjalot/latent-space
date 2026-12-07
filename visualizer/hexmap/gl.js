@@ -8,6 +8,7 @@
 
 const HEX_VS = `#version 300 es
 in vec2 a; in vec2 iPos; in vec4 iCol; in uvec4 iInfo; in ivec2 iQR; in ivec2 iLayer; in vec3 iLodC; in ivec2 iLodS; in float iFac; in uvec4 iSet; flat out uvec4 vSet;
+in uvec4 iTL0, iTL1, iTL2; flat out uvec4 vT0, vT1, vT2;
 uniform vec3 uCam; uniform vec2 uView; uniform float uMinPx;
 out vec2 vL; out vec2 vW; flat out vec4 vCol; flat out uvec4 vInfo; flat out ivec4 vSheet; flat out vec3 vLodC; flat out ivec2 vLodS; flat out ivec2 vQR; flat out float vFac;
 void main(){
@@ -15,7 +16,7 @@ void main(){
   float grow = max(1., uMinPx / (2. * uCam.z));        // far: never smaller than uMinPx on screen, so continents stay solid
   vec2 p = c + h * uCam.z * grow;
   gl_Position = vec4(p.x / (uView.x * .5), -p.y / (uView.y * .5), 0., 1.);
-  vSet = iSet; vFac = iFac; vL = h; vW = iPos + h; vLodC = iLodC; vLodS = iLodS; vQR = iQR; vCol = iCol; vInfo = iInfo;
+  vSet = iSet; vT0 = iTL0; vT1 = iTL1; vT2 = iTL2; vFac = iFac; vL = h; vW = iPos + h; vLodC = iLodC; vLodS = iLodS; vQR = iQR; vCol = iCol; vInfo = iInfo;
   vSheet = ivec4(iLayer, iQR.x - 16 * (iQR.x >= 0 ? iQR.x / 16 : (iQR.x - 15) / 16), iQR.y - 16 * (iQR.y >= 0 ? iQR.y / 16 : (iQR.y - 15) / 16));
 }`;
 // the design system's colour rules (themes/system.js), shared by the cells and the far tiles so the hand-over never
@@ -71,6 +72,12 @@ uniform sampler2DArray uT32, uT96, uTL; uniform int uMode, uThumb, uLand, uFacet
 uniform ivec3 uSel;
 uniform float uGap, uRad, uEdgeW, uEdgeA, uEdgeByD, uThumbA, uMat, uTRad, uTSat, uFrameW, uFrameA, uPaleW, uPaleA, uHlEdge; uniform vec3 uGapC, uEdgeC, uMatC, uFrameC, uPaleC;
 uniform int uSetFill, uSetIso;
+// a timeline map (timeline.js): each cell's works by month (base, then one per month) decide whether it exists as of
+// month uTLm (uTLmf eases between months) and how strongly its arrivals show: this month's (or this year's so far) share
+// of the cell against a ramp around the map's own share that month
+uniform int uTLon, uTLm, uTLmode; uniform float uTLmf; uniform vec2 uTLR, uTLR2; uniform vec3 uTLacc, uTLacc2;
+flat in uvec4 vT0, vT1, vT2;
+uint tlc(int k){ uvec4 v = k < 4 ? vT0 : k < 8 ? vT1 : vT2; int j = k & 3; return j == 0 ? v.x : j == 1 ? v.y : j == 2 ? v.z : v.w; }
 ${LOOK}
 ${SETS}
 flat in uvec4 vSet;
@@ -93,6 +100,16 @@ void main(){
   float sel = clamp((lit - uDim) / (1. - uDim), 0., 1.); bool lighted = uMode != 0 || uFacet != 0 || uSetIso == 1 || lit < 1.;
   vec3 ring = uGapC;      // the space between cells: the mode's space colour
   float di = sdHex(p, ap - uGap * .5, uRad);              // the cell inside the space, corners rounded
+  float tlA = 1., tl1 = 0., tl2 = 0.;
+  if (uTLon == 1) {
+    float tot = 0., to = 0., cm = 0., cy = 0.; int born = 99;
+    for (int k = 0; k < 12; k++) { float v = float(tlc(k)); tot += v; if (born == 99 && v > 0.) born = k; if (k <= uTLm) to += v; if (k == uTLm) cm = v; if (k >= 1 && k <= uTLm) cy += v; }
+    if (tot > 0.) {      // no data yet for this block: the cell is drawn as it is
+      tlA = clamp(uTLmf - float(born) + 1., 0., 1.); if (tlA <= 0.) discard;
+      float sm = to > 0. ? cm / to : 0., sy = to > 0. ? cy / to : 0.;
+      tl1 = uTLm >= 1 && cm > 0. ? smoothstep(uTLR.x, uTLR.y, sm) : 0.; tl2 = cy > 0. ? smoothstep(uTLR2.x, uTLR2.y, sy) : 0.;
+    }
+  }
   vec3 col = cellColour(vCol.rgb, cw), setCol = col; bool setOn = uSetFill == 1 && vSet.x != 255u;
   if (setOn) col = setCol = vsup(int(vSet.x), float(vSet.y) / 255., cw, uOwnGround == 1 ? col : groundOf(cw));
   if (uThumb == 3) {          // continent preview: the group's picture, spread over all of the group's cells
@@ -125,11 +142,12 @@ void main(){
   if (setOn && uThumbA > 0. && uThumb > 0 && uThumb < 3) col = mix(col, setCol, smoothstep(-2.6, -1.6, di) * uThumbA);
   // dimming after the picture is sampled, the same at every level
   if (lighted) col = lighting(col, sel);
+  if (uTLon == 1) { if (uTLmode == 0) { col = mix(col, uTLacc2, tl2 * .55); col = mix(col, uTLacc, tl1 * .9); } else col = mix(col, uTLacc, tl2 * .9); }
   // the cell's own frame (Deep field: cyan, its brightness the cell's count) and the lit cells' outline
   if (uEdgeW > 0.) col = mix(col, uEdgeC, smoothstep(-uEdgeW - .5, -uEdgeW + .5, di) * uEdgeA * (uEdgeByD > .5 ? .25 + .75 * cw : 1.));
   if (lighted && uHlEdge > 0. && sel >= .5 && (uMode != 0 || uFacet != 0 || uSetIso == 1)) col = mix(col, uLit, smoothstep(-uHlEdge - .5, -uHlEdge + .5, di));
   float t = uGap > .05 ? clamp(.5 - di, 0., 1.) : 1.;
-  o = vec4(mix(ring, col, t), uAlpha);
+  o = vec4(mix(ring, col, t), uAlpha * tlA);
 }`;
 const LINE_VS = `#version 300 es
 in vec2 a; in vec4 iSeg; uniform vec3 uCam; uniform vec2 uView; uniform float uW; out float vX;
@@ -235,7 +253,8 @@ in vec2 a; uniform vec4 uRect; uniform vec2 uView; out vec2 vUv;
 void main(){ vec2 p = mix(uRect.xy, uRect.zw, a); gl_Position = vec4(p.x / (uView.x * .5), -p.y / (uView.y * .5), 0., 1.); vUv = a; }`;
 const FAR_FS = `#version 300 es
 precision highp float; precision highp int;
-uniform sampler2D uTex, uAdd, uFlag, uShare; uniform int uMode, uHasAdd, uAddFmt, uFacet, uHasFlag, uTuned; uniform vec3 uAddR; uniform uint uOn; uniform float uDim, uAlpha; uniform vec4 uTileMap, uShareBox; uniform vec2 uFacRamp;
+uniform sampler2D uTex, uAdd, uFlag, uShare; uniform int uMode, uHasAdd, uAddFmt, uFacet, uHasFlag, uTuned; uniform vec3 uAddR;
+uniform int uTLon, uTLm, uTLmode, uTLlast; uniform float uTLmf; uniform vec2 uTLR2; uniform vec3 uTLacc, uTLacc2; uniform uint uOn; uniform float uDim, uAlpha; uniform vec4 uTileMap, uShareBox; uniform vec2 uFacRamp;
 ${LOOK}
 in vec2 vUv; out vec4 o;
 void main(){
@@ -276,7 +295,17 @@ void main(){
   float cw = uHasAdd == 1 && hasCount > 0. ? cwOf(m.a) : .75;
   vec3 col = uTuned == 1 ? c.rgb : cellColour(c.rgb, cw);      // tuned tiles (design far-{mode}) are drawn as they are
   if (uMode != 0 || uFacet != 0 || lit < 1.) col = lighting(col, clamp((lit - uDim) / (1. - uDim), 0., 1.));
-  o = vec4(col, uAlpha * cov);
+  // a timeline map far out: a texel exists as of the month its dominant collection arrived (new land is wholly one month's;
+  // base land is the base's) and is lit when that month is the current one; the year so far also lights by the arrival
+  // share at the latest month (far-meta B). The bake's timeline pyramid will replace this approximation.
+  float tlA = 1.;
+  if (uTLon == 1 && uHasAdd == 1) {
+    float born = float(coll); tlA = clamp(uTLmf - born + 1., 0., 1.); if (tlA <= 0.) discard;
+    if (uTLmode == 0) { if (int(coll) == uTLm && uTLm >= 1) col = mix(col, uTLacc, .9); else if (int(coll) >= 1 && int(coll) < uTLm) col = mix(col, uTLacc2, .5); }
+    else if (int(coll) >= 1 && int(coll) <= uTLm) col = mix(col, uTLacc, .9);
+    else if (uTLm == uTLlast) col = mix(col, uTLacc, .9 * smoothstep(uTLR2.x, uTLR2.y, m.r));
+  }
+  o = vec4(col, uAlpha * cov * tlA);
 }`;
 
 function program(gl, vs, fs) {
@@ -318,7 +347,7 @@ export function createRenderer(canvas) {
     const bufs = {};
     const attr = (name, data, size, type, int, norm = false) => {
       const loc = hexP.a(name); if (loc < 0) return;
-      const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, name === 'iLayer' || name === 'iLodS' || name === 'iFac' || name === 'iSet' ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
+      const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, name === 'iLayer' || name === 'iLodS' || name === 'iFac' || name === 'iSet' || name.startsWith('iTL') ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
       gl.enableVertexAttribArray(loc);
       if (int) gl.vertexAttribIPointer(loc, size, type, 0, 0); else gl.vertexAttribPointer(loc, size, type, norm, 0, 0);
       gl.vertexAttribDivisor(loc, 1); bufs[name] = { b, loc, size, type, int, norm, bytes: data.BYTES_PER_ELEMENT * size };
@@ -331,7 +360,8 @@ export function createRenderer(canvas) {
     attr('iLodC', new Float32Array(n * 3).fill(1), 3, gl.FLOAT, false);
     attr('iLodS', new Int16Array(n * 2).fill(-1), 2, gl.SHORT, true);
     attr('iFac', d.fac || new Float32Array(n).fill(1), 1, gl.FLOAT, false);      // share of the cell's pictures in the facet range
-    attr('iSet', d.set || new Uint8Array(n * 4).fill(255), 4, gl.UNSIGNED_BYTE, true);      // colour by a set: dominant group (255 none), purity, isolated share, -
+    attr('iSet', d.set || new Uint8Array(n * 4).fill(255), 4, gl.UNSIGNED_BYTE, true);
+    for (const t of ['iTL0', 'iTL1', 'iTL2']) attr(t, new Uint16Array(n * 4), 4, gl.UNSIGNED_SHORT, true);      // works by month (timeline maps), zeros = no data      // colour by a set: dominant group (255 none), purity, isolated share, -
     gl.bindVertexArray(null);
     return { vao, n, bufs };
   };
@@ -342,6 +372,9 @@ export function createRenderer(canvas) {
     return { c, s };
   };
   R.updateLod = (lb, slots) => { gl.bindBuffer(gl.ARRAY_BUFFER, lb.s); gl.bufferSubData(gl.ARRAY_BUFFER, 0, slots); };
+  R.updateTL = (set, parts) => { ['iTL0', 'iTL1', 'iTL2'].forEach((k, j) => { const b = set.bufs[k]; if (!b) return; gl.bindBuffer(gl.ARRAY_BUFFER, b.b); gl.bufferSubData(gl.ARRAY_BUFFER, 0, parts[j]); }); };
+  /** the timeline uniforms, for cells and far tiles: t = null (off) or { m, mf, mode, last, r: [lo, hi], r2, acc, acc2 } */
+  R.setTimeline = t => { for (const P of [hexP, farP]) { const u = P.u; gl.useProgram(P.p); gl.uniform1i(u.uTLon, t ? 1 : 0); if (!t) continue; gl.uniform1i(u.uTLm, t.m); gl.uniform1f(u.uTLmf, t.mf); gl.uniform1i(u.uTLmode, t.mode); if (u.uTLlast) gl.uniform1i(u.uTLlast, t.last); if (u.uTLR) gl.uniform2f(u.uTLR, ...t.r); gl.uniform2f(u.uTLR2, ...t.r2); gl.uniform3f(u.uTLacc, ...t.acc); gl.uniform3f(u.uTLacc2, ...t.acc2); } };
   R.updateSet = (set, data) => { const b = set.bufs.iSet; if (!b) return; gl.bindBuffer(gl.ARRAY_BUFFER, b.b); gl.bufferSubData(gl.ARRAY_BUFFER, 0, data); };
   R.updateFacet = (set, fac) => { const b = set.bufs.iFac; if (!b) return; gl.bindBuffer(gl.ARRAY_BUFFER, b.b); gl.bufferSubData(gl.ARRAY_BUFFER, 0, fac); };
   R.updateLayers = (set, layer) => { gl.bindBuffer(gl.ARRAY_BUFFER, set.bufs.iLayer.b); gl.bufferSubData(gl.ARRAY_BUFFER, 0, layer); };
@@ -457,7 +490,7 @@ export function createRenderer(canvas) {
   /** draw a hex set; runs = null (all) or [[first, count], ...]; o = { land, mode, on, dim, inset, thumb, t32, t96 } */
   R.hexes = (set, runs, o) => {
     gl.useProgram(hexP.p); gl.bindVertexArray(set.vao);
-    if ((o.alpha ?? 1) < 1) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); } else gl.disable(gl.BLEND);
+    if ((o.alpha ?? 1) < 1 || o.blend) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); } else gl.disable(gl.BLEND);
     const u = hexP.u;
     gl.uniform3f(u.uCam, cam.cx - O[0], cam.cy - O[1], cam.k); gl.uniform2f(u.uView, W, H);
     gl.uniform1i(u.uLand, o.land ? 1 : 0); gl.uniform1i(u.uMode, o.mode | 0); gl.uniform1i(u.uFacet, o.facet ? 1 : 0); gl.uniform2f(u.uFacRamp, o.facRamp?.[0] ?? .2, o.facRamp?.[1] ?? .35); gl.uniform1ui(u.uOn, (o.on ?? 0xFFFFFFFF) >>> 0);

@@ -102,7 +102,7 @@ export function createDesign(B, R, opts = {}) {
   let index = null;
   D.index = () => index || (index = (async () => {
     for (let i = 0; ; i++) {
-      try { const r = await fetch(base + 'baked/design/sets.json', { cache: 'no-cache' }); if (!r.ok) throw new Error(`sets.json: HTTP ${r.status}`); return (await r.json()).sets; }
+      try { const r = await fetch(M.base ? M.base + 'sets.json' : base + 'baked/design/sets.json', { cache: 'no-cache' }); if (!r.ok) throw new Error(`sets.json: HTTP ${r.status}`); return (await r.json()).sets; }
       catch (e) { if (i >= 3) { index = null; throw e; } await new Promise(r => setTimeout(r, BACKOFF[i])); }
     }
   })());
@@ -111,11 +111,14 @@ export function createDesign(B, R, opts = {}) {
   D.blockCounts = async (key, blk, signal) => {
     const s = D.sets.find(x => x.key === key), ix = (await D.index())[key], r = ix?.blocks?.[blk.id];
     if (!s || !r || !r[1]) return new (s?.dtype === '<u4' ? Uint32Array : Uint16Array)(blk.n * ((s?.groups.length || 0) + 1));
-    const gz = await fetchRange(base + s.files.cells, r[0], r[0] + r[1], 'design', signal); if (!gz) throw new Error('block set data missing');
+    const gz = await fetchRange((M.base || base) + s.files.cells, r[0], r[0] + r[1], 'design', signal); if (!gz) throw new Error('block set data missing');
     const u4 = s.dtype === '<u4', buf = await inflate(gz), want = blk.n * (s.groups.length + 1) * (u4 ? 4 : 2);      // u32 when a cell holds more than 65,535
     if (buf.byteLength !== want) throw new Error(`block ${blk.id}: ${buf.byteLength} bytes, expected ${want}`);
     D.stats.blocks++; return u4 ? new Uint32Array(buf) : new Uint16Array(buf);
   };
+  /** the timeline (manifest.design.timeline, or a set marked timeline: true): an ordered collection set whose groups are
+   *  the base and then one per month; null on other maps */
+  D.timeline = D.sets.find(s => s.timeline) || null;
   D.update = (v, coastOn, setKey) => (D.coast ? D.coast.update(v, coastOn) : 0) + (setKey ? D.setTiles(setKey)?.update(v, true) || 0 : 0);
   D.pending = () => (D.coast?.pending() || 0) + [...setPyr.values()].reduce((a, p) => a + (p?.pending() || 0), 0);
   D.dispose = () => { D.coast?.dispose(); for (const p of setPyr.values()) p?.dispose(); setPyr.clear(); };

@@ -112,6 +112,7 @@ export function createText(B, G, opts = {}) {
         const b = sl[0], i = sl[1], e = texts.get(b.id); if (e?.state !== 'ready') continue;
         const cx = (SQ3 * (q + r / 2) - cam.cx) * k + W / 2, cy = (1.5 * r - cam.cy) * k + H / 2;
         if (cx < area.x0 - w || cx > area.x1 + w || cy < area.y0 - k || cy > area.y1 + k) continue;      // under the header or a panel
+        if (o.hide && o.hide(b, i)) continue;      // a timeline map: this cell does not exist yet
         const lit = o.litOf ? o.litOf(b, i) : 1, quiet = lit < 0.3 ? 0.55 : 1;
         if (contents.length) {
           let L = e.lay.get(i);
@@ -126,7 +127,7 @@ export function createText(B, G, opts = {}) {
             if (c === 'full' && lay.cut) cut++;
           }
         }
-        if (pillOn) pills.push(b.count[i], cx, cy, quiet);
+        if (pillOn) pills.push(o.countOf ? o.countOf(b, i) : b.count[i], cx, cy, quiet);
         drawn++;
       }
     }

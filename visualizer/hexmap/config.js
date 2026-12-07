@@ -14,7 +14,10 @@ export default {
       world3d: 'world-monet-104m-voronoi-flat',
       toggle: [{ bundle: 'monet104-base', label: 'MONET 103.6M' }, { bundle: 'monet104-plus8', label: 'plus 8 collections' }] },
     { id: 'bl1m', label: 'British Library 1.08M', bundle: 'bl1m', world3d: 'world-v3-voronoi' },
-    { id: 'openalex', label: 'OpenAlex 125.1M', bundle: 'openalex125m', noun: ['work', 'works'] },      // a text map (manifest.kind = "text"): no pictures
+    // OpenAlex Live: one bundle (2026-11) shown month by month with the time bar; replaces openalex125m. Its design data is
+    // stubbed (per-cell works by month) until the bake writes baked/design/ for it
+    { id: 'openalex', label: 'OpenAlex, updated monthly to Nov 2026', bundle: '2026-11', dataRoot: '/hunt-lab/data/hexmap/live/openalex/bundles/', noun: ['work', 'works'],
+      designStub: '/hunt-lab/data/hexmap/viewer-v2/stub/oa-2026-11/' },
     { id: 'treeoflife', label: 'TreeOfLife 233M', bundle: 'treeoflife233m', noun: ['organism', 'organisms'] },
     { id: 'audioxl', label: 'LAION-Audio-XL 365M', bundle: 'audioxl365m', noun: ['clip', 'clips'] },
     { id: 'relaion', label: 'ReLAION-Natural 514M', bundle: 'relaion514m', noun: ['photo', 'photos'] },

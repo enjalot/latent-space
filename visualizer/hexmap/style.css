@@ -436,3 +436,29 @@ body.text-map #hint { bottom: 74px; }
   padding: 4px 7px 5px; border-radius: 6px; box-shadow: 0 2px 0 rgba(0, 0, 0, .35); font-variant-numeric: tabular-nums; pointer-events: none; }
 .pk-none { position: absolute; right: 6px; top: 6px; font-size: 10.5px; color: var(--dim); background: var(--sheet); padding: 1px 6px; border-radius: 8px; opacity: .9; }
 @media (max-width: 760px), (pointer: coarse) and (max-width: 900px) { .pk-n { font-size: 20px; } }
+
+/* ---- the time bar (timeline.js): one row at the bottom of the map on a map that grows month by month ---- */
+#timebar { position: fixed; z-index: 4; bottom: 12px; left: calc(var(--side) + (100vw - var(--side)) / 2); transform: translateX(-50%); display: flex; align-items: center; gap: 6px;
+  max-width: calc(100vw - var(--side) - 24px); padding: 6px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 20px var(--shadow);
+  backdrop-filter: blur(6px); transition: left .18s ease; }
+body.panel-closed #timebar { left: 50%; max-width: calc(100vw - 24px); }
+body.has-timeline #hint { display: none; }
+body.has-timeline #legend { bottom: 76px; }
+#timebar button { height: 30px; padding: 0 9px; font-size: 13px; flex: none; }
+#timebar .tb-play { width: 34px; padding: 0; font-size: 12px; } #timebar .tb-play.on { background: rgb(var(--signal-rgb) / .2); border-color: rgb(var(--signal-rgb) / .6); }
+#timebar .tb-prev, #timebar .tb-next { width: 28px; padding: 0; font-size: 18px; line-height: 1; }
+.tb-track { display: flex; flex: 1 1 auto; min-width: 0; height: 34px; align-items: stretch; cursor: pointer; touch-action: none; border-radius: 7px; outline: none; }
+.tb-track:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.tb-step { flex: 1 1 0; min-width: 22px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; font-size: 10.5px; color: var(--dim); user-select: none; }
+.tb-step i { display: block; width: calc(100% - 3px); height: 5px; border-radius: 3px; background: rgb(var(--fg-rgb) / .16); }
+.tb-step.past i { background: rgb(var(--signal-rgb) / .38); } .tb-step.on i { background: var(--signal); height: 7px; }
+.tb-step.on b { color: var(--text); } .tb-step b { font-weight: 600; }
+.tb-read { display: flex; flex-direction: column; min-width: 128px; line-height: 1.2; padding: 0 4px; }
+.tb-month { font-weight: 650; font-size: 13.5px; color: var(--strong); white-space: nowrap; } .tb-n { font-size: 11.5px; color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tb-mode { display: flex; gap: 2px; } .tb-mode button.on { background: rgb(var(--accent-rgb) / .16); border-color: rgb(var(--accent-rgb) / .6); color: var(--on-text); }
+@media (max-width: 760px), (pointer: coarse) and (max-width: 900px) {
+  #timebar { left: 50% !important; bottom: max(8px, env(safe-area-inset-bottom)); width: calc(100vw - 12px); max-width: none; padding: 4px 6px; gap: 4px; }
+  .tb-step b { font-size: 9.5px; } .tb-step { min-width: 0; } .tb-read { min-width: 0; } .tb-n { display: none; } .tb-mode button { padding: 0 6px; font-size: 11.5px; }
+  #timebar .tb-prev, #timebar .tb-next { display: none; }
+  body.has-timeline #legend { bottom: 60px; }
+}
