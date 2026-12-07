@@ -7,6 +7,7 @@
     python -m hexmap.design timeline <bundle dir> [--ledger monthly-ledger.jsonl]   # maps that grow by month (after sets)
     python -m hexmap.design names  <bundle dir> [--model M --cap USD]   # clean names for regions added by surgery (override)
     python -m hexmap.design presence <bundle dir>                     # per-texel group presence (+ timeline strength), checked
+    python -m hexmap.design locate <bundle dir>                       # work id -> cell for paper search (baked/work_locate/)
     python -m hexmap.design thumb  <bundle dir>
     python -m hexmap.design verify <bundle dir> [--shots DIR]       # checks and verification renders
 
@@ -379,6 +380,17 @@ def run(step, bdir, workers=12, shots=None, texel=None, base=None, ledger=None, 
             bad = [(k, lv) for k, v in rep.items() for lv, r in v.items() if r['presence_ok'] != r['texels'] or r.get('strength_ok', r['texels']) != r['texels']]
             assert not bad, f'presence check failed: {bad}'
             return rep
+    if step == 'locate-register':
+        from .design_locate import register, check
+        register(Bundle(bdir)); rep = check(Bundle(bdir)); log(f'{bdir.name}: locator check {json.dumps(rep)}')
+        assert rep['listed_by_located_cell'] == rep['sampled'], rep
+        return rep
+    if step == 'locate':
+        from .design_locate import locate, check
+        t = time.monotonic(); idx = locate(Bundle(bdir)); rep = check(Bundle(bdir)); rep['seconds'] = round(time.monotonic() - t, 1)
+        log(f'{bdir.name}: locator check {json.dumps(rep)}')
+        assert rep['listed_by_located_cell'] == rep['sampled'], rep
+        return rep
     if step in ('thumb', 'all'):
         meta, dt = thumb(b)
         update_design(bdir, thumb=meta, density=dens, timing=dict(thumb_s=dt))
@@ -393,7 +405,7 @@ def run(step, bdir, workers=12, shots=None, texel=None, base=None, ledger=None, 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog='python -m hexmap.design', description=__doc__.split('\n')[0])
-    ap.add_argument('step', choices=['all', 'coast', 'sets', 'far', 'timeline', 'names', 'presence', 'thumb', 'verify', 'clean'])
+    ap.add_argument('step', choices=['all', 'coast', 'sets', 'far', 'timeline', 'names', 'presence', 'locate', 'locate-register', 'thumb', 'verify', 'clean'])
     ap.add_argument('bundle'); ap.add_argument('--workers', type=int, default=12); ap.add_argument('--shots', default=None)
     ap.add_argument('--base', default=None, help='sets: a bundle with the same cells whose collection counts are exact (a growth bundle\'s base)')
     ap.add_argument('--ledger', default=None, help='timeline: the build\'s monthly ledger (JSON lines: month, top_topics, docked_pct, outskirt_pct)')

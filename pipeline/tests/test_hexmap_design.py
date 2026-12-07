@@ -87,3 +87,20 @@ def test_timeline(tmp_path):
     D = json.loads((b / 'manifest.json').read_text())['design']; assert D['presence']['strength']['set'] == 'collection'
     rep = run('verify', b)
     assert rep['tiles_listed_ok']
+
+
+def test_work_locate(tmp_path):
+    """per-member work ids (one repeated) -> locator; every sampled work resolves to a cell that lists it"""
+    from hexmap.design import run
+    b = tmp_path / 'bundle'; shutil.copytree(SRC, b, ignore=shutil.ignore_patterns('design', 'work_locate'))
+    man = json.loads((b / 'manifest.json').read_text()); n = int(open(b / 'members.idx', 'rb').seek(0, 2) // 8 - 1)
+    m = int(np.fromfile(b / 'members.idx', '<u8')[-1] // 8); assert m == man['n_rows']
+    ids = np.random.default_rng(3).choice(2**39, m, replace=False).astype(np.uint64) + 1; ids[5] = ids[4]
+    raw = np.stack([((ids >> np.uint64(8 * k)) & np.uint64(255)).astype(np.uint8) for k in range(5)], 1)
+    (b / 'baked' / 'ids').mkdir(exist_ok=True); raw.tofile(b / 'baked' / 'ids' / 's0.bin')
+    man['baked']['ids'] = dict(record_bytes=5, shards=[dict(file='baked/ids/s0.bin', bytes=int(raw.size), records=m)]); (b / 'manifest.json').write_text(json.dumps(man))
+    rep = run('locate', b)
+    I = json.loads((b / 'baked' / 'work_locate' / 'index.json').read_text())
+    assert rep['listed_by_located_cell'] == rep['sampled'] and I['n_works'] == m - 1 and I['duplicates']['member_ids_repeated'] == 1
+    assert json.loads((b / 'manifest.json').read_text())['baked']['work_locate'] == 'baked/work_locate/index.json'
+    assert run('locate-register', b)['listed_by_located_cell'] == 200
