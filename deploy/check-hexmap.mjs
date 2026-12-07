@@ -23,17 +23,22 @@ mkdirSync(OUT, { recursive: true });
 // GPU=1: the machine's GPU (Vulkan ANGLE, as test/gesture.mjs) instead of software GL, which needs minutes per frame on OpenAlex Live (every cell drawn)
 const GL = process.env.GPU === '1' ? ['--no-sandbox', '--use-angle=vulkan', '--enable-gpu', '--ignore-gpu-blocklist'] : pw.SOFTWARE_GL;
 const browser = await pw.launch({ args: [...GL, '--autoplay-policy=no-user-gesture-required'] });      // a clip may play without a click
-const errors = [], failed = [], hosts = {}; let requests = 0; let monetThumbs = 0, release = 0, atlas = 0;
+const errors = [], failed = [], hosts = {}; let requests = 0; let monetThumbs = 0, release = 0, atlas = 0, presence = 0;
 const ANALYTICS = /(^|\.)(googletagmanager|google-analytics)\.com$/; let ignored = 0;      // page analytics: not data, never counted
 const skip = u => ANALYTICS.test(new URL(u).host) && ++ignored;
+// a picture with no stored thumbnail is loaded from its source site, falling through the record's URLs (book.js, main.js
+// fillExt): a source that no longer serves the image is the page's handled case, counted and printed, not a failure.
+// Anything from our hosts (the site, the R2 bucket) or the search APIs still fails the check.
+const OURS = /(^|\.)(github\.io|latent\.download|sciencemadereadable\.com|openalex\.org)$/, sourceImages = [];
+const source = (u, type) => type === 'image' && !OURS.test(new URL(u).host) && sourceImages.push(u);
 /** a page in a new context (colour scheme), its errors and failed requests counted, the build served for SITE unless --site */
 async function newPage(colorScheme = 'dark', stored = colorScheme) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme });
   if (stored) await ctx.addInitScript(m => { try { localStorage.setItem('hexmap.appearance', m); } catch {} }, stored);      // the visitor's choice
   const p = await ctx.newPage();
   p.on('pageerror', e => errors.push(String(e.message).slice(0, 200)));
-  p.on('response', r => { requests++; const u = new URL(r.url()); hosts[u.host] = (hosts[u.host] || 0) + 1; if (u.pathname.startsWith('/monet/thumbs/full-128-20260908a/')) monetThumbs++; if (u.pathname.startsWith('/hunt/')) release++; if (/\/atlas\//.test(u.pathname) && r.status() < 400) atlas++; if (r.status() >= 400 && !skip(r.url())) failed.push(`${r.status()} ${r.url()}`); });      // any 4xx/5xx fails: the page asks only for files the bundle lists
-  p.on('requestfailed', r => { const t = r.failure()?.errorText || ''; if (!/ABORTED/.test(t) && r.method() !== 'HEAD' && !skip(r.url())) failed.push(`${t} ${r.url()}`); });
+  p.on('response', r => { requests++; const u = new URL(r.url()); hosts[u.host] = (hosts[u.host] || 0) + 1; if (u.pathname.startsWith('/monet/thumbs/full-128-20260908a/')) monetThumbs++; if (u.pathname.startsWith('/hunt/')) release++; if (/\/atlas\//.test(u.pathname) && r.status() < 400) atlas++; if (/-presence\//.test(u.pathname) && r.status() < 400) presence++; if (r.status() >= 400 && !skip(r.url()) && !source(r.url(), r.request().resourceType())) failed.push(`${r.status()} ${r.url()}`); });      // any 4xx/5xx fails: the page asks only for files the bundle lists
+  p.on('requestfailed', r => { const t = r.failure()?.errorText || ''; if (!/ABORTED/.test(t) && r.method() !== 'HEAD' && !skip(r.url()) && !source(r.url(), r.resourceType())) failed.push(`${t} ${r.url()}`); });
   if (!site) await p.route(SITE + '**', route => {
     const q = new URL(route.request().url()).pathname.replace('/latent-space/', '').replace(/\/$/, '/index.html') || 'index.html', f = `${DIST}/${q}`;
     return existsSync(f) ? route.fulfill({ path: f, contentType: TYPES[q.split('.').pop()] || 'application/octet-stream' }) : route.fulfill({ status: 404, body: 'not found' });
@@ -154,6 +159,19 @@ try {
         check(rows.rows > 0 && rows.segs > 0, `${tag}: Colour by ${key}: ${rows.rows} legend rows, ${rows.segs} outline segments near in`);
         await page.screenshot({ path: `${OUT}/hexmap-${site ? 'live' : 'dist'}-${scheme}-${b}-colourby.png`, timeout: 120000 }).catch(() => {});
       }
+      if (scheme === 'dark' && await page.evaluate(() => !hexmap.TL && !!hexmap.B.manifest.design?.presence)) {      // presence-1 far out: an isolated group of a set lights from its presence tiles
+        const key = await page.evaluate(() => Object.keys(hexmap.B.manifest.design.presence.sets || {}).find(k => hexmap.SETS.available().some(s => s.key === k)));
+        if (key) {
+          const p0 = presence;
+          await page.evaluate(() => hexmap.flyTo(hexmap.fitBox(hexmap.B.fits.land, 1.04))); await page.waitForTimeout(1200); await ready(page);
+          await page.evaluate(k => { if (hexmap.SETS.key !== k) document.querySelector(`.col-btn[data-key="${k}"]`).click(); }, key); await page.waitForFunction(k => hexmap.SETS.key === k && hexmap.SETS.ix, key, { timeout: 60000 }).catch(() => {});      // an earlier step may have left it on
+          await page.evaluate(() => { hexmap.SETS.hover = [0]; hexmap.SETS.setIso(); }); await page.waitForTimeout(800); await ready(page);
+          const pr = await page.evaluate(() => hexmap.presence);
+          check(pr?.iso && pr.farOn && presence > p0, `${tag}: far out, ${key} group 0 isolated lights from its presence tiles (${presence - p0} loaded)`);
+          await page.screenshot({ path: `${OUT}/hexmap-${site ? 'live' : 'dist'}-${scheme}-${b}-presence.png`, timeout: 120000 }).catch(() => {});
+          await page.evaluate(k => { hexmap.SETS.hover = null; hexmap.SETS.setIso(); if (hexmap.SETS.key === k) document.querySelector(`.col-btn[data-key="${k}"]`).click(); }, key);
+        }
+      }
       if (scheme === 'dark' && await page.evaluate(() => !!hexmap.TL)) {      // a map that grows by month (OpenAlex Live)
         await page.evaluate(() => hexmap.flyTo(hexmap.fitBox(hexmap.B.fits.land, 1.04))); await page.waitForTimeout(1200); await ready(page);
         const t0 = await page.evaluate(() => ({ steps: document.querySelectorAll('#timebar .tb-step').length, m: hexmap.TL.m, last: hexmap.TL.last }));
@@ -243,5 +261,6 @@ check(monetThumbs > 0, `MONET thumbnails read through the rewrite from the exist
 check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
 check(failed.length === 0, `no failed requests${failed.length ? ': ' + failed.slice(0, 4).join(' | ') : ''}`);
 if (ignored) console.log(`note analytics requests failing, not counted: ${ignored}`);
+if (sourceImages.length) console.log(`note source-site images unavailable (the page falls back), not counted: ${sourceImages.length}: ${[...new Set(sourceImages.map(u => new URL(u).host))].join(', ')}`);
 console.log(JSON.stringify({ requests, failed: failed.length, analytics_failures_ignored: ignored, hosts }));
 await browser.close(); process.exit(bad ? 1 : 0);
