@@ -480,3 +480,6 @@ body.has-timeline #legend { bottom: 76px; }
 .tp-bars b { font-size: 9px; color: var(--dim); font-weight: 500; line-height: 1; }
 @media (max-width: 760px), (pointer: coarse) and (max-width: 900px) { #timebar .tb-tools button { padding: 0 6px; font-size: 11.5px; } .tb-whatpanel { width: calc(100vw - 24px); } }
 .tw-row.tw-text { color: var(--dim); cursor: default; }
+/* the book's First: the picture it scrolled to flashes */
+.card.flash { animation: card-flash 1.4s ease-out 1; z-index: 2; }
+@keyframes card-flash { 0%, 40% { box-shadow: 0 0 0 3px var(--signal), 0 0 18px var(--signal); } 100% { box-shadow: 0 0 0 0 transparent; } }

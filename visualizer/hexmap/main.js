@@ -198,7 +198,7 @@ M.pick = pick;
 // ---- the book -------------------------------------------------------------------------------------------------------
 let bookCell = -1;
 const book = createBook({
-  root: $('book'), getB: () => B, colourOf: id => collColour(id), getLit: () => (B?.hasArrivals || FC?.active ? { mode: B.hasArrivals ? state.mode : 0, off: B.hasArrivals ? state.off : new Set(), facet: facetOn() ? FC.active : null, values: c => FC.values(c) } : null),
+  root: $('book'), getB: () => B, colourOf: id => collColour(id), getLit: () => (B?.hasArrivals || FC?.active ? { mode: B.hasArrivals ? state.mode : 0, off: B.hasArrivals ? state.off : new Set(), selName: B.hasArrivals ? selName() : '', subset: subsetOn(), facet: facetOn() ? FC.active : null, values: c => FC.values(c) } : null),
   describe: i => {
     const C = B.cells, cl = B.byId.get(C.cluster[i]), f = cl && B.famById.get(cl.family), k = cl ? i - cl.cell_start : 0;
     const part = (text, cls, fn) => { const b = document.createElement('button'); b.className = cls; b.textContent = text; b.onclick = fn; return b; };
@@ -256,6 +256,37 @@ M.openMember = async (i, k) => { if (!B.cells.have[i]) await B.cellRecord(i); bo
 
 // ---- what the shader needs ---------------------------------------------------------------------------------------------
 const DIM = 0.24;
+/** The additions selected: the added collections switched on (all of them unless some are switched off). One rule
+ *  everywhere ("Light the additions", the book, the hover card, the trail): a cell is lit if and only if it holds at least
+ *  one item from a selected collection, brighter with those items' share of the cell. Exact from the collection set's
+ *  per-cell counts (design data), fetched by block while the mode is on; additionsRamp gives the brightness ramp. */
+const addedColls = () => B.collections.filter(c => c.kind !== 'base');
+const selectedColls = () => addedColls().filter(c => !state.off.has(c.key));
+const subsetOn = () => !!B?.hasArrivals && selectedColls().length < addedColls().length;
+const selName = () => { const s = selectedColls(); return s.length === 1 ? s[0].name : s.length === addedColls().length ? 'the additions' : 'the selected collections'; };
+const ADD = { data: new Map(), sel: '', ix: null, inflight: 0 };
+function addSelMask() { let m = 0; if (!ADD.ix) return 0; for (const c of selectedColls()) { const g = ADD.ix.columns?.[c.id]; if (g >= 0) m |= 1 << g; } return m; }
+function addShareOf(d, i, m) { let s = 0, t = 0; const G1 = d.G + 1; for (let g = 0; g <= d.G; g++) { const v = d.c[i * G1 + g]; t += v; if (m >> g & 1) s += v; } return [s, t]; }
+function addUpload(blk, d) { if (!blk.set) return; const m = addSelMask(), a = new Float32Array(blk.n); for (let i = 0; i < blk.n; i++) { const [s, t] = addShareOf(d, i, m); a[i] = t ? s / t : 0; } R.updateAdd(blk.set, a); d.sel = ADD.sel; }
+function addUpdate(blocks) {
+  const set = DS?.sets.find(s => s.key === 'collection' && !s.timeline); if (!set || state.mode !== 1 || !B.hasArrivals) return 0;
+  if (!ADD.ix) { DS.index().then(ix => { ADD.ix = ix.collection; dirty = true; }).catch(() => {}); return 1; }
+  const sel = selectedColls().map(c => c.key).join(); if (sel !== ADD.sel) { ADD.sel = sel; for (const b of blocks) { const d = ADD.data.get(b.id); if (d?.c) addUpload(b, d); } }
+  let want = 0;
+  for (const b of blocks) {
+    let d = ADD.data.get(b.id); if (d?.c) { if (d.sel !== ADD.sel) addUpload(b, d); continue; }
+    want++; if (d || ADD.inflight >= 3) continue;
+    ADD.data.set(b.id, d = { G: set.groups.length }); ADD.inflight++;
+    DS.blockCounts('collection', b).then(c => { d.c = c; if (b.state === 'ready') addUpload(b, d); hudKey = ''; }).catch(() => ADD.data.delete(b.id)).finally(() => { ADD.inflight--; dirty = true; });
+  }
+  return want;
+}
+/** cell c's items from the selected collections and its total, from the counts; null until its block's counts are in */
+function selCount(c) {
+  if (c < 0 || !B.cells.have[c]) return null; const C = B.cells, BS = B.baked.block, b = G.byKey.get(`${Math.floor(C.q[c] / BS)}_${Math.floor(C.r[c] / BS)}`), d = b && ADD.data.get(b.id); if (!d?.c) return null;
+  const l = b.local[(C.r[c] - b.br * BS) * BS + (C.q[c] - b.bq * BS)]; if (!l) return null; return addShareOf(d, l - 1, addSelMask());
+}
+M.selCount = selCount;
 const onMask = () => { let m = 0xFFFFFFFF; for (const c of B.collections) if (state.off.has(c.key)) m &= ~(1 << c.id); return (m | 1) >>> 0; };
 // ---- facet filters (facets.js): a year range lights cells by their share in range, through the same path as additions --
 const CELL_BUDGET = phone ? 250000 : 700000;
@@ -394,8 +425,8 @@ const cwScale = () => {      // the shared density scale: (log count - log lo) /
  *  map's own share instead (from 0.8x to that share plus 60% of what remains) and holding any addition no longer lights a
  *  cell: lit means more additions than the map's average. */
 function additionsRamp() {
-  if (B.addRamp) return B.addRamp;
-  const tot = B.manifest.n_rows || 1, add = B.collections.filter(c => c.kind !== 'base').reduce((a, c) => a + (c.n || 0), 0), A = add / tot;
+  const key = selectedColls().map(c => c.key).join(); if (B.addRamp && B.addRampKey === key) return B.addRamp; B.addRampKey = key;
+  const tot = B.manifest.n_rows || 1, add = selectedColls().reduce((a, c) => a + (c.n || 0), 0), A = add / tot;
   return (B.addRamp = A > 0.15 ? [A * 0.8, Math.min(0.97, A + (1 - A) * 0.6), 0] : [0.02, 0.2, 0.55]);
 }
 M.additionsRamp = () => additionsRamp();
@@ -488,11 +519,11 @@ function frame(now, once) {
   // count is the colour on text and audio maps (the density ramp) and never in a picture map's fill; the space between
   // cells is the mode's space colour
   const pvOn = !!PV?.levels.length;
-  const addRamp = additionsRamp(), base = { blend: !!TL, mode: TL ? 0 : mode, on, facet: fOn, facRamp, addRamp, minPx: fAll && w < wHand ? (TL ? 1.0 : 1.6) : 0, dim: DIM, t32: N.tex().small, t96: N.tex().big, tl: PV?.tex };
+  const addRamp = additionsRamp(), subset = state.mode === 1 && subsetOn(), base = { subset, blend: !!TL, mode: TL ? 0 : mode, on, facet: fOn, facRamp, addRamp, minPx: fAll && w < wHand ? (TL ? 1.0 : 1.6) : 0, dim: DIM, t32: N.tex().small, t96: N.tex().big, tl: PV?.tex };
   const minPx = 1.6;
   // countries (family land with a coast) only while zoomed out; nearer, the borders hug each territory's own cells
   const famA = 1 - Math.min(1, Math.max(0, (w - 4) / 5));
-  if (farOn) FAR.draw(v, { mode: TL ? 0 : mode, on, dim: DIM, addRamp, share: fOn && !fAll ? shareTex : null, facRamp });
+  if (farOn) FAR.draw(v, { mode: TL ? 0 : mode, on, dim: DIM, addRamp, subset, share: fOn && !fAll ? shareTex : null, facRamp });
   // a set far out: its pyramid's value-suppressed fill and outlines (cells take over as they come in)
   if (farOn && SETS?.key && (state.setFill || state.setLine)) DS.setTiles(SETS.key)?.draw(v, (tex, r) => R.setTile(tex, r, { fill: state.setFill, line: state.setLine, lineW: setLineW(w) * 0.5, dpr: DPR }));
   const blks = drawA > 0 ? G.visible : [];
@@ -530,6 +561,7 @@ function frame(now, once) {
   }
   for (const b of blks) { R.lines(b.lineC, null, cw, [cc[0], cc[1], cc[2], cc[3] * cellA]); R.lines(b.lineF, null, 1, [fc[0], fc[1], fc[2], fc[3] * cellA]); }
   if (TL && blks.length) want += TL.update(blks);
+  if (!TL && blks.length) want += addUpdate(blks);
   // a set near in: per-cell attributes and outlines by block (sets.js), outlines on a casing, each group on its side of a border
   if (SETS?.key) {
     want += SETS.update(blks, state.setLine && cellA > 0);
@@ -746,7 +778,7 @@ const tip = (() => {
     el.classList.add('pic-tip');
     const C = B.cells, n = C.count[c], cl = B.byId.get(C.cluster[c]), fam = cl ? B.famById.get(cl.family) : null;
     const fa = facetOn() ? FC.active : null;
-    const bd = breakdownNode(c), s = `P|${B.name}|${c}|${recs ? recs.length : failed ? 'x' : '-'}|${fa ? FC.version + ':' + facIn(c) : 0}|${SETS?.key}:${SETS?.version}:${!!bd}`;
+    const bd = breakdownNode(c), s = `P|${B.name}|${c}|${recs ? recs.length : failed ? 'x' : '-'}|${fa ? FC.version + ':' + facIn(c) : 0}|${SETS?.key}:${SETS?.version}:${!!bd}|${state.mode}:${ADD.sel}:${selCount(c)?.[0]}`;
     if (s === sig) return; sig = s;
     const k = titleKey();
     let headTitle = cl?.name || 'This cell';
@@ -759,7 +791,8 @@ const tip = (() => {
       }
       if (topLabels.length) headTitle = topLabels[0];
     }
-    const metaParts = [fa ? `${facInText(c)} of ${things(n)} in ${fa.text}` : things(n), [fam?.name, cl?.name].filter(Boolean).join(' › ')].filter(Boolean);
+    const sc = state.mode === 1 && B.hasArrivals ? selCount(c) : null;
+    const metaParts = [fa ? `${facInText(c)} of ${things(n)} in ${fa.text}` : sc ? `${fmt(sc[0])} of ${things(n)} from ${selName()}` : things(n), [fam?.name, cl?.name].filter(Boolean).join(' › ')].filter(Boolean);
     if (picCell !== c || !picGrid) {
       clearPicUrls(); picGen++; picCell = c;
       picGrid = document.createElement('div'); picGrid.className = 'tp-grid';
@@ -821,7 +854,7 @@ function hud(v, w) {
   // a text map's whole-map view with a filter on: the trail speaks for the whole map (its exact total), not for the region under the centre
   if (TX && fa && here === 0) { cl = null; f = null; zoomedOut = true; }
   const cluIn = cl && fa ? clusterIn(cl) : null, famRough = fa ? fa.estimated || !!fa.regionsApprox : false, cellIn = fa && c >= 0 ? facIn(c) : null;
-  const key = `${f?.id}|${cl?.id}|${pos.toFixed(2)}|${cellN}|${zoomedOut}|${fa ? `${FC.version}:${cluIn}:${cellIn}` : 0}` + (TX ? `|${dis?.id}|${cellOn ? c : ''}|${ct ? ct.text : ''}|${here}` : '');
+  const key = `${state.mode}:${ADD.sel}|${f?.id}|${cl?.id}|${pos.toFixed(2)}|${cellN}|${zoomedOut}|${fa ? `${FC.version}:${cluIn}:${cellIn}` : 0}` + (TX ? `|${dis?.id}|${cellOn ? c : ''}|${ct ? ct.text : ''}|${here}` : '');
   M.hud = { family: f?.name, cluster: cl?.name, pos: +pos.toFixed(2), here, district: dis?.name ?? null, cell: cellOn ? ct?.text ?? null : null };
   document.body.classList.toggle('deep-3', !!dis && !cellOn); document.body.classList.toggle('deep-4', cellOn && !!ct);      // phones show the deepest name only
   document.body.classList.toggle('trail-wins', !!cl && w >= rungW(RUNGS[2]) * 0.9);      // phones: title at world/families, trail inside a region
@@ -832,6 +865,8 @@ function hud(v, w) {
   $('h-clu').textContent = cl ? cl.name : ''; $('h-clu').classList.toggle('weak', !!cl && (cl.rec || cl.weak === undefined ? (cl.name_overlap ?? 1) < 0.5 : cl.weak)); $('h-clu').dataset.fit = cl ? `c${cl.id}` : '';
   $('h-clu-n').textContent = !cl ? '' : TX ? (dis || cellOn ? '' : `${many(cl.n_cells, 'cell')} · ${inr(asOf(cl.n, cl.id, "clusters"), cluIn ?? (fa?.byCluster.get(cl.id) || 0), fa ? fa.estimated || cluIn === null : false)}`)
     : cellN ? `this cell: ${fa ? `${facInText(c)} of ${many(cellN, 'picture')} in range` : many(cellN, 'picture')} · ${phone ? 'tap' : 'click'} it to open the book` : `${many(cl.n_cells, 'cell')} · ${inr(cl.n, cluIn ?? (fa?.byCluster.get(cl.id) || 0), fa ? fa.estimated || cluIn === null : false)}`;
+  // Light the additions: the region's items from the selected collections (its record's collection mix), the same selection
+  if (cl && !TX && !cellN && state.mode === 1 && B.hasArrivals && cl.collection_mix) { const k = selectedColls().reduce((a2, c2) => a2 + (cl.collection_mix[c2.key] || 0), 0); $('h-clu-n').textContent += ` · ${fmt(k)} from ${selName()}`; }
   // text maps: › district, then › the cell's text
   const showDis = !!dis, showCel = cellOn && !!ct; hudCell = showCel ? c : -1;
   $('h-sep2').hidden = $('h-dis-part').hidden = !showDis; $('h-sep3').hidden = $('h-cel-part').hidden = !showCel;
@@ -1249,6 +1284,7 @@ async function load(name) {
   if (stub && !nb.manifest.design) { const j = await fetch(stub + 'design.json', { cache: 'no-cache' }).then(r => (r.ok ? r.json() : null)).catch(() => null); if (j) { j.base = stub; nb.manifest.design = j; } }
   if (!nb.baked) throw new Error('this map needs baking (pipeline: bake.py), the page reads baked bundles only');
   N?.dispose(); PV?.dispose(); G?.dispose(); FAR?.dispose(); TXT?.dispose(); AUD?.dispose(); SETS?.dispose(); TL?.dispose(); TL = null; document.body.classList.remove('has-timeline'); DS?.dispose(); book.close(); list.close(); tip.hide();
+  ADD.data.clear(); ADD.sel = ''; ADD.ix = null;
   B = nb; M.bundle = B.name; PV = null; TXT = null; AUD = null; TH = null;
   syncCrosshairBtn(null);
   const b = B.fits.land; O = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; R.setOrigin(O);
@@ -1274,7 +1310,7 @@ async function load(name) {
   syncCrosshairBtn(AUD?.getState()); TH = null;      // the kind of map (audio) is known now
   SETS = createSets(B, R, DS, G, O); SETS.onChange = () => { dirty = true; hudKey = ''; };
   TL = createTimeline(B, R, DS, G); if (TL) { TL.onChange = () => { dirty = true; hudKey = ''; }; TL.onStep = () => { changed(); hudKey = ''; }; buildTimeExtras(); }
-  G.onLoad = blk => { N.addBlock(blk); PV?.addBlock(blk); facetToBlock(blk); SETS?.addBlock(blk); TL?.addBlock(blk); dirty = true; };
+  G.onLoad = blk => { N.addBlock(blk); PV?.addBlock(blk); facetToBlock(blk); SETS?.addBlock(blk); TL?.addBlock(blk); const ad = ADD.data.get(blk.id); if (ad?.c) addUpload(blk, ad); dirty = true; };
   FC?.dispose(); R.dropTex(shareTex?.tex); shareTex = null;
   // over the cell budget: the worker also makes a share picture of the land (about one texel per hexagon, capped) for the far view
   const land = B.fits.land, side = Math.max(land[2] - land[0], land[3] - land[1]);
@@ -1288,7 +1324,7 @@ async function load(name) {
     if (!FC.active?.joint) for (const blk of G.ready()) facetToBlock(blk);      // counted together: blocks take their exact counts as they are drawn (frame)
     hudKey = ''; dirty = true; book.refreshLit(); list.refresh(true); tip.hide(); syncFacets();
   };
-  G.onEvict = blk => { N.removeBlock(blk); PV?.removeBlock(blk); SETS?.removeBlock(blk); TL?.removeBlock(blk); };
+  G.onEvict = blk => { N.removeBlock(blk); PV?.removeBlock(blk); SETS?.removeBlock(blk); TL?.removeBlock(blk); ADD.data.delete(blk.id); };
   if (state.previews && !B.text) startPreviews();
   // the far table of facets counted together: fetched in the background once the map is up and idle (never on first paint)
   if (FC.joint) { const nb = B, t0 = performance.now(), tick = () => { if (B !== nb || FC.joint.state !== 'idle') return;

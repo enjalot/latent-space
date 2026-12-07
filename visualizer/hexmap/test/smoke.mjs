@@ -1,6 +1,6 @@
 // Smoke test: load a synthetic baked bundle headless and check the page reaches each zoom rung, opens a book and
 // shows a picture's information.
-//   HEXMAP_DATA=<folder holding test-synth/> PLAYWRIGHT=<folder with node_modules/playwright-core> [HEXMAP_SWEEP=<real bundles>] [HEXMAP_FACETS=<bundles with facets>] [HEXMAP_TEXT=<text bundles>] [HEXMAP_DESIGN=<bundles with design data>] [HEXMAP_TIMELINE=<a timeline bundle folder>] npm test
+//   HEXMAP_DATA=<folder holding test-synth/> PLAYWRIGHT=<folder with node_modules/playwright-core> [HEXMAP_SWEEP=<real bundles>] [HEXMAP_FACETS=<bundles with facets>] [HEXMAP_TEXT=<text bundles>] [HEXMAP_DESIGN=<bundles with design data>] [HEXMAP_TIMELINE=<a timeline bundle folder>] [HEXMAP_ADDITIONS=<bundles with a collection set>] npm test
 // Make the bundles with tools/make_test_map.py <folder> <latent-basemap checkout> (the pipeline's own CLI). A static server with range requests is started on
 // 127.0.0.1 (random port) for the page and the data; config.js is replaced by one pointing at it.
 import { createServer } from 'node:http';
@@ -467,6 +467,37 @@ if (TLB) try {
   check(terr.length === 0, `timeline: no page errors${terr.length ? ': ' + terr.slice(0, 2).join(' | ') : ''}`);
   await tp.close();
 } catch (e) { check(false, 'timeline: ' + e.message); }
+// Light the additions with one collection selected (HEXMAP_ADDITIONS=<bundle with a collection set>, e.g. monet104-plus8):
+// for each added collection alone, the cells near its first Find place are lit exactly when the baked counts (the
+// collection set's table, cells.bin order) give them at least one item of it, and the book of a lit cell counts exactly its
+// items of that collection.
+for (const name of (process.env.HEXMAP_ADDITIONS || '').split(',').filter(Boolean)) try {
+  const { readFileSync } = await import('node:fs');
+  const man = JSON.parse(readFileSync(join(DATA, name, 'manifest.json'), 'utf8')), set = man.design.sets.find(x => x.key === 'collection'), G1 = set.groups.length + 1;
+  const ix = JSON.parse(readFileSync(join(DATA, name, 'baked/design/sets.json'), 'utf8')).sets.collection;
+  const raw = readFileSync(join(DATA, name, set.files.table)), tab = set.dtype === '<u4' ? new Uint32Array(raw.buffer, raw.byteOffset, raw.byteLength / 4) : new Uint16Array(raw.buffer, raw.byteOffset, raw.byteLength / 2);
+  const added = man.collections.filter(c => c.kind !== 'base');
+  for (const c0 of [added.find(c => c.key === 'prelinger'), ...added.slice(0, 2)].filter(Boolean)) {      // the owner's case first
+    const ap = await browser.newPage({ viewport: { width: 1100, height: 760 } }), aerr = []; ap.on('pageerror', e => aerr.push(String(e)));
+    const off = added.filter(c => c.key !== c0.key).map(c => c.key).join(',');
+    await ap.goto(`${base}index.html#bundle=${name}&show=1&off=${off}`, { waitUntil: 'load' }); await ap.waitForFunction('window.hexmap && hexmap.state.ready', null, { timeout: 90000 });
+    const r = await ap.evaluate(async key => { const f = hexmap.B.find[key][0]; hexmap.setView(f[2], f[3], Math.log2(30 / Math.sqrt(3)));
+      await new Promise(r => { const t = () => (hexmap.idle() ? r() : setTimeout(t, 150)); setTimeout(t, 400); });
+      const out = []; for (const b of hexmap.G.visible) for (let i = 0; i < b.n; i += 3) { const c = b.orig[i], s = hexmap.selCount(c); if (s) out.push([c, s[0], s[1]]); } return out; }, c0.key);
+    const g = ix.columns[c0.id]; let agree = 0, lit = 0, wrong = [];
+    for (const [c, k, t] of r) { const want = tab[c * G1 + g]; if ((k > 0) === (want > 0) && k === want) agree++; else wrong.push([c, k, want]); if (k > 0) lit++; }
+    check(r.length > 200 && !wrong.length && lit > 0, `${name}: ${c0.name} alone: ${lit} of ${r.length} sampled cells lit, each exactly where the baked counts hold it${wrong.length ? ` (disagree: ${JSON.stringify(wrong.slice(0, 3))})` : ''}`);
+    const litCell = r.find(x => x[1] > 0)?.[0];
+    if (litCell !== undefined) {
+      await ap.evaluate(c => hexmap.openBook(c), litCell);
+      await ap.waitForFunction(() => hexmap.bookSel, null, { timeout: 30000 }).catch(() => {});
+      const bs = await ap.evaluate(() => ({ ...hexmap.bookSel, text: document.querySelector('#book .b-adds-t')?.textContent, only: document.querySelector('#book .b-only')?.textContent }));
+      check(bs.n === tab[litCell * G1 + g] && (bs.by?.[c0.key] || 0) === bs.n && Object.keys(bs.by || {}).length === 1, `${name}: ${c0.name} alone: the book says "${bs.text}" (baked: ${tab[litCell * G1 + g]}), button "${bs.only}"`);
+    }
+    check(aerr.length === 0, `${name}: ${c0.name} alone: no page errors${aerr.length ? ': ' + aerr.slice(0, 2).join(' | ') : ''}`);
+    await ap.close();
+  }
+} catch (e) { check(false, `${name}: additions selection: ${e.message}`); }
 await browser.close(); server.close();
 console.log(failed ? `${failed} check(s) failed` : 'all checks passed');
 process.exit(failed ? 1 : 0);

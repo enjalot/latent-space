@@ -8,7 +8,7 @@
 
 const HEX_VS = `#version 300 es
 in vec2 a; in vec2 iPos; in vec4 iCol; in uvec4 iInfo; in ivec2 iQR; in ivec2 iLayer; in vec3 iLodC; in ivec2 iLodS; in float iFac; in uvec4 iSet; flat out uvec4 vSet;
-in uvec4 iTL0, iTL1, iTL2; flat out uvec4 vT0, vT1, vT2;
+in uvec4 iTL0, iTL1, iTL2; flat out uvec4 vT0, vT1, vT2; in float iAdd; flat out float vAdd;
 uniform vec3 uCam; uniform vec2 uView; uniform float uMinPx;
 out vec2 vL; out vec2 vW; flat out vec4 vCol; flat out uvec4 vInfo; flat out ivec4 vSheet; flat out vec3 vLodC; flat out ivec2 vLodS; flat out ivec2 vQR; flat out float vFac;
 void main(){
@@ -16,7 +16,7 @@ void main(){
   float grow = max(1., uMinPx / (2. * uCam.z));        // far: never smaller than uMinPx on screen, so continents stay solid
   vec2 p = c + h * uCam.z * grow;
   gl_Position = vec4(p.x / (uView.x * .5), -p.y / (uView.y * .5), 0., 1.);
-  vSet = iSet; vT0 = iTL0; vT1 = iTL1; vT2 = iTL2; vFac = iFac; vL = h; vW = iPos + h; vLodC = iLodC; vLodS = iLodS; vQR = iQR; vCol = iCol; vInfo = iInfo;
+  vAdd = iAdd; vSet = iSet; vT0 = iTL0; vT1 = iTL1; vT2 = iTL2; vFac = iFac; vL = h; vW = iPos + h; vLodC = iLodC; vLodS = iLodS; vQR = iQR; vCol = iCol; vInfo = iInfo;
   vSheet = ivec4(iLayer, iQR.x - 16 * (iQR.x >= 0 ? iQR.x / 16 : (iQR.x - 15) / 16), iQR.y - 16 * (iQR.y >= 0 ? iQR.y / 16 : (iQR.y - 15) / 16));
 }`;
 // the design system's colour rules (themes/system.js), shared by the cells and the far tiles so the hand-over never
@@ -76,7 +76,8 @@ uniform int uSetFill, uSetIso;
 // month uTLm (uTLmf eases between months) and how strongly its arrivals show: this month's (or this year's so far) share
 // of the cell against a ramp around the map's own share that month
 uniform int uTLon, uTLm, uTLmode; uniform float uTLmf; uniform vec2 uTLR, uTLR2; uniform vec3 uTLacc, uTLacc2;
-flat in uvec4 vT0, vT1, vT2;
+flat in uvec4 vT0, vT1, vT2; flat in float vAdd;
+uniform int uSubset;
 uint tlc(int k){ uvec4 v = k < 4 ? vT0 : k < 8 ? vT1 : vT2; int j = k & 3; return j == 0 ? v.x : j == 1 ? v.y : j == 2 ? v.z : v.w; }
 ${LOOK}
 ${SETS}
@@ -92,11 +93,18 @@ void main(){
   float cw = cwOf(float(vInfo.w) / 255.);                  // count on the map's shared scale
   // lit or dimmed is decided per cell from its own arrival share / flags, never from a preview picture; a cell with only a
   // few joined arrivals is partly lit (ramp over 2%..20% of its pictures); any arrival lights it part way
-  if (uMode == 1) lit = max(mix(uDim, 1., smoothstep(uAddR.x, uAddR.y, vCol.a)), (fl & 1u) != 0u ? mix(uDim, 1., uAddR.z) : 0.);
+  // "Light the additions" (main.js additionsSelection): the selected collections' share of the cell, from the collection
+  // set's per-cell counts (vAdd; -1 until the block's counts are in). One rule: lit if and only if the cell holds at least
+  // one item from a selected collection (a floor), brighter with that share on the map's ramp. Before the counts arrive
+  // the stored share of all additions stands in, and only while every collection is selected (else the cell stays dim).
+  if (uMode == 1) {
+    if (vAdd >= 0.) lit = vAdd > 0. ? mix(uDim, 1., max(uAddR.z, smoothstep(uAddR.x, uAddR.y, vAdd))) : uDim;
+    else lit = uSubset == 1 ? uDim : max(mix(uDim, 1., smoothstep(uAddR.x, uAddR.y, vCol.a)), (fl & 1u) != 0u ? mix(uDim, 1., max(uAddR.z, .3)) : 0.);
+  }
   // a facet filter: the share of the cell's pictures in range, on the same ramp; with the additions lit too, the two multiply
   if (uFacet == 1) { float sf = vFac > 0. ? max(uFacRamp.y, smoothstep(.02, uFacRamp.x, vFac)) : 0.; lit = mix(uDim, 1., (lit - uDim) / (1. - uDim) * sf); }
   if (uSetIso == 1) lit = mix(uDim, 1., (lit - uDim) / (1. - uDim) * strength(float(vSet.z) / 255.));      // isolated groups: their share of the cell
-  if (((uOn >> coll) & 1u) == 0u) lit = min(lit, uDim * .6);
+  if ((uMode != 1 || vAdd < 0.) && ((uOn >> coll) & 1u) == 0u) lit = min(lit, uDim * .6);      // Everything, or no counts yet: a cell whose largest collection is switched off
   float sel = clamp((lit - uDim) / (1. - uDim), 0., 1.); bool lighted = uMode != 0 || uFacet != 0 || uSetIso == 1 || lit < 1.;
   vec3 ring = uGapC;      // the space between cells: the mode's space colour
   float di = sdHex(p, ap - uGap * .5, uRad);              // the cell inside the space, corners rounded
@@ -261,7 +269,7 @@ void main(){ vec2 p = mix(uRect.xy, uRect.zw, a); gl_Position = vec4(p.x / (uVie
 const FAR_FS = `#version 300 es
 precision highp float; precision highp int;
 uniform sampler2D uTex, uAdd, uFlag, uShare; uniform int uMode, uHasAdd, uAddFmt, uFacet, uHasFlag, uTuned; uniform vec3 uAddR;
-uniform int uTLon, uTLm, uTLmode, uTLlast, uHasTLt; uniform float uTLmf; uniform vec2 uTLR2; uniform vec3 uTLacc, uTLacc2; uniform sampler2D uTLt; uniform uint uOn; uniform float uDim, uAlpha; uniform vec4 uTileMap, uShareBox; uniform vec2 uFacRamp;
+uniform int uTLon, uTLm, uTLmode, uTLlast, uHasTLt, uSubsetF; uniform float uTLmf; uniform vec2 uTLR2; uniform vec3 uTLacc, uTLacc2; uniform sampler2D uTLt; uniform uint uOn; uniform float uDim, uAlpha; uniform vec4 uTileMap, uShareBox; uniform vec2 uFacRamp;
 ${LOOK}
 in vec2 vUv; out vec4 o;
 void main(){
@@ -290,8 +298,13 @@ void main(){
     vec4 f2 = texelFetch(uFlag, ivec2(vUv * vec2(textureSize(uFlag, 0))), 0);
     coll = uint(m.r * 255. + .5); fl = uHasFlag == 1 ? (f2.g > .5 ? 2u : 0u) | (f2.b > .5 ? 1u : 0u) : 0u; m = vec4(m.b, 0., 0., m.g);
   }
-  if (uMode == 1) lit = max(mix(uDim, 1., smoothstep(uAddR.x, uAddR.y, m.r)), (fl & 1u) != 0u ? mix(uDim, 1., uAddR.z) : 0.);
-  if (((uOn >> coll) & 1u) == 0u) lit = min(lit, uDim * .6);
+  // far out only tiles exist: with every collection selected, the stored share of all additions is exact per texel. With a
+  // subset selected the tiles hold only the dominant collection, so a texel is lit when that one is selected: approximate,
+  // a selected collection that is a minority in every texel (one picture here and there) is not shown far out, and is
+  // exact again from the cell zoom (counts per cell)
+  if (uMode == 1) lit = uSubsetF == 1 ? (((uOn >> coll) & 1u) != 0u && coll != 0u ? mix(uDim, 1., max(uAddR.z, .55)) : uDim)
+    : max(mix(uDim, 1., smoothstep(uAddR.x, uAddR.y, m.r)), (fl & 1u) != 0u ? mix(uDim, 1., max(uAddR.z, .3)) : 0.);
+  if (uMode != 1 && ((uOn >> coll) & 1u) == 0u) lit = min(lit, uDim * .6);
   // a facet filter far out (maps too large to draw every cell): the share picture made by facet-worker.js over the land
   if (uFacet == 1) {
     vec2 su = (mix(uTileMap.xy, uTileMap.zw, vUv) - uShareBox.xy) * uShareBox.zw; vec2 t = texture(uShare, su).rg;
@@ -362,7 +375,7 @@ export function createRenderer(canvas) {
     const bufs = {};
     const attr = (name, data, size, type, int, norm = false) => {
       const loc = hexP.a(name); if (loc < 0) return;
-      const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, name === 'iLayer' || name === 'iLodS' || name === 'iFac' || name === 'iSet' || name.startsWith('iTL') ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
+      const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, name === 'iLayer' || name === 'iLodS' || name === 'iFac' || name === 'iAdd' || name === 'iSet' || name.startsWith('iTL') ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
       gl.enableVertexAttribArray(loc);
       if (int) gl.vertexAttribIPointer(loc, size, type, 0, 0); else gl.vertexAttribPointer(loc, size, type, norm, 0, 0);
       gl.vertexAttribDivisor(loc, 1); bufs[name] = { b, loc, size, type, int, norm, bytes: data.BYTES_PER_ELEMENT * size };
@@ -376,6 +389,7 @@ export function createRenderer(canvas) {
     attr('iLodS', new Int16Array(n * 2).fill(-1), 2, gl.SHORT, true);
     attr('iFac', d.fac || new Float32Array(n).fill(1), 1, gl.FLOAT, false);      // share of the cell's pictures in the facet range
     attr('iSet', d.set || new Uint8Array(n * 4).fill(255), 4, gl.UNSIGNED_BYTE, true);
+    attr('iAdd', new Float32Array(n).fill(-1), 1, gl.FLOAT, false);      // the selected additions' share of the cell (-1: not known yet)
     for (const t of ['iTL0', 'iTL1', 'iTL2']) attr(t, new Uint16Array(n * 4), 4, gl.UNSIGNED_SHORT, true);      // works by month (timeline maps), zeros = no data      // colour by a set: dominant group (255 none), purity, isolated share, -
     gl.bindVertexArray(null);
     return { vao, n, bufs };
@@ -387,6 +401,7 @@ export function createRenderer(canvas) {
     return { c, s };
   };
   R.updateLod = (lb, slots) => { gl.bindBuffer(gl.ARRAY_BUFFER, lb.s); gl.bufferSubData(gl.ARRAY_BUFFER, 0, slots); };
+  R.updateAdd = (set, a) => { const b = set.bufs.iAdd; if (!b) return; gl.bindBuffer(gl.ARRAY_BUFFER, b.b); gl.bufferSubData(gl.ARRAY_BUFFER, 0, a); };
   R.updateTL = (set, parts) => { ['iTL0', 'iTL1', 'iTL2'].forEach((k, j) => { const b = set.bufs[k]; if (!b) return; gl.bindBuffer(gl.ARRAY_BUFFER, b.b); gl.bufferSubData(gl.ARRAY_BUFFER, 0, parts[j]); }); };
   /** the timeline uniforms, for cells and far tiles: t = null (off) or { m, mf, mode, last, r: [lo, hi], r2, acc, acc2 } */
   R.setTimeline = t => { for (const P of [hexP, farP]) { const u = P.u; gl.useProgram(P.p); gl.uniform1i(u.uTLon, t ? 1 : 0); if (!t) continue; gl.uniform1i(u.uTLm, t.m); gl.uniform1f(u.uTLmf, t.mf); gl.uniform1i(u.uTLmode, t.mode); if (u.uTLlast) gl.uniform1i(u.uTLlast, t.last); if (u.uTLR) gl.uniform2f(u.uTLR, ...t.r); gl.uniform2f(u.uTLR2, ...t.r2); gl.uniform3f(u.uTLacc, ...t.acc); gl.uniform3f(u.uTLacc2, ...t.acc2); } };
@@ -511,7 +526,7 @@ export function createRenderer(canvas) {
     const u = hexP.u;
     gl.uniform3f(u.uCam, cam.cx - O[0], cam.cy - O[1], cam.k); gl.uniform2f(u.uView, W, H);
     gl.uniform1i(u.uLand, o.land ? 1 : 0); gl.uniform1i(u.uMode, o.mode | 0); gl.uniform1i(u.uFacet, o.facet ? 1 : 0); gl.uniform2f(u.uFacRamp, o.facRamp?.[0] ?? .2, o.facRamp?.[1] ?? .35); gl.uniform1ui(u.uOn, (o.on ?? 0xFFFFFFFF) >>> 0);
-    gl.uniform1f(u.uDim, o.dim ?? .25); gl.uniform1i(u.uThumb, o.thumb | 0); gl.uniform3f(u.uAddR, ...(o.addRamp || [0.02, 0.2, 0.55]));
+    gl.uniform1f(u.uDim, o.dim ?? .25); gl.uniform1i(u.uThumb, o.thumb | 0); gl.uniform1i(u.uSubset, o.subset ? 1 : 0); gl.uniform3f(u.uAddR, ...(o.addRamp || [0.02, 0.2, 0.55]));
     gl.uniform3i(u.uSel, 0, 0, 0); gl.uniform1f(u.uK, cam.k); gl.uniform1f(u.uLodScale, o.lodScale || 1); gl.uniform1f(u.uMinPx, o.minPx || 0); gl.uniform1f(u.uAlpha, o.alpha ?? 1);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D_ARRAY, o.tl || emptyArr); gl.uniform1i(u.uTL, 2);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, o.t32 || emptyArr); gl.uniform1i(u.uT32, 0);
@@ -558,7 +573,7 @@ export function createRenderer(canvas) {
     gl.useProgram(farP.p); gl.bindVertexArray(farVao); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     const u = farP.u; gl.uniform4f(u.uRect, ...R.rel(...r)); gl.uniform2f(u.uView, W, H);
     gl.uniform1i(u.uMode, o.mode | 0); gl.uniform1ui(u.uOn, (o.on ?? 0xFFFFFFFF) >>> 0); gl.uniform1f(u.uDim, o.dim ?? .25);
-    gl.uniform1f(u.uAlpha, o.alpha ?? 1); gl.uniform1i(u.uHasAdd, add ? 1 : 0); gl.uniform1i(u.uHasFlag, flag ? 1 : 0); gl.uniform1i(u.uTuned, o.tuned ? 1 : 0); gl.uniform1i(u.uHasTLt, o.tlt ? 1 : 0); if (o.tlt) { gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, o.tlt); gl.uniform1i(u.uTLt, 4); } gl.uniform3f(u.uAddR, ...(o.addRamp || [0.02, 0.2, 0.55])); gl.uniform1i(u.uAddFmt, o.addFormat | 0);
+    gl.uniform1f(u.uAlpha, o.alpha ?? 1); gl.uniform1i(u.uHasAdd, add ? 1 : 0); gl.uniform1i(u.uHasFlag, flag ? 1 : 0); gl.uniform1i(u.uTuned, o.tuned ? 1 : 0); gl.uniform1i(u.uSubsetF, o.subset ? 1 : 0); gl.uniform1i(u.uHasTLt, o.tlt ? 1 : 0); if (o.tlt) { gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, o.tlt); gl.uniform1i(u.uTLt, 4); } gl.uniform3f(u.uAddR, ...(o.addRamp || [0.02, 0.2, 0.55])); gl.uniform1i(u.uAddFmt, o.addFormat | 0);
     const sh = o.share; gl.uniform1i(u.uFacet, sh ? 1 : 0); gl.uniform2f(u.uFacRamp, o.facRamp?.[0] ?? .2, o.facRamp?.[1] ?? .35); gl.uniform1i(u.uShare, sh ? 3 : 0);
     if (sh) { gl.uniform4f(u.uTileMap, r[0], r[1], r[2], r[3]); gl.uniform4f(u.uShareBox, sh.box[0], sh.box[1], 1 / (sh.box[2] - sh.box[0]), 1 / (sh.box[3] - sh.box[1])); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, sh.tex); }
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(u.uTex, 0);

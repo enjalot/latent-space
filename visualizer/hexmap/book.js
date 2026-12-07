@@ -19,14 +19,21 @@ export function createBook({ root, getB, describe, onStep, onClose, getLit = () 
   // what the book highlights: additions (Light the additions, or a collection switched off), pictures in a facet range
   // (values from the info records), or with both on, additions in range. Others are dimmed; Only / First use the same test.
   const litOn = L => !!L && (L.mode === 1 || L.off.size > 0 || !!L.facet);
-  const hitOf = (L, it) => (L?.facet ? (L.mode !== 1 || !!it.coll) && L.facet.inRange(it.v) : !!it.coll);
+  // one rule with the map: a picture is a hit when it is from a selected collection (an added collection not switched
+  // off); with a facet range, a selected addition in range (or any picture in range when additions are not lit)
+  const keyOf = id => getB().collections.find(c => c.id === id)?.key;
+  const selOf = (L, it) => !!it.coll && !L?.off?.has(keyOf(it.coll));
+  const hitOf = (L, it) => (L?.facet ? (L.mode !== 1 || selOf(L, it)) && L.facet.inRange(it.v) : selOf(L, it));
   async function loadVals() {
     const L = getLit(); if (!open?.all || !L?.facet || open.fv === L.facet) return;
     const o = open, f = L.facet, vals = await L.values(o.cell).catch(() => null); if (open !== o || getLit()?.facet !== f) return;
     for (const it of o.all) it.v = vals?.[it.k]; o.fv = f;
   }
   $('.b-only').onclick = () => { onlyAdds = !onlyAdds; $('.b-only').classList.toggle('on', onlyAdds); if (open) rebuild(); };
-  $('.b-first').onclick = () => { if (!open?.list) return; const L = getLit(), i = open.list.findIndex(it => hitOf(L, it)); if (i < 0) return; while (open.made <= i) more(); grid.children[i]?.scrollIntoView({ block: 'start' }); };
+  // First: scroll the sheet to the first picture of the selection (making the cards up to it) and flash it, so it visibly
+  // does something even when that picture is already on screen (pictures of updates come after the base's in a cell)
+  $('.b-first').onclick = () => { if (!open?.list) return; const L = getLit(), i = open.list.findIndex(it => hitOf(L, it)); if (i < 0) return; while (open.made <= i) more();
+    const c = grid.children[i]; if (!c) return; c.scrollIntoView({ block: 'center', behavior: 'smooth' }); c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash'); window.hexmap && (window.hexmap.bookFirst = i); };
   $('.b-x').onclick = () => close(); $('.b-prev').onclick = () => onStep(-1); $('.b-next').onclick = () => onStep(1);
   root.addEventListener('click', e => { if (e.target === root) close(); });
   $('.v-x').onclick = () => closeViewer(); $('.v-prev').onclick = e => { e.stopPropagation(); step(-1); }; $('.v-next').onclick = e => { e.stopPropagation(); step(1); };
@@ -171,9 +178,14 @@ export function createBook({ root, getB, describe, onStep, onClose, getLit = () 
       $('.b-only').textContent = 'Only in range'; $('.b-first').textContent = 'First in range';
       window.hexmap && (window.hexmap.bookFacet = ready ? { n, total: open.all.length } : null);
     } else {
-      const names = [...open.adds.by.entries()].sort((a, b) => b[1] - a[1]).map(([id, n]) => (open.adds.by.size > 1 ? `${B.collections.find(c => c.id === id)?.name} ${n.toLocaleString('en-US')}` : B.collections.find(c => c.id === id)?.name));
-      $('.b-adds-t').textContent = `${open.adds.n.toLocaleString('en-US')} of ${open.all.length.toLocaleString('en-US')} are additions: ${names.join(', ')}`;
-      $('.b-only').textContent = 'Only additions'; $('.b-first').textContent = 'First addition';
+      // the numbers of the selection only: "12 of 340 are from Prelinger Archives"
+      const sel = [...open.adds.by.entries()].filter(([id]) => !L.off.has(keyOf(id))).sort((a, b) => b[1] - a[1]), n = sel.reduce((a, e) => a + e[1], 0);
+      const names = sel.map(([id, k]) => (sel.length > 1 ? `${B.collections.find(c => c.id === id)?.name} ${k.toLocaleString('en-US')}` : B.collections.find(c => c.id === id)?.name));
+      $('.b-adds-t').textContent = n ? `${n.toLocaleString('en-US')} of ${open.all.length.toLocaleString('en-US')} are from ${L.subset ? names.join(', ') : `the additions: ${names.join(', ')}`}` : `none of ${open.all.length.toLocaleString('en-US')} are from ${L.selName || 'the selected collections'}`;
+      const what = L.subset ? (L.selName && L.selName !== 'the selected collections' ? L.selName : 'selected collections') : 'additions';
+      $('.b-only').textContent = `Only ${what}`; $('.b-first').textContent = `First of ${what}`;
+      $('.b-first').disabled = !n; $('.b-first').title = n ? 'Scroll to the first of them and mark it' : `This cell holds none of ${what}`; $('.b-only').disabled = !n;
+      window.hexmap && (window.hexmap.bookSel = { n, total: open.all.length, by: Object.fromEntries(sel.map(([id, k]) => [keyOf(id), k])) });
     }
     const kids = grid.children;
     for (let i = 0; i < kids.length; i++) { const c = kids[i], it = open.list[i]; c.classList.toggle('hit', !!it && hitOf(L, it)); c.classList.toggle('offc', !!L.off.size && L.off.has(B.collections.find(x => x.id === +c.dataset.coll)?.key)); }
