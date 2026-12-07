@@ -21,7 +21,7 @@ const diffBox = (a, b) => { const W = 900 * 3; const rows = new Map(); for (let 
 const same = (a, b) => { let s = 0, big = 0; for (let i = 0; i < a.length; i++) { const d = Math.abs(a[i] - b[i]); s += d; if (d > 24) big++; } const mean = s / a.length, frac = big / a.length; return [mean < 0.25 && frac < 0.003, `mean ${mean.toFixed(3)}, ${(100 * frac).toFixed(3)}% of pixels`]; };
 
 for (const dpr of (A.dpr || '2,3').split(',').map(Number)) for (const mode of (A.modes || 'dark,light').split(',')) {
-  const ctx = await browser.newContext({ viewport: { width: 900, height: 760 }, deviceScaleFactor: dpr, hasTouch: true, colorScheme: mode });
+  const ctx = await browser.newContext({ viewport: { width: 900, height: 760 }, deviceScaleFactor: dpr, hasTouch: true, colorScheme: mode }); await ctx.addInitScript(m => { try { localStorage.setItem('hexmap.appearance', m); } catch {} }, mode);      // the mode by its stored choice
   await ctx.addInitScript(() => { try { localStorage.setItem('hexmap.panel', '0'); } catch {} });
   await ctx.addInitScript(() => addEventListener('DOMContentLoaded', () => { const st = document.createElement('style'); st.textContent = '#hint,#tip{visibility:hidden!important}'; document.head.append(st); }));      // the start hint fades on its own; the hover card (#tip) fills in as its pictures arrive: it is not the map
   const page = await ctx.newPage(), cdp = await ctx.newCDPSession(page);

@@ -13,7 +13,7 @@ const [Wd, Hd] = (A.size || '1280x800').split('x').map(Number);
 mkdirSync(OUT, { recursive: true });
 const browser = await pw.chromium.launch({ executablePath: pw.headlessShell(), args: A.soft ? pw.SOFTWARE_GL : ['--no-sandbox', '--use-angle=vulkan', '--enable-gpu', '--ignore-gpu-blocklist'] });
 for (const mode of modes) {
-  const ctx = await browser.newContext({ viewport: { width: Wd, height: Hd }, deviceScaleFactor: dpr, colorScheme: mode, hasTouch: Wd < 700, isMobile: Wd < 700 });
+  const ctx = await browser.newContext({ viewport: { width: Wd, height: Hd }, deviceScaleFactor: dpr, colorScheme: mode, hasTouch: Wd < 700, isMobile: Wd < 700 }); await ctx.addInitScript(m => { try { localStorage.setItem('hexmap.appearance', m); } catch {} }, mode);      // the mode by its stored choice
   await ctx.addInitScript(p => { try { localStorage.setItem('hexmap.panel', p); } catch {} }, A.panel ?? '0');
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', e => errors.push('PAGEERROR ' + String(e).slice(0, 300)));

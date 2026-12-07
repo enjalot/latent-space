@@ -1,6 +1,7 @@
 /** themes: the two modes of the design system and which one is on.
- *  Appearance: 'auto' (follow the system's prefers-color-scheme, live), 'light' or 'dark'; the choice is kept in local
- *  storage ('hexmap.appearance'). index.html sets data-mode on <html> before anything paints (same rule), so the page
+ *  Appearance: 'dark' (the default with no stored choice, whatever the system says), 'light', or 'auto' (follow the
+ *  system's prefers-color-scheme, live); a choice is kept in local storage ('hexmap.appearance', 'auto' stored too:
+ *  absent means dark). index.html sets data-mode on <html> before anything paints (same rule), so the page
  *  never flashes the other mode. themeFor(kind) returns the mode's theme with a map kind applied (pictures: the tuned
  *  one-colour-per-cell variant; text; audio), built once per mode and kind. */
 import deepField from './deep-field.js';
@@ -29,8 +30,8 @@ export function themeFor(mode, kind, variant = 'picture') {
 
 export function createAppearance() {
   const mq = matchMedia('(prefers-color-scheme: dark)');
-  let pref = 'auto'; try { pref = localStorage.getItem(KEY) || 'auto'; } catch {}
-  if (!['auto', 'light', 'dark'].includes(pref)) pref = 'auto';
+  let pref = 'dark'; try { pref = localStorage.getItem(KEY) || 'dark'; } catch {}      // no choice yet: dark (owner, 2026-12-07)
+  if (!['auto', 'light', 'dark'].includes(pref)) pref = 'dark';
   const A = { onChange: () => {} };
   const resolveMode = () => (pref === 'auto' ? (mq.matches ? 'dark' : 'light') : pref);
   let mode = resolveMode();
@@ -44,7 +45,7 @@ export function createAppearance() {
   const update = () => { const m = resolveMode(); if (m === mode) return; mode = m; apply(); A.onChange(mode); };
   mq.addEventListener?.('change', update);
   Object.defineProperties(A, { mode: { get: () => mode }, pref: { get: () => pref } });
-  /** 'auto' | 'light' | 'dark' */
-  A.set = p => { pref = p; try { if (p === 'auto') localStorage.removeItem(KEY); else localStorage.setItem(KEY, p); } catch {} update(); A.onPref?.(pref); };
+  /** 'dark' | 'light' | 'auto'; every choice is stored, Auto included (no stored choice means dark) */
+  A.set = p => { pref = p; try { localStorage.setItem(KEY, p); } catch {} update(); A.onPref?.(pref); };
   return A;
 }

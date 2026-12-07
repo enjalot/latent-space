@@ -50,9 +50,13 @@ The look is one design system in two modes, **Deep field** (dark) and **Atlas** 
   graticule, frames, the density ramp, the page's chrome (CSS custom properties), the set palette's lightness band.
   `kinds` (text, audio) and `variants.picture` are applied by `themes/index.js`. Token reference:
   `experiments/hexmap-design/THEMES.md`. To move a transition edit `system.js`; to restyle one mode edit its file.
-- **Appearance**: the mode follows the system's `prefers-color-scheme`, live; Options › Appearance (Auto / Light /
-  Dark) overrides it and is remembered (`localStorage['hexmap.appearance']`). `index.html` sets `data-mode` before the
-  first paint. Header, panels, book, list, picker, hover card and the audio pill follow the mode.
+- **Appearance**: every map opens in Deep field (dark) unless the visitor chose otherwise, whatever the system's
+  setting (owner, 2026-12-07). Options › Appearance (Dark / Light / Auto) changes it and is remembered
+  (`localStorage['hexmap.appearance']`, Auto stored too; nothing stored means dark); Auto follows the system's
+  `prefers-color-scheme`, live. Before 2026-12-07 nothing stored meant Auto (choosing Auto removed the key), so a visitor
+  who had chosen Auto now opens dark. `index.html` sets `data-mode` before the first paint (no flash on a light system).
+  Header, panels, book, list, picker, hover card, the audio pill and the theme-color meta follow the page's mode; nothing
+  reads the system setting except Auto.
 - **Picture maps far out**: one colour per cell, tuned for the mode (dark: lifted to a 30% luminance floor, sparse cells
   dimmer; light: capped at 72% luminance, desaturated, sparse cells fading into the land). The same rule runs on the
   far tiles (count from far-meta) and on the cells, so the hand-over never changes a colour. **Text and audio maps**:

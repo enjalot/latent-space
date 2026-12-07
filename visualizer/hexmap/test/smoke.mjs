@@ -107,21 +107,26 @@ try {
   check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
   check(bad.length === 0, `no 4xx/5xx responses (water panned at 4 zooms)${bad.length ? ': ' + bad.slice(0, 4).join(' | ') : ''}`);
 } catch (e) { check(false, 'unexpected: ' + e.message); }
-// The design system: the mode follows the system setting (light and dark context), the Appearance switch overrides it and
-// is remembered, the page's colours follow; the map chooser opens from the header, moves with the arrow keys, Esc closes it.
+// The design system: with no stored choice the page opens dark on a light or dark system (owner, 2026-12-07), before the
+// first paint; Light is remembered; Auto follows the system and is remembered too; the page's colours follow; the map
+// chooser opens from the header, moves with the arrow keys, Esc closes it.
 try {
   for (const scheme of ['light', 'dark']) {
     const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 }, colorScheme: scheme }), mp = await ctx.newPage(), merr = []; mp.on('pageerror', e => merr.push(String(e)));
-    await mp.goto(base + 'index.html', { waitUntil: 'load' }); await mp.waitForFunction('window.hexmap && hexmap.state.ready', null, { timeout: 60000 });
-    const m0 = await mp.evaluate(() => ({ html: document.documentElement.dataset.mode, theme: hexmap.theme.mode, bg: getComputedStyle(document.getElementById('top')).backgroundColor }));
-    check(m0.html === scheme && m0.theme === scheme, `system ${scheme}: the page opens in ${m0.html} mode (theme ${m0.theme}, header ${m0.bg})`);
-    const other = scheme === 'light' ? 'dark' : 'light';
-    await mp.evaluate(o => document.querySelector(`#appearance [data-ap="${o}"]`).click(), other); await mp.waitForTimeout(200);
+    await mp.goto(base + 'index.html', { waitUntil: 'commit' });
+    const first = await mp.waitForFunction(() => document.documentElement.dataset.mode, null, { timeout: 30000 }).then(h => h.jsonValue());      // set by index.html before the stylesheet
+    await mp.waitForLoadState('load'); await mp.waitForFunction('window.hexmap && hexmap.state.ready', null, { timeout: 60000 });
+    const m0 = await mp.evaluate(() => ({ html: document.documentElement.dataset.mode, theme: hexmap.theme.mode, pref: hexmap.appearance.pref, on: [...document.querySelectorAll('#appearance button')].map(b => b.dataset.ap + (b.classList.contains('on') ? '*' : '')).join(' '), bg: getComputedStyle(document.getElementById('top')).backgroundColor }));
+    check(first === 'dark' && m0.html === 'dark' && m0.theme === 'dark' && m0.pref === 'dark' && m0.on === 'dark* light auto', `system ${scheme}: the page opens dark before the first paint (${first}; theme ${m0.theme}, header ${m0.bg}; Appearance ${m0.on})`);
+    await mp.evaluate(() => document.querySelector('#appearance [data-ap="light"]').click()); await mp.waitForTimeout(200);
     await mp.reload({ waitUntil: 'load' }); await mp.waitForFunction('window.hexmap && hexmap.state.ready', null, { timeout: 60000 });
     const m1 = await mp.evaluate(() => ({ html: document.documentElement.dataset.mode, pref: hexmap.appearance.pref, on: document.querySelector('#appearance .on')?.dataset.ap }));
-    check(m1.html === other && m1.pref === other && m1.on === other, `system ${scheme}: Appearance ${other} overrides it and is remembered after a reload (${JSON.stringify(m1)})`);
+    check(m1.html === 'light' && m1.pref === 'light' && m1.on === 'light', `system ${scheme}: choosing Light is remembered after a reload (${JSON.stringify(m1)})`);
     await mp.evaluate(() => document.querySelector('#appearance [data-ap="auto"]').click());
-    check(await mp.evaluate(() => document.documentElement.dataset.mode) === scheme, `system ${scheme}: Auto follows the system again`);
+    check(await mp.evaluate(() => document.documentElement.dataset.mode) === scheme, `system ${scheme}: Auto follows the system`);
+    await mp.reload({ waitUntil: 'load' }); await mp.waitForFunction('window.hexmap && hexmap.state.ready', null, { timeout: 60000 });
+    const m2 = await mp.evaluate(() => ({ html: document.documentElement.dataset.mode, pref: hexmap.appearance.pref }));
+    check(m2.html === scheme && m2.pref === 'auto', `system ${scheme}: Auto is remembered after a reload (${JSON.stringify(m2)})`);
     if (scheme === 'light') {
       await mp.waitForFunction(() => document.querySelector('.pk-card'), null, { timeout: 10000 }).catch(() => {});
       const single = await mp.evaluate(() => hexmap.maps.length < 2);
@@ -164,7 +169,7 @@ try {
 // the mean colour of the samples (the space between cells and Deep field's count frame are not sampled), in both modes.
 try {
   for (const scheme of ['dark', 'light']) {
-    const ctx = await browser.newContext({ viewport: { width: 700, height: 600 }, colorScheme: scheme }), cp = await ctx.newPage();
+    const ctx = await browser.newContext({ viewport: { width: 700, height: 600 }, colorScheme: scheme }); await ctx.addInitScript(m => { try { localStorage.setItem('hexmap.appearance', m); } catch {} }, scheme); const cp = await ctx.newPage();      // the mode by its stored choice: the page opens dark otherwise
     await ctx.addInitScript(() => { try { localStorage.setItem('hexmap.panel', '0'); } catch {} });
     await cp.goto(base + 'index.html', { waitUntil: 'load' }); await cp.waitForFunction('window.hexmap && hexmap.state.ready && hexmap.idle()', null, { timeout: 60000 });
     // cells near the fullest region's middle (loaded at 6 px), as map points
@@ -421,7 +426,7 @@ for (const name of (process.env.HEXMAP_DESIGN || '').split(',').filter(Boolean))
 // mean difference per channel under 4 of 255 (the bake measures 0.25; the far tiles tuned in the shader were 3 to 8).
 for (const name of (process.env.HEXMAP_DESIGN || '').split(',').filter(Boolean)) try {
   for (const scheme of ['dark', 'light']) {
-    const ctx = await browser.newContext({ viewport: { width: 700, height: 600 }, deviceScaleFactor: 2, colorScheme: scheme }), hp = await ctx.newPage();
+    const ctx = await browser.newContext({ viewport: { width: 700, height: 600 }, deviceScaleFactor: 2, colorScheme: scheme }); await ctx.addInitScript(m => { try { localStorage.setItem('hexmap.appearance', m); } catch {} }, scheme); const hp = await ctx.newPage();
     await ctx.addInitScript(() => { try { localStorage.setItem('hexmap.panel', '0'); } catch {} });
     await hp.goto(base + 'index.html#bundle=' + name, { waitUntil: 'load' }); await hp.waitForFunction('window.hexmap && hexmap.state.ready && hexmap.idle()', null, { timeout: 90000 });
     if (!(await hp.evaluate(() => hexmap.hand?.tuned))) { check(false, `${name} ${scheme}: tuned far tiles not used`); await ctx.close(); continue; }

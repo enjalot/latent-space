@@ -6,9 +6,9 @@
 <title>Latent Space — 2D Hexagon Atlas</title>
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#04070b">
-<script>/* the mode before anything paints (themes/index.js keeps it): the system setting unless the options chose one */
-(function () { var p = 'auto'; try { p = localStorage.getItem('hexmap.appearance') || 'auto'; } catch (e) {}
-  var m = p === 'light' || p === 'dark' ? p : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+<script>/* the mode before anything paints (themes/index.js keeps it): dark unless the options chose Light, or Auto (the system's) */
+(function () { var p = 'dark'; try { p = localStorage.getItem('hexmap.appearance') || 'dark'; } catch (e) {}
+  var m = p === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : p === 'light' ? 'light' : 'dark';
   document.documentElement.dataset.mode = m; })();</script>
 <link rel="stylesheet" href="./style.css">
 </head>
@@ -61,7 +61,7 @@
       <ul id="set-legend" class="set-legend" aria-label="Groups: hover to isolate, click to pin" hidden></ul>
       <p class="note" id="set-note"></p></div>
     <div class="group" id="g-appearance"><div class="label">Appearance</div>
-      <div class="seg" id="appearance" role="group" aria-label="Appearance"><button data-ap="auto" title="Follow the system's light or dark setting">Auto</button><button data-ap="light">Light</button><button data-ap="dark">Dark</button></div></div>
+      <div class="seg" id="appearance" role="group" aria-label="Appearance"><button data-ap="dark">Dark</button><button data-ap="light">Light</button><button data-ap="auto" title="Follow the system's light or dark setting">Auto</button></div></div>
     <div class="group"><div class="label">Zoom guide</div>
       <div class="seg" id="zoomguide"><button data-zg="0">Off</button><button data-zg="1">On</button></div></div>
     <div class="group" id="g-previews"><div class="label" title="Show sample pictures over regions while zoomed out">Region preview mosaics</div>
