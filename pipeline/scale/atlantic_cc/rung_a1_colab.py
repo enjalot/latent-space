@@ -508,6 +508,7 @@ for p in ['/content/atl_a1/out/shard_{sid:06d}.ready', '/content/atl_a1/out/shar
             return True
 
         # Prime first shard
+        consec_err = 0
         cur_sid = claim_next_shard(db_path, owner, order=args.order) if budget_ok() else None
         if cur_sid is not None:
             leased_sids.append(cur_sid)
@@ -515,14 +516,27 @@ for p in ['/content/atl_a1/out/shard_{sid:06d}.ready', '/content/atl_a1/out/shar
             print(f"  [queued -> Colab] shard_{cur_sid:06d}", flush=True)
 
         while cur_sid is not None:
-            # Wait for cur_sid to finish on Colab GPU
+            # Wait for cur_sid to finish on Colab GPU (retry transient poll blips so we NEVER drop a healthy A100!)
+            shard_failed = False
+            poll_errs = 0
             while True:
                 heartbeat_shards(db_path, leased_sids, owner)
-                st = poll_shard(cur_sid)
+                try:
+                    st = poll_shard(cur_sid)
+                    poll_errs = 0
+                except Exception as pe:
+                    poll_errs += 1
+                    print(f"  [poll retry {poll_errs}/4] shard_{cur_sid:06d}: {pe}", flush=True)
+                    if poll_errs >= 4:
+                        raise
+                    time.sleep(10)
+                    continue
                 if st == "STATE:READY":
                     break
                 if st.startswith("STATE:ERR:"):
-                    raise RuntimeError(f"Colab shard_{cur_sid:06d} error: {st}")
+                    print(f"  [shard ERR on Colab — keeping A100 alive!] shard_{cur_sid:06d}: {st}", flush=True)
+                    shard_failed = True
+                    break
                 time.sleep(8)
 
             # Immediately queue NEXT shard on Colab GPU BEFORE downloading cur_sid (full GPU/network overlap!)
@@ -532,32 +546,62 @@ for p in ['/content/atl_a1/out/shard_{sid:06d}.ready', '/content/atl_a1/out/shar
                 if next_sid is not None:
                     leased_sids.append(next_sid)
                     submit_shard(next_sid)
-                    print(f"  [pipelined -> Colab] shard_{next_sid:06d} running while downloading shard_{cur_sid:06d}...", flush=True)
+                    print(f"  [pipelined -> Colab] shard_{next_sid:06d} running while handling shard_{cur_sid:06d}...", flush=True)
+
+            if shard_failed:
+                release_shards(db_path, [cur_sid], owner, err="colab_shard_err")
+                if cur_sid in leased_sids:
+                    leased_sids.remove(cur_sid)
+                try:
+                    cleanup_remote_shard(cur_sid)
+                except Exception:
+                    pass
+                consec_err += 1
+                if consec_err >= 3:
+                    raise RuntimeError("3 consecutive shard failures on Colab — recycling VM")
+                cur_sid = next_sid
+                continue
 
             # Download cur_sid to local .tmp on target volume, verify SHA-256, commit atomically, cleanup remote!
             td0 = time.monotonic()
             final_dir, symlink_target = resolve_shard_target_dir(shards_dir, cur_sid, args.archive_dir)
             tmp_local = final_dir.parent / f".tmp_colab_{cur_sid:06d}_{os.getpid()}"
-            shutil.rmtree(tmp_local, ignore_errors=True)
-            tmp_local.mkdir(parents=True, exist_ok=True)
-            remote_base = f"content/atl_a1/out/shard_{cur_sid:06d}"
-            for fname in ["manifest.json", "vec_scale.f16", "meta.parquet", "vec_i8.bin"]:
-                download_remote_file(session, f"{remote_base}/{fname}", tmp_local / fname, allow_chunk_fallback=(fname == "vec_i8.bin"))
+            try:
+                shutil.rmtree(tmp_local, ignore_errors=True)
+                tmp_local.mkdir(parents=True, exist_ok=True)
+                remote_base = f"content/atl_a1/out/shard_{cur_sid:06d}"
+                for fname in ["manifest.json", "vec_scale.f16", "meta.parquet", "vec_i8.bin"]:
+                    download_remote_file(session, f"{remote_base}/{fname}", tmp_local / fname, allow_chunk_fallback=(fname == "vec_i8.bin"))
 
-            manifest = verify_and_commit_shard(tmp_local, final_dir, cur_sid, symlink_target=symlink_target)
-            mark_done(db_path, manifest, owner)
-            leased_sids.remove(cur_sid)
-            done_count += 1
-            done_docs += int(manifest["rows"])
-            cleanup_remote_shard(cur_sid)
+                manifest = verify_and_commit_shard(tmp_local, final_dir, cur_sid, symlink_target=symlink_target)
+                mark_done(db_path, manifest, owner)
+                if cur_sid in leased_sids:
+                    leased_sids.remove(cur_sid)
+                done_count += 1
+                done_docs += int(manifest["rows"])
+                consec_err = 0
+                cleanup_remote_shard(cur_sid)
 
-            bal_now, rate_now = get_cu_balance()
-            spent = (bal_start - bal_now) if (bal_start is not None and bal_now is not None) else 0.0
-            print(
-                f"  [COMMITTED shard_{cur_sid:06d}] {manifest['rows']:,} rows | gpu={manifest['gpu_docs_per_s']:,.0f} docs/s | "
-                f"dl_back={time.monotonic() - td0:.1f}s | session={done_count} shards, ~{spent:.2f} CUs spent (bal={bal_now})",
-                flush=True,
-            )
+                bal_now, rate_now = get_cu_balance()
+                spent = (bal_start - bal_now) if (bal_start is not None and bal_now is not None) else 0.0
+                print(
+                    f"  [COMMITTED shard_{cur_sid:06d}] {manifest['rows']:,} rows | gpu={manifest['gpu_docs_per_s']:,.0f} docs/s | "
+                    f"dl_back={time.monotonic() - td0:.1f}s | session={done_count} shards, ~{spent:.2f} CUs spent (bal={bal_now})",
+                    flush=True,
+                )
+            except Exception as de:
+                print(f"  [download/verify ERR — keeping A100 alive!] shard_{cur_sid:06d}: {de}", flush=True)
+                shutil.rmtree(tmp_local, ignore_errors=True)
+                release_shards(db_path, [cur_sid], owner, err=f"download_err: {de}")
+                if cur_sid in leased_sids:
+                    leased_sids.remove(cur_sid)
+                try:
+                    cleanup_remote_shard(cur_sid)
+                except Exception:
+                    pass
+                consec_err += 1
+                if consec_err >= 3:
+                    raise
             cur_sid = next_sid
 
     finally:
