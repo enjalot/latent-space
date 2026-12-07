@@ -20,7 +20,9 @@ const DIST = process.env.DIST || '/data2/hunt-lab/pages-dist', OUT = process.env
 const SITE = 'https://enjalot.github.io/latent-space/';
 const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', webp: 'image/webp', png: 'image/png', svg: 'image/svg+xml' };
 mkdirSync(OUT, { recursive: true });
-const browser = await pw.launch({ args: [...pw.SOFTWARE_GL, '--autoplay-policy=no-user-gesture-required'] });      // a clip may play without a click
+// GPU=1: the machine's GPU (Vulkan ANGLE, as test/gesture.mjs) instead of software GL, which needs minutes per frame on OpenAlex Live (every cell drawn)
+const GL = process.env.GPU === '1' ? ['--no-sandbox', '--use-angle=vulkan', '--enable-gpu', '--ignore-gpu-blocklist'] : pw.SOFTWARE_GL;
+const browser = await pw.launch({ args: [...GL, '--autoplay-policy=no-user-gesture-required'] });      // a clip may play without a click
 const errors = [], failed = [], hosts = {}; let requests = 0; let monetThumbs = 0, release = 0, atlas = 0;
 const ANALYTICS = /(^|\.)(googletagmanager|google-analytics)\.com$/; let ignored = 0;      // page analytics: not data, never counted
 const skip = u => ANALYTICS.test(new URL(u).host) && ++ignored;
