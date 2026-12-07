@@ -265,6 +265,7 @@ const facetOn = () => !!FC?.active;
 /** every cell drawn at every zoom while a filter is on (the map fits the budget); a larger map lights its far tiles from
  *  the share picture instead (facet-worker.js) and its cells exactly once they are drawn */
 const facetAll = () => facetOn() && facetFits();
+const TL_BUDGET = 1200000;      // a timeline map draws every cell at every zoom up to this many (desktop)
 let shareTex = null;      // { tex, box }: the active filter's share over the land, for the far view of a large map
 function facetToBlock(blk) {
   if (!blk.set) return; const A = facetOn() ? FC.active : null;
@@ -411,7 +412,8 @@ function drawCoast(v, w, T, L) {
   }
   M.contours = cd.length; if (!cd.length) return;
   const e = DS.coastEncoding, o = { cd, ca, band: CO.contourStyle === 'band', col: rgb1(CO.contourColor), enc: [e.coast_v ?? 64, e.water_max ?? 32, e.land_max ?? 4], width: CO.contourWidth ?? 0.8, dpr: DPR };
-  P.draw(v, (tex, r) => R.coastTile(tex, r, o));
+  const CB = TL && DS.coastBirth, CBa = TL && DS.coastBase, bm = TL ? Math.floor(TL.mf + 0.5) : 255;
+  P.draw(v, (tex, r, z, x, y) => R.coastTile(tex, r, CB ? { ...o, birth: CB.texAt(z, x, y), base: CBa?.texAt(z, x, y) || null, birthMax: bm } : o));
 }
 /** the set's palette and switches in the renderer, when any of them changed */
 let setUniKey = '';
@@ -462,7 +464,9 @@ function frame(now, once) {
   // pixel): on 2x-3x screens that is earlier than the 2.5 px hexagons of a 1x screen. Cells are exact hexagons.
   const wHand = Math.min(2.5, SQ3 * FAR.deepTexelsPerUnit / (0.9 * DPR)), wFull = wHand * 1.4;
   M.hand = { wHand, wFull, tuned: !!FAR.tuned };
-  const fOn = facetOn(), fAll = facetAll();      // a facet range cannot be carried by far tiles: real cells at every zoom when the map fits the cell budget
+  // a facet range cannot be carried by far tiles: real cells at every zoom when the map fits the cell budget; a timeline
+  // map likewise on a desktop (a month's arrivals are one or two works in each of 15% of the cells: only cells show that)
+  const fOn = facetOn(), fAll = facetAll() || (!!TL && !phone && B.manifest.n_cells <= TL_BUDGET);
   const cellA = Math.min(1, Math.max(0, (w - wHand) / (wFull - wHand))), farOn = fAll ? G.missing > 0 : w < wFull + 0.1 || G.missing > 0;
   const drawA = fAll ? 1 : cellA;
   // a text map asks "where is this": a cell is fully lit at twice the selection's map-wide share (at most the usual 20%),
@@ -484,7 +488,7 @@ function frame(now, once) {
   // count is the colour on text and audio maps (the density ramp) and never in a picture map's fill; the space between
   // cells is the mode's space colour
   const pvOn = !!PV?.levels.length;
-  const addRamp = additionsRamp(), base = { blend: !!TL, mode: TL ? 0 : mode, on, facet: fOn, facRamp, addRamp, minPx: fAll && w < wHand ? 1.6 : 0, dim: DIM, t32: N.tex().small, t96: N.tex().big, tl: PV?.tex };
+  const addRamp = additionsRamp(), base = { blend: !!TL, mode: TL ? 0 : mode, on, facet: fOn, facRamp, addRamp, minPx: fAll && w < wHand ? (TL ? 1.0 : 1.6) : 0, dim: DIM, t32: N.tex().small, t96: N.tex().big, tl: PV?.tex };
   const minPx = 1.6;
   // countries (family land with a coast) only while zoomed out; nearer, the borders hug each territory's own cells
   const famA = 1 - Math.min(1, Math.max(0, (w - 4) / 5));
@@ -611,6 +615,13 @@ function drawOverlay(v, w, vis, T, L) {
     if (LOG) LOG.push([`r${l.id}`, size]);
   }
   M.namesShown = nNames; M.regionNames = [nReg, nRegFull];
+  // a month's new regions while playing: an expanding ring in the accent for 1.6 s at the region's middle
+  for (let k = flashes.length - 1; k >= 0; k--) {
+    const f = flashes[k], u = (performance.now() - f.t0) / 1600; if (u >= 1) { flashes.splice(k, 1); continue; }
+    const c = f.c, x = sx((c.box[0] + c.box[2]) / 2), y = sy((c.box[1] + c.box[3]) / 2), r = 10 + 40 * u + Math.max(c.box[2] - c.box[0], c.box[3] - c.box[1]) * cam.k * 0.5;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.lineWidth = 2.5; ctx.strokeStyle = css(T.palette.accent, 1 - u); ctx.stroke();
+  }
+  if (flashes.length) dirty = true;
   // search results overlay (pins at far/mid zoom, glowing hexagon outlines at near zoom)
   SR.draw(ctx, sx, sy, cam, W, H, w);
   // the cell under the pointer (desktop) or the opened cell: an outline inside the hexagon on a casing (one state
@@ -717,10 +728,11 @@ const tip = (() => {
     el.classList.remove('pic-tip');
     const C = B.cells, n = C.count[c], t = TXT.of(c), cl = B.byId.get(C.cluster[c]);
     const fa = facetOn() ? FC.active : null;
-    const bd = breakdownNode(c), s = `T|${B.name}|${c}|${t ? t.text : '?'}|${recs ? recs.length : failed ? 'x' : '-'}|${fa ? FC.version + ':' + facIn(c) : 0}|${SETS?.key}:${SETS?.version}:${!!bd}`; if (s === sig) return; sig = s;
+    const bd = breakdownNode(c), s = `T|${B.name}|${c}|${t ? t.text : '?'}|${recs ? recs.length : failed ? 'x' : '-'}|${fa ? FC.version + ':' + facIn(c) : 0}|${SETS?.key}:${SETS?.version}:${!!bd}|${TL ? TL.m + ':' + !!monthsNode(c) : ''}`; if (s === sig) return; sig = s;
     const hits = fa && recs ? recs.filter(r => fa.inRange(r)).length : fa ? facIn(c) : 0;
     const out = [div('tp-t', t ? t.text || 'This cell' : '…'), div('tp-m', [fa ? `${hits === null ? '…' : fmt(hits)} of ${things(n)} in ${fa.text}` : things(n), [t?.district?.name, cl?.name].filter(Boolean).join(' › ')].filter(Boolean).join(' · '))];
     if (bd) out.push(bd);
+    const tm = monthsNode(c); if (tm) out.push(tm);
     if (recs) {
       const k = titleKey(), show = recs.length <= SHOW + 1 ? recs.length : SHOW, ol = document.createElement('ol'); ol.className = 'tp-l';
       const order = fa ? [...recs.filter(r => fa.inRange(r)), ...recs.filter(r => !fa.inRange(r))] : recs;
@@ -804,7 +816,7 @@ function hud(v, w) {
   const TX = B.text, zNow = Math.log2(cam.k), ct = TX && c >= 0 && zNow >= TX.zDistrict ? TXT.of(c) : null;
   const dis = ct?.district || null, cellOn = !!TX && c >= 0 && zNow >= TX.zCell;
   const here = TX ? (zNow >= TX.zCell ? 4 : zNow >= TX.zDistrict ? 3 : w <= ws[0] * 1.03 ? 0 : Math.min(2, Math.round(pos))) : Math.round(pos);
-  const fa = facetOn() ? FC.active : null, inr = (n, x, rough = fa?.estimated) => (fa ? `${rough ? 'about ' : ''}${fmt(x)} of ${fmt(n)} ${nouns()} in range` : `${about(n)} ${nouns()}`);
+  const fa = facetOn() ? FC.active : null, asOf = (n, id, kind) => (TL ? TL.worksOf(id, kind) ?? n : n), inr = (n, x, rough = fa?.estimated) => (fa ? `${rough ? 'about ' : ''}${fmt(x)} of ${fmt(n)} ${nouns()} in range` : `${about(n)} ${nouns()}`);
   // facets counted together: the map's total is exact; a family's is summed from coarse hexagons (about); a region's is exact once its cells are in
   // a text map's whole-map view with a filter on: the trail speaks for the whole map (its exact total), not for the region under the centre
   if (TX && fa && here === 0) { cl = null; f = null; zoomedOut = true; }
@@ -815,10 +827,10 @@ function hud(v, w) {
   document.body.classList.toggle('trail-wins', !!cl && w >= rungW(RUNGS[2]) * 0.9);      // phones: title at world/families, trail inside a region
   if (key === hudKey) return; hudKey = key;
   $('h-fam').textContent = f ? f.name : (zoomedOut ? 'The whole map' : 'Open sea'); $('h-fam').dataset.fit = f ? `f${f.id}` : 'home';
-  $('h-fam-n').textContent = TX && (dis || cellOn) ? '' : f ? `${many(f.n_clusters, 'region')} · ${inr(f.n, fa?.byFamily.get(f.id) || 0, famRough)}` : zoomedOut ? `${fmt(B.clusters.length)} regions · ${inr(TL ? TL.total() : B.manifest.n_rows, fa?.total || 0)}${TL ? ` · as of ${TL.months[TL.m].label}` : ''}` : 'no region here · click for the whole map';
+  $('h-fam-n').textContent = TX && (dis || cellOn) ? '' : f ? `${many(f.n_clusters, 'region')} · ${inr(asOf(f.n, f.id, "families"), fa?.byFamily.get(f.id) || 0, famRough)}` : zoomedOut ? `${fmt(B.clusters.length)} regions · ${inr(TL ? TL.total() : B.manifest.n_rows, fa?.total || 0)}${TL ? ` · as of ${TL.months[TL.m].label}` : ''}` : 'no region here · click for the whole map';
   $('h-sep').style.visibility = cl ? 'visible' : 'hidden';
   $('h-clu').textContent = cl ? cl.name : ''; $('h-clu').classList.toggle('weak', !!cl && (cl.rec || cl.weak === undefined ? (cl.name_overlap ?? 1) < 0.5 : cl.weak)); $('h-clu').dataset.fit = cl ? `c${cl.id}` : '';
-  $('h-clu-n').textContent = !cl ? '' : TX ? (dis || cellOn ? '' : `${many(cl.n_cells, 'cell')} · ${inr(cl.n, cluIn ?? (fa?.byCluster.get(cl.id) || 0), fa ? fa.estimated || cluIn === null : false)}`)
+  $('h-clu-n').textContent = !cl ? '' : TX ? (dis || cellOn ? '' : `${many(cl.n_cells, 'cell')} · ${inr(asOf(cl.n, cl.id, "clusters"), cluIn ?? (fa?.byCluster.get(cl.id) || 0), fa ? fa.estimated || cluIn === null : false)}`)
     : cellN ? `this cell: ${fa ? `${facInText(c)} of ${many(cellN, 'picture')} in range` : many(cellN, 'picture')} · ${phone ? 'tap' : 'click'} it to open the book` : `${many(cl.n_cells, 'cell')} · ${inr(cl.n, cluIn ?? (fa?.byCluster.get(cl.id) || 0), fa ? fa.estimated || cluIn === null : false)}`;
   // text maps: › district, then › the cell's text
   const showDis = !!dis, showCel = cellOn && !!ct; hudCell = showCel ? c : -1;
@@ -921,7 +933,7 @@ function buildSets() {
     b.onclick = () => chooseSet(on ? null : st.key);
     if (head.classList.contains('label')) { const w = document.createElement('div'); w.className = 'fx-head'; head.replaceWith(w); w.append(head, b); } else head.append(b);
   }
-  const box = !SETS?.key ? null : SETS.set.kind === 'collection' ? $('g-show') : document.querySelector(`.facet[data-key="${SETS.key}"]`);
+  const box = !SETS?.key ? null : TL && SETS.key === TL.set.key ? TL.bar.querySelector('.tb-setui') : SETS.set.kind === 'collection' ? $('g-show') : document.querySelector(`.facet[data-key="${SETS.key}"]`);
   if (box) box.append(ui); else $('controls').insertBefore(ui, $('g-search'));
   ui.hidden = !box; $('set-line').checked = state.setLine; $('set-fill').checked = state.setFill;
   buildSetLegend();
@@ -930,7 +942,8 @@ function buildSetLegend() {
   const ul = $('set-legend'), S = SETS?.set; decorateRows(); if (!S || !SETS.key) { ul.replaceChildren(); ul.hidden = true; $('set-note').textContent = ''; return; }
   const p = SETS.palette(theme().mode, theme().sets.grounds); if (!p) return;
   const fx = FC?.list.find(f => f.key === SETS.key);
-  ul.hidden = S.kind === 'collection' || fx?.kind === 'category';      // those rows carry the colours themselves
+  ul.hidden = S.kind === 'collection' || fx?.kind === 'category';      // those rows carry the colours themselves (a timeline's months: the time bar's steps)
+  syncTimeColours();
   const gm = SETS.groundMask(), iso = SETS.iso;
   ul.replaceChildren(...S.groups.map((gr, i) => {
     const li = document.createElement('li'); li.className = 'sl-row' + (SETS.lock.has(i) ? ' locked' : '') + (iso && !iso.has(i) ? ' out' : ''); li.dataset.g = i; li.tabIndex = 0; li.setAttribute('role', 'button');
@@ -994,6 +1007,71 @@ function collColour(id) {
   const g = SETS.ix.columns?.[id]; if (!(g >= 0) || (SETS.groundMask() >> g) & 1) return null;
   return SETS.palette(theme().mode, theme().sets.grounds)?.hex[g] || null;
 }
+/** A timeline map's extras on the time bar. "Colour by month": the timeline set coloured (the ordered palette), its steps
+ *  then carry the month colours and are the legend: hovering a step isolates its month, Shift and drag across steps keeps
+ *  a range; its outlines / fill switches open above the bar. "What arrived": for the current month, the places where most
+ *  new works landed (the bake's find table) and the regions it created, each a button that flies there. While playing, a
+ *  month's new regions get a brief ring. */
+function buildTimeExtras() {
+  if (!TL) return; const bar = TL.bar;
+  const tools = document.createElement('div'); tools.className = 'tb-tools';
+  tools.innerHTML = `<button class="tb-col" aria-pressed="false" title="Colour the map by the month its works arrived">Colour by month</button><button class="tb-what" aria-expanded="false" title="Where this month's works landed, and the regions it made">What arrived</button>`;
+  const setui = document.createElement('div'); setui.className = 'tb-pop tb-setui'; setui.hidden = true;
+  const what = document.createElement('div'); what.className = 'tb-pop tb-whatpanel'; what.hidden = true;
+  bar.append(tools, setui, what);
+  tools.querySelector('.tb-col').onclick = () => chooseSet(SETS?.key === TL.set.key ? null : TL.set.key);
+  tools.querySelector('.tb-what').onclick = e => { what.hidden = !what.hidden; e.currentTarget.setAttribute('aria-expanded', !what.hidden); fillWhat(); };
+  const track = bar.querySelector('.tb-track'), gOf = e => { const st = e.target.closest('.tb-step'); return st ? +st.dataset.i : null; };
+  let brush = null;
+  track.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse' || SETS?.key !== TL.set.key || brush) return; const g = gOf(e); if (g === null) return; SETS.hover = [g]; SETS.setIso(); });
+  track.addEventListener('pointerleave', () => { if (SETS?.hover && SETS.key === TL.set.key) { SETS.hover = null; SETS.setIso(); } });
+  track.addEventListener('pointerdown', e => { if (!e.shiftKey || SETS?.key !== TL.set.key) return; e.stopImmediatePropagation(); brush = gOf(e); }, true);
+  track.addEventListener('pointermove', e => { if (brush === null) return; e.stopImmediatePropagation(); const g = gOf(e); if (g === null) return; const a = Math.min(brush, g), b = Math.max(brush, g); SETS.lock = new Set(Array.from({ length: b - a + 1 }, (_, k) => a + k)); SETS.hover = null; SETS.setIso(); }, true);
+  addEventListener('pointerup', () => { if (brush !== null) { brush = null; changed(); } });
+  const prevStep = TL.onStep;
+  TL.onStep = m => { prevStep(m); fillWhat(); if (TL.playing) for (const c of B.clusters) if (TL.clusterBorn(c) === m) flashes.push({ c, t0: performance.now() }); };
+  fillWhat(); syncTimeColours();
+}
+function syncTimeColours() {
+  if (!TL) return; const on = SETS?.key === TL.set.key; TL.coloured = on; const p = on ? SETS.palette(theme().mode, theme().sets.grounds) : null, gm = on ? SETS.groundMask() : 0;
+  const b = TL.bar.querySelector('.tb-col'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+  TL.bar.querySelector('.tb-setui').hidden = !on; TL.bar.classList.toggle('coloured', on);
+  for (const st of TL.bar.querySelectorAll('.tb-step')) { const g = +st.dataset.i, col = on && !(gm >> g & 1) ? p.hex[g] : ''; st.querySelector('i').style.background = col; st.classList.toggle('out', on && !!SETS.iso && !SETS.iso.has(g)); st.classList.toggle('kept', on && SETS.lock.has(g)); }
+}
+const flashes = [];
+function fillWhat() {
+  const el = TL?.bar.querySelector('.tb-whatpanel'); if (!el || el.hidden) return;
+  const M = TL.months[TL.m], fly = (c, k) => { const b = document.createElement('button'); b.className = 'tw-row'; b.innerHTML = `<span class="nm"></span><span class="n">${fmt(k)}</span>`; b.querySelector('.nm').textContent = c.name; b.onclick = () => flyTo(fitBox(c.box, 1.6)); return b; };
+  const head = document.createElement('div'); head.className = 'tw-h'; head.textContent = TL.m === 0 ? 'Before 2026: the base map' : `Arrived in ${M.label} · ${fmt(M.added)} works`;
+  const out = [head];
+  if (TL.m > 0) {
+    const mi = TL.monthInfo();      // timeline.json: the regions holding most of the month's works, the regions it made
+    const top = mi?.top_regions ? mi.top_regions.slice(0, 8).map(r => [B.byId.get(r.id), r.works]).filter(([c]) => c)
+      : (B.find?.[M.key] || []).slice(0, 8).map(([id, f]) => [B.byId.get(id), Math.round(f * M.added)]).filter(([c]) => c);
+    const born = mi?.regions_born ? mi.regions_born.map(r => Object.assign(Object.create(B.byId.get(r.id) || {}), { n: r.works_this_month ?? r.works })).filter(c => c.box).sort((a, b) => b.n - a.n).slice(0, 8)
+      : B.clusters.filter(c => TL.clusterBorn(c) === TL.m).sort((a, b) => b.n - a.n).slice(0, 8);
+    if (top.length) { const h = document.createElement('div'); h.className = 'tw-s'; h.textContent = 'Where most landed'; out.push(h, ...top.map(([c, k]) => fly(c, k))); }
+    // the month's emerging topics as the build reported them: a topic matched to regions flies there, one with no place is
+    // listed as text, so the month's story is not lost
+    const topics = mi?.topics || [];
+    if (topics.length) { const h = document.createElement('div'); h.className = 'tw-s'; h.textContent = 'Emerging topics'; out.push(h);
+      for (const t of topics.slice(0, 6)) { const r0 = t.regions?.[0], c = r0 && B.byId.get(r0.id);
+        if (c) { const b = fly(c, r0.works); b.querySelector('.nm').textContent = t.topic; b.title = c.name; out.push(b); }
+        else { const d = document.createElement('div'); d.className = 'tw-row tw-text'; d.textContent = t.topic; d.title = 'No region is named for this topic yet'; out.push(d); } } }
+    if (born.length) { const h = document.createElement('div'); h.className = 'tw-s'; h.textContent = `New regions (${mi?.regions_born?.length ?? B.clusters.filter(c => TL.clusterBorn(c) === TL.m).length})`; out.push(h, ...born.map(c => fly(c, c.n))); }
+  }
+  el.replaceChildren(...out);
+}
+/** the hover card's works by month for cell c (a timeline map): the base, then a bar per month, the current one marked */
+function monthsNode(c) {
+  if (!TL || c < 0 || !B.cells.have[c]) return null;
+  const C = B.cells, BS = B.baked.block, b = G.byKey.get(`${Math.floor(C.q[c] / BS)}_${Math.floor(C.r[c] / BS)}`); if (!b || b.state !== 'ready') return null;
+  const l = b.local[(C.r[c] - b.br * BS) * BS + (C.q[c] - b.bq * BS)]; if (!l) return null;
+  const ms = TL.cellMonths(b, l - 1); if (!ms) return null;
+  const mx = Math.max(1, ...ms.slice(1)), box = document.createElement('div'); box.className = 'tp-tl';
+  box.innerHTML = `<div class="tp-sh">Works by month · ${fmt(ms[0])} before 2026</div><div class="tp-bars">${ms.slice(1).map((v, k) => `<span class="${k + 1 === TL.m ? 'cur' : k + 1 > TL.m ? 'later' : ''}" title="${TL.months[k + 1].label}: ${fmt(v)}"><i style="height:${v ? Math.max(8, 100 * v / mx) : 0}%"></i><b>${TL.months[k + 1].short[0]}</b></span>`).join('')}</div>`;
+  return box;
+}
 const jumpAt = new Map();
 /** description, licence, credit and home page of a collection, from manifest.info.collections (nothing per collection here) */
 function aboutNodes(c) {
@@ -1036,7 +1114,7 @@ $('credits-btn').addEventListener('click', () => { const c = $('credits'); c.hid
 function buildControls() {
   const t = B.manifest.title || B.manifest.name || B.name; const mp = mapOf(B.name), tg = mp?.bundle !== B.name ? (mp?.toggle || []).find(x => x.bundle === B.name) : null, lbl = tg?.label || mp?.label || t;      // the toggle's other bundle is named as the toggle names it
   document.title = `${lbl} — Latent Space 2D Atlas`; $('title').textContent = lbl; $('title').title = t;
-  $('g-show').hidden = !B.hasArrivals || !!TL;      // a timeline map shows its additions with the time bar buildCredits(); buildFacets();
+  $('g-show').hidden = !B.hasArrivals || !!TL; buildCredits(); buildFacets();      // a timeline map shows its additions with the time bar
   // a text map has no pictures to sample and its colour already is the count: those switches go, the density legend comes
   const text = !!B.text; document.body.classList.toggle('text-map', text); $('g-previews').hidden = text || !(B.manifest.lod?.length);
   canvas.setAttribute('aria-label', text ? `Map of ${nouns()}` : 'Map of images'); buildLegend();
@@ -1177,10 +1255,13 @@ async function load(name) {
   labelsBy = { desktop: B.labels.filter(l => (l.set || 'desktop') === 'desktop'), phone: B.labels.filter(l => (l.set || 'desktop') === 'phone') };
   if (!labelsBy.phone.length) labelsBy.phone = labelsBy.desktop;
   DS = createDesign(B, R, { coastCap: phone ? 24 : 48, setCap: phone ? 24 : 40 }); DS.onChange = () => { dirty = true; };
+  // clean names for regions (the design data's override, e.g. new regions of a timeline map): labels, trail, "what arrived"
+  { const d = B.manifest.design, ov = d?.names?.clusters || d?.timeline?.names?.clusters || d?.names || null;
+    if (ov && typeof ov === 'object') for (const [id, nm] of Object.entries(ov)) { const c = B.byId.get(+id); if (c && typeof nm === 'string' && nm) { c.name = nm; for (const l of B.labels) if (l.kind === 'cluster' && l.id === +id) l.lines = nm.split(/\s*\n\s*/); } } }
   // picture maps whose bundle bakes tuned far tiles for both modes (design far_tuned): those, else the far tiles tuned in the shader
   const ft = DS.ok && !B.text ? B.manifest.design?.far_tuned : null, ftOk = ft?.files?.dark && ft?.files?.light && B.manifest.design.present?.['far-dark'] && B.manifest.design.present?.['far-light'];
-  FAR = createFar(B, R, O, { tileCap: phone ? 40 : 80, density: !!B.text, tuned: ftOk ? { files: ft.files } : null, mode: APP.mode }); FAR.onChange = () => { dirty = true; };
-  G = createBlocks(B, R, O, { cellBudget: phone ? 250000 : 700000 }); G.onChange = () => { dirty = true; };
+  FAR = createFar(B, R, O, { tileCap: phone ? 40 : 80, density: !!B.text, tuned: ftOk ? { files: ft.files } : null, mode: APP.mode, tlUrl: DS.tlFarUrl }); FAR.onChange = () => { dirty = true; };
+  G = createBlocks(B, R, O, { cellBudget: phone ? 250000 : B.manifest.design?.timeline && B.manifest.n_cells <= TL_BUDGET ? TL_BUDGET + 50000 : 700000 }); G.onChange = () => { dirty = true; };
   // a text map has no sheets, members' thumbnails or opened cells: nothing of the near layer is created or fetched
   N = B.text ? NO_NEAR() : createNear(B, R, phone ? { layersSmall: 32, layersBig: 6, sheetBytes: 96e6, pages: 2, bigPages: 1, inflight: 3, thumbInflight: 8 } : {});
   N.geom = G; N.onChange = () => { dirty = true; };
@@ -1192,7 +1273,7 @@ async function load(name) {
   });
   syncCrosshairBtn(AUD?.getState()); TH = null;      // the kind of map (audio) is known now
   SETS = createSets(B, R, DS, G, O); SETS.onChange = () => { dirty = true; hudKey = ''; };
-  TL = createTimeline(B, R, DS, G); if (TL) { TL.onChange = () => { dirty = true; hudKey = ''; }; TL.onStep = () => { changed(); hudKey = ''; }; }
+  TL = createTimeline(B, R, DS, G); if (TL) { TL.onChange = () => { dirty = true; hudKey = ''; }; TL.onStep = () => { changed(); hudKey = ''; }; buildTimeExtras(); }
   G.onLoad = blk => { N.addBlock(blk); PV?.addBlock(blk); facetToBlock(blk); SETS?.addBlock(blk); TL?.addBlock(blk); dirty = true; };
   FC?.dispose(); R.dropTex(shareTex?.tex); shareTex = null;
   // over the cell budget: the worker also makes a share picture of the land (about one texel per hexagon, capped) for the far view

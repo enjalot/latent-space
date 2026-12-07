@@ -69,9 +69,12 @@ function pyramid(B, R, { url, present, levels, tilePx, nearest, cap = 64, inflig
     for (const t of list) {
       const r = rect(t.z, t.x, t.y); if (r[0] > v.x1 || r[2] < v.x0 || r[1] > v.y1 || r[3] < v.y0) continue;
       if (t.z < P.zt) { let cov = true; for (let q = 0; q < 4; q++) if (!coveredBelow(t.z + 1, 2 * t.x + (q & 1), 2 * t.y + (q >> 1), v)) { cov = false; break; } if (cov) continue; }
-      t.used = frame; draw(t.tex, r, t.z);
+      t.used = frame; draw(t.tex, r, t.z, t.x, t.y);
     }
   };
+  /** the ready texture of tile (z, x, y), or null */
+  P.texAt = (z, x, y) => { const t = tiles.get(`${z}/${x}_${y}`); if (t) t.used = frame; return t?.state === 'ready' ? t.tex : null; };
+  P.has = has;
   P.pending = () => inflight;
   P.dispose = () => { for (const t of tiles.values()) { t.ctrl?.abort(); R.dropTex(t.tex); } tiles.clear(); };
   return P;
@@ -118,10 +121,21 @@ export function createDesign(B, R, opts = {}) {
   };
   /** the timeline (manifest.design.timeline, or a set marked timeline: true): an ordered collection set whose groups are
    *  the base and then one per month; null on other maps */
-  D.timeline = D.sets.find(s => s.timeline) || null;
-  D.update = (v, coastOn, setKey) => (D.coast ? D.coast.update(v, coastOn) : 0) + (setKey ? D.setTiles(setKey)?.update(v, true) || 0 : 0);
-  D.pending = () => (D.coast?.pending() || 0) + [...setPyr.values()].reduce((a, p) => a + (p?.pending() || 0), 0);
-  D.dispose = () => { D.coast?.dispose(); for (const p of setPyr.values()) p?.dispose(); setPyr.clear(); };
+  D.timeline = (M.timeline ? D.sets.find(s => s.key === M.timeline.set) : D.sets.find(s => s.timeline)) || null;
+  D.timelineMeta = M.timeline || null;      // timeline-1: months, timeline.json, birth, far and coast-birth pyramids
+  D.base = base; D.present = pres;
+  const TF = M.timeline?.far, CB = M.timeline?.coast_birth;
+  /** the timeline's far tile at (z, x, y) (R birth, G month with most arrivals, B the additions' share, sqrt), loaded with
+   *  the far tile it goes with; and the coast-birth tile that goes with a coast tile (absent = 0, all born at the base) */
+  D.tlFarUrl = TF && pres['timeline-far'] ? (z, x, y) => (pres['timeline-far'][z]?.has(y * 2 ** z + x) ? tpl(TF.file, z, x, y) : null) : null;
+  D.coastBirth = CB && D.coast && pres['coast-birth'] ? pyramid(B, R, { url: (z, x, y) => tpl(CB.file, z, x, y), present: pres['coast-birth'], levels: C.levels, tilePx: C.tile_px || 1024, nearest: true, cap: opts.coastCap ?? 48 }) : null;
+  if (D.coastBirth) D.coastBirth.onChange = () => D.onChange();
+  const CBASE = M.timeline?.coast_base;      // the coast field of the base land alone, where coast birth is after the month shown
+  D.coastBase = CBASE && D.coast && pres['coast-base'] ? pyramid(B, R, { url: (z, x, y) => tpl(CBASE.file, z, x, y), present: pres['coast-base'], levels: CBASE.levels || C.levels, tilePx: C.tile_px || 1024, nearest: false, cap: opts.coastCap ?? 48 }) : null;
+  if (D.coastBase) D.coastBase.onChange = () => D.onChange();
+  D.update = (v, coastOn, setKey) => (D.coast ? D.coast.update(v, coastOn) : 0) + (D.coastBirth && coastOn ? D.coastBirth.update(v, true) : 0) + (D.coastBase && coastOn ? D.coastBase.update(v, true) : 0) + (setKey ? D.setTiles(setKey)?.update(v, true) || 0 : 0);
+  D.pending = () => (D.coast?.pending() || 0) + (D.coastBirth?.pending() || 0) + (D.coastBase?.pending() || 0) + [...setPyr.values()].reduce((a, p) => a + (p?.pending() || 0), 0);
+  D.dispose = () => { D.coast?.dispose(); D.coastBirth?.dispose(); D.coastBase?.dispose(); for (const p of setPyr.values()) p?.dispose(); setPyr.clear(); };
   return D;
 }
 export { SQ3 };

@@ -107,7 +107,10 @@ void main(){
     if (tot > 0.) {      // no data yet for this block: the cell is drawn as it is
       tlA = clamp(uTLmf - float(born) + 1., 0., 1.); if (tlA <= 0.) discard;
       float sm = to > 0. ? cm / to : 0., sy = to > 0. ? cy / to : 0.;
-      tl1 = uTLm >= 1 && cm > 0. ? smoothstep(uTLR.x, uTLR.y, sm) : 0.; tl2 = cy > 0. ? smoothstep(uTLR2.x, uTLR2.y, sy) : 0.;
+      // lit by the number of arrivals (a month's arrivals are one to five works in each of 15% of the cells): any arrival
+      // marks a cell (.45), five or more fully; the year so far the same over 1 to 25. Share-based lighting (sm, sy against
+      // the map's own share) read as almost nothing far out for a month of 0.25% of the map.
+      tl1 = uTLm >= 1 && cm > 0. ? .45 + .55 * smoothstep(0., 1.609, log(cm)) : 0.; tl2 = cy > 0. ? .45 + .55 * smoothstep(0., 3.219, log(cy)) : 0.;
     }
   }
   vec3 col = cellColour(vCol.rgb, cw), setCol = col; bool setOn = uSetFill == 1 && vSet.x != 255u;
@@ -142,7 +145,7 @@ void main(){
   if (setOn && uThumbA > 0. && uThumb > 0 && uThumb < 3) col = mix(col, setCol, smoothstep(-2.6, -1.6, di) * uThumbA);
   // dimming after the picture is sampled, the same at every level
   if (lighted) col = lighting(col, sel);
-  if (uTLon == 1) { if (uTLmode == 0) { col = mix(col, uTLacc2, tl2 * .55); col = mix(col, uTLacc, tl1 * .9); } else col = mix(col, uTLacc, tl2 * .9); }
+  if (uTLon == 1) { if (uTLmode == 0) { col = mix(col, uTLacc2, tl2 * .55); col = mix(col, uTLacc, tl1 * .9); } else if (uTLmode == 1) col = mix(col, uTLacc, tl2 * .9); }      // 2: coloured by month, no accent
   // the cell's own frame (Deep field: cyan, its brightness the cell's count) and the lit cells' outline
   if (uEdgeW > 0.) col = mix(col, uEdgeC, smoothstep(-uEdgeW - .5, -uEdgeW + .5, di) * uEdgeA * (uEdgeByD > .5 ? .25 + .75 * cw : 1.));
   if (lighted && uHlEdge > 0. && sel >= .5 && (uMode != 0 || uFacet != 0 || uSetIso == 1)) col = mix(col, uLit, smoothstep(-uHlEdge - .5, -uHlEdge + .5, di));
@@ -182,9 +185,13 @@ void main(){ if (vC.a <= 0.) discard; float e = clamp(uW * .5 + .5 - abs(vX), 0.
 // distances, each level's alpha set by its on-screen distance (main.js); the line weight is in device pixels from the
 // field's own derivative, so it is the same on screen at every zoom
 const COAST_FS = `#version 300 es
-precision highp float; uniform sampler2D uTex; uniform float uCD[13], uCA[13]; uniform int uN, uBand; uniform vec3 uCol, uEnc; uniform float uWd; in vec2 vUv; out vec4 o;
+precision highp float; uniform sampler2D uTex, uBirth, uBase; uniform float uCD[13], uCA[13]; uniform int uN, uBand, uHasBirth, uHasBase; uniform float uBirthMax; uniform vec3 uCol, uEnc; uniform float uWd; in vec2 vUv; out vec4 o;
 void main(){
-  float u = texture(uTex, vUv).r * 255. - uEnc.x;
+  // a timeline map: where the land this distance is measured to is not born yet (coast birth), the base land's own field
+  // (coast-base) instead, so contours never ring land to come and older land keeps whole contours; without it, none
+  bool later = uHasBirth == 1 && floor(texelFetch(uBirth, ivec2(vUv * vec2(textureSize(uBirth, 0))), 0).r * 255. + .5) > uBirthMax;
+  if (later && uHasBase == 0) discard;
+  float u = (later ? texture(uBase, vUv).r : texture(uTex, vUv).r) * 255. - uEnc.x;
   float d = u >= 0. ? uEnc.y * (u / (255. - uEnc.x)) * (u / (255. - uEnc.x)) : -uEnc.z * (u / uEnc.x) * (u / uEnc.x);
   if (d <= 0.) discard;
   float fw = max(fwidth(d), 1e-5), a = 0.;
@@ -254,7 +261,7 @@ void main(){ vec2 p = mix(uRect.xy, uRect.zw, a); gl_Position = vec4(p.x / (uVie
 const FAR_FS = `#version 300 es
 precision highp float; precision highp int;
 uniform sampler2D uTex, uAdd, uFlag, uShare; uniform int uMode, uHasAdd, uAddFmt, uFacet, uHasFlag, uTuned; uniform vec3 uAddR;
-uniform int uTLon, uTLm, uTLmode, uTLlast; uniform float uTLmf; uniform vec2 uTLR2; uniform vec3 uTLacc, uTLacc2; uniform uint uOn; uniform float uDim, uAlpha; uniform vec4 uTileMap, uShareBox; uniform vec2 uFacRamp;
+uniform int uTLon, uTLm, uTLmode, uTLlast, uHasTLt; uniform float uTLmf; uniform vec2 uTLR2; uniform vec3 uTLacc, uTLacc2; uniform sampler2D uTLt; uniform uint uOn; uniform float uDim, uAlpha; uniform vec4 uTileMap, uShareBox; uniform vec2 uFacRamp;
 ${LOOK}
 in vec2 vUv; out vec4 o;
 void main(){
@@ -299,7 +306,15 @@ void main(){
   // base land is the base's) and is lit when that month is the current one; the year so far also lights by the arrival
   // share at the latest month (far-meta B). The bake's timeline pyramid will replace this approximation.
   float tlA = 1.;
-  if (uTLon == 1 && uHasAdd == 1) {
+  if (uTLon == 1 && uHasTLt == 1) {
+    // timeline-1 far tile: R birth, G the month with most arrivals, B the additions' final share (sqrt)
+    vec4 tt = texelFetch(uTLt, ivec2(vUv * vec2(textureSize(uTLt, 0))), 0);
+    float born = floor(tt.r * 255. + .5); int gm = int(tt.g * 255. + .5); float sh = tt.b * tt.b;
+    tlA = clamp(uTLmf - born + 1., 0., 1.); if (tlA <= 0.) discard;
+    float st = smoothstep(uTLR2.x, uTLR2.y, sh);
+    if (uTLmode == 0) { if (gm == uTLm && uTLm >= 1) col = mix(col, uTLacc, .9 * max(st, .5)); else if (gm >= 1 && gm < uTLm) col = mix(col, uTLacc2, .55 * st); }
+    else if (uTLmode == 1 && gm >= 1 && gm <= uTLm) col = mix(col, uTLacc, .9 * st);
+  } else if (uTLon == 1 && uHasAdd == 1) {
     float born = float(coll); tlA = clamp(uTLmf - born + 1., 0., 1.); if (tlA <= 0.) discard;
     if (uTLmode == 0) { if (int(coll) == uTLm && uTLm >= 1) col = mix(col, uTLacc, .9); else if (int(coll) >= 1 && int(coll) < uTLm) col = mix(col, uTLacc2, .5); }
     else if (int(coll) >= 1 && int(coll) <= uTLm) col = mix(col, uTLacc, .9);
@@ -466,6 +481,8 @@ export function createRenderer(canvas) {
     gl.uniform1fv(u['uCD[0]'], cd); gl.uniform1fv(u['uCA[0]'], ca); gl.uniform1i(u.uN, o.cd.length); gl.uniform1i(u.uBand, o.band ? 1 : 0);
     gl.uniform3f(u.uCol, ...o.col); gl.uniform3f(u.uEnc, ...o.enc); gl.uniform1f(u.uWd, o.width * o.dpr);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(u.uTex, 0);
+    gl.uniform1i(u.uHasBirth, o.birth ? 1 : 0); gl.uniform1f(u.uBirthMax, o.birthMax ?? 255); if (o.birth) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, o.birth); gl.uniform1i(u.uBirth, 1); }
+    gl.uniform1i(u.uHasBase, o.base ? 1 : 0); if (o.base) { gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, o.base); gl.uniform1i(u.uBase, 2); }
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   };
   /** a set's far tile at map rect r: o = { fill, line, lineW (CSS px), dpr, alpha } */
@@ -541,7 +558,7 @@ export function createRenderer(canvas) {
     gl.useProgram(farP.p); gl.bindVertexArray(farVao); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     const u = farP.u; gl.uniform4f(u.uRect, ...R.rel(...r)); gl.uniform2f(u.uView, W, H);
     gl.uniform1i(u.uMode, o.mode | 0); gl.uniform1ui(u.uOn, (o.on ?? 0xFFFFFFFF) >>> 0); gl.uniform1f(u.uDim, o.dim ?? .25);
-    gl.uniform1f(u.uAlpha, o.alpha ?? 1); gl.uniform1i(u.uHasAdd, add ? 1 : 0); gl.uniform1i(u.uHasFlag, flag ? 1 : 0); gl.uniform1i(u.uTuned, o.tuned ? 1 : 0); gl.uniform3f(u.uAddR, ...(o.addRamp || [0.02, 0.2, 0.55])); gl.uniform1i(u.uAddFmt, o.addFormat | 0);
+    gl.uniform1f(u.uAlpha, o.alpha ?? 1); gl.uniform1i(u.uHasAdd, add ? 1 : 0); gl.uniform1i(u.uHasFlag, flag ? 1 : 0); gl.uniform1i(u.uTuned, o.tuned ? 1 : 0); gl.uniform1i(u.uHasTLt, o.tlt ? 1 : 0); if (o.tlt) { gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, o.tlt); gl.uniform1i(u.uTLt, 4); } gl.uniform3f(u.uAddR, ...(o.addRamp || [0.02, 0.2, 0.55])); gl.uniform1i(u.uAddFmt, o.addFormat | 0);
     const sh = o.share; gl.uniform1i(u.uFacet, sh ? 1 : 0); gl.uniform2f(u.uFacRamp, o.facRamp?.[0] ?? .2, o.facRamp?.[1] ?? .35); gl.uniform1i(u.uShare, sh ? 3 : 0);
     if (sh) { gl.uniform4f(u.uTileMap, r[0], r[1], r[2], r[3]); gl.uniform4f(u.uShareBox, sh.box[0], sh.box[1], 1 / (sh.box[2] - sh.box[0]), 1 / (sh.box[3] - sh.box[1])); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, sh.tex); }
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(u.uTex, 0);

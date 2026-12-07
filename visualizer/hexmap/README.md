@@ -81,6 +81,34 @@ state is its one thumbnail (the sharpest sheet the map has: 192 px on `bl1m`, el
 no in-cell view of a cell's pictures any more. A click or tap on a cell from 14 px hexagons opens its details directly:
 the book on a picture map, the list on a text map, the clip list on an audio map; the hover card says so first.
 
+## Maps that grow by month (timeline)
+
+A bundle whose design data declares a timeline (`manifest.design.timeline`, timeline-1: OpenAlex Live, the base to
+the end of 2025 and one collection per month of 2026) is shown month by month from one bundle (`timeline.js`):
+
+- **Time bar** at the bottom of the map (one row; a narrower one on a phone): the months as steps, play / pause (a
+  month a second, eased, stopping at the end), previous / next, drag, arrow keys, Home / End, Space; the month named
+  with its works and the running total; "This month" or "2026 so far"; "Colour by month"; "What arrived". Hash `tm=<month
+  index>` (absent = the latest), `tmm=1` (the year so far).
+- **As of month m**: cells born later are not drawn and fade in as their month arrives; region names likewise (the
+  region's birth from `timeline.json`, names from the design data's override when present); coast contours never ring
+  land not yet born (coast birth, with the base land's own field where needed); pills, the trail's totals for the map,
+  a family and a region are as of m. The pre-2026 map never moves; a few hundred cells made by early months were moved
+  by later surgeries and are shown where they are at the end.
+- **Arrivals are lit by default**: a cell that received works in month m is marked in the accent (0.45 for one work, full
+  from five), earlier 2026 months in a quieter tone; "2026 so far" over 1 to 25 works. A month's arrivals are one to five
+  works in each of about 15% of the cells, so the lighting is by count, not by share of the cell (a share against the
+  map's average read as nearly nothing at the whole-map view). On a desktop such a map draws every cell at every zoom
+  (budget 1.2M cells); on a phone, far out, the timeline far tiles stand in (approximate: a texel is lit by its month with
+  the most arrivals).
+- **Colour by month** colours the timeline set (quarters as hue, months as steps within) with outlines and the
+  value-suppressed fill; the accent lighting steps aside; the time bar's steps are the legend (hover isolates a month,
+  Shift and drag keeps a range).
+- **What arrived** lists, for the month, the regions where most works landed and the regions it made (each flies there)
+  and its emerging topics (a topic without a region is listed as text). While playing, new regions get a brief ring.
+- **Hover**: a cell's works by month as a small bar chart (the current month marked, later months greyed).
+- Stepping and playing change uniforms only; each block's works by month are uploaded once (`gl.js` `iTL0..2`).
+
 ## Map chooser
 
 The header's button (the current map's thumbnail and title) opens a panel of cards, one per map in `config.maps`: the
@@ -214,6 +242,8 @@ python tools/make_test_map.py <data folder> <latent-basemap checkout>   # the pi
 HEXMAP_DATA=<data folder> PLAYWRIGHT=<folder with node_modules/playwright-core> npm test     # tools/playwright.cjs
 ```
 
+`HEXMAP_TIMELINE=<bundle folder>` (a timeline map, e.g. `.../live/openalex/bundles/2026-11`) checks the time bar, the
+total rising month by month, a cell born later absent before its month, the hash round-trip and play stopping at the end.
 `HEXMAP_DESIGN=bl1m` (bundles with `manifest.design`) checks coast contours, "Colour by" (none at first, outlines near
 and far, legend isolation and keeping, the hover breakdown, the fill toggle, the link) and the baked picker thumbnail.
 Every run also checks that the mode follows the system setting, that Appearance overrides it and is remembered, the

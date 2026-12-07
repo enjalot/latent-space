@@ -1,6 +1,6 @@
 // Smoke test: load a synthetic baked bundle headless and check the page reaches each zoom rung, opens a book and
 // shows a picture's information.
-//   HEXMAP_DATA=<folder holding test-synth/> PLAYWRIGHT=<folder with node_modules/playwright-core> [HEXMAP_SWEEP=<real bundles>] [HEXMAP_FACETS=<bundles with facets>] [HEXMAP_TEXT=<text bundles>] [HEXMAP_DESIGN=<bundles with design data>] npm test
+//   HEXMAP_DATA=<folder holding test-synth/> PLAYWRIGHT=<folder with node_modules/playwright-core> [HEXMAP_SWEEP=<real bundles>] [HEXMAP_FACETS=<bundles with facets>] [HEXMAP_TEXT=<text bundles>] [HEXMAP_DESIGN=<bundles with design data>] [HEXMAP_TIMELINE=<a timeline bundle folder>] npm test
 // Make the bundles with tools/make_test_map.py <folder> <latent-basemap checkout> (the pipeline's own CLI). A static server with range requests is started on
 // 127.0.0.1 (random port) for the page and the data; config.js is replaced by one pointing at it.
 import { createServer } from 'node:http';
@@ -19,11 +19,15 @@ const CONFIG = `export default { dataRoot: '/data/', defaultBundle: '${BUNDLE}',
 // the same page at /hidden/ with hidden maps (config maps[].hidden): one listed map, two hidden ones
 const HIDDEN = `export default { dataRoot: '/data/', maps: [{ id: 'shown', label: 'Shown', bundle: '${BUNDLE}' }, { id: 'secret', label: 'Secret', bundle: '${OTHER}', hidden: true },
   { id: 'secret2', label: 'Secret two', bundle: 'no-such-bundle', hidden: true }], defaultMap: 'shown', rewrite: [] };`;
+// a timeline map (HEXMAP_TIMELINE=<bundle folder>, e.g. OpenAlex Live 2026-11): the page at /pagetl/ with a config naming it
+const TLB = (process.env.HEXMAP_TIMELINE || '').replace(/\/+$/, ''), TLROOT = TLB ? TLB.split('/').slice(0, -1).join('/') : '', TLNAME = TLB ? TLB.split('/').pop() : '';
+const CONFIG_TL = `export default { dataRoot: '/tl/', maps: [{ id: 'live', bundle: '${TLNAME}', noun: ['work', 'works'] }], defaultMap: 'live', rewrite: [] };`;
 const server = createServer((req, res) => {
   const url = decodeURIComponent(req.url.split('?')[0]);
   if (url === '/page/config.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(CONFIG); }
   if (url === '/hidden/config.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(HIDDEN); }
-  const [root, rest] = url.startsWith('/data/') ? [DATA, url.slice(6)] : url.startsWith('/page/') ? [PAGE, url.slice(6) || 'index.html'] : url.startsWith('/hidden/') ? [PAGE, url.slice(8) || 'index.html'] : [null];
+  if (url === '/pagetl/config.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(CONFIG_TL); }
+  const [root, rest] = url.startsWith('/data/') ? [DATA, url.slice(6)] : url.startsWith('/page/') ? [PAGE, url.slice(6) || 'index.html'] : url.startsWith('/hidden/') ? [PAGE, url.slice(8) || 'index.html'] : url.startsWith('/pagetl/') ? [PAGE, url.slice(8) || 'index.html'] : url.startsWith('/tl/') && TLROOT ? [TLROOT, url.slice(4)] : [null];
   const file = root && normalize(join(root, rest));
   if (!file || !file.startsWith(normalize(root)) || !existsSync(file) || statSync(file).isDirectory()) { res.writeHead(404); return res.end(); }
   const size = statSync(file).size, type = TYPES[extname(file)] || 'application/octet-stream', m = /bytes=(\d+)-(\d*)/.exec(req.headers.range || '');
@@ -129,6 +133,7 @@ try {
         check(pk.open && pk.cards >= 2 && pk.cur === 'true' && pk.focus && closed, `the map chooser opens with ${pk.cards} cards, the current one marked and focused; Esc closes it`);
       }
       check(await mp.evaluate(() => !document.querySelector('.col-btn')), 'a bundle without design data offers no Colour switch');
+      check(await mp.evaluate(() => !document.getElementById('timebar') && !hexmap.TL), 'no time bar on a map without a timeline');
     }
     check(merr.length === 0, `system ${scheme}: no page errors${merr.length ? ': ' + merr.slice(0, 2).join(' | ') : ''}`);
     await ctx.close();
@@ -432,6 +437,36 @@ for (const name of (process.env.HEXMAP_DESIGN || '').split(',').filter(Boolean))
     await ctx.close();
   }
 } catch (e) { check(false, `${name}: hand-over: ${e.message}`); }
+// A timeline map (HEXMAP_TIMELINE): the time bar appears; stepping the months raises the total monotonically; a cell born in a
+// later month is absent before it and present from it; tm= / tmm= round-trip through a reload; play stops at the last month.
+if (TLB) try {
+  const tbase = base.replace('/page/', '/pagetl/'), tp = await browser.newPage({ viewport: { width: 1280, height: 800 } }), terr = [];
+  tp.on('pageerror', e => terr.push(String(e)));
+  await tp.goto(tbase + 'index.html', { waitUntil: 'load' }); await tp.waitForFunction('window.hexmap && hexmap.state.ready', null, { timeout: 120000 });
+  const t0 = await tp.evaluate(() => ({ bar: !!document.getElementById('timebar'), steps: document.querySelectorAll('#timebar .tb-step').length, m: hexmap.TL?.m, last: hexmap.TL?.last }));
+  check(t0.bar && t0.steps === t0.last + 1 && t0.m === t0.last, `timeline: the time bar shows ${t0.steps} steps, opening on the latest month`);
+  const tot = await tp.evaluate(() => { const T = hexmap.TL, out = []; for (let m = 0; m <= T.last; m++) { T.go(m, false); out.push(T.total()); } return out; });
+  check(tot.every((v, i) => !i || v >= tot[i - 1]) && tot[tot.length - 1] > tot[0], `timeline: the total rises month by month (${tot.map(v => (v / 1e6).toFixed(2) + 'M').join(', ')})`);
+  const born = await tp.evaluate(async () => {
+    const T = hexmap.TL; await new Promise(r => { const t = () => (T.index ? r() : setTimeout(t, 100)); t(); });
+    const c = hexmap.B.clusters.find(c => T.clusterBorn(c) >= 2); if (!c) return null;
+    hexmap.setHexW(20, (c.box[0] + c.box[2]) / 2, (c.box[1] + c.box[3]) / 2); T.go(T.last, false);
+    await new Promise(r => { const t = () => (hexmap.idle() ? r() : setTimeout(t, 100)); setTimeout(t, 300); });
+    for (const b of hexmap.G.visible) for (let i = 0; i < b.n; i++) { const k = T.bornOf(b, i); if (k >= 2 && k < 99) { T.go(k - 1, false); const before = T.hidden(b, i); T.go(k, false); const after = T.hidden(b, i); T.go(T.last, false); return { k, before, after, region: c.name }; } }
+    return { none: true };
+  });
+  check(born && !born.none && born.before === true && born.after === false, `timeline: a cell born in month ${born?.k} is absent the month before and drawn from it (near ${born?.region})`);
+  await tp.evaluate(() => { hexmap.TL.go(3, false); hexmap.TL.setMode(1); }); await tp.waitForTimeout(500);
+  const h1 = await tp.evaluate(() => location.hash); await tp.reload({ waitUntil: 'load' }); await tp.waitForFunction('window.hexmap && hexmap.state.ready', null, { timeout: 120000 });
+  const back = await tp.evaluate(() => ({ m: hexmap.TL.m, mode: hexmap.TL.mode, label: document.querySelector('#timebar .tb-month').textContent }));
+  check(/tm=3/.test(h1) && /tmm=1/.test(h1) && back.m === 3 && back.mode === 1, `timeline: the link keeps the month and the mode (${back.label}, ${back.mode ? '2026 so far' : 'this month'})`);
+  await tp.evaluate(() => { hexmap.TL.go(hexmap.TL.last - 2, false); hexmap.TL.play(); });
+  await tp.waitForFunction(() => !hexmap.TL.playing, null, { timeout: 8000 }).catch(() => {});
+  const end = await tp.evaluate(() => ({ m: hexmap.TL.m, last: hexmap.TL.last, playing: hexmap.TL.playing }));
+  check(end.m === end.last && !end.playing, `timeline: play advances to the last month and stops (${end.m} of ${end.last})`);
+  check(terr.length === 0, `timeline: no page errors${terr.length ? ': ' + terr.slice(0, 2).join(' | ') : ''}`);
+  await tp.close();
+} catch (e) { check(false, 'timeline: ' + e.message); }
 await browser.close(); server.close();
 console.log(failed ? `${failed} check(s) failed` : 'all checks passed');
 process.exit(failed ? 1 : 0);

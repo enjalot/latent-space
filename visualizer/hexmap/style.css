@@ -439,9 +439,9 @@ body.text-map #hint { bottom: 74px; }
 
 /* ---- the time bar (timeline.js): one row at the bottom of the map on a map that grows month by month ---- */
 #timebar { position: fixed; z-index: 4; bottom: 12px; left: calc(var(--side) + (100vw - var(--side)) / 2); transform: translateX(-50%); display: flex; align-items: center; gap: 6px;
-  max-width: calc(100vw - var(--side) - 24px); padding: 6px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 20px var(--shadow);
+  width: min(1040px, calc(100vw - var(--side) - 24px)); padding: 6px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 20px var(--shadow);
   backdrop-filter: blur(6px); transition: left .18s ease; }
-body.panel-closed #timebar { left: 50%; max-width: calc(100vw - 24px); }
+body.panel-closed #timebar { left: 50%; width: min(1040px, calc(100vw - 24px)); }
 body.has-timeline #hint { display: none; }
 body.has-timeline #legend { bottom: 76px; }
 #timebar button { height: 30px; padding: 0 9px; font-size: 13px; flex: none; }
@@ -457,8 +457,26 @@ body.has-timeline #legend { bottom: 76px; }
 .tb-month { font-weight: 650; font-size: 13.5px; color: var(--strong); white-space: nowrap; } .tb-n { font-size: 11.5px; color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tb-mode { display: flex; gap: 2px; } .tb-mode button.on { background: rgb(var(--accent-rgb) / .16); border-color: rgb(var(--accent-rgb) / .6); color: var(--on-text); }
 @media (max-width: 760px), (pointer: coarse) and (max-width: 900px) {
-  #timebar { left: 50% !important; bottom: max(8px, env(safe-area-inset-bottom)); width: calc(100vw - 12px); max-width: none; padding: 4px 6px; gap: 4px; }
+  #timebar { left: 50% !important; bottom: max(8px, env(safe-area-inset-bottom)); width: calc(100vw - 12px) !important; padding: 4px 6px; gap: 4px; }
+  .tb-tools .tb-col::after { content: ''; } .tb-mode { display: none; } #timebar.coloured .tb-mode { display: none; }
   .tb-step b { font-size: 9.5px; } .tb-step { min-width: 0; } .tb-read { min-width: 0; } .tb-n { display: none; } .tb-mode button { padding: 0 6px; font-size: 11.5px; }
   #timebar .tb-prev, #timebar .tb-next { display: none; }
   body.has-timeline #legend { bottom: 60px; }
 }
+#timebar .tb-tools { display: flex; gap: 4px; }
+#timebar .tb-tools button.on { background: rgb(var(--accent-rgb) / .16); border-color: rgb(var(--accent-rgb) / .6); color: var(--on-text); }
+#timebar.coloured .tb-step i { height: 8px; } .tb-step.out { opacity: .4; } .tb-step.kept i { box-shadow: 0 0 0 1.5px var(--text); }
+.tb-pop { position: absolute; bottom: calc(100% + 8px); right: 0; background: var(--sheet); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px var(--shadow); padding: 8px 10px; }
+.tb-setui { left: 0; right: auto; } .tb-setui .set-opts { margin: 0; } .tb-setui .set-legend, .tb-setui .note { display: none; }
+.tb-whatpanel { width: 300px; max-height: 50vh; overflow-y: auto; }
+.tw-h { font-weight: 650; font-size: 13px; margin-bottom: 4px; color: var(--strong); } .tw-s { font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .08em; margin: 8px 0 2px; }
+.tw-row { display: flex; width: 100%; justify-content: space-between; gap: 8px; background: none; border: 0; padding: 4px 6px; border-radius: 6px; font-size: 12.5px; text-align: left; }
+.tw-row:hover { background: rgb(var(--fg-rgb) / .07); } .tw-row .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tw-row .n { color: var(--dim); font-variant-numeric: tabular-nums; }
+.tp-tl { margin-top: 7px; padding-top: 6px; border-top: 1px solid var(--line); }
+.tp-bars { display: flex; gap: 2px; height: 38px; align-items: stretch; }
+.tp-bars span { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 1px; }
+.tp-bars i { display: block; width: 100%; background: rgb(var(--signal-rgb) / .45); border-radius: 2px 2px 0 0; }
+.tp-bars span.cur i { background: var(--signal); } .tp-bars span.later i { background: rgb(var(--fg-rgb) / .15); }
+.tp-bars b { font-size: 9px; color: var(--dim); font-weight: 500; line-height: 1; }
+@media (max-width: 760px), (pointer: coarse) and (max-width: 900px) { #timebar .tb-tools button { padding: 0 6px; font-size: 11.5px; } .tb-whatpanel { width: calc(100vw - 24px); } }
+.tw-row.tw-text { color: var(--dim); cursor: default; }

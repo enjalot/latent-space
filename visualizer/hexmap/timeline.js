@@ -20,13 +20,17 @@ const short = n => (n >= 1e9 ? (n / 1e9).toPrecision(3) + 'B' : n >= 1e6 ? (n / 
 export function createTimeline(B, R, D, G, opts = {}) {
   const set = D.timeline; if (!set) return null;
   const NG = set.groups.length, last = NG - 1, BS = B.baked.block;
+  const meta = D.timelineMeta, mm0 = meta?.months || set.timeline?.groups || null;
   const months = set.groups.map((g, i) => {
-    const key = B.collections[i]?.key || g.label, mm = /^(\d{4})-(\d\d)$/.exec(key);
-    return { i, key, label: i === 0 ? 'Before 2026' : mm ? `${MONTHS[+mm[2] - 1]} ${mm[1]}` : g.label, short: i === 0 ? 'Base' : mm ? MONTHS[+mm[2] - 1].slice(0, 3) : g.label, added: g.n };
+    const key = mm0?.[i]?.key || B.collections[i]?.key || g.label, mm = /^(\d{4})-(\d\d)$/.exec(mm0?.[i]?.date || key);
+    return { i, key, label: i === 0 ? (mm0?.[0]?.label || 'Before 2026') : mm ? `${MONTHS[+mm[2] - 1]} ${mm[1]}` : g.label, short: i === 0 ? 'Base' : mm ? MONTHS[+mm[2] - 1].slice(0, 3) : g.label, added: g.n };
   });
   let run = 0; for (const m of months) { run += m.added; m.total = run; }
   const data = new Map(); let inflight = 0, anim = null, playT = 0;
-  const T = { m: last, mf: last, mode: 0, playing: false, months, last, set, onChange: () => {}, onStep: () => {}, stats: { blocks: 0 } };
+  const T = { m: last, mf: last, mode: 0, playing: false, months, last, set, index: null, onChange: () => {}, onStep: () => {}, stats: { blocks: 0 } };
+  // timeline.json (timeline-1): regions' and families' birth and works by month, and each month's numbers, new regions and
+  // the regions where most works landed; fetched once, retried, verified as JSON
+  if (meta?.index) (async () => { for (let i = 0; i < 4; i++) { try { const r = await fetch(D.base + meta.index, { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); T.index = await r.json(); T.onChange(); T.onIndex?.(); return; } catch { await new Promise(r => setTimeout(r, BACKOFF[i])); } } })();
 
   // ---- per-cell works by month, by block ---------------------------------------------------------------------------
   function ingest(blk, c) {
@@ -64,14 +68,17 @@ export function createTimeline(B, R, D, G, opts = {}) {
   /** a cell's works by month [base, m1, ...] (null until its block's data is in) */
   T.cellMonths = (b, i) => { const d = slotOf(b, i); return d?.state === 'ready' ? Array.from(d.c.subarray(i * (NG + 1), i * (NG + 1) + NG)) : null; };
   /** a region's birth month: the base, or for a region made by the 2026 arrivals the month that dominates it */
-  T.clusterBorn = c => (c?.state === 'new' && c.collection > 0 ? c.collection : 0);
+  T.clusterBorn = c => (!c ? 0 : T.index?.clusters?.birth ? T.index.clusters.birth[c.id] ?? 0 : c.state === 'new' && c.collection > 0 ? c.collection : 0);
+  /** works of region (or family, kind 'families') id as of the current month; null without timeline.json */
+  T.worksOf = (id, kind = 'clusters') => { const cs = T.index?.[kind]?.counts?.[id]; if (!cs) return null; let s = 0; for (let k = 0; k <= T.m && k < cs.length; k++) s += cs[k]; return s; };
+  T.monthInfo = () => T.index?.months?.[T.m] || null;
   T.total = () => months[T.m].total;
 
   // ---- what the shaders get ----------------------------------------------------------------------------------------
   T.uniforms = theme => {
     const M = months[T.m], A = M.added / Math.max(1, M.total), Y = (M.total - months[0].total) / Math.max(1, M.total), acc = theme.palette.accent;
     const a1 = rgb1(acc), ground = rgb1(theme.mode === 'light' ? theme.palette.land : theme.palette.space), a2 = a1.map((v, j) => v * 0.55 + ground[j] * 0.45);
-    return { m: T.m, mf: T.mf, mode: T.mode, last, r: [A * 0.8, A * 4], r2: [Y * 0.6, Math.min(0.95, Y * 3)], acc: a1, acc2: a2 };
+    return { m: T.m, mf: T.mf, mode: T.coloured ? 2 : T.mode, last, r: [A * 0.8, A * 4], r2: [Y * 0.6, Math.min(0.95, Y * 3)], acc: a1, acc2: a2 };
   };
   /** step the eased month; true while a transition runs (the frame loop keeps drawing) */
   T.tick = now => {
