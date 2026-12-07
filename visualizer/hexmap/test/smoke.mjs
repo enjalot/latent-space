@@ -1,6 +1,6 @@
 // Smoke test: load a synthetic baked bundle headless and check the page reaches each zoom rung, opens a book and
 // shows a picture's information.
-//   HEXMAP_DATA=<folder holding test-synth/> PLAYWRIGHT=<folder with node_modules/playwright-core> [HEXMAP_SWEEP=<real bundles>] [HEXMAP_FACETS=<bundles with facets>] [HEXMAP_TEXT=<text bundles>] [HEXMAP_DESIGN=<bundles with design data>] npm test
+//   HEXMAP_DATA=<folder holding test-synth/> PLAYWRIGHT=<folder with node_modules/playwright-core> [HEXMAP_SWEEP=<real bundles>] [HEXMAP_FACETS=<bundles with facets>] [HEXMAP_TEXT=<text bundles>] [HEXMAP_DESIGN=<bundles with design data>] [HEXMAP_TIMELINE=<a timeline bundle folder>] [HEXMAP_ADDITIONS=<bundles with a collection set>] npm test
 // Make the bundles with tools/make_test_map.py <folder> <latent-basemap checkout> (the pipeline's own CLI). A static server with range requests is started on
 // 127.0.0.1 (random port) for the page and the data; config.js is replaced by one pointing at it.
 import { createServer } from 'node:http';
@@ -19,11 +19,15 @@ const CONFIG = `export default { dataRoot: '/data/', defaultBundle: '${BUNDLE}',
 // the same page at /hidden/ with hidden maps (config maps[].hidden): one listed map, two hidden ones
 const HIDDEN = `export default { dataRoot: '/data/', maps: [{ id: 'shown', label: 'Shown', bundle: '${BUNDLE}' }, { id: 'secret', label: 'Secret', bundle: '${OTHER}', hidden: true },
   { id: 'secret2', label: 'Secret two', bundle: 'no-such-bundle', hidden: true }], defaultMap: 'shown', rewrite: [] };`;
+// a timeline map (HEXMAP_TIMELINE=<bundle folder>, e.g. OpenAlex Live 2026-11): the page at /pagetl/ with a config naming it
+const TLB = (process.env.HEXMAP_TIMELINE || '').replace(/\/+$/, ''), TLROOT = TLB ? TLB.split('/').slice(0, -1).join('/') : '', TLNAME = TLB ? TLB.split('/').pop() : '';
+const CONFIG_TL = `export default { dataRoot: '/tl/', maps: [{ id: 'live', bundle: '${TLNAME}', noun: ['work', 'works'] }], defaultMap: 'live', rewrite: [] };`;
 const server = createServer((req, res) => {
   const url = decodeURIComponent(req.url.split('?')[0]);
   if (url === '/page/config.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(CONFIG); }
   if (url === '/hidden/config.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(HIDDEN); }
-  const [root, rest] = url.startsWith('/data/') ? [DATA, url.slice(6)] : url.startsWith('/page/') ? [PAGE, url.slice(6) || 'index.html'] : url.startsWith('/hidden/') ? [PAGE, url.slice(8) || 'index.html'] : [null];
+  if (url === '/pagetl/config.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(CONFIG_TL); }
+  const [root, rest] = url.startsWith('/data/') ? [DATA, url.slice(6)] : url.startsWith('/page/') ? [PAGE, url.slice(6) || 'index.html'] : url.startsWith('/hidden/') ? [PAGE, url.slice(8) || 'index.html'] : url.startsWith('/pagetl/') ? [PAGE, url.slice(8) || 'index.html'] : url.startsWith('/tl/') && TLROOT ? [TLROOT, url.slice(4)] : [null];
   const file = root && normalize(join(root, rest));
   if (!file || !file.startsWith(normalize(root)) || !existsSync(file) || statSync(file).isDirectory()) { res.writeHead(404); return res.end(); }
   const size = statSync(file).size, type = TYPES[extname(file)] || 'application/octet-stream', m = /bytes=(\d+)-(\d*)/.exec(req.headers.range || '');
@@ -129,6 +133,7 @@ try {
         check(pk.open && pk.cards >= 2 && pk.cur === 'true' && pk.focus && closed, `the map chooser opens with ${pk.cards} cards, the current one marked and focused; Esc closes it`);
       }
       check(await mp.evaluate(() => !document.querySelector('.col-btn')), 'a bundle without design data offers no Colour switch');
+      check(await mp.evaluate(() => !document.getElementById('timebar') && !hexmap.TL), 'no time bar on a map without a timeline');
     }
     check(merr.length === 0, `system ${scheme}: no page errors${merr.length ? ': ' + merr.slice(0, 2).join(' | ') : ''}`);
     await ctx.close();
@@ -241,7 +246,7 @@ for (const name of (process.env.HEXMAP_TEXT || '').split(',').filter(Boolean)) t
   await tp.goto(base + 'index.html#bundle=' + name + '&zg=1', { waitUntil: 'load' });
   await tp.waitForFunction('window.hexmap && hexmap.state.ready', null, { timeout: 90000 }); await tidle();
   check(await tp.evaluate(() => !!hexmap.B.text && hexmap.B.manifest.kind === 'text'), `${name}: opens as a text map`);
-  check(await tp.evaluate(() => ['g-previews', 'g-glow', 'g-show'].every(id => document.getElementById(id).hidden) && document.getElementById('to3d').hidden), `${name}: picture controls hidden (previews, glow, additions, 3D link)`);
+  check(await tp.evaluate(() => ['g-previews', 'g-show'].every(id => document.getElementById(id).hidden) && document.getElementById('to3d').hidden), `${name}: picture controls hidden (previews, additions, 3D link)`);
   const legend = await tp.evaluate(() => ({ shown: !document.getElementById('legend').hidden, ticks: hexmap.legend, title: document.getElementById('lg-t').textContent }));
   check(legend.shown && legend.ticks?.length >= 2 && legend.ticks[0] === '1', `${name}: density legend "${legend.title}" with ticks ${legend.ticks?.join(', ')}`);
   const rungs = await tp.evaluate(() => [...document.querySelectorAll('#ladder .rung')].map(b => b.textContent.trim()));
@@ -361,7 +366,7 @@ for (const name of (process.env.HEXMAP_TEXT || '').split(',').filter(Boolean)) t
   }
   const pics = urls.filter(u => /\/atlas\/|\/lod\d|far-meta|far-add|members|\.blob|stores\//.test(u));
   check(pics.length === 0, `${name}: nothing about pictures requested (${urls.length} requests)${pics.length ? ': ' + pics.slice(0, 3).join(' | ') : ''}`);
-  check(await tp.evaluate(() => hexmap.cam.k * Math.sqrt(3)) <= 200.01 && await tp.evaluate(() => { hexmap.setHexW(999); return hexmap.cam.k * Math.sqrt(3); }) >= 160, `${name}: zoom stops with hexagons 160 to 200 px wide`);
+  check(await tp.evaluate(() => hexmap.cam.k * Math.sqrt(3)) <= 256.5 && await tp.evaluate(() => { hexmap.setHexW(999); return hexmap.cam.k * Math.sqrt(3); }) >= 255.5, `${name}: zoom stops at 256 px hexagons`);
   check(tbad.length === 0, `${name}: no 4xx/5xx responses${tbad.length ? ': ' + tbad.slice(0, 4).join(' | ') : ''}`);
   check(terr.length === 0, `${name}: no page errors${terr.length ? ': ' + terr.slice(0, 3).join(' | ') : ''}`);
   await tp.close();
@@ -394,14 +399,16 @@ for (const name of (process.env.HEXMAP_DESIGN || '').split(',').filter(Boolean))
     await dp.mouse.click(row.x + 30, row.y + row.height / 2); await dp.mouse.move(5, 790); await dp.waitForTimeout(200);
     const lock = await dp.evaluate(() => ({ iso: [...(hexmap.SETS.iso || [])], lock: [...hexmap.SETS.lock] }));
     check(iso.join() === '1' && lock.iso.join() === '1' && lock.lock.join() === '1', `${name}: hovering a legend row isolates its group (${iso}); a click keeps it after the pointer leaves (${lock.iso})`);
+    const fill0 = await dp.evaluate(() => hexmap.state.setFill);      // outlines and the fill by largest group are both on by default
     await dp.evaluate(() => { document.getElementById('set-fill').click(); }); await dp.waitForTimeout(400);
     const at = await dp.evaluate(() => { const c = hexmap.G.nearCell(hexmap.cam.cx, hexmap.cam.cy, 4), C = hexmap.B.cells, k = hexmap.cam.k; return { x: innerWidth / 2 + (C.x[c] - hexmap.cam.cx) * k, y: innerHeight / 2 + (C.y[c] - hexmap.cam.cy) * k }; });
     await dp.mouse.move(at.x - 2, at.y - 2); await dp.mouse.move(at.x, at.y); await dp.waitForTimeout(800);
     const tip = await dp.evaluate(() => ({ rows: document.querySelectorAll('#tip .tp-sr').length, fill: hexmap.state.setFill, hash: location.hash }));
-    check(tip.rows > 0 && tip.fill && /cb=/.test(tip.hash) && /sv=1/.test(tip.hash) && /iso=1/.test(tip.hash), `${name}: the hover card shows the cell's ${key} breakdown (${tip.rows} rows); fill on; the link carries it (${tip.hash.match(/cb=[^&]*|sv=1|iso=[^&]*/g)?.join(' ')})`);
+    check(fill0 && tip.rows > 0 && !tip.fill && /cb=/.test(tip.hash) && /sv=0/.test(tip.hash) && /iso=1/.test(tip.hash), `${name}: the fill is on by default; the hover card shows the cell's ${key} breakdown (${tip.rows} rows); fill switched off; the link carries it (${tip.hash.match(/cb=[^&]*|sv=0|iso=[^&]*/g)?.join(' ')})`);
+    await dp.evaluate(() => localStorage.removeItem('hexmap.setopts'));      // the link alone, not the remembered choice
     await dp.reload({ waitUntil: 'load' }); await dp.waitForFunction('window.hexmap && hexmap.state.ready', null, { timeout: 90000 });
     const back = await dp.evaluate(() => ({ key: hexmap.SETS.key, fill: hexmap.state.setFill, lock: [...hexmap.SETS.lock].join() }));
-    check(back.key === key && back.fill && back.lock === '1', `${name}: a link with cb= opens the same colouring (${JSON.stringify(back)})`);
+    check(back.key === key && !back.fill && back.lock === '1', `${name}: a link with cb= opens the same colouring (${JSON.stringify(back)})`);
   }
   await dp.waitForFunction(() => document.querySelector('.pk-cur-thumb img')?.naturalWidth > 0, null, { timeout: 15000 }).catch(() => {});
   const th = await dp.evaluate(() => document.querySelector('.pk-cur-thumb img')?.naturalWidth || 0);
@@ -432,6 +439,105 @@ for (const name of (process.env.HEXMAP_DESIGN || '').split(',').filter(Boolean))
     await ctx.close();
   }
 } catch (e) { check(false, `${name}: hand-over: ${e.message}`); }
+// A timeline map (HEXMAP_TIMELINE): the time bar appears; stepping the months raises the total monotonically; a cell born in a
+// later month is absent before it and present from it; tm= / tmm= round-trip through a reload; play stops at the last month.
+if (TLB) try {
+  const tbase = base.replace('/page/', '/pagetl/'), tp = await browser.newPage({ viewport: { width: 1280, height: 800 } }), terr = [];
+  tp.on('pageerror', e => terr.push(String(e)));
+  await tp.goto(tbase + 'index.html', { waitUntil: 'load' }); await tp.waitForFunction('window.hexmap && hexmap.state.ready', null, { timeout: 120000 });
+  const t0 = await tp.evaluate(() => ({ bar: !!document.getElementById('timebar'), steps: document.querySelectorAll('#timebar .tb-step').length, m: hexmap.TL?.m, last: hexmap.TL?.last }));
+  check(t0.bar && t0.steps === t0.last + 1 && t0.m === t0.last, `timeline: the time bar shows ${t0.steps} steps, opening on the latest month`);
+  const tot = await tp.evaluate(() => { const T = hexmap.TL, out = []; for (let m = 0; m <= T.last; m++) { T.go(m, false); out.push(T.total()); } return out; });
+  check(tot.every((v, i) => !i || v >= tot[i - 1]) && tot[tot.length - 1] > tot[0], `timeline: the total rises month by month (${tot.map(v => (v / 1e6).toFixed(2) + 'M').join(', ')})`);
+  const born = await tp.evaluate(async () => {
+    const T = hexmap.TL; await new Promise(r => { const t = () => (T.index ? r() : setTimeout(t, 100)); t(); });
+    const c = hexmap.B.clusters.find(c => T.clusterBorn(c) >= 2); if (!c) return null;
+    hexmap.setHexW(20, (c.box[0] + c.box[2]) / 2, (c.box[1] + c.box[3]) / 2); T.go(T.last, false);
+    await new Promise(r => { const t = () => (hexmap.idle() ? r() : setTimeout(t, 100)); setTimeout(t, 300); });
+    for (const b of hexmap.G.visible) for (let i = 0; i < b.n; i++) { const k = T.bornOf(b, i); if (k >= 2 && k < 99) { T.go(k - 1, false); const before = T.hidden(b, i); T.go(k, false); const after = T.hidden(b, i); T.go(T.last, false); return { k, before, after, region: c.name }; } }
+    return { none: true };
+  });
+  check(born && !born.none && born.before === true && born.after === false, `timeline: a cell born in month ${born?.k} is absent the month before and drawn from it (near ${born?.region})`);
+  await tp.evaluate(() => { hexmap.TL.go(3, false); hexmap.TL.setMode(1); }); await tp.waitForTimeout(500);
+  const h1 = await tp.evaluate(() => location.hash); await tp.reload({ waitUntil: 'load' }); await tp.waitForFunction('window.hexmap && hexmap.state.ready', null, { timeout: 120000 });
+  const back = await tp.evaluate(() => ({ m: hexmap.TL.m, mode: hexmap.TL.mode, label: document.querySelector('#timebar .tb-month').textContent }));
+  check(/tm=3/.test(h1) && /tmm=1/.test(h1) && back.m === 3 && back.mode === 1, `timeline: the link keeps the month and the mode (${back.label}, ${back.mode ? '2026 so far' : 'this month'})`);
+  await tp.evaluate(() => { hexmap.TL.go(hexmap.TL.last - 2, false); hexmap.TL.play(); });
+  await tp.waitForFunction(() => !hexmap.TL.playing, null, { timeout: 8000 }).catch(() => {});
+  const end = await tp.evaluate(() => ({ m: hexmap.TL.m, last: hexmap.TL.last, playing: hexmap.TL.playing }));
+  check(end.m === end.last && !end.playing, `timeline: play advances to the last month and stops (${end.m} of ${end.last})`);
+  check(terr.length === 0, `timeline: no page errors${terr.length ? ': ' + terr.slice(0, 2).join(' | ') : ''}`);
+  await tp.close();
+} catch (e) { check(false, 'timeline: ' + e.message); }
+// Light the additions with one collection selected (HEXMAP_ADDITIONS=<bundle with a collection set>, e.g. monet104-plus8):
+// for each added collection alone, the cells near its first Find place are lit exactly when the baked counts (the
+// collection set's table, cells.bin order) give them at least one item of it, and the book of a lit cell counts exactly its
+// items of that collection.
+for (const name of (process.env.HEXMAP_ADDITIONS || '').split(',').filter(Boolean)) try {
+  const { readFileSync } = await import('node:fs');
+  const man = JSON.parse(readFileSync(join(DATA, name, 'manifest.json'), 'utf8')), set = man.design.sets.find(x => x.key === 'collection'), G1 = set.groups.length + 1;
+  const ix = JSON.parse(readFileSync(join(DATA, name, 'baked/design/sets.json'), 'utf8')).sets.collection;
+  const raw = readFileSync(join(DATA, name, set.files.table)), tab = set.dtype === '<u4' ? new Uint32Array(raw.buffer, raw.byteOffset, raw.byteLength / 4) : new Uint16Array(raw.buffer, raw.byteOffset, raw.byteLength / 2);
+  const added = man.collections.filter(c => c.kind !== 'base');
+  for (const c0 of [added.find(c => c.key === 'prelinger'), ...added.slice(0, 2)].filter(Boolean)) {      // the owner's case first
+    const ap = await browser.newPage({ viewport: { width: 1100, height: 760 } }), aerr = []; ap.on('pageerror', e => aerr.push(String(e)));
+    const off = added.filter(c => c.key !== c0.key).map(c => c.key).join(',');
+    await ap.goto(`${base}index.html#bundle=${name}&show=1&off=${off}`, { waitUntil: 'load' }); await ap.waitForFunction('window.hexmap && hexmap.state.ready', null, { timeout: 90000 });
+    const r = await ap.evaluate(async key => { const f = hexmap.B.find[key][0]; hexmap.setView(f[2], f[3], Math.log2(30 / Math.sqrt(3)));
+      await new Promise(r => { const t = () => (hexmap.idle() ? r() : setTimeout(t, 150)); setTimeout(t, 400); });
+      const out = []; for (const b of hexmap.G.visible) for (let i = 0; i < b.n; i += 3) { const c = b.orig[i], s = hexmap.selCount(c); if (s) out.push([c, s[0], s[1]]); } return out; }, c0.key);
+    const g = ix.columns[c0.id]; let agree = 0, lit = 0, wrong = [];
+    for (const [c, k, t] of r) { const want = tab[c * G1 + g]; if ((k > 0) === (want > 0) && k === want) agree++; else wrong.push([c, k, want]); if (k > 0) lit++; }
+    check(r.length > 200 && !wrong.length && lit > 0, `${name}: ${c0.name} alone: ${lit} of ${r.length} sampled cells lit, each exactly where the baked counts hold it${wrong.length ? ` (disagree: ${JSON.stringify(wrong.slice(0, 3))})` : ''}`);
+    const litCell = r.find(x => x[1] > 0)?.[0];
+    if (litCell !== undefined) {
+      await ap.evaluate(c => hexmap.openBook(c), litCell);
+      await ap.waitForFunction(() => hexmap.bookSel, null, { timeout: 30000 }).catch(() => {});
+      const bs = await ap.evaluate(() => ({ ...hexmap.bookSel, text: document.querySelector('#book .b-adds-t')?.textContent, only: document.querySelector('#book .b-only')?.textContent }));
+      check(bs.n === tab[litCell * G1 + g] && (bs.by?.[c0.key] || 0) === bs.n && Object.keys(bs.by || {}).length === 1, `${name}: ${c0.name} alone: the book says "${bs.text}" (baked: ${tab[litCell * G1 + g]}), button "${bs.only}"`);
+    }
+    // far out (presence-1): at the whole map a texel is lit exactly when the collection's bit is set in the presence tile
+    // under it; sampled at screen points whose 3 x 3 texel neighbourhood agrees (no edge cases), from a screenshot
+    if (man.design.presence?.sets?.collection) {
+      await ap.keyboard.press('Escape'); await ap.waitForTimeout(300);
+      // far out around its first place: level-0 presence texels about 4 px (cells under 2 px, so the far view is drawn)
+      await ap.evaluate(key => { const f = hexmap.B.find[key][0], fg = hexmap.B.baked.farGeom; hexmap.setView(f[2], f[3], Math.log2(4 * 1024 / fg.side)); }, c0.key);
+      await ap.waitForFunction(() => hexmap.idle() && hexmap.presence?.add && hexmap.presence.mask > 0 && hexmap.presence.zt !== null, null, { timeout: 90000 });
+      await ap.waitForTimeout(800);
+      const pts = await ap.evaluate(async g => {
+        const fg = hexmap.B.baked.farGeom, M = hexmap.B.manifest.design, P = M.presence.sets.collection, lv = hexmap.presence.zt;      // the level the page draws
+        // the presence tiles under the view and the far tiles drawn there, decoded once; then each land texel's centre (its
+        // own pixel: texels are about a pixel here). Only texels the far tile draws as solid land (alpha 250 or more) are
+        // compared: a presence texel on a coast is land for a sliver of cell and drawn mostly as water, so its pixel shows
+        // the water, not the lighting (about 10% of the texels with the bit; under 0.01% once the coast is left out)
+        const W = innerWidth, H = innerHeight, S = fg.side / 2 ** lv, tiles = [], out = [], c0 = hexmap.toMap(360, 90), c1 = hexmap.toMap(W - 20, H - 40);
+        const img = async u => { const r = await fetch(u); if (!r.ok) return null; const bm = await createImageBitmap(await r.blob()), c = new OffscreenCanvas(bm.width, bm.height), x = c.getContext('2d'); x.drawImage(bm, 0, 0); return x.getImageData(0, 0, bm.width, bm.height).data; };
+        for (let ty = Math.floor((c0[1] - fg.origin[1]) / S); ty <= Math.floor((c1[1] - fg.origin[1]) / S); ty++) for (let tx = Math.floor((c0[0] - fg.origin[0]) / S); tx <= Math.floor((c1[0] - fg.origin[0]) / S); tx++) {
+          if (!M.present['presence:collection'][lv]?.includes(ty * 2 ** lv + tx)) continue;
+          const d = await img(hexmap.B.base + P.file.replace('{t}', lv).replace('{x}', tx).replace('{y}', ty)), L = await img(hexmap.B.base + `baked/far/${lv}/${tx}_${ty}.webp`);
+          if (d && L) tiles.push([tx, ty, d, L]);
+        }
+        const p0 = hexmap.toMap(0, 0), p1 = hexmap.toMap(1, 1), sx = p1[0] - p0[0], sy = p1[1] - p0[1]; let nOff = 0;
+        for (const [tx, ty, d, L] of tiles) for (let v = 0; v < 1024; v++) for (let u = 0; u < 1024; u++) {
+          const i = (v * 1024 + u) * 4; if (d[i + 3] === 0 || L[i + 3] < 250) continue;
+          const x = Math.floor((fg.origin[0] + (tx + (u + .5) / 1024) * S - p0[0]) / sx), y = Math.floor((fg.origin[1] + (ty + (v + .5) / 1024) * S - p0[1]) / sy);
+          if (x < 360 || x >= W - 20 || y < 90 || y >= H - 40) continue;
+          if (((d[i] | d[i + 1] << 8) >> g) & 1) out.push([x, y, 1]); else if (nOff++ % 7 === 0) out.push([x, y, 0]);
+        }
+        return { lv, out };
+      }, ix.columns[c0.id]);
+      await ap.evaluate(() => { document.getElementById('overlay').style.visibility = 'hidden'; });
+      const { decodeRGB } = await import('./png.mjs'), img = decodeRGB(await ap.screenshot()), px3 = (x, y) => { const i = (y * img.W + x) * 3; return [img.rgb[i], img.rgb[i + 1], img.rgb[i + 2]]; };
+      // distance from the typical unlit colour (names and pills hidden for the screenshot, so only the map is compared)
+      const offc = pts.out.filter(p => p[2] === 0).map(p => px3(p[0], p[1])), med = [0, 1, 2].map(j => offc.map(c => c[j]).sort((a, b) => a - b)[offc.length >> 1] ?? 0), lum = (x, y) => { const c = px3(x, y); return Math.hypot(c[0] - med[0], c[1] - med[1], c[2] - med[2]); };
+      const on = pts.out.filter(p => p[2] === 1).map(p => lum(p[0], p[1])), offv = pts.out.filter(p => p[2] === 0).map(p => lum(p[0], p[1])).sort((a, b) => a - b);
+      const cut = offv[Math.floor(offv.length * 0.98)] ?? 0, litOn = on.filter(v => v > cut).length;
+      check(on.length >= 20 && offv.length > 50 && litOn >= on.length * 0.99, `${name}: ${c0.name} alone far out (presence level ${pts.lv}, solid-land texels with its bit): ${litOn} of ${on.length} points over its bit lit (farther from the unlit colour than 98% of ${offv.length} points without it)`);
+    }
+    check(aerr.length === 0, `${name}: ${c0.name} alone: no page errors${aerr.length ? ': ' + aerr.slice(0, 2).join(' | ') : ''}`);
+    await ap.close();
+  }
+} catch (e) { check(false, `${name}: additions selection: ${e.message}`); }
 await browser.close(); server.close();
 console.log(failed ? `${failed} check(s) failed` : 'all checks passed');
 process.exit(failed ? 1 : 0);

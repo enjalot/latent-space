@@ -6,9 +6,24 @@
 
 import { centroidColor } from './audio.js';
 
-export function createList({ root, getB, describe, onClose, getFacet = () => null, getAudio = () => null, getG = () => null, onJumpCell = null }) {
+/** the source ids of a cell's works (manifest.baked.ids: 5-byte unsigned integers in members order, sharded), or null */
+export async function cellIdsOf(B, cell, n) {
+const I = B.manifest?.baked?.ids; if (!I?.shards?.length || !n) return null;
+const st = await B.memberStart(cell), rb = I.record_bytes || 5, out = new Array(n); let a = st * rb, end = (st + n) * rb, k = 0, base = 0, parts = [];
+for (const sh of I.shards) {
+  const lo = Math.max(a, base), hi = Math.min(end, base + sh.bytes);
+  if (lo < hi) parts.push(fetch(B.base + sh.file, { headers: { Range: `bytes=${lo - base}-${hi - base - 1}` } }).then(r => { if (r.status !== 206) throw new Error(`ids: HTTP ${r.status}`); return r.arrayBuffer(); }));
+  base += sh.bytes;
+}
+const bufs = await Promise.all(parts), all = new Uint8Array(n * rb); let o = 0; for (const b of bufs) { all.set(new Uint8Array(b), o); o += b.byteLength; }
+if (o !== n * rb) return null;
+for (; k < n; k++) { const p = k * rb; out[k] = all[p] + all[p + 1] * 256 + all[p + 2] * 65536 + all[p + 3] * 16777216 + all[p + 4] * 4294967296; }
+return out;
+}
+
+export function createList({ root, getB, describe, onClose, getFacet = () => null, getAudio = () => null, getG = () => null, onJumpCell = null, rowsOf = () => null }) {
   let open = null, gen = 0, ours = 0, audioRaf = 0;
-  root.innerHTML = `<div class="l-sheet" role="dialog" aria-label="The works in this cell">
+  root.innerHTML = `<div class="l-sheet" role="dialog" aria-label="Items in this cell">
     <header><div class="l-where"><div class="l-title"></div><div class="l-path"></div><div class="l-count"></div><button class="l-only small" hidden>Only these</button></div>
       <button class="l-x icon" aria-label="Close">×</button></header>
     <div class="l-audio" hidden></div>
@@ -99,7 +114,7 @@ export function createList({ root, getB, describe, onClose, getFacet = () => nul
         ${!hasOwn && onJumpCell ? `<button type="button" class="l-aud-jump" title="Open the nearest cell that has audio">Nearest hex →</button>` : ''}
       </div>
       <canvas class="l-aud-wave" aria-label="Audio waveform"></canvas>
-      <div class="l-aud-meta">${hasOwn ? 'Open-licensed 3s Opus preview' : 'This cell has no open audio — playing nearest preview nearby'}</div>`;
+      <div class="l-aud-meta">${hasOwn ? 'Open-licensed 3s Opus preview' : 'This cell has no open audio — playing nearest preview'}</div>`;
 
     audioPlayBtn = audioBox.querySelector('.l-aud-play');
     audioLoopBtn = audioBox.querySelector('.l-aud-loop');
@@ -153,20 +168,7 @@ export function createList({ root, getB, describe, onClose, getFacet = () => nul
   const linkOf = v => { const s = String(v).trim(); return /^https?:\/\//i.test(s) ? s : /^10\.\d{4,9}\//.test(s) ? 'https://doi.org/' + s : /^doi:/i.test(s) ? 'https://doi.org/' + s.slice(4).trim() : null; };
   const shortLink = u => u.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
   const STEP = 150; let made = 0;
-  /** the source ids of a cell's works (manifest.baked.ids: 5-byte unsigned integers in members order, sharded), or null */
-  async function cellIds(cell, n) {
-    const B = getB(), I = B.manifest?.baked?.ids; if (!I?.shards?.length || !n) return null;
-    const st = await B.memberStart(cell), rb = I.record_bytes || 5, out = new Array(n); let a = st * rb, end = (st + n) * rb, k = 0, base = 0, parts = [];
-    for (const sh of I.shards) {
-      const lo = Math.max(a, base), hi = Math.min(end, base + sh.bytes);
-      if (lo < hi) parts.push(fetch(B.base + sh.file, { headers: { Range: `bytes=${lo - base}-${hi - base - 1}` } }).then(r => { if (r.status !== 206) throw new Error(`ids: HTTP ${r.status}`); return r.arrayBuffer(); }));
-      base += sh.bytes;
-    }
-    const bufs = await Promise.all(parts), all = new Uint8Array(n * rb); let o = 0; for (const b of bufs) { all.set(new Uint8Array(b), o); o += b.byteLength; }
-    if (o !== n * rb) return null;
-    for (; k < n; k++) { const p = k * rb; out[k] = all[p] + all[p + 1] * 256 + all[p + 2] * 65536 + all[p + 3] * 16777216 + all[p + 4] * 4294967296; }
-    return out;
-  }
+  const cellIds = (cell, n) => cellIdsOf(getB(), cell, n);
   function more() {
     if (!open?.recs) return;
     const B = getB(), coll = B.collections[0], F = B.info?.collections?.[coll?.key]?.fields || [];
@@ -227,7 +229,8 @@ export function createList({ root, getB, describe, onClose, getFacet = () => nul
     $('.l-only').hidden = !fa || hits === null; $('.l-only').classList.toggle('on', only); root.classList.toggle('only', only && !!fa);
     window.hexmap && (window.hexmap.listFacet = fa && hits !== null ? { n: hits, total: open.recs.length } : null);
   }
-  async function show(cell) {
+  /** focus ({ wid, via }): a work to scroll to and mark (a search result); via: it is on the map as another version */
+  async function show(cell, focus = null) {
     const g = ++gen; head(cell);
     rows.replaceChildren(); rows.scrollTop = 0; made = 0;
     const note = document.createElement('li'); note.className = 'l-note'; note.textContent = 'Loading…'; rows.append(note);
@@ -235,11 +238,14 @@ export function createList({ root, getB, describe, onClose, getFacet = () => nul
     open = { cell, recs: null };
     renderAudioCard(cell);
     let recs;
-    const idsP = Promise.resolve().then(() => getB().cellInfo(cell)).then(r => cellIds(cell, r?.length || 0)).catch(() => null);
-    try { recs = await getB().cellInfo(cell); } catch (e) { if (g === gen) note.textContent = 'Could not load this cell: ' + e.message; return; }
+    const recsP = getB().cellInfo(cell);
+    const idsP = recsP.then(r => cellIds(cell, r?.length || 0)).catch(() => null);
+    try { recs = await recsP; } catch (e) { if (g === gen) note.textContent = 'Could not load this cell: ' + e.message; return; }
     if (g !== gen || !open) return;
     if (!recs?.length) { note.textContent = 'No records for this cell.'; return; }
-    const ids = await idsP; if (g !== gen) return;
+    let ids = await idsP; if (g !== gen) return;
+    const keep = await rowsOf(cell); if (g !== gen) return;      // a timeline map: only the works arrived by its month
+    if (keep) { recs = keep(recs); ids = ids && keep(ids); if (!recs.length) { note.textContent = 'No works here yet.'; return; } }
     // On audio maps (no per-work ids array), hoist rows with rich captions & source links to the top
     if (!ids && recs.some(r => r && r.u)) {
       const rankRow = r => {
@@ -251,6 +257,14 @@ export function createList({ root, getB, describe, onClose, getFacet = () => nul
       recs = recs.map((r, i) => [rankRow(r), i, r]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
     }
     open.recs = recs; open.ids = ids; rows.replaceChildren(); more(); head(cell);        // the header again: the cell's text may have arrived meanwhile
+    const k = focus?.wid && ids ? ids.indexOf(focus.wid) : -1;
+    if (k >= 0) {
+      while (made <= k) more();
+      const li = rows.children[k]; li.classList.add('l-focus');
+      if (focus.via) { const n = document.createElement('div'); n.className = 'l-via'; n.textContent = `Matched via its ${recs[k]?.ty || 'alternate version'} on this map.`; li.prepend(n); }
+      li.scrollIntoView({ block: 'center' });
+    }
+    window.hexmap && (window.hexmap.listFocus = k >= 0 ? { k, via: !!focus.via, note: rows.children[k].querySelector('.l-via')?.textContent || null } : null);
     window.hexmap && (window.hexmap.listShown = { cell, n: recs.length, rows: made });
   }
   function close(fromHistory = false) {

@@ -30,7 +30,8 @@ function pyramid(B, R, { url, present, levels, tilePx, nearest, cap = 64, inflig
       setTimeout(() => P.onChange(), BACKOFF[Math.min(t.tries - 1, 3)] + 20);
     }).finally(() => { inflight--; P.onChange(); });
   }
-  addEventListener('online', () => { for (const t of tiles.values()) if (t.state === 'retry') t.next = 0; P.onChange(); });
+  const onOnline = () => { for (const t of tiles.values()) if (t.state === 'retry') t.next = 0; P.onChange(); };
+  addEventListener('online', onOnline);
   /** v: map rect + k + dpr; on: drawn this frame. Returns how many wanted tiles are missing. */
   P.update = (v, on) => {
     frame++; if (!on) return 0;
@@ -69,11 +70,14 @@ function pyramid(B, R, { url, present, levels, tilePx, nearest, cap = 64, inflig
     for (const t of list) {
       const r = rect(t.z, t.x, t.y); if (r[0] > v.x1 || r[2] < v.x0 || r[1] > v.y1 || r[3] < v.y0) continue;
       if (t.z < P.zt) { let cov = true; for (let q = 0; q < 4; q++) if (!coveredBelow(t.z + 1, 2 * t.x + (q & 1), 2 * t.y + (q >> 1), v)) { cov = false; break; } if (cov) continue; }
-      t.used = frame; draw(t.tex, r, t.z);
+      t.used = frame; draw(t.tex, r, t.z, t.x, t.y);
     }
   };
+  /** the ready texture of tile (z, x, y), or null */
+  P.texAt = (z, x, y) => { const t = tiles.get(`${z}/${x}_${y}`); if (t) t.used = frame; return t?.state === 'ready' ? t.tex : null; };
+  P.has = has;
   P.pending = () => inflight;
-  P.dispose = () => { for (const t of tiles.values()) { t.ctrl?.abort(); R.dropTex(t.tex); } tiles.clear(); };
+  P.dispose = () => { removeEventListener('online', onOnline); for (const t of tiles.values()) { t.ctrl?.abort(); R.dropTex(t.tex); } tiles.clear(); };
   return P;
 }
 
@@ -81,7 +85,7 @@ export function createDesign(B, R, opts = {}) {
   const M = B.manifest.design, bk = B.baked;
   const ok = !!M && M.version === 'design-1' && (!M.made_from || ((M.made_from.baked_version ?? bk.version) === bk.version && (M.made_from.frame_half ?? bk.far.frame_half) === bk.far.frame_half));
   const D = { ok, density: ok ? M.density || null : null, sets: ok ? (M.sets || []) : [], thumb: M?.thumb || null, onChange: () => {}, stats: { blocks: 0, blockFailed: 0 } };
-  if (!ok) { D.coast = null; D.update = () => 0; D.pending = () => 0; D.dispose = () => {}; D.setTiles = () => null; return D; }
+  if (!ok) { D.coast = null; D.update = () => 0; D.pending = () => 0; D.dispose = () => {}; D.setTiles = () => null; D.presTiles = () => null; D.strTiles = () => null; D.updateExtra = () => 0; return D; }
   const base = B.base, pres = Object.fromEntries(Object.entries(M.present || {}).filter(([k]) => k !== 'gz').map(([k, lv]) => [k, Object.fromEntries(Object.entries(lv).map(([z, ids]) => [z, new Set(ids)]))]));
   const tpl = (file, z, x, y) => base + file.replace('{t}', z).replace('{x}', x).replace('{y}', y);
   const C = M.coast;
@@ -98,11 +102,24 @@ export function createDesign(B, R, opts = {}) {
     setPyr.set(key, p); return p;
   };
   D.dropSet = key => { setPyr.get(key)?.dispose(); setPyr.delete(key); };
+  // presence-1 (design.presence): per far texel, a bit per group of a set present under it (R | G << 8), and on a timeline
+  // the months' strength (2 bits per month, R | G << 8 | B << 16); the same frame and levels as the set tiles
+  const PR = M.presence?.version === 'presence-1' ? M.presence : null, extra = new Map();
+  const extraPyr = (name, file) => {
+    if (extra.has(name)) return extra.get(name);
+    const p = file && pres[name] ? pyramid(B, R, { url: (z, x, y) => tpl(file, z, x, y), present: pres[name], levels: bk.far.levels, tilePx: 1024, nearest: true, cap: opts.setCap ?? 40 }) : null;
+    if (p) p.onChange = () => D.onChange(); extra.set(name, p); return p;
+  };
+  /** the presence pyramid of set `key`, or null (bundles before presence-1) */
+  D.presTiles = key => extraPyr('presence:' + key, PR?.sets?.[key]?.file);
+  /** the timeline's month strength pyramid, or null */
+  D.strTiles = () => (PR?.strength ? extraPyr('strength:' + PR.strength.set, PR.strength.file) : null);
+  D.updateExtra = (v, names) => { let w = 0; for (const p of names) w += p?.update(v, true) || 0; return w; };
   // sets.json: per set the column -> group map, block ranges and adjacency (fetched once, when a set is first chosen)
   let index = null;
   D.index = () => index || (index = (async () => {
     for (let i = 0; ; i++) {
-      try { const r = await fetch(base + 'baked/design/sets.json', { cache: 'no-cache' }); if (!r.ok) throw new Error(`sets.json: HTTP ${r.status}`); return (await r.json()).sets; }
+      try { const r = await fetch(M.base ? M.base + 'sets.json' : base + 'baked/design/sets.json', { cache: 'no-cache' }); if (!r.ok) throw new Error(`sets.json: HTTP ${r.status}`); return (await r.json()).sets; }
       catch (e) { if (i >= 3) { index = null; throw e; } await new Promise(r => setTimeout(r, BACKOFF[i])); }
     }
   })());
@@ -111,14 +128,28 @@ export function createDesign(B, R, opts = {}) {
   D.blockCounts = async (key, blk, signal) => {
     const s = D.sets.find(x => x.key === key), ix = (await D.index())[key], r = ix?.blocks?.[blk.id];
     if (!s || !r || !r[1]) return new (s?.dtype === '<u4' ? Uint32Array : Uint16Array)(blk.n * ((s?.groups.length || 0) + 1));
-    const gz = await fetchRange(base + s.files.cells, r[0], r[0] + r[1], 'design', signal); if (!gz) throw new Error('block set data missing');
+    const gz = await fetchRange((M.base || base) + s.files.cells, r[0], r[0] + r[1], 'design', signal); if (!gz) throw new Error('block set data missing');
     const u4 = s.dtype === '<u4', buf = await inflate(gz), want = blk.n * (s.groups.length + 1) * (u4 ? 4 : 2);      // u32 when a cell holds more than 65,535
     if (buf.byteLength !== want) throw new Error(`block ${blk.id}: ${buf.byteLength} bytes, expected ${want}`);
     D.stats.blocks++; return u4 ? new Uint32Array(buf) : new Uint16Array(buf);
   };
-  D.update = (v, coastOn, setKey) => (D.coast ? D.coast.update(v, coastOn) : 0) + (setKey ? D.setTiles(setKey)?.update(v, true) || 0 : 0);
-  D.pending = () => (D.coast?.pending() || 0) + [...setPyr.values()].reduce((a, p) => a + (p?.pending() || 0), 0);
-  D.dispose = () => { D.coast?.dispose(); for (const p of setPyr.values()) p?.dispose(); setPyr.clear(); };
+  /** the timeline (manifest.design.timeline, or a set marked timeline: true): an ordered collection set whose groups are
+   *  the base and then one per month; null on other maps */
+  D.timeline = (M.timeline ? D.sets.find(s => s.key === M.timeline.set) : D.sets.find(s => s.timeline)) || null;
+  D.timelineMeta = M.timeline || null;      // timeline-1: months, timeline.json, birth, far and coast-birth pyramids
+  D.base = base; D.present = pres;
+  const TF = M.timeline?.far, CB = M.timeline?.coast_birth;
+  /** the timeline's far tile at (z, x, y) (R birth, G month with most arrivals, B the additions' share, sqrt), loaded with
+   *  the far tile it goes with; and the coast-birth tile that goes with a coast tile (absent = 0, all born at the base) */
+  D.tlFarUrl = TF && pres['timeline-far'] ? (z, x, y) => (pres['timeline-far'][z]?.has(y * 2 ** z + x) ? tpl(TF.file, z, x, y) : null) : null;
+  D.coastBirth = CB && D.coast && pres['coast-birth'] ? pyramid(B, R, { url: (z, x, y) => tpl(CB.file, z, x, y), present: pres['coast-birth'], levels: C.levels, tilePx: C.tile_px || 1024, nearest: true, cap: opts.coastCap ?? 48 }) : null;
+  if (D.coastBirth) D.coastBirth.onChange = () => D.onChange();
+  const CBASE = M.timeline?.coast_base;      // the coast field of the base land alone, where coast birth is after the month shown
+  D.coastBase = CBASE && D.coast && pres['coast-base'] ? pyramid(B, R, { url: (z, x, y) => tpl(CBASE.file, z, x, y), present: pres['coast-base'], levels: CBASE.levels || C.levels, tilePx: C.tile_px || 1024, nearest: false, cap: opts.coastCap ?? 48 }) : null;
+  if (D.coastBase) D.coastBase.onChange = () => D.onChange();
+  D.update = (v, coastOn, setKey) => (D.coast ? D.coast.update(v, coastOn) : 0) + (D.coastBirth && coastOn ? D.coastBirth.update(v, true) : 0) + (D.coastBase && coastOn ? D.coastBase.update(v, true) : 0) + (setKey ? D.setTiles(setKey)?.update(v, true) || 0 : 0);
+  D.pending = () => (D.coast?.pending() || 0) + (D.coastBirth?.pending() || 0) + (D.coastBase?.pending() || 0) + [...setPyr.values(), ...extra.values()].reduce((a, p) => a + (p?.pending() || 0), 0);
+  D.dispose = () => { D.coast?.dispose(); D.coastBirth?.dispose(); D.coastBase?.dispose(); for (const p of [...setPyr.values(), ...extra.values()]) p?.dispose(); setPyr.clear(); extra.clear(); };
   return D;
 }
 export { SQ3 };

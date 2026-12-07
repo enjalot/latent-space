@@ -18,7 +18,7 @@ const COS = [], SIN = []; for (let c = 0; c < 7; c++) { const a = Math.PI / 180 
 
 export function createSets(B, R, D, G, O) {
   const BS = B.baked.block, data = new Map();      // block id -> { state, counts, dom, pur, iset, lines, stale, tries, next }
-  const S = { key: null, set: null, fill: false, line: true, iso: null, lock: new Set(), hover: null, ix: null, version: 0, onChange: () => {}, stats: { built: 0, buildMs: 0 } };
+  const S = { key: null, set: null, fill: false, line: true, iso: null, lock: new Set(), filter: null, hover: null, ix: null, version: 0, onChange: () => {}, stats: { built: 0, buildMs: 0 } };
   let inflight = 0, palKey = '', pal = null, groundMask = 0;
   /** the sets worth offering: a set whose largest group holds three quarters or more of the items (leaving out a map's
    *  base collection, which is the ground) shows nothing a viewer can read, so it is not offered (tree of life source,
@@ -34,7 +34,7 @@ export function createSets(B, R, D, G, O) {
     for (const [, d] of data) { R.dropSetLines(d.lines); d.ctrl?.abort(); }
     for (const blk of G.ready()) if (blk.set) R.updateSet(blk.set, new Uint8Array(blk.n * 4).fill(255));
     data.clear(); if (S.key) D.dropSet(S.key);
-    S.key = key; S.set = key ? D.sets.find(s => s.key === key) || null : null; S.ix = null; S.lock = new Set(); S.hover = null; S.iso = null; palKey = ''; S.version++;
+    S.key = key; S.set = key ? D.sets.find(s => s.key === key) || null : null; S.ix = null; S.lock = new Set(); S.filter = null; S.hover = null; S.iso = null; palKey = ''; S.version++;
     if (!S.set) { S.key = null; S.onChange(); return; }
     const ix = (await D.index())[key]; if (S.key !== key) return;
     S.ix = ix; groundMask = 0;
@@ -45,19 +45,20 @@ export function createSets(B, R, D, G, O) {
   S.palette = (mode, grounds) => {
     if (!S.set) return null; const k = S.key + mode; if (k === palKey) return pal;
     const set = { ...S.set, groups: S.set.groups.map((g, i) => ({ ...g, other: g.other || !!(groundMask >> i & 1) })) };
+    if (S.set === D.timeline) set.dates = S.set.groups.map((g, i) => D.timelineMeta?.months?.[i]?.date ?? null);      // months: the calendar quarters
     pal = setPalette(set, mode, grounds, S.ix?.adjacency || null); palKey = k; return pal;
   };
   S.groundMask = () => groundMask;
   const isoMask = () => { let m = 0; for (const g of S.iso || []) m |= 1 << g; return m; };
   S.isoMask = isoMask;
-  /** the isolated groups: hover wins over the locked ones; null = none */
-  S.setIso = () => { const s = S.hover ? new Set(S.hover) : S.lock.size ? new Set(S.lock) : null; const was = [...(S.iso || [])].join(); S.iso = s; if ([...(s || [])].join() !== was) { for (const blk of G.ready()) applyIso(blk); S.version++; S.onChange(); } };
+  /** the isolated groups: hover wins over manually pinned groups (lock), which win over active category filter values; null = none */
+  S.setIso = () => { const base = S.lock.size ? S.lock : S.filter?.size ? S.filter : null; const s = S.hover ? new Set(S.hover) : base ? new Set(base) : null; const was = [...(S.iso || [])].join(); S.iso = s; if ([...(s || [])].join() !== was) { for (const blk of G.ready()) applyIso(blk); S.version++; S.onChange(); } };
   function applyIso(blk) {
     const d = data.get(blk.id); if (!d?.iset || !blk.set) return;
     const Gn = S.set.groups.length, C = d.counts, m = isoMask();
     for (let i = 0; i < blk.n; i++) {
       let s = 0, t = 0; for (let g = 0; g <= Gn; g++) { const v = C[i * (Gn + 1) + g]; t += v; if (g < Gn && (m >> g & 1)) s += v; }
-      d.iset[i * 4 + 2] = m ? Math.round(255 * (t ? s / t : 0)) : 255;
+      d.iset[i * 4 + 2] = m ? (s > 0 ? Math.max(1, Math.round(255 * s / t)) : 0) : 255;      // one item is enough to light a cell (a share under 0.2% rounded to nothing)
     }
     R.updateSet(blk.set, d.iset);
   }
@@ -83,12 +84,15 @@ export function createSets(B, R, D, G, O) {
     for (let i = 0; i < blk.n; i++) {
       const g = d.dom[i]; if (g < 0) continue;
       const q = blk.qr[i * 2], r = blk.qr[i * 2 + 1], x = SQ3 * (q + r / 2) - O[0], y = 1.5 * r - O[1];
+      // with the fill on, a lone cell (fewer than two neighbours of its group) gets no outline: the fill already shows it,
+      // and rings around scattered single cells read as noise; territories of three or more touching cells keep theirs
+      if (S.fillOn) { let k = 0; for (let e = 0; e < 6 && k < 2; e++) if (memberAt(q + NB[e][0], r + NB[e][1]) === g) k++; if (k < 2) continue; }
       for (let e = 0; e < 6; e++) {
         const m = memberAt(q + NB[e][0], r + NB[e][1]); if (m === null) { complete = false; continue; } if (m === g) continue;
         segs.push(x + COS[e], y + SIN[e], x + COS[e + 1], y + SIN[e + 1]); grp.push(g);
       }
     }
-    R.dropSetLines(d.lines); d.lines = R.setLineSet(new Float32Array(segs), new Uint8Array(grp)); d.stale = false; d.partial = !complete;      // a missing neighbour marks it stale when its data arrives S.stats.built++;
+    R.dropSetLines(d.lines); d.lines = R.setLineSet(new Float32Array(segs), new Uint8Array(grp)); d.stale = false; d.partial = !complete; S.stats.built++;      // a missing neighbour marks it stale when its data arrives
   }
   /** fetch and prepare the set data of the blocks being drawn; build outlines within a time budget. Returns how many are missing. */
   S.update = (blocks, needLines) => {
@@ -114,6 +118,9 @@ export function createSets(B, R, D, G, O) {
   S.addBlock = blk => { const d = data.get(blk.id); if (d?.state === 'ready' && blk.set) { d.stale = true; if (S.iso) applyIso(blk); else R.updateSet(blk.set, d.iset); } };
   S.removeBlock = blk => { const d = data.get(blk.id); if (d) { R.dropSetLines(d.lines); d.ctrl?.abort(); data.delete(blk.id); } };
   S.lines = blk => data.get(blk.id)?.lines || null;
+  S.fillOn = false;
+  /** the fill switched: outlines are rebuilt (lone cells are left to the fill while it is on) */
+  S.setFill = on => { if (S.fillOn === !!on) return; S.fillOn = !!on; for (const d of data.values()) d.stale = true; S.onChange(); };
   S.pending = () => inflight;
   /** cell c's breakdown: [{ g, label, n, share }] largest first, then "no group"; null until its block's data is here */
   S.breakdown = c => {

@@ -1,7 +1,7 @@
 /** hexmap visualizer: pan and zoom a baked hexmap bundle (docs/hexmap-format.md). It computes nothing about the
  *  map's shape: far view from baked tile pyramids and borders, near view from cells and borders by block, names from
  *  the baked label table. Where data lives and which maps to offer: config.js.
- *  Hash: #bundle=<name>&x=&y=&z=<log2 px per map unit>&show=<0|1|2>&off=<keys>&pv=1&fc=<facet>:<from>-<to>&cb=<set>&so=0&sv=1&iso=<groups>
+ *  Hash: #bundle=<name>&x=&y=&z=<log2 px per map unit>&show=<0|1|2>&off=<keys>&pv=1&fc=<facet>:<from>-<to>&cb=<set>&so=0&sv=0&iso=<groups>
  *  window.hexmap exposes state for scripted checks (tools/shots.mjs, test/smoke.mjs). */
 import { openBundle, stats, totalBytes, SQ3, dataRootOf } from './bundle.js';
 import config from './config.js';
@@ -12,16 +12,18 @@ import { createNear } from './near.js';
 import { createPreview } from './preview.js';
 import { createBook } from './book.js';
 import { createText } from './text.js';
-import { createList } from './list.js';
+import { createList, cellIdsOf } from './list.js';
 import { createFacets, rangeText } from './facets.js';
 import { createSearch } from './search.js';
 import { createAudio } from './audio.js';
 import { createAppearance, themeFor } from './themes/index.js';
 import { resolve, value, rgb1, css, smooth } from './keyframes.js';
-import { drawName, pill, pillFits, resetMeasures as MW_RESET } from './marks.js';
+import { drawName, nameBox, pill, pillFits, resetMeasures as MW_RESET } from './marks.js';
 import { createPicker } from './picker.js';
 import { createDesign } from './design.js';
 import { createSets } from './sets.js';
+import { createTimeline } from './timeline.js';
+import { renderCredits, aboutNodesForCollection } from './credits.js';
 
 
 const $ = id => document.getElementById(id);
@@ -36,10 +38,13 @@ const nouns = () => noun()[1], things = n => many(n, ...noun());
 
 const canvas = $('map'), over = $('overlay'), ctx = over.getContext('2d');
 const R = createRenderer(canvas);
-let B = null, G = null, N = null, PV = null, FAR = null, TXT = null, FC = null, AUD = null, O = [0, 0], DS = null, SETS = null;      // DS: the design data (design.js: coast field, sets); SETS: colour by a set (sets.js)      // G: the block manager (cell lookups); TXT: a text map's names and cell text; FC: facet filters (facets.js); AUD: audio waveforms/Opus (audio.js)
+let B = null, G = null, N = null, PV = null, FAR = null, TXT = null, FC = null, AUD = null, O = [0, 0], DS = null, SETS = null, TL = null;      // TL: a map that grows month by month (timeline.js)      // DS: the design data (design.js: coast field, sets); SETS: colour by a set (sets.js)      // G: the block manager (cell lookups); TXT: a text map's names and cell text; FC: facet filters (facets.js); AUD: audio waveforms/Opus (audio.js)
 let W = innerWidth, H = innerHeight; const DPR = Math.min(devicePixelRatio || 1, 3);      // full device resolution up to 3x (it was capped at 2: blurry on 3x phones)
 const cam = { cx: 0, cy: 0, k: 1 };
-const state = { setFill: false, setLine: true, mode: 0, off: new Set(), previews: false, guide: false, panel: true, ready: false, hover: null };
+/** "Color by" options: outlines and the fill by largest group, both on unless the visitor switched one off (remembered here) */
+const SETOPT_KEY = 'hexmap.setopts', setPref = (() => { try { const v = JSON.parse(localStorage.getItem(SETOPT_KEY) || '{}'); return { line: v.line !== false, fill: v.fill !== false }; } catch { return { line: true, fill: true }; } })();
+const saveSetPref = () => { setPref.line = state.setLine; setPref.fill = state.setFill; try { localStorage.setItem(SETOPT_KEY, JSON.stringify(setPref)); } catch {} };
+const state = { setFill: setPref.fill, setLine: setPref.line, mode: 0, off: new Set(), previews: false, guide: false, panel: true, ready: false, hover: null };
 let dirty = true, anim = null;
 // the design system (themes/): Deep field (dark) or Atlas (light), from the system setting unless the options say otherwise
 const APP = createAppearance();
@@ -51,7 +56,7 @@ const theme = () => TH || (TH = themeFor(APP.mode, kindOf()));
 const FACES = ['400 12px "Source Sans 3"', '600 12px "Source Sans 3"', '400 12px "Source Code Pro"', '600 12px "Source Code Pro"'];
 const fontsReady = document.fonts ? Promise.all(FACES.map(f => document.fonts.load(f).catch(() => null))) : Promise.resolve();
 document.fonts?.addEventListener?.('loadingdone', () => { MW_RESET(); TXT?.resetLayouts(); dirty = true; });
-const M = window.hexmap = { cam, state, stats, get theme() { return theme(); }, get appearance() { return APP; }, cpu: [], frames: [], get B() { return B; }, get N() { return N; }, get G() { return G; }, get PV() { return PV; }, get FAR() { return FAR; }, get TXT() { return TXT; }, get FC() { return FC; }, get AUD() { return AUD; }, get DS() { return DS; }, get SETS() { return SETS; } };
+const M = window.hexmap = { cam, state, stats, get theme() { return theme(); }, get appearance() { return APP; }, cpu: [], frames: [], get B() { return B; }, get N() { return N; }, get G() { return G; }, get PV() { return PV; }, get FAR() { return FAR; }, get TXT() { return TXT; }, get FC() { return FC; }, get AUD() { return AUD; }, get DS() { return DS; }, get SETS() { return SETS; }, get TL() { return TL; } };
 
 function resize() {
   W = innerWidth; H = innerHeight; R.resize(W, H, DPR);
@@ -102,8 +107,8 @@ function stepAnim(now) {
 }
 // rungs by hexagon width on screen, so the ladder means the same on every map; the last rung depends on the cell aimed at
 const RUNGS = [
-  { id: 'world', label: 'World', w: null, says: 'the whole map, one colour per cell' },
-  { id: 'families', label: 'Families', w: 2.2, says: 'groups of neighbouring regions' },
+  { id: 'world', label: 'World', w: null, says: 'the whole map, one color per cell' },
+  { id: 'families', label: 'Families', w: 2.2, says: 'groups of neighboring regions' },
   { id: 'regions', label: 'Regions', w: 5.5, says: 'named regions' },
   { id: 'previews', label: 'Previews', w: 16, says: 'sample pictures spread over each region' },
   { id: 'cells', label: 'Cells', w: 64, says: 'one picture per cell, every cell the same size; click a cell for its book' },
@@ -111,8 +116,8 @@ const RUNGS = [
 // a text map: no pictures, so the ladder ends at cells; districts and cells sit where their names and text read well
 const textW = () => ({ district: SQ3 * 2 ** B.text.zDistrict, cell: SQ3 * 2 ** B.text.zCell });
 const textRungs = () => { const t = textW(); return [
-  { id: 'world', label: 'Whole map', w: null, says: `the whole map, coloured by how many ${nouns()} share a cell` },
-  { id: 'families', label: 'Families', w: 2.2, says: 'groups of neighbouring regions' },
+  { id: 'world', label: 'Whole map', w: null, says: `the whole map, colored by how many ${nouns()} share a cell` },
+  { id: 'families', label: 'Families', w: 2.2, says: 'groups of neighboring regions' },
   { id: 'regions', label: 'Regions', w: 7, says: 'named regions' },      // a little past where region names start (5.5), so the rung lands on names
   { id: 'districts', label: 'Districts', w: Math.min(t.cell * 0.7, theme().stops.label.w * 0.8, Math.max(t.district * 1.5, Math.sqrt(t.district * t.cell) * 1.2)), says: 'named districts, a few dozen cells each' },      // before the cells' own words take over (themes/: label)
   { id: 'cells', label: 'Cells', w: Math.min(MAX_W, t.cell * 1.3), says: `each cell says what its ${nouns()} are about, with its count` },
@@ -126,7 +131,8 @@ function hashNow() {
   const p = new URLSearchParams(); if (MAPS.length > 1) p.set('map', mapOf(B.name).id); p.set('bundle', B.name); p.set('x', cam.cx.toFixed(3)); p.set('y', cam.cy.toFixed(3)); p.set('z', Math.log2(cam.k).toFixed(3));
   if (state.mode) p.set('show', state.mode); if (state.off.size) p.set('off', [...state.off].join(',')); if (state.previews) p.set('pv', 1); if (state.guide) p.set('zg', 1);
   if (FC?.sel.size) p.set('fc', FC.hash());
-  if (SETS && SETS.key !== (mapOf(B.name).colourBy ?? null)) p.set('cb', SETS.key || 'none'); if (SETS?.key && !state.setLine) p.set('so', 0); if (SETS?.key && state.setFill) p.set('sv', 1); if (SETS?.lock.size) p.set('iso', [...SETS.lock].join(','));
+  if (TL && TL.m !== TL.last) p.set('tm', TL.m); if (TL?.mode) p.set('tmm', 1);
+  if (SETS && SETS.key !== (mapOf(B.name).colourBy ?? null)) p.set('cb', SETS.key || 'none'); if (SETS?.key && !state.setLine) p.set('so', 0); if (SETS?.key && !state.setFill) p.set('sv', 0); if (SETS?.lock.size) p.set('iso', [...SETS.lock].join(','));
   history.replaceState(history.state, '', '#' + p);
 }
 function changed() { dirty = true; if (B) { clearTimeout(hashTimer); hashTimer = setTimeout(hashNow, 250); } }
@@ -187,7 +193,7 @@ function pick(sx, sy) {
     if (hit >= 0) { SR.selectResult(hit, true); return; }
   }
   const [mx, my] = toMap(sx, sy);
-  const c = G.cellAt(mx, my); if (c < 0) return;
+  const c = G.cellAt(mx, my); if (c < 0 || tlGone(c)) return;
   if (hexW() >= 14) { if (AUD) AUD.click(c, TXT?.of(c)?.text || ''); if (B.text) openList(c); else openBook(c); return; }
   const cl = B.byId.get(B.cells.cluster[c]); if (cl) flyTo(fitBox(cl.box, 1.4));
 }
@@ -196,14 +202,14 @@ M.pick = pick;
 // ---- the book -------------------------------------------------------------------------------------------------------
 let bookCell = -1;
 const book = createBook({
-  root: $('book'), getB: () => B, colourOf: id => collColour(id), getLit: () => (B?.hasArrivals || FC?.active ? { mode: B.hasArrivals ? state.mode : 0, off: B.hasArrivals ? state.off : new Set(), facet: facetOn() ? FC.active : null, values: c => FC.values(c) } : null),
+  root: $('book'), getB: () => B, colourOf: id => collColour(id), nounOf: noun, getLit: () => (B?.hasArrivals || FC?.active ? { mode: B.hasArrivals ? state.mode : 0, off: B.hasArrivals ? state.off : new Set(), selName: B.hasArrivals ? selName() : '', subset: subsetOn(), facet: facetOn() ? FC.active : null, values: c => FC.values(c) } : null),
   describe: i => {
     const C = B.cells, cl = B.byId.get(C.cluster[i]), f = cl && B.famById.get(cl.family), k = cl ? i - cl.cell_start : 0;
     const part = (text, cls, fn) => { const b = document.createElement('button'); b.className = cls; b.textContent = text; b.onclick = fn; return b; };
     const path = [];
     if (f) path.push(part(f.name, 'fam', () => { book.close(); flyTo(fitBox(f.bbox)); }), document.createTextNode(' › '));
     if (cl) path.push(part(cl.name, 'clu' + ((cl.name_overlap ?? 1) < 0.5 ? ' weak' : ''), () => { book.close(); flyTo(fitBox(cl.box, 1.4)); }));
-    return { path, count: `cell ${fmt(k + 1)} of ${fmt(cl?.n_cells || 1)} in this region · ${fmt(C.count[i])} picture${C.count[i] === 1 ? '' : 's'}`,
+    return { path, count: `cell ${fmt(k + 1)} of ${fmt(cl?.n_cells || 1)} in this region · ${things(C.count[i])}`,
       hasPrev: cl && k > 0, hasNext: cl && k < cl.n_cells - 1 };
   },
   onStep: async d => {
@@ -226,6 +232,8 @@ const districtView = d => ({ cx: d.x, cy: d.y, k: Math.min(2 ** B.text.zCell * 0
 const list = createList({
   root: $('list'), getB: () => B, getFacet: () => (facetOn() ? FC.active : null),
   getAudio: () => AUD, getG: () => G,
+  // a timeline map: the works that had arrived by the current month (members' collections are the months)
+  rowsOf: c => (TL ? memberMonths(B, c).then(mo => (rows => asOfRows(rows, mo))).catch(() => null) : null),
   onJumpCell: c => {
     if (B?.cells?.have?.[c]) { cam.cx = B.cells.x[c]; cam.cy = B.cells.y[c]; changed(); }      // the camera is in the cells' coordinates (O is the renderer's origin only)
     M.openList(c);
@@ -236,16 +244,27 @@ const list = createList({
     if (f) path.push(pathButton(f.name, 'fam', () => { narrowClose(); flyTo(fitBox(f.bbox)); }));
     if (cl) path.push(sep(), pathButton(cl.name, 'clu', () => { narrowClose(); flyTo(fitBox(cl.box, 1.4)); }));
     if (t?.district) path.push(sep(), pathButton(t.district.name, 'dis', () => { narrowClose(); flyTo(districtView(t.district)); }));
-    return { title: t?.text || (t ? 'This cell' : '…'), path, count: things(C.count[i]) };
+    return { title: t?.text || (t ? 'This cell' : '…'), path, count: things(asOfCount(i)) + asOfText() };
   },
   onClose: () => { bookCell = -1; M.bookCell = -1; dirty = true; },
 });
-function openList(i) { bookCell = i; M.bookCell = i; dirty = true; tip.hide(); return list.show(i); }
-M.openList = async i => { if (!B.cells.have[i]) await B.cellRecord(i); return openList(i); };
+// the search box sits in the header bar; on phones an icon opens it as a row under the bar (and closes it again)
+$('search-btn').addEventListener('click', () => { const g = $('g-search'), on = !g.classList.contains('open'); g.classList.toggle('open', on); $('search-btn').setAttribute('aria-expanded', on); if (on) g.querySelector('.sr-in')?.focus(); });
+function openList(i, focus = null) { bookCell = i; M.bookCell = i; dirty = true; tip.hide(); return list.show(i, focus); }
+M.openList = async (i, focus = null) => { if (!B.cells.have[i]) await B.cellRecord(i); return openList(i, focus); };
 const SR = createSearch({
   root: $('g-search'), getB: () => B, flyTo, fitBox,
-  openCell: c => M.openList(c),
-  openPanel: () => { if (!state.panel) { state.panel = true; applyPanel(); } },
+  openCell: (c, focus) => M.openList(c, focus),      // focus: the located work (or the version of it on the map)
+  openPanel: () => { $('g-search').classList.add('open'); $('search-btn').setAttribute('aria-expanded', 'true'); },      // '/': on phones the box opens under the bar
+  locateOf: b => mapOf(b.name)?.search?.workLocate || null,
+  // a timeline map: a located work that had not arrived by the current month moves the time bar to its month, and says so
+  onLocate: async it => {
+    if (!TL || !it?.wid) return; const nb = B, c = it.loc.cell;
+    const [mo, ids] = await Promise.all([memberMonths(nb, c), nb.cellInfo(c).then(r => cellIdsOf(nb, c, r?.length || 0))]).catch(() => [null, null]);
+    if (B !== nb || !mo || !ids) return; const k = ids.indexOf(it.wid); if (k < 0) return; const m = mo[k];
+    M.locatedMonth = m; if (m <= TL.m) return;
+    TL.go(m); toast(`Moved timeline to ${TL.months[m].label} (when this work arrived).`);
+  },
   onChange: () => { dirty = true; },
   toast,
 });
@@ -254,6 +273,37 @@ M.openMember = async (i, k) => { if (!B.cells.have[i]) await B.cellRecord(i); bo
 
 // ---- what the shader needs ---------------------------------------------------------------------------------------------
 const DIM = 0.24;
+/** The additions selected: the added collections switched on (all of them unless some are switched off). One rule
+ *  everywhere ("Light the additions", the book, the hover card, the trail): a cell is lit if and only if it holds at least
+ *  one item from a selected collection, brighter with those items' share of the cell. Exact from the collection set's
+ *  per-cell counts (design data), fetched by block while the mode is on; additionsRamp gives the brightness ramp. */
+const addedColls = () => B.collections.filter(c => c.kind !== 'base');
+const selectedColls = () => addedColls().filter(c => !state.off.has(c.key));
+const subsetOn = () => !!B?.hasArrivals && selectedColls().length < addedColls().length;
+const selName = () => { const s = selectedColls(); return s.length === 1 ? s[0].name : s.length === addedColls().length ? 'the additions' : 'the selected collections'; };
+const ADD = { data: new Map(), sel: '', ix: null, inflight: 0 };
+function addSelMask() { let m = 0; if (!ADD.ix) return 0; for (const c of selectedColls()) { const g = ADD.ix.columns?.[c.id]; if (g >= 0) m |= 1 << g; } return m; }
+function addShareOf(d, i, m) { let s = 0, t = 0; const G1 = d.G + 1; for (let g = 0; g <= d.G; g++) { const v = d.c[i * G1 + g]; t += v; if (m >> g & 1) s += v; } return [s, t]; }
+function addUpload(blk, d) { if (!blk.set) return; const m = addSelMask(), a = new Float32Array(blk.n); for (let i = 0; i < blk.n; i++) { const [s, t] = addShareOf(d, i, m); a[i] = t ? s / t : 0; } R.updateAdd(blk.set, a); d.sel = ADD.sel; }
+function addUpdate(blocks) {
+  const set = DS?.sets.find(s => s.key === 'collection' && !s.timeline); if (!set || state.mode !== 1 || !B.hasArrivals) return 0;
+  if (!ADD.ix) { DS.index().then(ix => { ADD.ix = ix.collection; dirty = true; }).catch(() => {}); return 1; }
+  const sel = selectedColls().map(c => c.key).join(); if (sel !== ADD.sel) { ADD.sel = sel; for (const b of blocks) { const d = ADD.data.get(b.id); if (d?.c) addUpload(b, d); } }
+  let want = 0;
+  for (const b of blocks) {
+    let d = ADD.data.get(b.id); if (d?.c) { if (d.sel !== ADD.sel) addUpload(b, d); continue; }
+    want++; if (d || ADD.inflight >= 3) continue;
+    ADD.data.set(b.id, d = { G: set.groups.length }); ADD.inflight++;
+    DS.blockCounts('collection', b).then(c => { d.c = c; if (b.state === 'ready') addUpload(b, d); hudKey = ''; }).catch(() => ADD.data.delete(b.id)).finally(() => { ADD.inflight--; dirty = true; });
+  }
+  return want;
+}
+/** cell c's items from the selected collections and its total, from the counts; null until its block's counts are in */
+function selCount(c) {
+  if (c < 0 || !B.cells.have[c]) return null; const C = B.cells, BS = B.baked.block, b = G.byKey.get(`${Math.floor(C.q[c] / BS)}_${Math.floor(C.r[c] / BS)}`), d = b && ADD.data.get(b.id); if (!d?.c) return null;
+  const l = b.local[(C.r[c] - b.br * BS) * BS + (C.q[c] - b.bq * BS)]; if (!l) return null; return addShareOf(d, l - 1, addSelMask());
+}
+M.selCount = selCount;
 const onMask = () => { let m = 0xFFFFFFFF; for (const c of B.collections) if (state.off.has(c.key)) m &= ~(1 << c.id); return (m | 1) >>> 0; };
 // ---- facet filters (facets.js): a year range lights cells by their share in range, through the same path as additions --
 const CELL_BUDGET = phone ? 250000 : 700000;
@@ -263,6 +313,7 @@ const facetOn = () => !!FC?.active;
 /** every cell drawn at every zoom while a filter is on (the map fits the budget); a larger map lights its far tiles from
  *  the share picture instead (facet-worker.js) and its cells exactly once they are drawn */
 const facetAll = () => facetOn() && facetFits();
+const TL_BUDGET = 1200000;      // a timeline map draws every cell at every zoom up to this many (desktop)
 let shareTex = null;      // { tex, box }: the active filter's share over the land, for the far view of a large map
 function facetToBlock(blk) {
   if (!blk.set) return; const A = facetOn() ? FC.active : null;
@@ -295,19 +346,15 @@ function clusterIn(cl) {
 let facetSync = [];
 const syncFacets = () => { for (const fn of facetSync) fn(); const n = $('fx-note'); if (n) n.textContent = facetNote(); };
 const facetNote = () => {
-  const parts = [];
-  if (FC?.bytes) parts.push(`Filter data: ${(FC.bytes / 1048576).toFixed(1)} MB fetched.`);
   const J = FC?.joint, mb = n => (n / 1048576).toFixed(1);
   if (J) {
-    parts.length = 0;
-    parts.push(J.state === 'ready' ? `Filter data ready: ${mb(J.got)} MB for the whole map${J.blocks ? `, ${mb(J.blockBytes)} MB of exact cell counts for ${J.blocks} blocks seen so far` : ''}; about ${Math.round((J.held + (FC.active?.far ? 0 : 0)) / 1048576)} MB held in memory.`
-      : J.state === 'loading' ? `Loading filter data: ${mb(J.got)} of ${mb(J.total)} MB… (you can choose now; it applies when this lands)`
-      : J.state === 'error' ? `Filter data could not be loaded (${J.error}); touch a filter to try again.` : `Filter data (${mb(J.total)} MB) loads in the background.`);
-    parts.push('Filters together are counted exactly: a lit cell holds at least one work matching every filter. Far out, light is per group of about 16 cells.');
-  } else {
-    if (FC?.active?.estimated) parts.push(`Two filters multiply their shares per cell (the data holds no joint counts), so counts are estimates.`);
-    if (FC?.list.length && !facetFits()) parts.push(`Far out, the light is a ${phone ? '1,024' : '2,048'} px picture of the whole map; cells are exact once they are drawn.`);
+    if (J.state === 'loading') return `Loading filter index (${mb(J.got)} / ${mb(J.total)} MB)… You can pick filters now; results apply once loaded.`;
+    if (J.state === 'error') return `Could not load filter index (${J.error}). Click a filter to retry.`;
+    return 'Combined filters are exact at cell zoom; zoomed out, highlights are grouped into ~16-cell hexes.';
   }
+  const parts = [];
+  if (FC?.active?.estimated) parts.push('Combined filters estimate counts by multiplying shares per cell.');
+  if (FC?.list.length && !facetFits()) parts.push('Zoomed out, highlights show an overview; exact per-cell counts appear as you zoom in.');
   return parts.join(' ');
 };
 function buildFacets() {
@@ -330,10 +377,10 @@ function buildFacets() {
       const chosen = () => FC.sel.get(f.key)?.set || new Set();
       const draw = () => {
         tot = T(); const mx2 = Math.max(1, ...tot.slice(0, nb));
-        btns.forEach((bt, i) => { bt.querySelector('.bar').style.width = `${(100 * Math.sqrt((tot[i] || 0) / mx2)).toFixed(1)}%`; bt.querySelector('.n').textContent = about(tot[i] || 0); bt.title = `${f.labels[i]}: ${fmt(tot[i] || 0)} ${noun2()}${other() ? ' in the other filter' : ''}`; });
+        btns.forEach((bt, i) => { bt.querySelector('.bar').style.width = `${(100 * Math.sqrt((tot[i] || 0) / mx2)).toFixed(1)}%`; bt.querySelector('.n').textContent = about(tot[i] || 0); bt.title = `${f.labels[i]}: ${fmt(tot[i] || 0)} ${noun2()}${other() ? ' matching other filters' : ''}`; });
         const set = chosen(), n = [...set].reduce((a, i) => a + (tot[i] || 0), 0);
         btns.forEach((bt, i) => { bt.classList.toggle('on', set.has(i)); bt.setAttribute('aria-pressed', set.has(i)); });
-        read.textContent = set.size ? `${[...set].sort((a, b) => a - b).map(i => f.labels[i]).join(', ')} · ${fmt(n)} ${noun2()}` : other() ? `All · ${fmt(FC.active.total)} ${noun2()} in the other filter` : `All · ${fmt(all)} ${noun2()}`; read.title = read.textContent;
+        read.textContent = set.size ? `${[...set].sort((a, b) => a - b).map(i => f.labels[i]).join(', ')} · ${fmt(n)} ${noun2()}` : other() ? `All · ${fmt(FC.active.total)} ${noun2()} matching other filters` : `All · ${fmt(all)} ${noun2()}`; read.title = read.textContent;
         clr.disabled = !set.size;
       };
       vals.addEventListener('click', e => { const bt = e.target.closest('.fx-val'); if (!bt) return; const set = new Set(chosen()), i = +bt.dataset.i; if (set.has(i)) set.delete(i); else set.add(i);
@@ -349,7 +396,7 @@ function buildFacets() {
     fromSel();
     const draw = () => {
       tot = T(); const a = +lo.value, z = +hi.value, whole = a === 0 && z === nb - 1, n = tot.slice(a, z + 1).reduce((x, y) => x + y, 0);
-      read.textContent = whole && other() ? `All · ${fmt(FC.active.total)} ${noun2()} in the other filter` : whole ? `All · ${fmt(all)} ${noun2()}${f.none ? ` (${fmt(f.none)} without a ${f.label.toLowerCase()})` : ''}` : `${rangeText(f, a, z)} · ${fmt(n)} ${noun2()}`;
+      read.textContent = whole && other() ? `All · ${fmt(FC.active.total)} ${noun2()} matching other filters` : whole ? `All · ${fmt(all)} ${noun2()}${f.none ? ` (${fmt(f.none)} without ${f.label.toLowerCase()})` : ''}` : `${rangeText(f, a, z)} · ${fmt(n)} ${noun2()}`;
       clr.disabled = whole;
       const W2 = cv.clientWidth || 260, H2 = cv.clientHeight || 40; cv.width = W2 * DPR; cv.height = H2 * DPR;
       const c = cv.getContext('2d'); c.setTransform(DPR, 0, 0, DPR, 0, 0); c.clearRect(0, 0, W2, H2);
@@ -391,8 +438,8 @@ const cwScale = () => {      // the shared density scale: (log count - log lo) /
  *  map's own share instead (from 0.8x to that share plus 60% of what remains) and holding any addition no longer lights a
  *  cell: lit means more additions than the map's average. */
 function additionsRamp() {
-  if (B.addRamp) return B.addRamp;
-  const tot = B.manifest.n_rows || 1, add = B.collections.filter(c => c.kind !== 'base').reduce((a, c) => a + (c.n || 0), 0), A = add / tot;
+  const key = selectedColls().map(c => c.key).join(); if (B.addRamp && B.addRampKey === key) return B.addRamp; B.addRampKey = key;
+  const tot = B.manifest.n_rows || 1, add = selectedColls().reduce((a, c) => a + (c.n || 0), 0), A = add / tot;
   return (B.addRamp = A > 0.15 ? [A * 0.8, Math.min(0.97, A + (1 - A) * 0.6), 0] : [0.02, 0.2, 0.55]);
 }
 M.additionsRamp = () => additionsRamp();
@@ -409,10 +456,11 @@ function drawCoast(v, w, T, L) {
   }
   M.contours = cd.length; if (!cd.length) return;
   const e = DS.coastEncoding, o = { cd, ca, band: CO.contourStyle === 'band', col: rgb1(CO.contourColor), enc: [e.coast_v ?? 64, e.water_max ?? 32, e.land_max ?? 4], width: CO.contourWidth ?? 0.8, dpr: DPR };
-  P.draw(v, (tex, r) => R.coastTile(tex, r, o));
+  const CB = TL && DS.coastBirth, CBa = TL && DS.coastBase, bm = TL ? Math.floor(TL.mf + 0.5) : 255;
+  P.draw(v, (tex, r, z, x, y) => R.coastTile(tex, r, CB ? { ...o, birth: CB.texAt(z, x, y), base: CBa?.texAt(z, x, y) || null, birthMax: bm } : o));
 }
 /** the set's palette and switches in the renderer, when any of them changed */
-let setUniKey = '';
+let setUniKey = null;
 function syncSetUniforms(T) {
   const key = SETS?.key ? [SETS.key, SETS.version, T.mode, state.setFill, [...(SETS.iso || [])].join()].join('|') : '';
   if (key === setUniKey) return; setUniKey = key;
@@ -442,7 +490,7 @@ function lookOf(T, L, w) {
 let lastFrame = performance.now();
 function frameNow() { dirty = true; frame(performance.now(), true); }
 function frame(now, once) {
-  if (!once) requestAnimationFrame(frame); stepAnim(now);
+  if (!once) requestAnimationFrame(frame); stepAnim(now); if (TL?.tick(now)) dirty = true;
   if (!B || !G) return;
   const dt = now - lastFrame; lastFrame = now;
   if (!dirty) return; dirty = false;
@@ -460,7 +508,9 @@ function frame(now, once) {
   // pixel): on 2x-3x screens that is earlier than the 2.5 px hexagons of a 1x screen. Cells are exact hexagons.
   const wHand = Math.min(2.5, SQ3 * FAR.deepTexelsPerUnit / (0.9 * DPR)), wFull = wHand * 1.4;
   M.hand = { wHand, wFull, tuned: !!FAR.tuned };
-  const fOn = facetOn(), fAll = facetAll();      // a facet range cannot be carried by far tiles: real cells at every zoom when the map fits the cell budget
+  // a facet range cannot be carried by far tiles: real cells at every zoom when the map fits the cell budget; a timeline
+  // map likewise on a desktop (a month's arrivals are one or two works in each of 15% of the cells: only cells show that)
+  const fOn = facetOn(), fAll = facetAll() || (!!TL && !phone && B.manifest.n_cells <= TL_BUDGET);
   const cellA = Math.min(1, Math.max(0, (w - wHand) / (wFull - wHand))), farOn = fAll ? G.missing > 0 : w < wFull + 0.1 || G.missing > 0;
   const drawA = fAll ? 1 : cellA;
   // a text map asks "where is this": a cell is fully lit at twice the selection's map-wide share (at most the usual 20%),
@@ -471,24 +521,30 @@ function frame(now, once) {
   let want = FAR.update(v, farOn) + G.update(v, fAll || w >= wHand * 0.8) + N.update(v, w);      // far tiles only while they are drawn
   if (fOn && FC.active.joint) for (const b of G.visible || []) { if (b.facV !== FC.version) facetToBlock(b); if (b.facExact === false) want++; }      // exact cell counts by block
   const text = !!B.text; if (TXT) want += TXT.update(v, Math.log2(cam.k) >= B.text.zDistrict - 0.3);
-  if (DS) want += DS.update(v, true, SETS?.key && farOn ? SETS.key : null);      // cell text and district ids by block, from a little before district names show
+  if (DS) want += DS.update(v, true, SETS?.key && farOn ? SETS.key : null);
+  // presence-1 far out: the collection set's presence for a subset of the additions, the set's for its isolated groups,
+  // and a timeline's month strength (all only while the far view is drawn)
+  const presAdd = farOn && B.hasArrivals && state.mode === 1 && subsetOn() ? DS?.presTiles('collection') : null, presIso = farOn && SETS?.key && SETS.iso ? DS?.presTiles(SETS.key) : null, strP = farOn && TL ? DS?.strTiles() : null;
+  if (presAdd && !ADD.ix) { want++; if (!ADD.ixP) ADD.ixP = DS.index().then(ix => { ADD.ix = ix.collection; dirty = true; }).catch(() => {}).finally(() => { ADD.ixP = null; }); }      // the group of each collection
+  if (DS) want += DS.updateExtra(v, [presAdd, presIso !== presAdd ? presIso : null, strP]); M.presence = { add: !!presAdd, zt: presAdd?.zt ?? null, mask: addSelMask(), iso: !!presIso, str: !!strP, farOn, fAll, w: +w.toFixed(3), wFull: +wFull.toFixed(3), drawA: +drawA?.toFixed?.(2) };      // cell text and district ids by block, from a little before district names show
   if (PV && A <= maxL + 1) want += PV.update((t > 0.02 ? [A, A + 1] : [A]).filter(L => L >= 1 && L <= maxL), vis.slice().sort((a, b) => ((a.box[0] + a.box[2]) / 2 - v.cx) ** 2 + ((a.box[1] + a.box[3]) / 2 - v.cy) ** 2 - (((b.box[0] + b.box[2]) / 2 - v.cx) ** 2 + ((b.box[1] + b.box[3]) / 2 - v.cy) ** 2)));
   M.lastWant = want;
   const T = theme(), L = resolve(T, w); M.L = L;
   R.begin(cam, lookOf(T, L, w));
-  syncSetUniforms(T);
+  syncSetUniforms(T); if (TL) TL.quiet = !!SETS?.key && SETS.key !== TL.set.key;      // another set coloured: its colors, not the arrivals' accent
+  R.setTimeline(TL ? TL.uniforms(T) : null); syncTimeNote();
   drawCoast(v, w, T, L);
   const mode = B.hasArrivals ? state.mode : 0, on = onMask();
   // count is the colour on text and audio maps (the density ramp) and never in a picture map's fill; the space between
   // cells is the mode's space colour
   const pvOn = !!PV?.levels.length;
-  const addRamp = additionsRamp(), base = { mode, on, facet: fOn, facRamp, addRamp, minPx: fAll && w < wHand ? 1.6 : 0, dim: DIM, t32: N.tex().small, t96: N.tex().big, tl: PV?.tex };
+  const addRamp = additionsRamp(), subset = state.mode === 1 && subsetOn(), base = { subset, blend: !!TL, mode: TL ? 0 : mode, on, facet: fOn, facRamp, addRamp, minPx: fAll && w < wHand ? (TL ? 1.0 : 1.6) : 0, dim: DIM, t32: N.tex().small, t96: N.tex().big, tl: PV?.tex };
   const minPx = 1.6;
   // countries (family land with a coast) only while zoomed out; nearer, the borders hug each territory's own cells
   const famA = 1 - Math.min(1, Math.max(0, (w - 4) / 5));
-  if (farOn) FAR.draw(v, { mode, on, dim: DIM, addRamp, share: fOn && !fAll ? shareTex : null, facRamp });
+  if (farOn) FAR.draw(v, { mode: TL ? 0 : mode, on, dim: DIM, addRamp, subset, share: fOn && !fAll ? shareTex : null, facRamp, presMask: addSelMask(), extra: presAdd || strP ? (z, x, y) => ({ pres: presAdd?.texAt(z, x, y) || null, str: strP?.texAt(z, x, y) || null }) : null });
   // a set far out: its pyramid's value-suppressed fill and outlines (cells take over as they come in)
-  if (farOn && SETS?.key && (state.setFill || state.setLine)) DS.setTiles(SETS.key)?.draw(v, (tex, r) => R.setTile(tex, r, { fill: state.setFill, line: state.setLine, lineW: setLineW(w) * 0.5, dpr: DPR }));
+  if (farOn && SETS?.key && (state.setFill || state.setLine)) DS.setTiles(SETS.key)?.draw(v, (tex, r, z, x, y) => R.setTile(tex, r, { fill: state.setFill, line: state.setLine, lineW: setLineW(w) * 0.5, dpr: DPR, pres: presIso?.texAt(z, x, y) || null }));
   const blks = drawA > 0 ? G.visible : [];
   const inset = 1;      // the space between cells is the theme's gap (lookOf)
   const each = (o, alpha = 1) => { for (const b of blks) R.hexes(b.set, null, { ...o, alpha: alpha * drawA }); };
@@ -523,9 +579,11 @@ function frame(now, once) {
       for (const b of blks) { const ls = TXT.lines(b); if (ls) { R.lines(ls, null, DB.width, dc); n += ls.n; } } M.districtEdges = n; } else M.districtEdges = 0;
   }
   for (const b of blks) { R.lines(b.lineC, null, cw, [cc[0], cc[1], cc[2], cc[3] * cellA]); R.lines(b.lineF, null, 1, [fc[0], fc[1], fc[2], fc[3] * cellA]); }
+  if (TL && blks.length) want += TL.update(blks);
+  if (!TL && blks.length) want += addUpdate(blks);
   // a set near in: per-cell attributes and outlines by block (sets.js), outlines on a casing, each group on its side of a border
   if (SETS?.key) {
-    want += SETS.update(blks, state.setLine && cellA > 0);
+    SETS.setFill(state.setFill); want += SETS.update(blks, state.setLine && cellA > 0);
     if (state.setLine && cellA > 0) { const lw = setLineW(w), cas = T.mode === 'light' ? [1, 1, 1, 0.9] : [0, 0, 0, 0.75];
       for (const b of blks) R.setLines(SETS.lines(b), lw + 2, lw / 2, cas, drawA);
       for (const b of blks) R.setLines(SETS.lines(b), lw, lw / 2, null, drawA); }
@@ -535,7 +593,7 @@ function frame(now, once) {
   if (M.afterFrame) M.afterFrame(R.gl, canvas);      // checks: read the drawing buffer in the same task (tools/sweep.mjs)
   const cpu = performance.now() - t0; M.cpu.push(cpu); if (M.cpu.length > 600) M.cpu.shift(); M.frames.push(dt); if (M.frames.length > 600) M.frames.shift();
   if (want) M.lastWant = want;
-  if (N.pending() || PV?.pending() || FAR.pending() || G.pending() || TXT?.pending() || DS?.pending() || SETS?.pending() || anim) dirty = true;
+  if (N.pending() || PV?.pending() || FAR.pending() || G.pending() || TXT?.pending() || DS?.pending() || SETS?.pending() || TL?.pending() || anim) dirty = true;
 }
 
 // ---- names ---------------------------------------------------------------------------------------------------------------
@@ -569,7 +627,7 @@ function drawOverlay(v, w, vis, T, L) {
     const litOf = fa ? (b, i) => { const sh = b.facShare && b.facV === FC.version ? b.facShare[i] : 0; if (!(sh > 0)) return 0; const t = Math.min(1, Math.max(0, (sh - 0.02) / (hi - 0.02))); return Math.max(0.42, t * t * (3 - 2 * t)); } : null;
     const at = wb => ({ Ri: Math.max(1, wb / SQ3 - value(T, T.layers.gap.width, wb) / 2 / 0.8660254), up: Math.round(20 * value(T, T.layers.cellTag.opacity, wb)) / 20 });
     const keyA = 1 - smooth(T.stops.wrap.w / 1.08, T.stops.wrap.w, w);
-    M.cellTextShown = TXT.drawCells(ctx, cam, W, H, { CL: L.cellLabel, CT, stack: fonts.cell, tagStack: fonts.tag, at, keyA, litOf, area: FA, log: LOG });
+    M.cellTextShown = TXT.drawCells(ctx, cam, W, H, { CL: L.cellLabel, CT, stack: fonts.cell, tagStack: fonts.tag, at, keyA, litOf, area: FA, log: LOG, hide: TL ? TL.hidden : null, countOf: TL ? TL.countOf : null });
   }
   if (AUD) AUD.draw(ctx, G, cam, W, H, O, { CP: L.clip, PL: L.playing, upper: L.cellLabel.opacity > 0.01, Ri });
   // names straight from the baked table (labels.json): shown for z_min <= z < z_max, centred on the anchor, short fades
@@ -578,25 +636,43 @@ function drawOverlay(v, w, vis, T, L) {
   const wA = baked4 ? 1 : Math.min(1, Math.max(0, (w - famW * 0.75) / (famW * 0.25)));
   const thumbA = baked4 ? 1 : 1 - Math.min(1, Math.max(0, (w - 14) / 4));
   const FL = L.familyLabel, RL = L.regionLabel;
-  for (const l of labelsBy[set] || []) {
-    const clu = l.kind === 'cluster';
-    if (z < l.z_min || ((!clu || baked4) && z >= l.z_max) || wA <= 0) continue;
-    const a = wA * Math.min(1, l.z_min < -50 ? 1 : (z - l.z_min) / FADE, clu ? (baked4 ? Math.min(1, (l.z_max - z) / 0.12) : thumbA) : (l.z_max - z) / FADE); if (a < 0.03) continue;
-    const x = sx(l.x), y = sy(l.y);
-    // drawn at the baked anchor only: the bake guarantees no two names overlap there
+  // Region names start at the regions rung (5.5 px hexagons: the baked z_min of all but the thinned ones) and fade in
+  // over the 35% of zoom before it (from 3.6 px), while family names are still up; in that early stretch a name is drawn only where its
+  // plate meets no name already drawn (families first, then regions in the table's order, most pictures first), so the
+  // two never collide. Names thinned by the bake (a later z_min) keep their baked start: before it they would overlap.
+  const zReg = B.zRegions ?? (B.zRegions = Math.min(...(labelsBy[set] || []).filter(l => l.kind === 'cluster' && l.z_min > -50).map(l => l.z_min))), EARLY = Math.log2(1 / 0.65);
+  const placed = [], free = (x, y, bw, bh) => { const r = [x - bw / 2 - 2, y - bh / 2 - 2, x + bw / 2 + 2, y + bh / 2 + 2]; for (const p of placed) if (r[0] < p[2] && r[2] > p[0] && r[1] < p[3] && r[3] > p[1]) return false; return true; };
+  const keep = (x, y, bw, bh) => placed.push([x - bw / 2, y - bh / 2, x + bw / 2, y + bh / 2]);
+  const list = labelsBy[set] || []; let nReg = 0, nRegFull = 0;
+  for (const pass of [0, 1]) for (const l of list) {
+    const clu = l.kind === 'cluster'; if (clu !== (pass === 1)) continue;
+    const tlb = TL && clu ? TL.clusterBorn(B.byId.get(l.id)) : 0; if (TL && tlb > TL.m) continue;      // a region made by a later month does not exist yet
+    const start = clu && Math.abs(l.z_min - zReg) < 0.02 ? l.z_min - EARLY : l.z_min, early = clu && z < l.z_min;
+    if (z < start || ((!clu || baked4) && z >= l.z_max) || wA <= 0) continue;
+    const a = wA * Math.min(1, l.z_min < -50 ? 1 : start < l.z_min ? (z - start) / EARLY : (z - l.z_min) / FADE, clu ? (baked4 ? Math.min(1, (l.z_max - z) / 0.12) : thumbA) : (l.z_max - z) / FADE); if (a < 0.03) continue;
+    const x = sx(l.x), y = sy(l.y), tla = TL && tlb ? Math.min(1, Math.max(0, TL.mf - tlb + 1)) : 1; if (tla < 0.03) continue;
+    // drawn at the baked anchor only: the bake guarantees no two names overlap there from z_min on
     if (x < -l.w || x > W + l.w || y < -40 || y > H + 40) continue;
-    nNames++;
     if (l.kind === 'family') {
-      const f = B.famById.get(l.id);
-      drawName(ctx, FL, fonts.family, l.lines, x, y, FL.size, a * FL.opacity, null, f && FL.readout ? `${many(f.n_clusters, 'region')} · ${fmt(f.n)}`.toUpperCase() : null); continue;
+      const f = B.famById.get(l.id), ro = f && FL.readout ? `${many(f.n_clusters, 'region')} · ${fmt(f.n)}`.toUpperCase() : null;
+      const [bw, bh] = drawName(ctx, FL, fonts.family, l.lines, x, y, FL.size, a * FL.opacity, null, ro); keep(x, y, bw, bh); nNames++; continue;
     }
-    if (l.kind === 'subfamily') { drawName(ctx, { ...FL, readout: 0, tracking: (FL.tracking || 0) * 0.5 }, fonts.family, l.lines, x, y, FL.size * 0.92, a * FL.opacity); continue; }
+    if (l.kind === 'subfamily') { const [bw, bh] = drawName(ctx, { ...FL, readout: 0, tracking: (FL.tracking || 0) * 0.5 }, fonts.family, l.lines, x, y, FL.size * 0.92, a * FL.opacity); keep(x, y, bw, bh); nNames++; continue; }
     const c = B.byId.get(l.id), weak = c?.rec ? (c.name_overlap ?? 1) < 0.5 : !!c?.weak;     // baked-3 startup carries the flag
-    const col = (B.hasArrivals && state.mode && c?.state === 'new') ? L.highlight.labelColor : null;
-    drawName(ctx, weak ? { ...RL, italic: true } : RL, fonts.region, l.lines, x, y, (RL.size || 13) * (l.s || 1), a * RL.opacity, col);
-    if (LOG) LOG.push([`r${l.id}`, (RL.size || 13) * (l.s || 1)]);
+    const col = (B.hasArrivals && state.mode && c?.state === 'new') ? L.highlight.labelColor : null, T2 = weak ? { ...RL, italic: true } : RL, size = (RL.size || 13) * (l.s || 1);
+    const [bw, bh] = nameBox(ctx, T2, fonts.region, l.lines, size);
+    if (early && !free(x, y, bw, bh)) continue;
+    drawName(ctx, T2, fonts.region, l.lines, x, y, size, a * RL.opacity * tla, col); keep(x, y, bw, bh); nNames++; nReg++; if (a > 0.9) nRegFull++;
+    if (LOG) LOG.push([`r${l.id}`, size]);
   }
-  M.namesShown = nNames;
+  M.namesShown = nNames; M.regionNames = [nReg, nRegFull];
+  // a month's new regions while playing: an expanding ring in the accent for 1.6 s at the region's middle
+  for (let k = flashes.length - 1; k >= 0; k--) {
+    const f = flashes[k], u = (performance.now() - f.t0) / 1600; if (u >= 1) { flashes.splice(k, 1); continue; }
+    const c = f.c, x = sx((c.box[0] + c.box[2]) / 2), y = sy((c.box[1] + c.box[3]) / 2), r = 10 + 40 * u + Math.max(c.box[2] - c.box[0], c.box[3] - c.box[1]) * cam.k * 0.5;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.lineWidth = 2.5; ctx.strokeStyle = css(T.palette.accent, 1 - u); ctx.stroke();
+  }
+  if (flashes.length) dirty = true;
   // search results overlay (pins at far/mid zoom, glowing hexagon outlines at near zoom)
   SR.draw(ctx, sx, sy, cam, W, H, w);
   // the cell under the pointer (desktop) or the opened cell: an outline inside the hexagon on a casing (one state
@@ -607,12 +683,10 @@ function drawOverlay(v, w, vis, T, L) {
     ctx.beginPath(); for (let k = 0; k < 6; k++) { const an = (Math.PI / 180) * (60 * k - 30); const px = cx + r * Math.cos(an), py = cy + r * Math.sin(an); k ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
     ctx.closePath(); ctx.lineJoin = 'round'; ctx.lineWidth = lw + 2; ctx.strokeStyle = css(SEL.casing, 0.7); ctx.stroke(); ctx.lineWidth = lw; ctx.strokeStyle = colour; ctx.stroke();
   };
-  const tag = $('tag');
-  let tagText = '';
   let tipCell = -1;
   if (state.hover && w >= 14 && !book.open) {
     const [mx, my] = toMap(...state.hover), c = G.cellAt(mx, my);
-    if (c >= 0) {
+    if (c >= 0 && !tlGone(c)) {
       mark(c, SEL.hover, 1.6);
       if (c !== bookCell) tipCell = c;
     }
@@ -620,11 +694,6 @@ function drawOverlay(v, w, vis, T, L) {
   if (tipCell >= 0 && !gesture) tip.show(tipCell, state.hover[0], state.hover[1]); else tip.hide();
   if (AUD) AUD.hover(!gesture && tipCell >= 0 ? tipCell : -1, tipCell >= 0 ? (TXT?.of(tipCell)?.text || '') : '');
   if (bookCell >= 0) mark(bookCell, SEL.color, Math.max(2, Math.min(3, cam.k * 0.08)));
-  if (tag.textContent !== tagText) tag.textContent = tagText; tag.hidden = !tagText;
-}
-function cellLine(c) {
-  const n = B.cells.count[c], what = facetOn() ? `${facInText(c)} of ${things(n)} in ${FC.active.text}` : things(n);
-  return `${what} · click to open the book`;
 }
 // ---- hover tooltip: text maps show titles; picture maps show a 3x2 contact sheet + top species/titles --------------
 const titleKey = () => { const F = B.info?.collections?.[B.collections[0]?.key]?.fields || []; return (F.find(f => f.key === 't') || F.find(f => !f.link) || { key: 't' }).key; };
@@ -641,7 +710,7 @@ const tipUrlCandidates = rec => {
 };
 const tip = (() => {
   const el = $('tip'), SHOW = 4, PIC_SLOTS = 6;
-  let cur = -1, timer = 0, recs = null, failed = false, sig = '', size = [0, 0], picGen = 0, picUrls = [], picGrid = null, picCell = -1;
+  let cur = -1, timer = 0, recs = null, mons = null, failed = false, sig = '', size = [0, 0], picGen = 0, picUrls = [], picGrid = null, picCell = -1;
   const div = (cls, text) => { const d = document.createElement('div'); d.className = cls; d.textContent = text; return d; };
   const clearPicUrls = () => { for (const u of picUrls) URL.revokeObjectURL(u); picUrls = []; };
   const fillExt = (img, urls, g) => {
@@ -701,26 +770,27 @@ const tip = (() => {
   }
   function renderText(c) {
     el.classList.remove('pic-tip');
-    const C = B.cells, n = C.count[c], t = TXT.of(c), cl = B.byId.get(C.cluster[c]);
+    const n = asOfCount(c), t = TXT.of(c), cl = B.byId.get(B.cells.cluster[c]), rs = recs && asOfRows(recs, mons);
     const fa = facetOn() ? FC.active : null;
-    const bd = breakdownNode(c), s = `T|${B.name}|${c}|${t ? t.text : '?'}|${recs ? recs.length : failed ? 'x' : '-'}|${fa ? FC.version + ':' + facIn(c) : 0}|${SETS?.key}:${SETS?.version}:${!!bd}`; if (s === sig) return; sig = s;
-    const hits = fa && recs ? recs.filter(r => fa.inRange(r)).length : fa ? facIn(c) : 0;
-    const out = [div('tp-t', t ? t.text || 'This cell' : '…'), div('tp-m', [fa ? `${hits === null ? '…' : fmt(hits)} of ${things(n)} in ${fa.text}` : things(n), [t?.district?.name, cl?.name].filter(Boolean).join(' › ')].filter(Boolean).join(' · '))];
+    const bd = breakdownNode(c), s = `T|${B.name}|${c}|${t ? t.text : '?'}|${recs ? recs.length : failed ? 'x' : '-'}|${fa ? FC.version + ':' + facIn(c) : 0}|${SETS?.key}:${SETS?.version}:${!!bd}|${TL ? TL.m + ':' + n + ':' + !!mons + ':' + !!monthsNode(c) : ''}`; if (s === sig) return; sig = s;
+    const hits = fa && rs ? rs.filter(r => fa.inRange(r)).length : fa ? facIn(c) : 0;
+    const out = [div('tp-t', t ? t.text || 'This cell' : '…'), div('tp-m', [fa ? `${hits === null ? '…' : fmt(hits)} of ${things(n)} in ${fa.text}` : things(n) + asOfText(), [t?.district?.name, cl?.name].filter(Boolean).join(' › ')].filter(Boolean).join(' · '))];
     if (bd) out.push(bd);
-    if (recs) {
-      const k = titleKey(), show = recs.length <= SHOW + 1 ? recs.length : SHOW, ol = document.createElement('ol'); ol.className = 'tp-l';
-      const order = fa ? [...recs.filter(r => fa.inRange(r)), ...recs.filter(r => !fa.inRange(r))] : recs;
+    const tm = monthsNode(c); if (tm) out.push(tm);
+    if (rs) {
+      const k = titleKey(), show = rs.length <= SHOW + 1 ? rs.length : SHOW, ol = document.createElement('ol'); ol.className = 'tp-l';
+      const order = fa ? [...rs.filter(r => fa.inRange(r)), ...rs.filter(r => !fa.inRange(r))] : rs;
       for (let i = 0; i < show; i++) { const li = document.createElement('li'); li.textContent = order[i]?.[k] || 'Untitled'; if (fa && !fa.inRange(order[i])) li.className = 'out'; ol.append(li); }
-      out.push(ol, div('tp-x', recs.length > show ? `and ${fmt(recs.length - show)} more · click for the list` : 'click for the list'));
+      out.push(ol, div('tp-x', rs.length > show ? `and ${fmt(rs.length - show)} more · click for the list` : 'click for the list'));
     } else out.push(div('tp-x', failed ? 'titles could not be loaded' : 'titles…'));
     el.replaceChildren(...out); el.hidden = false; size = [el.offsetWidth, el.offsetHeight];
-    M.tip = { cell: c, text: t?.text ?? null, titles: recs ? recs.slice(0, SHOW + 1).map(r => r?.[titleKey()]) : null };
+    M.tip = { cell: c, text: t?.text ?? null, n, titles: rs ? rs.slice(0, SHOW + 1).map(r => r?.[titleKey()]) : null };
   }
   function renderPic(c) {
     el.classList.add('pic-tip');
     const C = B.cells, n = C.count[c], cl = B.byId.get(C.cluster[c]), fam = cl ? B.famById.get(cl.family) : null;
     const fa = facetOn() ? FC.active : null;
-    const bd = breakdownNode(c), s = `P|${B.name}|${c}|${recs ? recs.length : failed ? 'x' : '-'}|${fa ? FC.version + ':' + facIn(c) : 0}|${SETS?.key}:${SETS?.version}:${!!bd}`;
+    const bd = breakdownNode(c), s = `P|${B.name}|${c}|${recs ? recs.length : failed ? 'x' : '-'}|${fa ? FC.version + ':' + facIn(c) : 0}|${SETS?.key}:${SETS?.version}:${!!bd}|${state.mode}:${ADD.sel}:${selCount(c)?.[0]}`;
     if (s === sig) return; sig = s;
     const k = titleKey();
     let headTitle = cl?.name || 'This cell';
@@ -733,7 +803,8 @@ const tip = (() => {
       }
       if (topLabels.length) headTitle = topLabels[0];
     }
-    const metaParts = [fa ? `${facInText(c)} of ${things(n)} in ${fa.text}` : things(n), [fam?.name, cl?.name].filter(Boolean).join(' › ')].filter(Boolean);
+    const sc = state.mode === 1 && B.hasArrivals ? selCount(c) : null;
+    const metaParts = [fa ? `${facInText(c)} of ${things(n)} in ${fa.text}` : sc ? `${fmt(sc[0])} of ${things(n)} from ${selName()}` : things(n), [fam?.name, cl?.name].filter(Boolean).join(' › ')].filter(Boolean);
     if (picCell !== c || !picGrid) {
       clearPicUrls(); picGen++; picCell = c;
       picGrid = document.createElement('div'); picGrid.className = 'tp-grid';
@@ -753,12 +824,12 @@ const tip = (() => {
   function fetchFor(c) {
     const nb = B;
     if (!nb.info) return;
-    nb.cellInfo(c).then(r => { if (B !== nb || cur !== c) return; recs = r || []; dirty = true; }).catch(() => { if (B === nb && cur === c) { failed = true; dirty = true; } });
+    Promise.all([nb.cellInfo(c), TL ? memberMonths(nb, c).catch(() => null) : null]).then(([r, mo]) => { if (B !== nb || cur !== c) return; recs = r || []; mons = mo; dirty = true; }).catch(() => { if (B === nb && cur === c) { failed = true; dirty = true; } });
   }
   return {
     show(c, x, y) {
       if (c !== cur) {
-        cur = c; recs = null; failed = false; clearTimeout(timer);
+        cur = c; recs = null; mons = null; failed = false; clearTimeout(timer);
         if (B.info) { if (B.cellInfoCached(c)) fetchFor(c); else timer = setTimeout(() => { if (cur === c) fetchFor(c); }, 120); }
       }
       if (TXT) renderText(c); else renderPic(c);
@@ -790,22 +861,27 @@ function hud(v, w) {
   const TX = B.text, zNow = Math.log2(cam.k), ct = TX && c >= 0 && zNow >= TX.zDistrict ? TXT.of(c) : null;
   const dis = ct?.district || null, cellOn = !!TX && c >= 0 && zNow >= TX.zCell;
   const here = TX ? (zNow >= TX.zCell ? 4 : zNow >= TX.zDistrict ? 3 : w <= ws[0] * 1.03 ? 0 : Math.min(2, Math.round(pos))) : Math.round(pos);
-  const fa = facetOn() ? FC.active : null, inr = (n, x, rough = fa?.estimated) => (fa ? `${rough ? 'about ' : ''}${fmt(x)} of ${fmt(n)} ${nouns()} in range` : `${about(n)} ${nouns()}`);
+  const fa = facetOn() ? FC.active : null, asOf = (n, id, kind) => (TL ? TL.worksOf(id, kind) ?? n : n), inr = (n, x, rough = fa?.estimated) => (fa ? `${rough ? 'about ' : ''}${fmt(x)} of ${fmt(n)} ${nouns()} in range` : `${about(n)} ${nouns()}`);
   // facets counted together: the map's total is exact; a family's is summed from coarse hexagons (about); a region's is exact once its cells are in
   // a text map's whole-map view with a filter on: the trail speaks for the whole map (its exact total), not for the region under the centre
   if (TX && fa && here === 0) { cl = null; f = null; zoomedOut = true; }
   const cluIn = cl && fa ? clusterIn(cl) : null, famRough = fa ? fa.estimated || !!fa.regionsApprox : false, cellIn = fa && c >= 0 ? facIn(c) : null;
-  const key = `${f?.id}|${cl?.id}|${pos.toFixed(2)}|${cellN}|${zoomedOut}|${fa ? `${FC.version}:${cluIn}:${cellIn}` : 0}` + (TX ? `|${dis?.id}|${cellOn ? c : ''}|${ct ? ct.text : ''}|${here}` : '');
+  const key = `${state.mode}:${ADD.sel}|${f?.id}|${cl?.id}|${pos.toFixed(2)}|${cellN}|${zoomedOut}|${fa ? `${FC.version}:${cluIn}:${cellIn}` : 0}` + (TX ? `|${dis?.id}|${cellOn ? c : ''}|${ct ? ct.text : ''}|${here}` : '');
   M.hud = { family: f?.name, cluster: cl?.name, pos: +pos.toFixed(2), here, district: dis?.name ?? null, cell: cellOn ? ct?.text ?? null : null };
   document.body.classList.toggle('deep-3', !!dis && !cellOn); document.body.classList.toggle('deep-4', cellOn && !!ct);      // phones show the deepest name only
   document.body.classList.toggle('trail-wins', !!cl && w >= rungW(RUNGS[2]) * 0.9);      // phones: title at world/families, trail inside a region
   if (key === hudKey) return; hudKey = key;
   $('h-fam').textContent = f ? f.name : (zoomedOut ? 'The whole map' : 'Open sea'); $('h-fam').dataset.fit = f ? `f${f.id}` : 'home';
-  $('h-fam-n').textContent = TX && (dis || cellOn) ? '' : f ? `${many(f.n_clusters, 'region')} · ${inr(f.n, fa?.byFamily.get(f.id) || 0, famRough)}` : zoomedOut ? `${fmt(B.clusters.length)} regions · ${inr(B.manifest.n_rows, fa?.total || 0)}` : 'no region here · click for the whole map';
+  $('h-fam-n').textContent = TX && (dis || cellOn) ? '' : f ? `${many(f.n_clusters, 'region')} · ${inr(asOf(f.n, f.id, "families"), fa?.byFamily.get(f.id) || 0, famRough)}` : zoomedOut ? `${fmt(B.clusters.length)} regions · ${inr(TL ? TL.total() : B.manifest.n_rows, fa?.total || 0)}${TL ? ` · as of ${TL.months[TL.m].label}` : ''}` : 'no region here · click for the whole map';
   $('h-sep').style.visibility = cl ? 'visible' : 'hidden';
   $('h-clu').textContent = cl ? cl.name : ''; $('h-clu').classList.toggle('weak', !!cl && (cl.rec || cl.weak === undefined ? (cl.name_overlap ?? 1) < 0.5 : cl.weak)); $('h-clu').dataset.fit = cl ? `c${cl.id}` : '';
-  $('h-clu-n').textContent = !cl ? '' : TX ? (dis || cellOn ? '' : `${many(cl.n_cells, 'cell')} · ${inr(cl.n, cluIn ?? (fa?.byCluster.get(cl.id) || 0), fa ? fa.estimated || cluIn === null : false)}`)
-    : cellN ? `this cell: ${fa ? `${facInText(c)} of ${many(cellN, 'picture')} in range` : many(cellN, 'picture')} · ${phone ? 'tap' : 'click'} it to open the book` : `${many(cl.n_cells, 'cell')} · ${inr(cl.n, cluIn ?? (fa?.byCluster.get(cl.id) || 0), fa ? fa.estimated || cluIn === null : false)}`;
+  $('h-clu-n').textContent = !cl ? '' : TX ? (dis || cellOn ? '' : `${many(cl.n_cells, 'cell')} · ${inr(asOf(cl.n, cl.id, "clusters"), cluIn ?? (fa?.byCluster.get(cl.id) || 0), fa ? fa.estimated || cluIn === null : false)}`)
+    : cellN ? `this cell: ${fa ? `${facInText(c)} of ${things(cellN)} in range` : things(cellN)} · ${phone ? 'tap' : 'click'} to inspect` : `${many(cl.n_cells, 'cell')} · ${inr(cl.n, cluIn ?? (fa?.byCluster.get(cl.id) || 0), fa ? fa.estimated || cluIn === null : false)}`;
+  // Light the additions: the region's items from the selected collections (its record's collection mix), the same selection
+  // the family's total follows the selected collections as the region's does (the sum of its regions' collection mixes)
+  if (f && !TX && state.mode === 1 && B.hasArrivals && $('h-fam-n').textContent) { const k = B.clusters.filter(c2 => c2.family === f.id).map(c2 => c2.id).reduce((a2, id) => { const m = B.byId.get(id)?.collection_mix;      // by the regions' own family (families.json lists only base regions)
+ return a2 + (m ? selectedColls().reduce((a3, c2) => a3 + (m[c2.key] || 0), 0) : 0); }, 0); $('h-fam-n').textContent += ` · ${fmt(k)} from ${selName()}`; M.famSel = k; }
+  if (cl && !TX && !cellN && state.mode === 1 && B.hasArrivals && cl.collection_mix) { const k = selectedColls().reduce((a2, c2) => a2 + (cl.collection_mix[c2.key] || 0), 0); $('h-clu-n').textContent += ` · ${fmt(k)} from ${selName()}`; }
   // text maps: › district, then › the cell's text
   const showDis = !!dis, showCel = cellOn && !!ct; hudCell = showCel ? c : -1;
   $('h-sep2').hidden = $('h-dis-part').hidden = !showDis; $('h-sep3').hidden = $('h-cel-part').hidden = !showCel;
@@ -818,15 +894,17 @@ function hud(v, w) {
   }
   $('ladder-mark').style.setProperty('--p', (Math.min(last, pos) / last).toFixed(4));
   const next = Math.min(last, Math.floor(pos + 0.5) + 1);
-  $('ladder-next').textContent = TX ? (here >= last ? `All the way down: ${phone ? 'tap' : 'click'} a cell to list its ${nouns()}.` : `Next: ${R2[Math.min(last, here + 1)].says}`)
-    : here >= last ? `All the way down: ${phone ? 'tap' : 'click'} a cell to open its book${cellN ? ` (${fmt(cellN)} pictures)` : ''}.` : `Next: ${R2[next].says}`;
+  $('ladder-next').textContent = TX ? (here >= last ? `Deepest zoom: ${phone ? 'tap' : 'click'} a cell to list its ${nouns()}.` : `Next: ${R2[Math.min(last, here + 1)].says}`)
+    : here >= last ? `Deepest zoom: ${phone ? 'tap' : 'click'} a cell to inspect it${cellN ? ` (${things(cellN)})` : ''}.` : `Next: ${R2[next].says}`;
 }
 let hudCell = -1;
 $('hud').addEventListener('click', e => {
   const fit = e.target.closest('[data-fit]')?.dataset.fit; if (!fit) return;
   if (fit === 'cell') { if (hudCell >= 0) openList(hudCell); }
-  else if (fit[0] === 'd') flyTo(districtView(B.text.districts[+fit.slice(1)]));
-  else if (fit === 'home') flyTo(homeView()); else if (fit[0] === 'f') flyTo(fitBox(B.famById.get(+fit.slice(1)).bbox)); else if (fit[0] === 'c') flyTo(fitBox(B.byId.get(+fit.slice(1)).box, 1.4));
+  else if (fit[0] === 'd') { const d = B.text?.districts?.[+fit.slice(1)]; if (d) flyTo(districtView(d)); }
+  else if (fit === 'home') flyTo(homeView());
+  else if (fit[0] === 'f') { const f = B.famById.get(+fit.slice(1)); if (f) flyTo(fitBox(f.bbox)); }
+  else if (fit[0] === 'c') { const cl = B.byId.get(+fit.slice(1)); if (cl) flyTo(fitBox(cl.box, 1.4)); }
 });
 function buildLadder() {
   const el = $('ladder'); el.replaceChildren();
@@ -882,12 +960,24 @@ function sync() {
 /** "Colour by": the sets the bundle offers (design.sets). None by default, or the map's own default (config.js maps[].colourBy);
  *  outlines by default when one is chosen, the value-suppressed fill a toggle (both can be on); a legend whose rows isolate
  *  their group on hover, and lock it on a tap or click (several can be locked). */
+/** When a category facet is currently the colored set, keep its selected filter values isolated in their group colors. */
+function syncFilterIso() {
+  if (!SETS) return;
+  const fx = SETS.key && FC?.list.find(f => f.key === SETS.key && f.kind === 'category');
+  const sel = fx && FC.sel.get(fx.key)?.set;
+  if (sel?.size && SETS.ix?.columns) {
+    const gs = [...sel].map(i => SETS.ix.columns[i]).filter(g => g >= 0);
+    SETS.filter = gs.length ? new Set(gs) : null;
+  } else SETS.filter = null;
+  SETS.setIso();
+}
 async function chooseSet(key, lock = null) {
   if (!SETS) return;
   if (key && !SETS.available().some(s => s.key === key)) key = null;
   await SETS.choose(key).catch(e => { toast('Could not load the set: ' + e.message); });
-  if (lock && SETS.key) { SETS.lock = new Set(lock.filter(g => g >= 0 && g < SETS.set.groups.length)); SETS.setIso(); }
-  setUniKey = ''; buildSets(); changed();
+  if (lock && SETS.key) SETS.lock = new Set(lock.filter(g => g >= 0 && g < SETS.set.groups.length));
+  syncFilterIso();
+  setUniKey = null; buildSets(); changed();
 }
 M.chooseSet = chooseSet;
 /** Colour by a set is a switch on the field it groups by: "Colour" in the header of the collection list (a set of
@@ -902,31 +992,33 @@ function buildSets() {
     const head = st.kind === 'collection' ? document.querySelector('#g-show .colls-head') : document.querySelector(`.facet[data-key="${st.key}"] .fx-head, .facet[data-key="${st.key}"] > .label`);
     if (!head || (st.kind === 'collection' && $('g-show').hidden)) continue;
     const b = document.createElement('button'); b.className = 'col-btn small'; b.dataset.key = st.key; const on = SETS.key === st.key;
-    b.textContent = on ? 'Coloured' : 'Colour'; b.setAttribute('aria-pressed', on); b.classList.toggle('on', on);
-    b.title = on ? `The map is coloured by ${st.label.toLowerCase()}: click to stop` : `Colour the map by ${st.label.toLowerCase()}`;
+    b.textContent = on ? 'Colored' : 'Color'; b.setAttribute('aria-pressed', on); b.classList.toggle('on', on);
+    b.title = on ? `Stop coloring by ${st.label.toLowerCase()}` : `Color the map by ${st.label.toLowerCase()}`;
     b.onclick = () => chooseSet(on ? null : st.key);
     if (head.classList.contains('label')) { const w = document.createElement('div'); w.className = 'fx-head'; head.replaceWith(w); w.append(head, b); } else head.append(b);
   }
-  const box = !SETS?.key ? null : SETS.set.kind === 'collection' ? $('g-show') : document.querySelector(`.facet[data-key="${SETS.key}"]`);
-  if (box) box.append(ui); else $('controls').insertBefore(ui, $('g-search'));
+  const box = !SETS?.key ? null : TL && SETS.key === TL.set.key ? TL.bar.querySelector('.tb-setui') : SETS.set.kind === 'collection' ? $('g-show') : document.querySelector(`.facet[data-key="${SETS.key}"]`);
+  if (box) box.append(ui); else $('controls').insertBefore(ui, $('g-appearance'));
   ui.hidden = !box; $('set-line').checked = state.setLine; $('set-fill').checked = state.setFill;
   buildSetLegend();
 }
 function buildSetLegend() {
-  const ul = $('set-legend'), S = SETS?.set; decorateRows(); if (!S || !SETS.key) { ul.replaceChildren(); ul.hidden = true; $('set-note').textContent = ''; return; }
+  const ul = $('set-legend'), S = SETS?.set; decorateRows(); syncTimeColours(); if (!S || !SETS.key) { ul.replaceChildren(); ul.hidden = true; $('set-note').textContent = ''; return; }
   const p = SETS.palette(theme().mode, theme().sets.grounds); if (!p) return;
   const fx = FC?.list.find(f => f.key === SETS.key);
-  ul.hidden = S.kind === 'collection' || fx?.kind === 'category';      // those rows carry the colours themselves
+  ul.hidden = S.kind === 'collection' || fx?.kind === 'category';      // those rows carry the colours themselves (a timeline's months: the time bar's steps)
   const gm = SETS.groundMask(), iso = SETS.iso;
   ul.replaceChildren(...S.groups.map((gr, i) => {
     const li = document.createElement('li'); li.className = 'sl-row' + (SETS.lock.has(i) ? ' locked' : '') + (iso && !iso.has(i) ? ' out' : ''); li.dataset.g = i; li.tabIndex = 0; li.setAttribute('role', 'button');
     li.setAttribute('aria-pressed', SETS.lock.has(i));
     const ground = (gm >> i) & 1;
     li.innerHTML = `<span class="sw" style="background:${ground ? 'transparent' : p.hex[i]}"></span><span class="nm"></span><span class="pc">${(100 * gr.n / Math.max(1, S.n_items)).toFixed(gr.n / S.n_items < 0.1 ? 1 : 0)}%</span>`;
-    li.querySelector('.nm').textContent = gr.label + (ground ? ' (the ground)' : ''); li.title = `${gr.label}: ${fmt(gr.n)} ${nouns()}${ground ? ' · the base collection: the ground, not a colour' : ''} · hover to isolate, click to keep it`;
+    li.querySelector('.nm').textContent = gr.label + (ground ? ' (base)' : ''); li.title = `${gr.label}: ${things(gr.n)}${ground ? ' · base collection (uncolored background)' : ''} · hover to isolate, click to pin`;
     return li;
   }));
-  $('set-note').textContent = `${S.ordered ? 'Ordered: four hues for the quarters of the range, lightness within each.' : 'Colours chosen for this set and mode: distinct names, neighbouring groups far apart.'}${S.no_group?.n ? ` ${fmt(S.no_group.n)} ${nouns()} have no ${S.label.toLowerCase()}.` : ''}${SETS.lock.size ? ' Click a kept group again, or Esc, to let it go.' : ''}`;
+  const noteParts = [SETS.lock.size ? 'Click a pinned group again, or press Esc, to clear.' : 'Hover a group to isolate it; click to pin.'];
+  if (S.no_group?.n) noteParts.push(`${things(S.no_group.n)} have no ${S.label.toLowerCase()}.`);
+  $('set-note').textContent = noteParts.join(' ');
 }
 { const ul = $('set-legend');
   const gOf = e => { const li = e.target.closest('.sl-row'); return li ? +li.dataset.g : null; };
@@ -937,8 +1029,16 @@ function buildSetLegend() {
   ul.addEventListener('focusin', e => { const g = gOf(e); if (g === null || !SETS) return; SETS.hover = [g]; SETS.setIso(); });
   ul.addEventListener('focusout', () => { if (SETS) { SETS.hover = null; SETS.setIso(); } });
   addEventListener('keydown', e => { if (e.key === 'Escape' && SETS?.lock.size && !book.open && !list.open && !picker.open) { SETS.lock.clear(); SETS.setIso(); buildSetLegend(); changed(); } });
-  $('set-line').addEventListener('change', e => { state.setLine = e.target.checked; changed(); });
-  $('set-fill').addEventListener('change', e => { state.setFill = e.target.checked; setUniKey = ''; changed(); }); }
+  $('set-line').addEventListener('change', e => { state.setLine = e.target.checked; saveSetPref(); changed(); });
+  $('set-fill').addEventListener('change', e => { state.setFill = e.target.checked; saveSetPref(); setUniKey = null; changed(); });
+  for (const b of document.querySelectorAll('.set-opts .info')) b.addEventListener('click', e => {
+    e.stopPropagation(); const pop = $(b.getAttribute('aria-controls')), open = pop.hidden;
+    for (const o of document.querySelectorAll('.set-opts .info')) { o.setAttribute('aria-expanded', 'false'); $(o.getAttribute('aria-controls')).hidden = true; }
+    pop.hidden = !open; b.setAttribute('aria-expanded', open);
+  });
+  const closeInfo = () => { for (const o of document.querySelectorAll('.set-opts .info[aria-expanded="true"]')) { o.setAttribute('aria-expanded', 'false'); $(o.getAttribute('aria-controls')).hidden = true; } };
+  addEventListener('pointerdown', e => { if (!e.target.closest?.('.set-opts .opt')) closeInfo(); });
+  addEventListener('keydown', e => { if (e.key === 'Escape') closeInfo(); }); }
 /** the rows that list a coloured field's values take its colours: the collection list (each collection's group) and a
  *  category filter's values (the group each value is counted in); hovering a row isolates its group, its swatch keeps it */
 function decorateRows() {
@@ -946,7 +1046,7 @@ function decorateRows() {
   const paint = (el, g) => {
     const host = el.querySelector('label') || el; let sw = host.querySelector('.sw-set'); const col = p && g >= 0 && !(gm >> g & 1) ? p.hex[g] : null;
     if (!col) { sw?.remove(); delete el.dataset.g; el.classList.remove('locked', 'out'); return; }
-    if (!sw) { sw = document.createElement('span'); sw.className = 'sw-set'; sw.setAttribute('role', 'button'); sw.title = 'Keep this group isolated (click again to let go)'; host.prepend(sw); }
+    if (!sw) { sw = document.createElement('span'); sw.className = 'sw-set'; sw.setAttribute('role', 'button'); sw.title = 'Pin this group (click again to clear)'; host.prepend(sw); }
     sw.style.background = col; el.dataset.g = g; el.classList.toggle('locked', SETS.lock.has(g)); el.classList.toggle('out', !!SETS.iso && !SETS.iso.has(g));
   };
   for (const li of document.querySelectorAll('#colls li')) { const c = B?.collections.find(x => x.key === li.dataset.key); paint(li, S?.kind === 'collection' && c ? ix?.columns?.[c.id] ?? -1 : -1); }
@@ -957,9 +1057,15 @@ function decorateRows() {
 }
 { // hover and keep from the rows that carry colours (collections, category values)
   const ctl = $('controls'), gOf = e => { const r = e.target.closest('[data-g]'); return r && (r.closest('#colls') || r.closest('.fx-vals')) ? +r.dataset.g : null; };
-  ctl.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse' || !SETS?.key || !(e.target.closest('#colls') || e.target.closest('.fx-vals'))) return; const g = gOf(e); const h = g === null ? null : [g]; if (String(h) === String(SETS.hover)) return; SETS.hover = h; SETS.setIso(); decorateRows(); });
+  ctl.addEventListener('pointerover', e => {
+    if (e.pointerType !== 'mouse' || !SETS?.key) return;
+    const g = e.target.closest('#colls') || e.target.closest('.fx-vals') ? gOf(e) : null;
+    const h = g === null ? null : [g];
+    if (String(h) === String(SETS.hover)) return;
+    SETS.hover = h; SETS.setIso(); decorateRows();
+  });
   ctl.addEventListener('pointerleave', () => { if (SETS?.hover) { SETS.hover = null; SETS.setIso(); decorateRows(); } });
-  ctl.addEventListener('click', e => { if (!e.target.classList.contains('sw-set') || !SETS?.key) return; e.preventDefault(); e.stopPropagation(); const g = +e.target.parentElement.dataset.g; if (SETS.lock.has(g)) SETS.lock.delete(g); else SETS.lock.add(g); SETS.setIso(); decorateRows(); changed(); }, true);
+  ctl.addEventListener('click', e => { if (!e.target.classList.contains('sw-set') || !SETS?.key) return; e.preventDefault(); e.stopPropagation(); const row = e.target.closest('[data-g]'); if (!row) return; const g = +row.dataset.g; if (SETS.lock.has(g)) SETS.lock.delete(g); else SETS.lock.add(g); SETS.setIso(); decorateRows(); changed(); }, true);
 }
 /** the hover card's breakdown of a cell by the set coloured by: the largest groups with their shares */
 function breakdownNode(c) {
@@ -980,62 +1086,141 @@ function collColour(id) {
   const g = SETS.ix.columns?.[id]; if (!(g >= 0) || (SETS.groundMask() >> g) & 1) return null;
   return SETS.palette(theme().mode, theme().sets.grounds)?.hex[g] || null;
 }
-const jumpAt = new Map();
-/** description, licence, credit and home page of a collection, from manifest.info.collections (nothing per collection here) */
-function aboutNodes(c) {
-  const m = { ...(B.info?.collections?.[c.key] || {}), ...Object.fromEntries(['description', 'home', 'licence', 'credit'].filter(k => c[k]).map(k => [k, c[k]])) }, out = [], line = (txt, cls) => { const p = document.createElement('div'); if (cls) p.className = cls; p.textContent = txt; out.push(p); };
-  if (m.description) line(m.description);
-  const lic = m.licence || c.licence; if (lic) line(`Licence: ${lic}${c.commercial_ok === false ? ' · non-commercial use only' : ''}`);
-  if (m.credit) line(m.credit);
-  if (m.home) { const a = document.createElement('a'); a.href = m.home; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = m.home.replace(/^https?:\/\//, '').replace(/\/$/, ''); out.push(a); }
-  if (!out.length) line('No details for this collection.');
-  return out;
+/** A timeline map's extras on the time bar. "Colour by month": the timeline set coloured (the ordered palette), its steps
+ *  then carry the month colours and are the legend: hovering a step isolates its month, Shift and drag across steps keeps
+ *  a range; its outlines / fill switches open above the bar. "What arrived": for the current month, the places where most
+ *  new works landed (the bake's find table) and the regions it created, each a button that flies there. While playing, a
+ *  month's new regions get a brief ring. */
+function buildTimeExtras() {
+  if (!TL) return; const bar = TL.bar;
+  const tools = document.createElement('div'); tools.className = 'tb-tools';
+  tools.innerHTML = `<button class="tb-col" aria-pressed="false" title="Color the map by the month its works arrived">Color by month</button><button class="tb-what" aria-expanded="false" title="Where this month's works landed, and the regions it made">What arrived</button>`;
+  const setui = document.createElement('div'); setui.className = 'tb-pop tb-setui'; setui.hidden = true;
+  const what = document.createElement('div'); what.className = 'tb-pop tb-whatpanel'; what.hidden = true;
+  bar.append(tools, setui, what);
+  tools.querySelector('.tb-col').onclick = () => chooseSet(SETS?.key === TL.set.key ? null : TL.set.key);
+  tools.querySelector('.tb-what').onclick = e => { what.hidden = !what.hidden; e.currentTarget.setAttribute('aria-expanded', !what.hidden); fillWhat(); };
+  const track = bar.querySelector('.tb-track'), gOf = e => { const st = e.target.closest('.tb-step'); return st ? +st.dataset.i : null; };
+  let brush = null;
+  track.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse' || SETS?.key !== TL.set.key || brush) return; const g = gOf(e); if (g === null) return; SETS.hover = [g]; SETS.setIso(); });
+  track.addEventListener('pointerleave', () => { if (SETS?.hover && SETS.key === TL.set.key) { SETS.hover = null; SETS.setIso(); } });
+  track.addEventListener('pointerdown', e => { if (!e.shiftKey || SETS?.key !== TL.set.key) return; e.stopImmediatePropagation(); brush = gOf(e); }, true);
+  track.addEventListener('pointermove', e => { if (brush === null) return; e.stopImmediatePropagation(); const g = gOf(e); if (g === null) return; const a = Math.min(brush, g), b = Math.max(brush, g); SETS.lock = new Set(Array.from({ length: b - a + 1 }, (_, k) => a + k)); SETS.hover = null; SETS.setIso(); }, true);
+  addEventListener('pointerup', () => { if (brush !== null) { brush = null; changed(); } });
+  // touch has no hover: with the months coloured, a tap on a step goes to that month and keeps it isolated (the step marked
+  // kept); a second tap on the kept step lets go. Mouse keeps hover-to-isolate and Shift-drag.
+  let touchTap = false; track.addEventListener('pointerdown', e => { touchTap = e.pointerType !== 'mouse'; }, true);
+  track.addEventListener('click', e => {
+    if (!touchTap || SETS?.key !== TL.set.key) return; const g = gOf(e); if (g === null) return;
+    SETS.lock = SETS.lock.size === 1 && SETS.lock.has(g) ? new Set() : new Set([g]); SETS.hover = null; SETS.setIso(); changed();
+  });
+  const prevStep = TL.onStep;
+  TL.onStep = m => { prevStep(m); fillWhat(); if (TL.playing) for (const c of B.clusters) if (TL.clusterBorn(c) === m) flashes.push({ c, t0: performance.now() }); };
+  const note = document.createElement('div'); note.className = 'tb-note'; note.hidden = true; note.setAttribute('role', 'status');
+  note.innerHTML = '<span></span> <button class="small tb-clearyear">Clear year filter</button>';
+  bar.querySelector('.tb-read').after(note);
+  note.querySelector('.tb-clearyear').onclick = () => document.querySelector('.facet[data-key="year"] .fx-clear')?.click();
+  fillWhat(); syncTimeColours();
 }
+/** the time bar's note on how the filters meet the months: the time bar says what exists (as of its month); a filter which
+ *  of that is lit. Arrivals in 2026 are works published in 2025 or later (all of a sample of 296 had year 2026), so a Year
+ *  filter that leaves out its last bin lights no arrivals: say so, and offer to clear it. Filter counts are for all
+ *  months (the joint table has no month), so before the last month they are said to be "as of" the latest month. */
+let tlNoteKey = '';
+function syncTimeNote() {
+  if (!TL) return; const note = TL.bar.querySelector('.tb-note'); if (!note) return;
+  const yf = FC?.list?.find(f => f.key === 'year'), ys = yf && FC.sel?.get('year'), lights = !TL.coloured && !TL.quiet;
+  const noArr = lights && TL.m >= 1 && ys && ys.z !== undefined && ys.z < yf.nb - 1;
+  const asOf = !noArr && facetOn() && TL.m < TL.last;
+  const k = `${noArr}|${asOf}|${TL.m}`; if (k === tlNoteKey) return; tlNoteKey = k;
+  note.hidden = !noArr && !asOf; note.querySelector('.tb-clearyear').hidden = !noArr;
+  note.querySelector('span').textContent = noArr ? `No arrivals match the Year filter: 2026 additions are in “${yf.labels[yf.nb - 1]}”.`
+    : asOf ? `Filter counts span through ${TL.months[TL.last].label}; the map shows works through ${TL.months[TL.m].label}.` : '';
+  M.timeNote = note.hidden ? null : note.querySelector('span').textContent;
+}
+function syncTimeColours() {
+  if (!TL) return; const on = SETS?.key === TL.set.key; TL.coloured = on; const p = on ? SETS.palette(theme().mode, theme().sets.grounds) : null, gm = on ? SETS.groundMask() : 0;
+  const b = TL.bar.querySelector('.tb-col'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+  TL.bar.querySelector('.tb-setui').hidden = !on; TL.bar.classList.toggle('coloured', on);
+  for (const st of TL.bar.querySelectorAll('.tb-step')) { const g = +st.dataset.i, col = on && !(gm >> g & 1) ? p.hex[g] : ''; st.querySelector('i').style.background = col; st.classList.toggle('out', on && !!SETS.iso && !SETS.iso.has(g)); st.classList.toggle('kept', on && SETS.lock.has(g)); }
+}
+const flashes = [];
+function fillWhat() {
+  const el = TL?.bar.querySelector('.tb-whatpanel'); if (!el || el.hidden) return;
+  const M = TL.months[TL.m], fly = (c, k) => { const b = document.createElement('button'); b.className = 'tw-row'; b.innerHTML = `<span class="nm"></span><span class="n">${fmt(k)}</span>`; b.querySelector('.nm').textContent = c.name; b.onclick = () => flyTo(fitBox(c.box, 1.6)); return b; };
+  const head = document.createElement('div'); head.className = 'tw-h'; head.textContent = TL.m === 0 ? `${M.label}: base map` : `Arrived in ${M.label} · ${things(M.added)}`;
+  const out = [head];
+  if (TL.m > 0) {
+    const mi = TL.monthInfo();      // timeline.json: the regions holding most of the month's works, the regions it made
+    const top = mi?.top_regions ? mi.top_regions.slice(0, 8).map(r => [B.byId.get(r.id), r.works]).filter(([c]) => c)
+      : (B.find?.[M.key] || []).slice(0, 8).map(([id, f]) => [B.byId.get(id), Math.round(f * M.added)]).filter(([c]) => c);
+    const born = mi?.regions_born ? mi.regions_born.map(r => Object.assign(Object.create(B.byId.get(r.id) || {}), { n: r.works_this_month ?? r.works })).filter(c => c.box).sort((a, b) => b.n - a.n).slice(0, 8)
+      : B.clusters.filter(c => TL.clusterBorn(c) === TL.m).sort((a, b) => b.n - a.n).slice(0, 8);
+    if (top.length) { const h = document.createElement('div'); h.className = 'tw-s'; h.textContent = 'Where most landed'; out.push(h, ...top.map(([c, k]) => fly(c, k))); }
+    // the month's emerging topics as the build reported them: a topic matched to regions flies there, one with no place is
+    // listed as text, so the month's story is not lost
+    const topics = mi?.topics || [];
+    if (topics.length) { const h = document.createElement('div'); h.className = 'tw-s'; h.textContent = 'Emerging topics'; out.push(h);
+      for (const t of topics.slice(0, 6)) { const r0 = t.regions?.[0], c = r0 && B.byId.get(r0.id);
+        if (c) { const b = fly(c, r0.works); b.querySelector('.nm').textContent = t.topic; b.title = c.name; out.push(b); }
+        else { const d = document.createElement('div'); d.className = 'tw-row tw-text'; d.textContent = t.topic; d.title = 'No region is named for this topic yet'; out.push(d); } } }
+    if (born.length) { const h = document.createElement('div'); h.className = 'tw-s'; h.textContent = `New regions (${mi?.regions_born?.length ?? B.clusters.filter(c => TL.clusterBorn(c) === TL.m).length})`; out.push(h, ...born.map(c => fly(c, c.n))); }
+  }
+  el.replaceChildren(...out);
+}
+/** the hover card's works by month for cell c (a timeline map): the base, then a bar per month, the current one marked */
+/** cell c's loaded block and index in it (for the timeline's per-cell data), or null */
+function tlAt(c) {
+  if (!TL || c < 0 || !B.cells.have[c]) return null;
+  const C = B.cells, BS = B.baked.block, b = G.byKey.get(`${Math.floor(C.q[c] / BS)}_${Math.floor(C.r[c] / BS)}`); if (!b || b.state !== 'ready') return null;
+  const l = b.local[(C.r[c] - b.br * BS) * BS + (C.q[c] - b.bq * BS)]; return l ? [b, l - 1] : null;
+}
+/** a timeline map before its last month: cell c holds no work yet (it is not drawn, so it cannot be hovered or opened) */
+const tlGone = c => { const a = TL && TL.m < TL.months.length - 1 ? tlAt(c) : null; return !!a && TL.hidden(...a); };
+/** cell c's works as of the current month (all of them on other maps and in the last month) */
+const asOfCount = c => { const a = TL ? tlAt(c) : null; return a ? TL.countOf(...a) : B.cells.count[c]; };
+/** "…as of Mar 2026" on a timeline map before its last month, else '' */
+const asOfText = () => (TL && TL.m < TL.months.length - 1 ? (TL.m === 0 ? ` (${TL.months[0].label.toLowerCase()})` : ` as of ${TL.months[TL.m].label}`) : '');
+/** each of cell c's works' month (members order = the info records' order), from the collection of each member */
+async function memberMonths(nb, c) {
+  const mc = nb.monthOfColl ??= new Map(TL.months.map((mo, m) => [nb.collections.find(x => x.key === mo.key)?.id, m]));
+  const m = await nb.members(c); return Uint8Array.from(m.coll, k => mc.get(k) ?? 0);
+}
+/** the works of a cell up to the current month: recs (and ids) filtered by their months; unchanged in the last month */
+const asOfRows = (rows, mon) => (TL && mon && TL.m < TL.months.length - 1 ? rows.filter((_, k) => mon[k] <= TL.m) : rows);
+M.cellIds = async c => cellIdsOf(B, c, (await B.cellInfo(c))?.length || 0); M.asOfCount = c => asOfCount(c); M.cellMonths = c => { const a = tlAt(c); return a ? TL.cellMonths(...a) : null; };
+function monthsNode(c) {
+  const a = tlAt(c); if (!a) return null; const [b, i] = a;
+  const ms = TL.cellMonths(b, i); if (!ms) return null;
+  const mx = Math.max(1, ...ms.slice(1)), box = document.createElement('div'); box.className = 'tp-tl';
+  box.innerHTML = `<div class="tp-sh">Works by month · ${fmt(ms[0])} (${TL.months[0].label.toLowerCase()})</div><div class="tp-bars">${ms.slice(1).map((v, k) => `<span class="${k + 1 === TL.m ? 'cur' : k + 1 > TL.m ? 'later' : ''}" title="${TL.months[k + 1].label}: ${fmt(v)}"><i style="height:${v ? Math.max(8, 100 * v / mx) : 0}%"></i><b>${TL.months[k + 1].short[0]}</b></span>`).join('')}</div>`;
+  return box;
+}
+const jumpAt = new Map();
 function buildCredits() {
-  const box = $('credits'); box.replaceChildren();
-  for (const c of B.collections) {
-    const p = document.createElement('p'), b = document.createElement('b'); b.textContent = B.info?.collections?.[c.key]?.name || c.name; p.append(b);
-    for (const n of aboutNodes(c)) { p.append(document.createElement('br'), n.tagName === 'A' ? n : document.createTextNode(n.textContent)); }
-    box.append(p);
-  }
-  for (const s of B.manifest.search_credits || []) {
-    const p = document.createElement('p'), b = document.createElement('b'); b.textContent = s.name; p.append(b);
-    if (s.description) p.append(document.createElement('br'), document.createTextNode(s.description));
-    if (s.licence) p.append(document.createElement('br'), document.createTextNode(`Licence: ${s.licence}`));
-    if (s.credit) p.append(document.createElement('br'), document.createTextNode(s.credit));
-    const links = [s.home, s.api].filter(Boolean);
-    if (links.length) {
-      p.append(document.createElement('br'));
-      links.forEach((u, i) => {
-        if (i) p.append(document.createTextNode(' · '));
-        const a = document.createElement('a'); a.href = u; a.target = '_blank'; a.rel = 'noopener noreferrer';
-        a.textContent = u.replace(/^https?:\/\//, '').replace(/\/$/, '');
-        p.append(a);
-      });
-    }
-    box.append(p);
-  }
+  const hasSearch = !!(B.manifest.baked?.work_locate || mapOf(B.name)?.search?.workLocate || config.locateUrl);
+  renderCredits($('credits'), B, { hasTimeline: !!TL, hasSearch });
   const n = document.querySelector('#names-note');
-  n.textContent = B.manifest.names_note || B.manifest.naming_note || ''; n.hidden = !n.textContent;      // how this bundle's names were made
+  if (n) { n.textContent = ''; n.hidden = true; }      // region naming now lives inside Sources and credits
 }
 $('credits-btn').addEventListener('click', () => { const c = $('credits'); c.hidden = !c.hidden; $('credits-btn').textContent = c.hidden ? 'Sources and credits' : 'Hide sources'; });
 function buildControls() {
   const t = B.manifest.title || B.manifest.name || B.name; const mp = mapOf(B.name), tg = mp?.bundle !== B.name ? (mp?.toggle || []).find(x => x.bundle === B.name) : null, lbl = tg?.label || mp?.label || t;      // the toggle's other bundle is named as the toggle names it
   document.title = `${lbl} — Latent Space 2D Atlas`; $('title').textContent = lbl; $('title').title = t;
-  $('g-show').hidden = !B.hasArrivals; buildCredits(); buildFacets();
+  $('g-show').hidden = !B.hasArrivals || !!TL; buildCredits(); buildFacets();      // a timeline map shows its additions with the time bar
   // a text map has no pictures to sample and its colour already is the count: those switches go, the density legend comes
   const text = !!B.text; document.body.classList.toggle('text-map', text); $('g-previews').hidden = text || !(B.manifest.lod?.length);
-  canvas.setAttribute('aria-label', text ? `Map of ${nouns()}` : 'Map of images'); buildLegend();
+  canvas.setAttribute('aria-label', `Map of ${nouns()}`); $('h-cel').title = `List this cell's ${nouns()}`; buildLegend();
   const ul = $('colls'); ul.replaceChildren();
   for (const c of B.collections.filter(c => c.kind !== 'base')) {
     const li = document.createElement('li'); li.dataset.key = c.key;
     li.innerHTML = `<input type="checkbox" ${state.off.has(c.key) ? '' : 'checked'}><label><span class="nm"></span></label><span class="n">${fmt(c.n)}</span><button class="about" title="About this collection" aria-label="About ${c.name}">i</button><button class="find">Find</button>`;
-    li.querySelector('.nm').textContent = c.name; li.title = `${c.name}: ${fmt(c.n)} pictures${c.kind === 'far' ? ', on an island' : ', beside the regions they resemble'}${c.licence ? ' · licence: ' + c.licence : ''}`;
+    li.querySelector('.nm').textContent = c.name; li.title = `${c.name}: ${things(c.n)}${c.kind === 'far' ? ', on an island' : ', placed beside similar regions'}${c.licence ? ' · license: ' + c.licence : ''}`;
     const cb = li.querySelector('input'); cb.onchange = () => { if (cb.checked) state.off.delete(c.key); else state.off.add(c.key); changed(); book.refreshLit(); };
     li.querySelector('label').onclick = () => { cb.checked = !cb.checked; cb.onchange(); };
     li.querySelector('.about').onclick = () => {
       const open = li.querySelector('.about-box'); if (open) { open.remove(); return; }
-      const box = document.createElement('div'); box.className = 'about-box'; box.append(...aboutNodes(c)); li.append(box);
+      const box = document.createElement('div'); box.className = 'about-box'; box.append(...aboutNodesForCollection(B, c)); li.append(box);
     };
     li.querySelector('.find').onclick = () => {
       hideHint();
@@ -1122,7 +1307,7 @@ async function buildMapChooser() {
 }
 /** another map: its default bundle, the view reset to its whole-map fit */
 async function switchMap(m) {
-  state.setFill = false; state.setLine = true;
+  state.setFill = setPref.fill; state.setLine = setPref.line;
   await load(m.bundle); if (m.colourBy) await chooseSet(m.colourBy); anim = null; Object.assign(cam, homeView()); clampCam(); changed();
 }
 M.switchMap = id => switchMap(MAPS.find(m => m.id === id));
@@ -1151,8 +1336,18 @@ if (crosshairBtn) {
 }
 async function load(name) {
   const nb = await openBundle(name);
+  // region names override (design.names, names-1: baked/design/names.json): its names over clusters.json wherever a region
+  // is named (labels, trail, list, book, "what arrived"), and its label entries in place of labels.json's (same kind and id)
+  await applyNames(nb);
+  // a map may carry a stub of its design data (config maps[].designStub: a folder with design.json and its files) until its
+  // bake writes baked/design/; the bundle's own manifest.design always wins
+  const stub = mapOf(name)?.designStub;
+  if (stub && !nb.manifest.design) { const j = await fetch(stub + 'design.json', { cache: 'no-cache' }).then(r => (r.ok ? r.json() : null)).catch(() => null); if (j) { j.base = stub; nb.manifest.design = j; } }
   if (!nb.baked) throw new Error('this map needs baking (pipeline: bake.py), the page reads baked bundles only');
-  N?.dispose(); PV?.dispose(); G?.dispose(); FAR?.dispose(); TXT?.dispose(); AUD?.dispose(); SETS?.dispose(); DS?.dispose(); book.close(); list.close(); tip.hide();
+  $('controls').insertBefore(SET_UI, $('g-appearance')); SET_UI.hidden = true;
+  N?.dispose(); PV?.dispose(); G?.dispose(); FAR?.dispose(); TXT?.dispose(); AUD?.dispose(); SETS?.dispose(); TL?.dispose(); TL = null; document.body.classList.remove('has-timeline'); DS?.dispose(); book.close(); list.close(); tip.hide();
+  flashes.length = 0; tlNoteKey = '';
+  ADD.data.clear(); ADD.sel = ''; ADD.ix = null;
   B = nb; M.bundle = B.name; PV = null; TXT = null; AUD = null; TH = null;
   syncCrosshairBtn(null);
   const b = B.fits.land; O = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; R.setOrigin(O);
@@ -1161,8 +1356,8 @@ async function load(name) {
   DS = createDesign(B, R, { coastCap: phone ? 24 : 48, setCap: phone ? 24 : 40 }); DS.onChange = () => { dirty = true; };
   // picture maps whose bundle bakes tuned far tiles for both modes (design far_tuned): those, else the far tiles tuned in the shader
   const ft = DS.ok && !B.text ? B.manifest.design?.far_tuned : null, ftOk = ft?.files?.dark && ft?.files?.light && B.manifest.design.present?.['far-dark'] && B.manifest.design.present?.['far-light'];
-  FAR = createFar(B, R, O, { tileCap: phone ? 40 : 80, density: !!B.text, tuned: ftOk ? { files: ft.files } : null, mode: APP.mode }); FAR.onChange = () => { dirty = true; };
-  G = createBlocks(B, R, O, { cellBudget: phone ? 250000 : 700000 }); G.onChange = () => { dirty = true; };
+  FAR = createFar(B, R, O, { tileCap: phone ? 40 : 80, density: !!B.text, tuned: ftOk ? { files: ft.files } : null, mode: APP.mode, tlUrl: DS.tlFarUrl }); FAR.onChange = () => { dirty = true; };
+  G = createBlocks(B, R, O, { cellBudget: phone ? 250000 : B.manifest.design?.timeline && B.manifest.n_cells <= TL_BUDGET ? TL_BUDGET + 50000 : 700000 }); G.onChange = () => { dirty = true; };
   // a text map has no sheets, members' thumbnails or opened cells: nothing of the near layer is created or fetched
   N = B.text ? NO_NEAR() : createNear(B, R, phone ? { layersSmall: 32, layersBig: 6, sheetBytes: 96e6, pages: 2, bigPages: 1, inflight: 3, thumbInflight: 8 } : {});
   N.geom = G; N.onChange = () => { dirty = true; };
@@ -1174,7 +1369,8 @@ async function load(name) {
   });
   syncCrosshairBtn(AUD?.getState()); TH = null;      // the kind of map (audio) is known now
   SETS = createSets(B, R, DS, G, O); SETS.onChange = () => { dirty = true; hudKey = ''; };
-  G.onLoad = blk => { N.addBlock(blk); PV?.addBlock(blk); facetToBlock(blk); SETS?.addBlock(blk); dirty = true; };
+  TL = createTimeline(B, R, DS, G); if (TL) { TL.onChange = () => { dirty = true; hudKey = ''; }; TL.onStep = () => { changed(); hudKey = ''; if (list.open) list.show(list.open.cell); }; buildTimeExtras(); }
+  G.onLoad = blk => { N.addBlock(blk); PV?.addBlock(blk); facetToBlock(blk); SETS?.addBlock(blk); TL?.addBlock(blk); const ad = ADD.data.get(blk.id); if (ad?.c) addUpload(blk, ad); dirty = true; };
   FC?.dispose(); R.dropTex(shareTex?.tex); shareTex = null;
   // over the cell budget: the worker also makes a share picture of the land (about one texel per hexagon, capped) for the far view
   const land = B.fits.land, side = Math.max(land[2] - land[0], land[3] - land[1]);
@@ -1186,18 +1382,30 @@ async function load(name) {
   FC.onChange = () => {
     R.dropTex(shareTex?.tex); const fr = FC.active?.far; shareTex = fr ? { tex: R.shareTex(fr.data, fr.size), box: fr.box } : null; if (fr) fr.data = null;
     if (!FC.active?.joint) for (const blk of G.ready()) facetToBlock(blk);      // counted together: blocks take their exact counts as they are drawn (frame)
+    syncFilterIso(); decorateRows();
     hudKey = ''; dirty = true; book.refreshLit(); list.refresh(true); tip.hide(); syncFacets();
   };
-  G.onEvict = blk => { N.removeBlock(blk); PV?.removeBlock(blk); SETS?.removeBlock(blk); };
+  G.onEvict = blk => { N.removeBlock(blk); PV?.removeBlock(blk); SETS?.removeBlock(blk); TL?.removeBlock(blk); ADD.data.delete(blk.id); };
   if (state.previews && !B.text) startPreviews();
   // the far table of facets counted together: fetched in the background once the map is up and idle (never on first paint)
   if (FC.joint) { const nb = B, t0 = performance.now(), tick = () => { if (B !== nb || FC.joint.state !== 'idle') return;
     if ((state.ready && M.idle()) || performance.now() - t0 > 15000) setTimeout(() => { if (B === nb) FC.prepare().catch(() => {}); }, 1200); else setTimeout(tick, 300); }; setTimeout(tick, 300); }
-  setUniKey = ''; buildControls(); SR.onBundle(B); M.switchesReady = false; buildSwitches().catch(e => console.error('switches', e)); buildLadder(); hudKey = ''; dirty = true;
+  setUniKey = null; buildControls(); SR.onBundle(B); $('search-btn').hidden = $('g-search').hidden; M.switchesReady = false; buildSwitches().catch(e => console.error('switches', e)); buildLadder(); hudKey = ''; dirty = true;
 }
 let labelsBy = {};
 const NO_NEAR = () => ({ arrays: {}, tex: () => ({}), thumbOn: () => false, bigSize: () => false, geom: null, stats: {}, onChange() {}, update: () => 0, pending: () => 0, addBlock() {}, removeBlock() {},
   sheetCount: () => ({ s32: 0, s96: 0 }), dispose() {} });
+async function applyNames(nb) {
+  const N0 = nb.manifest.design?.names; if (!N0?.file || nb.manifest.design.version !== 'design-1') return;
+  let j = null; for (let i = 0; i < 3 && !j; i++) j = await fetch(nb.base + N0.file, { cache: 'no-cache' }).then(r => (r.ok ? r.json() : null)).catch(() => null);
+  if (!j?.regions) return;
+  for (const r of j.regions) { const c = nb.byId.get(r.id); if (c && r.name) c.name = r.name; }
+  const repl = new Map((j.labels || []).map(l => [`${l.kind}|${l.id}`, l]));
+  if (!repl.size) return;
+  const keep = nb.labels.filter(l => !repl.has(`${l.kind}|${l.id}`));
+  for (const l of repl.values()) for (const set of ['desktop', 'phone']) { const z = l.z?.[set]; if (z) keep.push({ kind: l.kind, id: l.id, lines: l.text, x: l.anchor[0], y: l.anchor[1], w: l.box[0], h: l.box[1], z_min: z[0], z_max: z[1], set, anchors: l.anchors || null, s: l.scale || 1 }); }
+  nb.labels.length = 0; nb.labels.push(...keep); M.namesOverride = j.regions.length;
+}
 /** hold the current picture (map + names) on top until the new bundle has drawn this view */
 const freeze = document.createElement('canvas'); freeze.id = 'freeze'; document.body.insertBefore(freeze, over.nextSibling);
 function holdPicture() {
@@ -1216,11 +1424,16 @@ async function switchTo(name) {
   const t0 = performance.now(); const wait = () => (M.idle() || performance.now() - t0 > 8000 ? releasePicture() : setTimeout(wait, 50)); setTimeout(wait, 80);
   Object.assign(cam, keep); clampCam(); changed();
 }
-M.toMap = (x, y) => toMap(x, y);
+M.toMap = (x, y) => toMap(x, y); M.homeView = () => homeView();
 M.switchTo = switchTo; M.flyTo = flyTo; M.fitBox = (b, p) => fitBox(b, p);
 M.setView = (x, y, z) => { anim = null; cam.cx = x; cam.cy = y; cam.k = 2 ** z; clampCam(); changed(); };
 M.setHexW = (w, x = cam.cx, y = cam.cy) => M.setView(x, y, Math.log2(w / SQ3));
-M.idle = () => !!N && !anim && !dirty && N.pending() === 0 && !(PV?.pending()) && !FAR.pending() && !G.pending() && !(TXT?.pending()) && !(DS?.pending()) && !(SETS?.pending()) && M.lastWant === 0;
+/** a note while the view's data (cells, set counts, months, far tiles) has been on its way for more than 300 ms */
+{ let since = 0; setInterval(() => {
+  const p = state.ready && !!B && (M.lastWant > 0 || G.pending() > 0 || !!SETS?.pending() || !!TL?.pending() || !!DS?.pending() || FAR.pending() > 0), now = performance.now();
+  since = p ? since || now : 0; const show = p && now - since > 300; if ($('pending').hidden === show) $('pending').hidden = !show; M.pendingShown = show;
+}, 100); }
+M.idle = () => !!N && !anim && !dirty && N.pending() === 0 && !(PV?.pending()) && !FAR.pending() && !G.pending() && !(TXT?.pending()) && !(DS?.pending()) && !(SETS?.pending()) && !(TL?.pending()) && M.lastWant === 0;
 M.totalBytes = totalBytes;
 /** texels of the far tile level in use per device pixel (1 = sharp; below 1 the tile is magnified) */
 M.farTexelsPerDevicePx = () => { const f = B?.baked?.farGeom; if (!f || FAR?.zt === undefined) return null; return (f.tile_px * 2 ** FAR.zt / f.side) / (cam.k * DPR); };
@@ -1232,7 +1445,8 @@ M.farTexelsPerDevicePx = () => { const f = B?.baked?.farGeom; if (!f || FAR?.zt 
   state.mode = h.show === '1' ? 1 : 0;      // 'Only new regions' (show=2) is gone: old links show everything
   state.guide = h.zg === '1'; applyGuide(); if (h.pv === '1' && !B.text) setPreviews(true); if (h.off) for (const k of h.off.split(',')) state.off.add(k);      // glow= and fo= of older links are ignored
   if (h.fc && FC.list.length) { await FC.setHash(h.fc).catch(e => console.warn('facet', e.message)); buildFacets(); buildSets(); }
-  state.setLine = h.so !== '0'; state.setFill = h.sv === '1';
+  state.setLine = h.so === '0' ? false : h.so === '1' ? true : setPref.line; state.setFill = h.sv === '0' ? false : h.sv === '1' ? true : setPref.fill;      // a link's choice, else the remembered one (both on by default)
+  if (TL) { if (h.tm !== undefined && !isNaN(+h.tm)) TL.go(+h.tm, false); if (h.tmm === '1') TL.setMode(1); }
   if (h.cb) await chooseSet(h.cb === 'none' ? null : h.cb, h.iso ? h.iso.split(',').map(Number) : null);
   else if (mapOf(B.name).colourBy) await chooseSet(mapOf(B.name).colourBy);      // the map's own default (config.js), none unless it says
   buildControls();

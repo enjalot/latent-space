@@ -81,6 +81,52 @@ state is its one thumbnail (the sharpest sheet the map has: 192 px on `bl1m`, el
 no in-cell view of a cell's pictures any more. A click or tap on a cell from 14 px hexagons opens its details directly:
 the book on a picture map, the list on a text map, the clip list on an audio map; the hover card says so first.
 
+## Maps that grow by month (timeline)
+
+A bundle whose design data declares a timeline (`manifest.design.timeline`, timeline-1: OpenAlex Live, the base to
+the end of 2025 and one collection per month of 2026) is shown month by month from one bundle (`timeline.js`):
+
+- **Time bar** at the bottom of the map (one row; a narrower one on a phone): the months as steps, play / pause (a
+  month a second, eased, stopping at the end), previous / next, drag, arrow keys, Home / End, Space; the month named
+  with its works and the running total; "This month" or "2026 so far"; "Colour by month"; "What arrived". Hash `tm=<month
+  index>` (absent = the latest), `tmm=1` (the year so far).
+- **As of month m**: cells born later are not drawn and fade in as their month arrives; region names likewise (the
+  region's birth from `timeline.json`, names from the design data's override when present); coast contours never ring
+  land not yet born (coast birth, with the base land's own field where needed); pills, the trail's totals for the map,
+  a family and a region are as of m. The pre-2026 map never moves; a few hundred cells made by early months were moved
+  by later surgeries and are shown where they are at the end.
+- **Arrivals are lit by default**: a cell that received works in month m is marked in the accent (0.45 for one work, full
+  from five), earlier 2026 months in a quieter tone; "2026 so far" over 1 to 25 works. A month's arrivals are one to five
+  works in each of about 15% of the cells, so the lighting is by count, not by share of the cell (a share against the
+  map's average read as nearly nothing at the whole-map view). On a desktop such a map draws every cell at every zoom
+  (budget 1.2M cells; cells under a few pixels lose their gap and rounding so the whole map stays crisp, not blobby); far
+  out elsewhere the design's month strength tiles (presence-1: few / some / many per month under each texel) light thin
+  months by the same rule in three steps, else the timeline far tiles (a texel lit by its month with the most arrivals).
+- **Time and filters**: the time bar says what exists (as of month m); a filter says which of it is lit; the arrivals'
+  accent only shows where the filters leave a cell lit, and steps aside while another set colours the map. Works added
+  in 2026 all carry year 2026, so a Year filter without its last bin lights no arrivals: the time bar says so and offers
+  to clear it. Filter counts come from the joint table, which has no month: before the last month the time bar notes
+  that the counts are for all months.
+- **Counts as of the month**: the hover card's count line, the works list's header and its rows (each work's month from
+  its member's collection) are as of m. A located search result that arrived after m moves the time bar to its month and
+  says so. Cells not yet arrived are not hovered or opened.
+- **Color by month** colors the timeline set by calendar quarter (a hue per quarter, its three months as three
+  lightness steps; eleven months leave the fourth quarter its first two), with outlines and the fill; the accent
+  lighting steps aside; the time bar's steps are the legend (hover isolates a month, Shift and drag keeps a range; on
+  touch a tap goes to a month and keeps it isolated, a second tap lets go).
+- **What arrived** lists, for the month, the regions where most works landed and the regions it made (each flies there)
+  and its emerging topics (a topic without a region is listed as text). While playing, new regions get a brief ring.
+- **Hover**: a cell's works by month as a small bar chart (the current month marked, later months greyed).
+- Stepping and playing change uniforms only; each block's works by month are uploaded once (`gl.js` `iTL0..2`).
+
+## Paper search
+
+On maps whose bundle has a work locator (`manifest.baked.work_locate`) or whose config names one
+(`maps[].search.workLocate`), as the OpenAlex bundle's `baked/work_locate/` made by `python -m hexmap.design locate`
+from its per-member ids (format in `docs/hexmap-format.md`), the header bar holds a search box (ScienceMadeReadable, OpenAlex as fallback; `/` focuses it; on a phone an icon
+opens it under the bar). Results drop down under the box, each located on the map; every work in the lists links to
+OpenAlex and SMR.
+
 ## Map chooser
 
 The header's button (the current map's thumbnail and title) opens a panel of cards, one per map in `config.maps`: the
@@ -98,9 +144,15 @@ A bundle with `manifest.design.sets` offers "Colour by" in the options: None (th
 - **Outlines** (on by default): each group's territory (the cells where it is the largest group and holds 10% or more of
   the cell) outlined in its colour on a casing; where two groups meet each line sits on its own side. Near in from the
   set's per-cell counts by block (`sets.js`), far out from the set's pyramid (`R.setTile`). No set names on the map.
-- **Value-suppressed fill** (a toggle; both can be on): the cell takes its group's colour as far as it is pure and dense
+- **Fill by largest group** (value-suppressed fill; on by default with the outlines, each can be switched off, the
+  choice remembered per browser and kept in the hash): the cell takes its group's colour as far as it is pure and dense
   (VSUP: certain = the group's colour, middle = its branch, uncertain = the quiet ground, the density ramp at a third of
-  its chroma). With pictures showing, the set colour stays as a frame.
+  its chroma). With pictures showing, the set colour stays as a frame. With the fill on, lone cells (fewer than two
+  neighbours of their group) get no outline: the fill shows them and rings around scattered cells read as noise. Each
+  option has an "i" that explains it in plain words.
+- **Isolated groups** (a legend row kept): a cell holding any of the group takes the group's colour, stronger with its
+  share (as far out); far out the set's presence tiles (presence-1) show a group present under a texel even where it is
+  never the largest (a single minority collection, a thin month).
 - **Palette** (`colour.js`, the colour study's automatic choice): unordered sets get the optimised palette (OKLab,
   colour-vision simulation, one basic name per colour) permuted so the groups that touch most (`sets.json` adjacency)
   are farthest apart; ordered sets (years, periods, durations) get quarters (four hues, lightness within each).
@@ -117,7 +169,7 @@ A bundle with `manifest.design.sets` offers "Colour by" in the options: None (th
 
 `#map=<id>&bundle=<name>&x=<map x>&y=<map y>&z=<log2 px per map unit>&show=<0 everything | 1 light the additions>
 &off=<collection keys, comma separated>&pv=1 (previews)&zg=1 (zoom guide)&fc=<facet>:<from>-<to> (a facet range by its bins' bounds, an open end left empty, e.g.
-`fc=year:1840-1870`, `fc=year:-1700`)&cb=<set key | none>&so=0 (set outlines off)&sv=1 (value-suppressed fill)&iso=<kept groups,
+`fc=year:1840-1870`, `fc=year:-1700`)&cb=<set key | none>&so=0 (set outlines off)&sv=0 (fill by largest group off; both are on unless switched off, remembered per browser; old links with sv=1 still work)&iso=<kept groups,
 comma separated>`. "Copy link" in the header writes it. An old `show=2` opens as `show=0`; `glow=` and `fo=` (options removed
 2026-12-06) are ignored. The mode is not in the link: it
 is each viewer's own setting.
@@ -214,6 +266,8 @@ python tools/make_test_map.py <data folder> <latent-basemap checkout>   # the pi
 HEXMAP_DATA=<data folder> PLAYWRIGHT=<folder with node_modules/playwright-core> npm test     # tools/playwright.cjs
 ```
 
+`HEXMAP_TIMELINE=<bundle folder>` (a timeline map, e.g. `.../live/openalex/bundles/2026-11`) checks the time bar, the
+total rising month by month, a cell born later absent before its month, the hash round-trip and play stopping at the end.
 `HEXMAP_DESIGN=bl1m` (bundles with `manifest.design`) checks coast contours, "Colour by" (none at first, outlines near
 and far, legend isolation and keeping, the hover breakdown, the fill toggle, the link) and the baked picker thumbnail.
 Every run also checks that the mode follows the system setting, that Appearance overrides it and is remembered, the

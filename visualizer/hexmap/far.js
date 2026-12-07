@@ -31,8 +31,9 @@ export function createFar(B, R, O, opts = {}) {
     // text maps (plain) read far-meta for the count alone: the design draws them on the mode's density ramp, not the stored colour
     const metaName = f.plain ? (dens ? 'far-meta' : null) : f.meta ? (f.meta3 ? 'far-meta3' : 'far-meta') : null;
     const colour = tuned ? fetchBitmap(B.base + tuned.files[t.mode].replace('{t}', z).replace('{x}', x).replace('{y}', y), 'far', t.ctrl.signal) : get('far');
-    Promise.all([colour, f.plain ? null : !f.meta || F.needFlags ? get('far-add').catch(() => null) : null, metaName ? get(metaName).catch(() => null) : null])      // plain (text maps): the colour tile and its count
-      .then(([a, b, c]) => { if (!a) { t.state = 'none'; return; } t.tex = R.tileTex(a, false); t.add = b ? R.tileTex(b, true) : null; t.meta = c ? R.tileTex(c, true) : null; a.close?.(); b?.close?.(); c?.close?.(); t.state = 'ready'; t.readyAt = performance.now(); F.stats.tiles++; })
+    const tlu = opts.tlUrl?.(z, x, y);      // a timeline map: its far tile of births and arrivals, beside the colour tile
+    Promise.all([colour, tlu ? fetchBitmap(tlu, 'far', t.ctrl.signal).catch(() => null) : null, f.plain ? null : !f.meta || F.needFlags ? get('far-add').catch(() => null) : null, metaName ? get(metaName).catch(() => null) : null])      // plain (text maps): the colour tile and its count
+      .then(([a, tl, b, c]) => { if (!a) { t.state = 'none'; return; } t.tex = R.tileTex(a, false); if (tl) { t.tl = R.tileTex(tl, true); tl.close?.(); } t.add = b ? R.tileTex(b, true) : null; t.meta = c ? R.tileTex(c, true) : null; a.close?.(); b?.close?.(); c?.close?.(); t.state = 'ready'; t.readyAt = performance.now(); F.stats.tiles++; })
       .catch(e => { if (e.name === 'AbortError') tiles.delete(k); else t.state = 'none'; })
       .finally(() => { inflight--; F.onChange(); });
   }
@@ -60,7 +61,7 @@ export function createFar(B, R, O, opts = {}) {
     }
     for (const [k, t] of tiles) if (t.state === 'loading' && !keep.has(k)) t.ctrl.abort();
     const ready = [...tiles.entries()].filter(([, t]) => t.state === 'ready' && t.z > 0 && t.used < frame).sort((a, b) => a[1].used - b[1].used);
-    for (let i = 0; i < ready.length && tiles.size > cap; i++) { const [k, t] = ready[i]; R.dropTex(t.tex); R.dropTex(t.add); R.dropTex(t.meta); tiles.delete(k); }
+    for (let i = 0; i < ready.length && tiles.size > cap; i++) { const [k, t] = ready[i]; R.dropTex(t.tex); R.dropTex(t.add); R.dropTex(t.meta); R.dropTex(t.tl); tiles.delete(k); }
     F.zt = zt; return want;
   };
   /** draw ready tiles in view, coarse first so finer ones cover them */
@@ -87,13 +88,13 @@ export function createFar(B, R, O, opts = {}) {
     for (const t of list) { const r = rect(t.z, t.x, t.y); if (r[0] > v.x1 || r[2] < v.x0 || r[1] > v.y1 || r[3] < v.y0) continue;
       if (t.z < F.zt && covered(t, v)) continue; t.used = frame;
       const fa = t.z === F.zt && t.z > 0 ? Math.min(1, (performance.now() - t.readyAt) / FADE_MS) : 1; if (fa < 1) F.fading = true;   // monotonic: from arrival, never restarted
-      const ot = { ...o, alpha: (o.alpha ?? 1) * fa, tuned: !!tuned };
+      const ex = o.extra?.(t.z, t.x, t.y), ot = { ...o, alpha: (o.alpha ?? 1) * fa, tuned: !!tuned, tlt: t.tl || null, pres: ex?.pres || null, str: ex?.str || null };      // presence-1 tiles of the same (z, x, y)
       if (t.meta) R.farTile(t.tex, t.meta, r, { ...ot, addFormat: f.meta3 && !f.plain ? 3 : 2 }, t.add); else R.farTile(t.tex, t.add, r, { ...ot, addFormat: 1 }); }
   };
   /** the page's mode ('dark' | 'light'): with tuned tiles, the other pyramid is drawn from now on */
   F.setMode = m => { mode = m; F.onChange(); };
   F.tuned = !!tuned;
   F.pending = () => inflight + (F.fading ? 1 : 0);
-  F.dispose = () => { for (const t of tiles.values()) { t.ctrl?.abort(); R.dropTex(t.tex); R.dropTex(t.add); } R.dropLines(F.lines?.cluster); R.dropLines(F.lines?.family); };
+  F.dispose = () => { for (const t of tiles.values()) { t.ctrl?.abort(); R.dropTex(t.tex); R.dropTex(t.add); R.dropTex(t.meta); R.dropTex(t.tl); } tiles.clear(); R.dropLines(F.lines?.cluster); R.dropLines(F.lines?.family); };
   return F;
 }

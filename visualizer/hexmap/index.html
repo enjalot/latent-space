@@ -13,22 +13,23 @@
 <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-<canvas id="map" aria-label="Map of images"></canvas>
+<canvas id="map" aria-label="Interactive atlas map"></canvas>
 <canvas id="overlay" aria-hidden="true"></canvas>
 
 <header id="top">
   <button id="panel-btn" class="tb icon-btn" aria-controls="bar" aria-expanded="true" title="Show or hide the options"><span class="burger" aria-hidden="true"></span></button>
   <button id="picker-btn" class="pk-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choose a map" hidden><span class="pk-cur-thumb" aria-hidden="true"></span><span id="title" class="maptitle">Image atlas</span><span class="pk-caret" aria-hidden="true"></span></button>
-  <nav id="hud" class="trail" aria-label="What the view is centred on" aria-live="polite">
+  <nav id="hud" class="trail" aria-label="What the view is centered on" aria-live="polite">
     <span class="part fam"><button id="h-fam" data-fit="home"></button><span id="h-fam-n" class="n"></span></span>
     <span id="h-sep" class="sep">›</span>
     <span class="part clu"><button id="h-clu"></button><span id="h-clu-n" class="n"></span></span>
     <span id="h-sep2" class="sep" hidden>›</span>
     <span id="h-dis-part" class="part dis" hidden><button id="h-dis"></button><span id="h-dis-n" class="n"></span></span>
     <span id="h-sep3" class="sep" hidden>›</span>
-    <span id="h-cel-part" class="part cel" hidden><button id="h-cel" data-fit="cell" title="List this cell's works"></button><span id="h-cel-n" class="n"></span></span>
+    <span id="h-cel-part" class="part cel" hidden><button id="h-cel" data-fit="cell" title="List items in this cell"></button><span id="h-cel-n" class="n"></span></span>
   </nav>
-  <div class="right"><button id="audio-crosshair" class="tb" hidden aria-pressed="false" aria-label="Crosshair center-hex audio loop" title="Crosshair center-hex audio loop (C)"><svg class="ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg><span class="lbl">Crosshair</span></button><button id="home" class="tb" aria-label="Whole map" title="Whole map"><svg class="ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span class="lbl">Whole map</span></button><button id="copy" class="tb">Copy link</button></div>
+  <div id="g-search" class="hsearch" hidden></div>
+  <div class="right"><button id="search-btn" class="tb icon-btn" aria-label="Search papers" title="Search papers (/)" aria-expanded="false" aria-controls="g-search" hidden><svg class="ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 15l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><button id="audio-crosshair" class="tb" hidden aria-pressed="false" aria-label="Crosshair center-hex audio loop" title="Crosshair center-hex audio loop (C)"><svg class="ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg><span class="lbl">Crosshair</span></button><button id="home" class="tb" aria-label="Whole map" title="Whole map"><svg class="ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span class="lbl">Whole map</span></button><button id="copy" class="tb">Copy link</button></div>
 </header>
 
 <nav id="ladder-box" aria-label="Zoom levels" hidden>
@@ -44,24 +45,28 @@
     <div class="group" id="g-version" hidden><div class="label">Version</div><div class="seg" id="version"></div></div>
     <div class="group" id="g-show" hidden>
       <div class="label">Show</div>
-      <div class="seg" id="show"><button data-mode="0">Everything</button><button data-mode="1">Light the additions</button></div>
+      <div class="seg" id="show"><button data-mode="0">Everything</button><button data-mode="1">Highlight additions</button></div>
       <div class="fx-head colls-head"><div class="label sub">Collections</div></div>
       <ul id="colls"></ul>
     </div>
     <div class="group" id="g-facets" hidden></div>
     <!-- colour by a set: these move under the field being coloured (the collections, or a filter of the same field) -->
     <div id="set-ui" hidden>
-      <div id="set-opts" class="set-opts"><label><input type="checkbox" id="set-line" checked> Outlines</label><label><input type="checkbox" id="set-fill"> Value-suppressed fill</label></div>
-      <ul id="set-legend" class="set-legend" aria-label="Groups: hover to isolate, click to keep" hidden></ul>
+      <div id="set-opts" class="set-opts">
+        <span class="opt"><label><input type="checkbox" id="set-line" checked> Outlines</label><button class="about info" type="button" aria-expanded="false" aria-controls="set-line-info" aria-label="What are outlines?" title="What are outlines?">i</button>
+          <span class="info-pop" id="set-line-info" role="note" hidden>Draws colored borders around areas dominated by each group, showing boundaries without covering the map.</span></span>
+        <span class="opt"><label><input type="checkbox" id="set-fill" checked> Fill by largest group</label><button class="about info" type="button" aria-expanded="false" aria-controls="set-fill-info" aria-label="What is fill by largest group?" title="What is fill by largest group?">i</button>
+          <span class="info-pop" id="set-fill-info" role="note" hidden>Colors each cell by its largest group, fading toward gray where a cell is mixed or sparse — strong color means both dominant and dense (value-suppressing fill).</span></span>
+      </div>
+      <ul id="set-legend" class="set-legend" aria-label="Groups: hover to isolate, click to pin" hidden></ul>
       <p class="note" id="set-note"></p></div>
-    <div class="group" id="g-search" hidden></div>
     <div class="group" id="g-appearance"><div class="label">Appearance</div>
       <div class="seg" id="appearance" role="group" aria-label="Appearance"><button data-ap="auto" title="Follow the system's light or dark setting">Auto</button><button data-ap="light">Light</button><button data-ap="dark">Dark</button></div></div>
     <div class="group"><div class="label">Zoom guide</div>
       <div class="seg" id="zoomguide"><button data-zg="0">Off</button><button data-zg="1">On</button></div></div>
-    <div class="group" id="g-previews"><div class="label">Sample pictures over regions before cells show</div>
+    <div class="group" id="g-previews"><div class="label" title="Show sample pictures over regions while zoomed out">Region preview mosaics</div>
       <div class="seg" id="previews"><button data-pv="0">Off</button><button data-pv="1">On</button></div></div>
-    <p class="note" id="names-note"></p>
+    <p class="note" id="names-note" hidden></p>
     <div class="group row"><button id="credits-btn">Sources and credits</button></div>
     <div id="credits" hidden></div>
     <div class="group row" id="g-3d" hidden><a id="to3d">→ 3D version</a></div>
@@ -74,11 +79,12 @@
 <div id="tag" hidden></div>
 <div id="tip" hidden></div>
 <div id="legend" hidden><div id="lg-t"></div><div id="lg-bar"></div><div id="lg-ticks"></div></div>
-<div id="hint">Scroll or pinch to zoom, drag to move. Click a region to go there, a cell to open it.</div>
+<div id="hint">Scroll or pinch to zoom, drag to pan. Click a region to zoom in, or a cell to inspect it.</div>
 <div id="toast" role="status"></div>
 <div id="book" aria-hidden="true"></div>
 <aside id="list" aria-hidden="true"></aside>
 <div id="loading">Loading the map…</div>
+<div id="pending" role="status" aria-live="polite" hidden>Loading this view…</div>
 <script type="module" src="./main.js"></script>
 </body>
 </html>
