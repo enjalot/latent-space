@@ -190,6 +190,21 @@ try {
         check(sr.enabled && sr.located > 0 && sr.off < 200, `${tag}: header search "${q}": ${sr.n} results, ${sr.located} located; the first located ("${(sr.title || '').slice(0, 60)}") flies to cell ${sr.cell} (centre ${sr.off?.toFixed?.(0)} px away, hexagon ${sr.w?.toFixed?.(0)} px)`);
         await page.screenshot({ path: `${OUT}/hexmap-${site ? 'live' : 'dist'}-${scheme}-${b}-search.png`, timeout: 120000 }).catch(() => {});
         await page.evaluate(() => hexmap.search.clear());
+        if (await page.evaluate(() => !!document.querySelector('.col-btn[data-key="year"]'))) {      // the Year legend: hover isolates a group, a click pins it, a second click lets go (9efcc44)
+          await page.evaluate(() => document.querySelector('.col-btn[data-key="year"]').click());
+          await page.waitForFunction(() => hexmap.SETS?.key === 'year' && document.querySelectorAll('#set-legend .sl-row').length > 2, null, { timeout: 60000 }).catch(() => {}); await ready(page);
+          const row = async g => { await page.evaluate(g => document.querySelector(`#set-legend .sl-row[data-g="${g}"]`).scrollIntoView({ block: 'center' }), g); return (await page.$(`#set-legend .sl-row[data-g="${g}"]`)).boundingBox(); };
+          const state = () => page.evaluate(() => ({ iso: hexmap.SETS.iso ? [...hexmap.SETS.iso] : null, lock: [...hexmap.SETS.lock], out: document.querySelectorAll('#set-legend .sl-row.out').length, locked: [...document.querySelectorAll('#set-legend .sl-row.locked')].map(r => +r.dataset.g), n: document.querySelectorAll('#set-legend .sl-row').length }));
+          const g = 2, bb = await row(g); await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await page.waitForTimeout(400);
+          const hov = await state();
+          await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(300); await page.mouse.move(5, 400); await page.waitForTimeout(400);
+          const pin = await state();
+          const bb2 = await row(g); await page.mouse.move(bb2.x + bb2.width / 2, bb2.y + bb2.height / 2); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(300); await page.mouse.move(5, 400); await page.waitForTimeout(400);
+          const off = await state();
+          check(hov.iso?.join() === String(g) && hov.out === hov.n - 1 && pin.lock.join() === String(g) && pin.locked.join() === String(g) && pin.iso?.join() === String(g) && !off.lock.length && !off.locked.length && !off.iso,
+            `${tag}: Year legend: hovering row ${g} isolates it (${hov.out} of ${hov.n} rows dimmed), a click pins it (still pinned after the pointer leaves), a second click lets go (${JSON.stringify({ hov: hov.iso, pin: pin.lock, off: off.lock })})`);
+          await page.evaluate(() => document.querySelector('.col-btn[data-key="year"]').click());
+        }
       }
       if (scheme === 'dark' && b === 'monet104-plus8') {      // one added collection alone (the owner's case: Prelinger)
         const man = await page.evaluate(() => hexmap.B.manifest), added = man.collections.filter(c => c.kind !== 'base'), c0 = added.find(c => c.key === 'prelinger') || added[0];

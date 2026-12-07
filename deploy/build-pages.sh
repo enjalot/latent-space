@@ -3,7 +3,7 @@
 # (visualizer/hexmap) at /hexmap/, both reading their data from R2 releases.
 #   deploy/build-pages.sh                       # -> /data2/hunt-lab/pages-dist
 #   RELEASE=20261130a deploy/build-pages.sh     # which R2 release prefix the 3D map reads (hunt/<RELEASE>/)
-#   HEX_RELEASE=hexmap-20261206a                # which R2 releases the hexagon map reads (hunt/<release>/hexmap/): HEX_RELEASE
+#   HEX_RELEASE=hexmap-20261207a                # which R2 releases the hexagon map reads (hunt/<release>/hexmap/): HEX_RELEASE
 #                                               # (MONET, BL), OA_RELEASE (OpenAlex), FW_RELEASE (FineWeb), BIG_RELEASE (ToL, audio, Re-LAION)
 # Same snapshot as visualizer/world3d/deploy.sh (no build step, scripts in a per-build folder so browsers never mix
 # versions), plus a config.js that points at R2 and turns the LAN-only search service off.
@@ -43,8 +43,7 @@ OA_RELEASE=${OA_RELEASE:-hexmap-20261207b}                # OpenAlex Live: bundl
 OA_DATA=${OA_DATA:-$ASSETS/hunt/$OA_RELEASE/hexmap/}
 FW_RELEASE=${FW_RELEASE:-hexmap-20261207c}                # FineWeb: its three bundles
 FW_DATA=${FW_DATA:-$ASSETS/hunt/$FW_RELEASE/hexmap/}
-BIG_RELEASE=${BIG_RELEASE:-hexmap-20261206d}              # TreeOfLife, LAION-Audio-XL, Re-LAION, with their stores: still the release they are live on
-                                                          # (2026-12-07 interim: hexmap-20261207d is copying; switch when the owner says)
+BIG_RELEASE=${BIG_RELEASE:-hexmap-20261207d}              # TreeOfLife, LAION-Audio-XL, Re-LAION, with their stores
 BIG_DATA=${BIG_DATA:-$ASSETS/hunt/$BIG_RELEASE/hexmap/}
 HEX_CONF=$(mktemp /data2/hunt-lab/cache/hexmap-config.XXXXXX.js)
 # hidden: true = not in the map chooser, live by its link (#map=<id>). To list a map, delete its "hidden: true".
@@ -58,11 +57,11 @@ export default {
       toggle: [{ bundle: 'monet104-base', label: 'MONET 103.6M' }, { bundle: 'monet104-plus8', label: 'plus 8 collections' }] },
     { id: 'openalex', label: 'OpenAlex', note: 'updated monthly', bundle: '2026-11', noun: ['work', 'works'], dataRoot: '$OA_DATA' },      // OpenAlex Live, month by month (listed, owner 2026-12-07)
     { id: 'treeoflife', label: 'TreeOfLife 233M', bundle: 'treeoflife233m', noun: ['organism', 'organisms'], dataRoot: '$BIG_DATA',
-      hidden: true },      // TreeOfLife: hidden until release 7d has finished copying and the owner says to list them
+      hidden: true },      // TreeOfLife: hidden until the owner says to list them
     { id: 'audioxl', label: 'LAION-Audio-XL 365M', bundle: 'audioxl365m', noun: ['clip', 'clips'], dataRoot: '$BIG_DATA',
-      hidden: true },      // LAION-Audio-XL: hidden until release 7d has finished copying and the owner says to list them
+      hidden: true },      // LAION-Audio-XL: hidden until the owner says to list them
     { id: 'relaion', label: 'ReLAION-Natural 514M', bundle: 'relaion514m', noun: ['photo', 'photos'], dataRoot: '$BIG_DATA',
-      hidden: true },      // Re-LAION: hidden until release 7d has finished copying and the owner says to list them
+      hidden: true },      // Re-LAION: hidden until the owner says to list them
     { id: 'fineweb', label: 'FineWeb + OpenAlex 2.17B', bundle: 'fineweb2b-plus-openalex', noun: ['document', 'documents'], dataRoot: '$FW_DATA',
       toggle: [{ bundle: 'fineweb1b', label: 'FineWeb 1.01B' }, { bundle: 'fineweb1b-plus-openalex', label: '+ OpenAlex 125M' }, { bundle: 'fineweb2b-plus-openalex', label: '+ FineWeb 1.03B more' }],
       hidden: true },      // FineWeb 1.01B / 1.14B / 2.17B: hidden from the index, live by link (owner, 2026-12-06)
