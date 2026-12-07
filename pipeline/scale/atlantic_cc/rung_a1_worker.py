@@ -295,6 +295,21 @@ def _open_hf_parquet_with_retry(fs: HfFileSystem, hf_path: str, scratch_dir: Pat
     raise RuntimeError("unreachable")
 
 
+def resolve_shard_target_dir(out_shards_dir: Path, sid: int, archive_dir: Path | None, min_free_gb: float = 150.0) -> tuple[Path, Path | None]:
+    """Return (actual_final_dir, symlink_path_or_None).
+
+    Keeps Rung A1 (shard_id < 259) on fast local NVMe while automatically routing Rung A2/A3 (shard_id >= 259)
+    or low-space overflow onto `archive_dir` with a transparent symlink in `out_shards_dir/shard_NNNNNN`.
+    """
+    link_p = out_shards_dir / f"shard_{sid:06d}"
+    if archive_dir is not None:
+        free_gb = shutil.disk_usage(out_shards_dir).free / 1e9
+        if sid >= 259 or free_gb < min_free_gb:
+            archive_dir.mkdir(parents=True, exist_ok=True)
+            return archive_dir / f"shard_{sid:06d}", link_p
+    return link_p, None
+
+
 def process_shard(
     shard: dict[str, Any],
     tok,
@@ -305,6 +320,7 @@ def process_shard(
     scratch_dir: Path,
     chunk_rows: int = 40_000,
     heartbeat_cb=None,
+    archive_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Stream-download, embed, quantize, and atomically commit ONE shard (`~400K` clean or `~135K` contam)."""
     sid = int(shard["shard_id"])
@@ -318,13 +334,21 @@ def process_shard(
     buckets = [int(b) for b in lock["buckets"]]
     pooling = lock["pooling"]
 
-    final_dir = out_shards_dir / f"shard_{sid:06d}"
-    if (final_dir / "manifest.json").exists():
-        m = json.loads((final_dir / "manifest.json").read_text())
+    link_dir = out_shards_dir / f"shard_{sid:06d}"
+    if (link_dir / "manifest.json").exists():
+        m = json.loads((link_dir / "manifest.json").read_text())
         print(f"[shard {sid:06d}] Already committed on disk ({m['rows']:,} rows) — skipping!", flush=True)
         return m
 
-    tmp_dir = out_shards_dir / f".tmp_shard_{sid:06d}_{os.getpid()}"
+    final_dir, symlink_target = resolve_shard_target_dir(out_shards_dir, sid, archive_dir)
+    if (final_dir / "manifest.json").exists():
+        if symlink_target is not None and not symlink_target.exists() and not symlink_target.is_symlink():
+            os.symlink(final_dir, symlink_target)
+        m = json.loads((final_dir / "manifest.json").read_text())
+        print(f"[shard {sid:06d}] Already committed in archive ({m['rows']:,} rows) — skipping!", flush=True)
+        return m
+
+    tmp_dir = final_dir.parent / f".tmp_shard_{sid:06d}_{os.getpid()}"
     if tmp_dir.exists():
         shutil.rmtree(tmp_dir, ignore_errors=True)
     tmp_dir.mkdir(parents=True, exist_ok=True)
@@ -524,6 +548,8 @@ def process_shard(
     }
     (tmp_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     os.replace(tmp_dir, final_dir)
+    if symlink_target is not None and not symlink_target.exists() and not symlink_target.is_symlink():
+        os.symlink(final_dir, symlink_target)
     print(
         f"[shard {sid:06d} | {shard['crawl']}] DONE {total_rows:,} rows in {elapsed_s:.1f}s "
         f"(e2e={dps:,.0f} docs/s, gpu={gpu_dps:,.0f} docs/s, dl={t_dl_s:.1f}s, "
@@ -555,7 +581,9 @@ def claim_next_shard(db_path: Path, owner: str, order: str = "asc", lease_ttl_s:
             SELECT shard_id, rung, split, crawl, hf_paths_json, est_rows
             FROM shards
             WHERE status = 'pending'
-            ORDER BY shard_id {ord_sql}
+            ORDER BY
+                CASE rung WHEN 'A1' THEN 1 WHEN 'A2' THEN 2 WHEN 'A3' THEN 3 ELSE 4 END ASC,
+                shard_id {ord_sql}
             LIMIT 1
             """
         ).fetchone()
@@ -688,6 +716,7 @@ def run_local_mode(args, tok, run_mdl, lock, bucket_bs) -> None:
                 manifest = process_shard(
                     shard, tok, run_mdl, lock, bucket_bs, shards_dir, scratch_dir,
                     chunk_rows=args.chunk_rows,
+                    archive_dir=args.archive_dir,
                 )
                 mark_shard_done(db_path, manifest, args.owner)
                 done_count += 1
@@ -780,6 +809,7 @@ def main() -> None:
     ap.add_argument("--token-budget", type=int, default=131072)
     ap.add_argument("--no-compile", action="store_true")
     ap.add_argument("--scratch-dir", type=str, default="/tmp/atlantic_a1_scratch")
+    ap.add_argument("--archive-dir", type=Path, default=Path("/archive/datasets/atlantic-cc-v1/shards"))
     # Colab mode args
     ap.add_argument("--manifest", type=Path, default=None)
     ap.add_argument("--lock", type=Path, default=None)

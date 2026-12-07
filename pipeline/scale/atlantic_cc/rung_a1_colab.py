@@ -45,7 +45,12 @@ def _sig_handler(signum, _frame):
 
 def run_colab(args_list: list[str], check: bool = True, timeout: int = 300) -> subprocess.CompletedProcess:
     cmd = ["colab", "--auth", "adc"] + args_list
-    return subprocess.run(cmd, capture_output=True, text=True, check=check, timeout=timeout)
+    r = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=timeout)
+    if check and r.returncode != 0:
+        msg = f"colab {' '.join(args_list)} exited {r.returncode}\nSTDOUT: {(r.stdout or '')[-800:]}\nSTDERR: {(r.stderr or '')[-800:]}"
+        print(msg, flush=True)
+        raise RuntimeError(msg)
+    return r
 
 
 def get_cu_balance() -> tuple[float | None, float | None]:
@@ -142,7 +147,17 @@ print('CHUNKS_JSON:' + json.dumps(names))
             pass
 
 
-def verify_and_commit_shard(tmp_dir: Path, final_dir: Path, expected_sid: int) -> dict[str, Any]:
+def resolve_shard_target_dir(shards_dir: Path, sid: int, archive_dir: Path | None, min_free_gb: float = 150.0) -> tuple[Path, Path | None]:
+    link_p = shards_dir / f"shard_{sid:06d}"
+    if archive_dir is not None:
+        free_gb = shutil.disk_usage(shards_dir).free / 1e9
+        if sid >= 259 or free_gb < min_free_gb:
+            archive_dir.mkdir(parents=True, exist_ok=True)
+            return archive_dir / f"shard_{sid:06d}", link_p
+    return link_p, None
+
+
+def verify_and_commit_shard(tmp_dir: Path, final_dir: Path, expected_sid: int, symlink_target: Path | None = None) -> dict[str, Any]:
     """Verify SHA-256, byte lengths, and Parquet row count locally before atomic commit."""
     m_p = tmp_dir / "manifest.json"
     v_p = tmp_dir / "vec_i8.bin"
@@ -172,6 +187,8 @@ def verify_and_commit_shard(tmp_dir: Path, final_dir: Path, expected_sid: int) -
         shutil.rmtree(tmp_dir, ignore_errors=True)
     else:
         os.replace(tmp_dir, final_dir)
+    if symlink_target is not None and not symlink_target.exists() and not symlink_target.is_symlink():
+        os.symlink(final_dir, symlink_target)
     return manifest
 
 
@@ -191,7 +208,14 @@ def claim_next_shard(db_path: Path, owner: str, order: str = "desc", lease_ttl_s
         )
         ord_sql = "DESC" if order == "desc" else "ASC"
         row = conn.execute(
-            f"SELECT shard_id FROM shards WHERE status = 'pending' ORDER BY shard_id {ord_sql} LIMIT 1"
+            f"""
+            SELECT shard_id FROM shards
+            WHERE status = 'pending'
+            ORDER BY
+                CASE rung WHEN 'A1' THEN 1 WHEN 'A2' THEN 2 WHEN 'A3' THEN 3 ELSE 4 END ASC,
+                shard_id {ord_sql}
+            LIMIT 1
+            """
         ).fetchone()
         if row is None:
             conn.execute("COMMIT;")
@@ -265,15 +289,29 @@ def release_shards(db_path: Path, sids: list[int], owner: str, err: str | None =
         conn.close()
 
 
+def cleanup_orphan_atl_sessions() -> None:
+    """Stop any stale `atl-a1-*` Colab sessions before starting a fresh single VM."""
+    try:
+        r = run_colab(["sessions"], check=False, timeout=30)
+        txt = (r.stdout or "") + "\n" + (r.stderr or "")
+        for name in sorted(set(re.findall(r"\batl-a1-[a-z0-9-]+\b", txt))):
+            print(f"[orphan guard] Stopping stale Colab session `{name}` before launching fresh VM...", flush=True)
+            run_colab(["stop", "-s", name], check=False, timeout=90)
+    except Exception as e:
+        print(f"[orphan guard] Warning checking sessions: {e}", flush=True)
+
+
 def main() -> None:
     signal.signal(signal.SIGTERM, _sig_handler)
     signal.signal(signal.SIGINT, _sig_handler)
 
-    ap = argparse.ArgumentParser(description="Colab A100/L4/H100 shard worker driver for Atlantic-CC Rung A1")
+    ap = argparse.ArgumentParser(description="Colab A100/L4/H100 shard worker driver for Atlantic-CC Rung A1->A3")
     ap.add_argument("--work-dir", type=Path, default=Path("/data/atlantic-cc/rung_a1"))
+    ap.add_argument("--archive-dir", type=Path, default=Path("/archive/datasets/atlantic-cc-v1/shards"))
     ap.add_argument("--gpu", choices=["A100", "L4", "H100"], default="A100")
     ap.add_argument("--n-shards", type=int, default=0, help="Max shards to run in this session (0 = until queue empty or --max-cus)")
-    ap.add_argument("--max-cus", type=float, default=15.0, help="Hard CU spend cap for this session")
+    ap.add_argument("--max-cus", type=float, default=700.0, help="Hard CU spend cap for this session")
+    ap.add_argument("--min-balance-cus", type=float, default=100.0, help="Never let account balance drop below this many CUs")
     ap.add_argument("--order", choices=["desc", "asc"], default="desc", help="Default desc so Colab & gsv (asc) never collide")
     ap.add_argument("--session", type=str, default="", help="Optional explicit session name")
     args = ap.parse_args()
@@ -283,12 +321,30 @@ def main() -> None:
     shards_dir = work_dir / "shards"
     pause_colab = work_dir / "PAUSE_COLAB"
 
+    if pause_colab.exists():
+        print(f"[pause] {pause_colab} exists — exiting cleanly.", flush=True)
+        return
+
+    # Quick check: any pending shards at all?
+    conn_chk = sqlite3.connect(str(db_path), timeout=15.0)
+    n_pend = conn_chk.execute("SELECT COUNT(*) FROM shards WHERE status='pending'").fetchone()[0]
+    conn_chk.close()
+    if n_pend == 0:
+        print("[queue] 0 pending shards left — all done! Exiting cleanly.", flush=True)
+        return
+
     bal_start, _ = get_cu_balance()
-    print(f"=== Atlantic-CC Rung A1 Colab Driver (gpu={args.gpu}, max_cus={args.max_cus}, n_shards={args.n_shards or 'all'}) ===", flush=True)
+    print(
+        f"=== Atlantic-CC Colab Driver (gpu={args.gpu}, max_cus={args.max_cus}, min_bal={args.min_balance_cus}, "
+        f"n_shards={args.n_shards or 'all'}, pending={n_pend}) ===",
+        flush=True,
+    )
     print(f"Starting Colab balance: {bal_start} CUs", flush=True)
-    if bal_start is not None and bal_start < 1.5:
-        print("ERROR: Colab balance < 1.5 CUs — refusing to start VM.", flush=True)
-        sys.exit(1)
+    if bal_start is not None and bal_start <= args.min_balance_cus:
+        print(f"[budget] Colab balance ({bal_start:.2f}) <= --min-balance-cus ({args.min_balance_cus:.2f}) — exiting cleanly.", flush=True)
+        return
+
+    cleanup_orphan_atl_sessions()
 
     session = args.session or f"atl-a1-{args.gpu.lower()}-{int(time.time()) % 100000}"
     owner = f"colab-{args.gpu.lower()}-{session}"
@@ -308,9 +364,34 @@ def main() -> None:
 
     vm_started = False
     try:
-        print(f"[1/4] Provisioning Colab {args.gpu} session `{session}`...", flush=True)
-        run_colab(["new", "--gpu", args.gpu, "-s", session], check=True, timeout=300)
-        vm_started = True
+        # Provision Colab VM with clean retry loop on 503 Service Unavailable (0 CUs spent while waiting!)
+        attempt = 0
+        while not STOP_REQUESTED and not pause_colab.exists():
+            attempt += 1
+            session = args.session or f"atl-a1-{args.gpu.lower()}-{int(time.time()) % 100000}"
+            print(f"[1/4] Provisioning Colab {args.gpu} session `{session}` (attempt {attempt})...", flush=True)
+            try:
+                run_colab(["new", "--gpu", args.gpu, "-s", session], check=True, timeout=480)
+                vm_started = True
+                break
+            except Exception as e:
+                err_s = str(e)
+                if "Service Unavailable" in err_s or "503" in err_s or "capacity" in err_s.lower() or "timed out" in err_s.lower():
+                    wait_s = min(300, 120 + 60 * min(attempt - 1, 3))
+                    print(
+                        f"[capacity] Colab {args.gpu} temporarily unavailable (0 CUs spent). "
+                        f"Retrying in {wait_s}s (gsv continues in parallel)...",
+                        flush=True,
+                    )
+                    for _ in range(wait_s):
+                        if STOP_REQUESTED or pause_colab.exists():
+                            break
+                        time.sleep(1)
+                    continue
+                raise
+        if not vm_started:
+            print("[pause/stop] Exiting cleanly before VM provisioning.", flush=True)
+            return
 
         print("[2/4] Uploading worker + manifest + lock + 64-doc parity fixture (~330 KB)...", flush=True)
         colab_exec_py(
@@ -421,8 +502,8 @@ for p in ['/content/atl_a1/out/shard_{sid:06d}.ready', '/content/atl_a1/out/shar
                 if spent >= args.max_cus:
                     print(f"[budget] Reached --max-cus ({spent:.2f} >= {args.max_cus:.2f} CUs) — stopping cleanly!", flush=True)
                     return False
-                if bal_now < 1.0:
-                    print(f"[budget] Balance low ({bal_now:.2f} CUs) — stopping cleanly!", flush=True)
+                if bal_now <= args.min_balance_cus:
+                    print(f"[budget] Balance ({bal_now:.2f}) <= --min-balance-cus ({args.min_balance_cus:.2f}) — stopping cleanly!", flush=True)
                     return False
             return True
 
@@ -453,16 +534,17 @@ for p in ['/content/atl_a1/out/shard_{sid:06d}.ready', '/content/atl_a1/out/shar
                     submit_shard(next_sid)
                     print(f"  [pipelined -> Colab] shard_{next_sid:06d} running while downloading shard_{cur_sid:06d}...", flush=True)
 
-            # Download cur_sid to local .tmp, verify SHA-256, commit atomically, cleanup remote!
+            # Download cur_sid to local .tmp on target volume, verify SHA-256, commit atomically, cleanup remote!
             td0 = time.monotonic()
-            tmp_local = shards_dir / f".tmp_colab_{cur_sid:06d}_{os.getpid()}"
+            final_dir, symlink_target = resolve_shard_target_dir(shards_dir, cur_sid, args.archive_dir)
+            tmp_local = final_dir.parent / f".tmp_colab_{cur_sid:06d}_{os.getpid()}"
             shutil.rmtree(tmp_local, ignore_errors=True)
             tmp_local.mkdir(parents=True, exist_ok=True)
             remote_base = f"content/atl_a1/out/shard_{cur_sid:06d}"
             for fname in ["manifest.json", "vec_scale.f16", "meta.parquet", "vec_i8.bin"]:
                 download_remote_file(session, f"{remote_base}/{fname}", tmp_local / fname, allow_chunk_fallback=(fname == "vec_i8.bin"))
 
-            manifest = verify_and_commit_shard(tmp_local, shards_dir / f"shard_{cur_sid:06d}", cur_sid)
+            manifest = verify_and_commit_shard(tmp_local, final_dir, cur_sid, symlink_target=symlink_target)
             mark_done(db_path, manifest, owner)
             leased_sids.remove(cur_sid)
             done_count += 1
