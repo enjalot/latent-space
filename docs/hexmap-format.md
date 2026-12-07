@@ -377,6 +377,31 @@ remain. Items with no value form no group ("no group": a facet's `no_value`; nev
   takes 4 to 10 ms in node for 4 to 12 colours, and is deterministic. The page assigns its colours to groups so that
   `adjacency`'s heaviest pairs get the most different colours.
 
+### Set presence and timeline strength (`design.presence`; `baked/design/sets/<key>-presence/`, `collection-strength/`)
+
+The set far tiles store each texel's dominant group, so a group that is a minority everywhere (Prelinger on MONET plus
+8, a thin month on a timeline) cannot be found far out. A **presence** pyramid per set says which groups occur at all:
+
+- `baked/design/sets/<key>-presence/{t}/{x}_{y}.webp` for every set (listed in `design.present["presence:<key>"]`):
+  lossless RGBA, the set's far pyramid's frame, levels and tile set (1024 px, levels `0 .. baked.far.levels - 1`).
+  Bit `g` of the 16-bit mask `R | G << 8` is set when **some cell under the texel holds at least one item of group
+  `g`** (group ids as `design.sets[].groups`; sets have at most 16 groups; a timeline set with more than 16 months
+  would need a wider tile). B = 0; A = 255 where the texel holds land, 0 in water (read the bits only where A > 0).
+  Deepest level: the cell under each texel (the same pixel-to-cell rule as every far tile); coarser levels: the OR of
+  the 2 x 2 texels below, so a bit is set exactly when some deepest-level texel under it, i.e. some cell under it,
+  holds the group. Exact at every level: a group present anywhere in a texel's area is never lost. (A cell is under a
+  texel when it covers a deepest-level pixel centre inside it; every cell covers several, so none is missed.)
+- **Strength, timeline sets only** (`design.presence.strength`): `baked/design/sets/collection-strength/{t}/{x}_{y}.webp`
+  (listed in `design.present["strength:collection"]`), lossless RGBA, same tiling: 2 bits per month `m` at bit `2m`
+  of `R | G << 8 | B << 16` (up to 12 groups): 0 none, 1 few, 2 some, 3 many, by that month's own distribution of
+  per-cell counts (cells with any work of month `m`: at most its 33rd percentile = few, at most its 67th = some, above
+  = many; the thresholds are in `design.presence.strength.thresholds[m]`). A per cell as above. Coarser levels: the
+  largest strength of the 2 x 2 per month (so a texel shows the strongest cell under it). "Light by count" far out
+  can use it: as of month `m`, a texel's strength for months `1..m` (largest, or summed and clipped) matches the cell
+  view's per-cell rule at the level of these three steps.
+- `design.presence = {version: "presence-1", sets: {key: {file, groups, tiles, bytes}}, strength: {set, file,
+  thresholds, tiles, bytes} | null, rule}`. Written by `python -m hexmap.design presence <bundle>` after `sets`.
+
 ### Picker thumbnails (`baked/design/thumb-{dark,light}.webp`, `design.thumb`)
 
 The whole map, land only, on a transparent background, for the dataset picker's card on either mode's water:
@@ -501,6 +526,8 @@ not changed; **the page applies the override over them**:
 
 ## Versions
 
+- `presence-1` (2026-12-07): `design.presence`, set presence pyramids (16 bits per texel) and timeline strength (2 bits
+  per month); additive.
 - `names-1` (2026-12-07): `design.names`, `baked/design/names.json`: region name and label overrides; additive.
 - `timeline-1` (2026-12-07): `design.timeline`, `baked/design/timeline*` for maps that grow by month; additive.
 - `design-1` (2026-12-06): `manifest.design` and `baked/design/` (coast distance field, sets, picker thumbnails,
