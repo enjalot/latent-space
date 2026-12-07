@@ -62,9 +62,10 @@ def write_members(out: Path, mm: np.ndarray, starts: np.ndarray, shard_bytes: in
     Returns the manifest entry {shards: [{url, bytes}]} (format: docs/hexmap-format.md, "Sharded files")."""
     assert shard_bytes % MEM.itemsize == 0
     d = out / 'members'; shutil.rmtree(d, ignore_errors=True); d.mkdir(parents=True)
-    raw = mm.tobytes(); sh = []
-    for k, a in enumerate(range(0, len(raw), shard_bytes)):
-        (d / f'{k:04d}.bin').write_bytes(raw[a:a + shard_bytes]); sh.append(dict(url=f'members/{k:04d}.bin', bytes=len(raw[a:a + shard_bytes])))
+    per = shard_bytes // MEM.itemsize; sh = []
+    for k, a in enumerate(range(0, len(mm), per)):
+        chunk = mm[a:a + per].tobytes()
+        (d / f'{k:04d}.bin').write_bytes(chunk); sh.append(dict(url=f'members/{k:04d}.bin', bytes=len(chunk)))
     (starts.astype(np.uint64) * MEM.itemsize).astype('<u8').tofile(out / 'members.idx')
     return dict(shards=sh)
 
@@ -77,23 +78,113 @@ def _spread(v):
     return v
 
 
+def _spread32(v):
+    v = v.astype(np.uint32)
+    for sh, m in ((8, 0x00FF00FF), (4, 0x0F0F0F0F), (2, 0x33333333), (1, 0x55555555)):
+        v = (v | (v << np.uint32(sh))) & np.uint32(m)
+    return v
+
+
 def member_order(row_cell, nc, pos, n_base=None, has=None):
     """Rows sorted by cell, then base before arrivals (rows >= n_base), then locally-stored thumbnails first when
     `has` is sparse (e.g. 12 representative previews per cell), then Morton order of their 2D positions over the
-    bounding box of their group. Returns (order int64, starts int64 (nc + 1))."""
-    n = len(row_cell); part = np.zeros(n, np.int64) if n_base is None else (np.arange(n) >= n_base).astype(np.int64)
-    g = row_cell.astype(np.int64) * 2 + part
-    if has is not None:
-        h = np.asarray(has, dtype=bool)
-        if not bool(h.all()):
-            g = g * 2 + (~h).astype(np.int64)
-    o = np.argsort(g, kind='stable'); gs = g[o]
-    st = np.flatnonzero(np.r_[True, gs[1:] != gs[:-1]]); P = np.asarray(pos, np.float64)[o]
-    lo = np.minimum.reduceat(P, st, axis=0); hi = np.maximum.reduceat(P, st, axis=0); grp = np.repeat(np.arange(len(st)), np.diff(np.r_[st, n]))
-    s = np.maximum(hi - lo, 1e-12)[grp]; q = np.minimum(((P - lo[grp]) / s * 65535).astype(np.uint64), np.uint64(65535))
-    key = _spread(q[:, 0]) | (_spread(q[:, 1]) << np.uint64(1)); del P, q, s
-    o2 = np.lexsort((key, gs)); order = o[o2]
-    starts = np.searchsorted(row_cell[order], np.arange(nc + 1)); return order, starts
+    bounding box of their group. Returns (order int32/int64, starts int64 (nc + 1)).
+    Chunked counting-sort + batched Morton sort keeps peak RAM < 18 GiB even at 1.14B rows!"""
+    n = len(row_cell)
+    sparse_has = has is not None and not bool(np.asarray(has, dtype=bool).all())
+    stride = 4 if sparse_has else 2
+    n_grp = nc * stride
+    # Fast chunked counting sort by group id (no O(N) int64 argsort scratch!)
+    cnt = np.zeros(n_grp, dtype=np.int64)
+    CHUNK = 1 << 24  # 16.7M rows/chunk
+    for a in range(0, n, CHUNK):
+        b = min(n, a + CHUNK)
+        g = np.asarray(row_cell[a:b], dtype=np.int64) * 2
+        if n_base is not None:
+            if a >= n_base:
+                g += 1
+            elif b > n_base:
+                g[n_base - a:] += 1
+        if sparse_has:
+            g = g * 2 + (~np.asarray(has[a:b], dtype=bool)).astype(np.int64)
+        cnt += np.bincount(g, minlength=n_grp)
+
+    g_starts = np.zeros(n_grp + 1, dtype=np.int64)
+    np.cumsum(cnt, out=g_starts[1:])
+    idx_dtype = np.int32 if n < (1 << 31) else np.int64
+    order = np.empty(n, dtype=idx_dtype)
+    cursor = g_starts[:-1].copy()
+    for a in range(0, n, CHUNK):
+        b = min(n, a + CHUNK)
+        g = np.asarray(row_cell[a:b], dtype=np.int64) * 2
+        if n_base is not None:
+            if a >= n_base:
+                g += 1
+            elif b > n_base:
+                g[n_base - a:] += 1
+        if sparse_has:
+            g = g * 2 + (~np.asarray(has[a:b], dtype=bool)).astype(np.int64)
+        # Stable scatter inside chunk using local argsort on chunk only (16.7M rows -> ~250 MB!)
+        loc_o = np.argsort(g, kind='stable')
+        gs = g[loc_o]
+        u, fst, c_loc = np.unique(gs, return_index=True, return_counts=True)
+        for gid, f0, cc in zip(u.tolist(), fst.tolist(), c_loc.tolist()):
+            p0 = int(cursor[gid])
+            order[p0:p0 + cc] = (loc_o[f0:f0 + cc] + a).astype(idx_dtype, copy=False)
+            cursor[gid] = p0 + cc
+    del cursor
+
+    # Batched Morton sort per ~100K non-empty groups (~25-50M rows at a time -> < 1.5 GB RAM!)
+    nonempty = np.flatnonzero(cnt > 1)
+    b_start = 0
+    while b_start < len(nonempty):
+        # Accumulate up to ~20M rows per batch
+        b_end = b_start
+        rows_in_batch = 0
+        while b_end < len(nonempty) and (rows_in_batch < 20_000_000 or b_end == b_start):
+            rows_in_batch += int(cnt[nonempty[b_end]])
+            b_end += 1
+        gids = nonempty[b_start:b_end]
+        # Slice each group's rows, compute Morton key, stable sort in place
+        # Vectorized across contiguous span if dense, or direct per-group batch
+        if len(gids) == 1:
+            gid = int(gids[0]); s0, s1 = int(g_starts[gid]), int(g_starts[gid + 1])
+            sl = order[s0:s1]
+            P = np.asarray(pos[sl], dtype=np.float64)
+            lo = P.min(0); hi = P.max(0); sc = np.maximum(hi - lo, 1e-12)
+            q = np.minimum(((P - lo) / sc * 65535.0).astype(np.uint32), np.uint32(65535))
+            key = _spread32(q[:, 0]) | (_spread32(q[:, 1]) << np.uint32(1))
+            order[s0:s1] = sl[np.argsort(key, kind='stable')]
+        else:
+            # Concatenate this batch's slices for vectorized Morton computation!
+            lens = cnt[gids]
+            tot = int(lens.sum())
+            loc_st = np.zeros(len(gids), dtype=np.int64)
+            loc_st[1:] = np.cumsum(lens[:-1])
+            # Gather row ids for this batch
+            rows_b = np.empty(tot, dtype=idx_dtype)
+            pos_b = 0
+            for gid in gids.tolist():
+                s0, s1 = int(g_starts[gid]), int(g_starts[gid + 1]); ln = s1 - s0
+                rows_b[pos_b:pos_b + ln] = order[s0:s1]; pos_b += ln
+            P = np.asarray(pos[rows_b], dtype=np.float64)
+            lo = np.minimum.reduceat(P, loc_st, axis=0); hi = np.maximum.reduceat(P, loc_st, axis=0)
+            grp = np.repeat(np.arange(len(gids), dtype=np.int32), lens)
+            sc = np.maximum(hi - lo, 1e-12)[grp]
+            q = np.minimum(((P - lo[grp]) / sc * 65535.0).astype(np.uint32), np.uint32(65535))
+            key = _spread32(q[:, 0]) | (_spread32(q[:, 1]) << np.uint32(1))
+            o2 = np.lexsort((key, grp))
+            rows_sorted = rows_b[o2]
+            pos_b = 0
+            for gid in gids.tolist():
+                s0, s1 = int(g_starts[gid]), int(g_starts[gid + 1]); ln = s1 - s0
+                order[s0:s1] = rows_sorted[pos_b:pos_b + ln]; pos_b += ln
+            del rows_b, P, lo, hi, grp, sc, q, key, o2, rows_sorted
+        b_start = b_end
+
+    # Cell starts are simply g_starts[::stride]
+    starts = g_starts[::stride].copy()
+    return order, starts
 
 
 def cluster_reps(order, starts, cs, has, ref, k=9):
@@ -289,23 +380,48 @@ def write_bundle(out: Path, name, cq, cr, ccl, order, starts, pos, ref, coll, ha
     counts = np.diff(starts); assert counts.min() >= 1, (counts.min(), counts.max())
     if counts.max() >= 65536:
         log(f'note: {int((counts >= 65536).sum())} ultra-dense cells exceed uint16 (max={int(counts.max()):,}); clamping cells.bin count to 65535 (members.idx stays exact)')
-    rows_sorted = order; cell_of = np.repeat(np.arange(nc), counts)
-    isb = np.ones(len(order), bool) if base_rows is None else rows_sorted < base_rows
-    P = np.asarray(pos, np.float64)[rows_sorted]
-    use = isb.copy(); nb = np.bincount(cell_of, weights=isb, minlength=nc); use[nb[cell_of] == 0] = True
-    w = use.astype(np.float64); sw = np.bincount(cell_of, weights=w, minlength=nc)
-    mu = np.stack([np.bincount(cell_of, weights=P[:, j] * w, minlength=nc) for j in range(2)], 1) / sw[:, None]
-    dd = np.sqrt(((P - mu[cell_of]) ** 2).sum(1)); pack = np.bincount(cell_of, weights=dd * w, minlength=nc) / sw; pack[sw <= 1] = 0
+    rows_sorted = order
+    # Memory-safe chunked cell statistics (packing, representatives, collection counts) -> < 2 GB RAM even at 1.14B rows!
+    nb = np.zeros(nc, dtype=np.int64)
+    pack = np.zeros(nc, dtype=np.float64)
+    reps = np.empty(nc, dtype=np.int64)
+    cc = np.zeros((nc, n_coll), dtype=np.int64)
+    has_arr = np.asarray(has, dtype=bool)
+    coll_arr = np.asarray(coll)
+    t = time.monotonic()
+    CELL_CHUNK = 50_000
+    for c0 in range(0, nc, CELL_CHUNK):
+        c1 = min(nc, c0 + CELL_CHUNK)
+        s0, s1 = int(starts[c0]), int(starts[c1])
+        r_sl = rows_sorted[s0:s1]
+        P_sl = np.asarray(pos[r_sl], dtype=np.float64)
+        th_sl = has_arr[r_sl]
+        co_sl = coll_arr[r_sl].astype(np.int64)
+        isb_sl = np.ones(len(r_sl), dtype=bool) if base_rows is None else (r_sl < base_rows)
+        loc_starts = starts[c0:c1 + 1] - s0
+        loc_counts = np.diff(loc_starts)
+        loc_cell = np.repeat(np.arange(c1 - c0, dtype=np.int32), loc_counts)
+        nb_c = np.bincount(loc_cell, weights=isb_sl, minlength=c1 - c0).astype(np.int64)
+        nb[c0:c1] = nb_c
+        use_sl = isb_sl.copy(); use_sl[nb_c[loc_cell] == 0] = True
+        w_sl = use_sl.astype(np.float64)
+        sw_c = np.bincount(loc_cell, weights=w_sl, minlength=c1 - c0)
+        mu_c = np.stack([np.bincount(loc_cell, weights=P_sl[:, j] * w_sl, minlength=c1 - c0) for j in range(2)], 1) / sw_c[:, None]
+        dd_sl = np.sqrt(((P_sl - mu_c[loc_cell]) ** 2).sum(1))
+        pk_c = np.bincount(loc_cell, weights=dd_sl * w_sl, minlength=c1 - c0) / sw_c
+        pk_c[sw_c <= 1] = 0
+        pack[c0:c1] = pk_c
+        np.add.at(cc, (loc_cell + c0, co_sl), 1)
+        for ci in range(c1 - c0):
+            a, b = int(loc_starts[ci]), int(loc_starts[ci + 1])
+            u = use_sl[a:b]; Pc = P_sl[a:b]; med = np.median(Pc[u], 0)
+            ok = u & th_sl[a:b]; ok = ok if ok.any() else u
+            d = ((Pc - med) ** 2).sum(1); d[~ok] = np.inf
+            reps[c0 + ci] = int(r_sl[a + int(np.argmin(d))])
+        del r_sl, P_sl, th_sl, co_sl, isb_sl, loc_cell, use_sl, w_sl, dd_sl
     hasb = nb > 0; ref_d = np.sort(pack[hasb]); rank = np.searchsorted(ref_d, pack, side='left')
     packing = np.clip(np.round(255 * (1 - rank / max(len(ref_d) - 1, 1))), 0, 255).astype(np.uint8)
-    reps = np.empty(nc, np.int64); th = np.asarray(has)[rows_sorted]; t = time.monotonic()
-    for i in range(nc):
-        a, b = starts[i], starts[i + 1]; u = use[a:b]; Pc = P[a:b]; med = np.median(Pc[u], 0)
-        ok = u & th[a:b]; ok = ok if ok.any() else u
-        d = ((Pc - med) ** 2).sum(1); d[~ok] = np.inf; reps[i] = rows_sorted[a + int(np.argmin(d))]
     log(f'representatives: {time.monotonic() - t:.0f}s')
-    del P
-    cc = np.zeros((nc, n_coll), np.int64); np.add.at(cc, (cell_of, np.asarray(coll)[rows_sorted].astype(np.int64)), 1)
     arr = counts - cc[:, 0]; dom = cc.argmax(1).astype(np.uint8)
     rep_ref = np.asarray(ref)[reps].astype(np.uint32)
     if rep_from is not None:
@@ -334,9 +450,26 @@ def write_bundle(out: Path, name, cq, cr, ccl, order, starts, pos, ref, coll, ha
     rec['cr'], rec['cg'], rec['cb'] = rgb[:, 0], rgb[:, 1], rgb[:, 2]
     rec['flags'] = (arr > 0) * 1 | newc[ccl] * 2; rec['arrival'] = np.clip(np.round(255 * arr / counts), 0, 255); rec['coll'] = dom; rec['packing'] = packing
     rec.tofile(out / 'cells.bin')
-    mm = np.zeros(len(order), MEM); mm['ref'] = np.asarray(ref)[order]; mm['coll'] = np.asarray(coll)[order]
-    mm['slot'] = np.minimum(np.arange(len(order)) - np.repeat(starts[:-1], counts), 255)
-    members = write_members(out, mm, starts, members_shard_bytes); del mm
+    # Stream members directly to fixed-size shards (~128 MiB RAM peak instead of 9+ GB!)
+    assert members_shard_bytes % MEM.itemsize == 0
+    md = out / 'members'; shutil.rmtree(md, ignore_errors=True); md.mkdir(parents=True)
+    per = members_shard_bytes // MEM.itemsize; sh_m = []
+    ref_arr = np.asarray(ref); coll_u8 = np.asarray(coll, dtype=np.uint8)
+    n_ord = len(order)
+    for k, a in enumerate(range(0, n_ord, per)):
+        b = min(n_ord, a + per); sl = order[a:b]
+        # Compute cell start for each position in [a, b) via searchsorted on starts
+        c_idx = np.searchsorted(starts, np.arange(a, b, dtype=np.int64), side='right') - 1
+        mm_chunk = np.zeros(b - a, MEM)
+        mm_chunk['ref'] = ref_arr[sl]
+        mm_chunk['coll'] = coll_u8[sl]
+        mm_chunk['slot'] = np.minimum(np.arange(a, b, dtype=np.int64) - starts[c_idx], 255).astype(np.uint8)
+        raw_c = mm_chunk.tobytes()
+        (md / f'{k:04d}.bin').write_bytes(raw_c)
+        sh_m.append(dict(url=f'members/{k:04d}.bin', bytes=len(raw_c)))
+        del c_idx, mm_chunk, raw_c
+    (starts.astype(np.uint64) * MEM.itemsize).astype('<u8').tofile(out / 'members.idx')
+    members = dict(shards=sh_m)
     (out / 'members.bin').unlink(missing_ok=True)
     xy = H.hex_center(cq, cr)
     bounds = dict(xmin=float(xy[:, 0].min() - 1), xmax=float(xy[:, 0].max() + 1), ymin=float(xy[:, 1].min() - 1), ymax=float(xy[:, 1].max() + 1))

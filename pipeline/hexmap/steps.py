@@ -105,7 +105,7 @@ def step_layout(cfg, target):
     # update: new clusters are the recipe's balanced display rooms of the new centroids
     B = dict(np.load(cfg.target_work('base') / 'layout.npz')); seq = jload(w / 'sequence.json'); fm = Path(seq['final'])
     K0 = len(B['cell_of_cent']); W = np.load(fm / 'world.npz')['W'][:, :2]; rz = np.load(fm / 'rooms.npz'); disp = rz['node_room_display'][K0:]
-    I0 = RC.finest_of_rows(fm); n_base = len(np.load(m / 'top15.i32.npy', mmap_mode='r')); c0 = I0[n_base:]
+    I0 = RC.finest_of_rows(fm); n_base = len(RC.finest_of_rows(m)); c0 = I0[n_base:]
     mass_new = np.bincount(c0[c0 >= K0] - K0, minlength=len(W) - K0)
     u, ncl_new = np.unique(disp, return_inverse=True)
     coll_of_cent = np.zeros(len(W) - K0, np.int64); island = {}; nf_b = int(B['fam'].max()) + 1
@@ -149,25 +149,37 @@ def assemble(cfg, target):
     m = cfg.work / 'map'; L = dict(np.load(cfg.target_work(target) / 'layout.npz')); B = L if target == 'base' else dict(np.load(cfg.target_work('base') / 'layout.npz'))
     cs = colls(cfg, target); refs = []; hass = []; counts = []
     for i, c in enumerate(cs):
-        if TX.is_text(cfg):                                    # a text map's ref is the row number in its one collection
-            assert len(cs) == 1, 'text maps hold one collection'; k = n_rows(cfg, c); r, h = np.arange(k, dtype=np.uint32), np.ones(k, bool)
+        if TX.is_text(cfg):                                    # a text map's ref is the row number in its collection (coll stored separately in MEM)
+            k = n_rows(cfg, c); r, h = np.arange(k, dtype=np.uint32), np.ones(k, bool)
         else:
             r, h = T.refs(cfg, c, i)
         refs.append(r); hass.append(h); counts.append(len(r))
     n = sum(counts); off = np.r_[0, np.cumsum(counts)]
-    coll = np.repeat(np.arange(len(cs)), counts).astype(np.uint8); local = np.concatenate([np.arange(k) for k in counts]).astype(np.int64)
+    coll = np.repeat(np.arange(len(cs)), counts).astype(np.uint8)
+    local_dt = np.int32 if max(counts) < (1 << 31) else np.int64
+    local = np.concatenate([np.arange(k, dtype=local_dt) for k in counts])
     ref = np.concatenate(refs); has = np.concatenate(hass)
     if target == 'base':
-        I0 = RC.finest_of_rows(m); row_cell = B['cell_of_cent'][I0]; pos = np.asarray(np.load(m / 'layer.f32.npy', mmap_mode='r')[:, :2])
+        I0 = RC.finest_of_rows(m)
+        row_cell = np.empty(n, np.int32)
+        coc_b = B['cell_of_cent'].astype(np.int32)
+        for a in range(0, n, 1 << 24):
+            b = min(n, a + (1 << 24)); row_cell[a:b] = coc_b[I0[a:b]]
+        pos = np.load(m / 'layer.f32.npy', mmap_mode='r')[:, :2]
     else:
         seq = jload(cfg.target_work('update') / 'sequence.json'); fm = Path(seq['final']); I0 = RC.finest_of_rows(fm); K0 = int(L['K0'])
-        coc = B['cell_of_cent'].copy(); dead = np.flatnonzero(coc < 0)
+        coc = B['cell_of_cent'].astype(np.int32).copy(); dead = np.flatnonzero(coc < 0)
         if len(dead):                         # an arrival nearest a base centroid with no base rows joins the nearest live one of its cluster
             Wb = np.load(m / 'world.npz')['W'][:, :2]
             for d in dead:
                 cand = np.flatnonzero((B['node_cl'] == B['node_cl'][d]) & (B['cell_of_cent'] >= 0)); coc[d] = B['cell_of_cent'][cand[np.argmin(((Wb[cand] - Wb[d]) ** 2).sum(1))]]
-        row_cell = np.empty(n, np.int64); old = I0 < K0; row_cell[old] = coc[I0[old]]; row_cell[~old] = L['cell_of_new'][I0[~old] - K0]
-        pos = np.asarray(np.load(fm / 'layer.f32.npy', mmap_mode='r')[:, :2])
+        con = L['cell_of_new'].astype(np.int32)
+        row_cell = np.empty(n, np.int32)
+        for a in range(0, n, 1 << 24):
+            b = min(n, a + (1 << 24)); sl = I0[a:b]; old = sl < K0
+            rc_sl = np.empty(b - a, np.int32); rc_sl[old] = coc[sl[old]]; rc_sl[~old] = con[sl[~old] - K0]
+            row_cell[a:b] = rc_sl
+        pos = np.load(fm / 'layer.f32.npy', mmap_mode='r')[:, :2]
     assert len(row_cell) == n == len(pos), (len(row_cell), n, len(pos)); assert (row_cell >= 0).all()
     return dict(L=L, B=B, cs=cs, n=n, off=off, coll=coll, local=local, ref=ref, has=has, row_cell=row_cell, pos=pos, counts=counts,
                 n_base=counts[0], K=int(L['ccl'].max()) + 1)
@@ -198,7 +210,7 @@ def step_names(cfg, target):
         log('names exist'); return
     A = assemble(cfg, target); L = A['L']; K = A['K']; cs = A['cs']
     if TX.is_text(cfg):
-        TX.text_names(cfg, A, w); return
+        TX.text_names(cfg, A, w, target=target); return
     cl_of_row = L['ccl'][A['row_cell']]; fam = L['fam']
     ident = np.empty(A['n'], np.int64)
     for i, c in enumerate(cs):
@@ -263,7 +275,11 @@ def step_bundle(cfg, target):
     order, starts = WR.member_order(A['row_cell'], nc, A['pos'], n_base=A['n_base'] if target == 'update' else None, has=A['has'])
     cs_start = np.r_[0, np.cumsum(np.bincount(ccl, minlength=K))]
     reps = WR.cluster_reps(order, starts, cs_start, A['has'], A['ref'])
-    cl_of_row = ccl[A['row_cell']]; M = np.zeros((K, len(cs)), np.int64); np.add.at(M, (cl_of_row, A['coll'].astype(np.int64)), 1)
+    M = np.zeros((K, len(cs)), np.int64)
+    ccl32 = ccl.astype(np.int32)
+    for a in range(0, A['n'], 1 << 24):
+        b = min(A['n'], a + (1 << 24))
+        np.add.at(M, (ccl32[A['row_cell'][a:b]], A['coll'][a:b].astype(np.int32)), 1)
     mix = [{cs[j].key: int(M[k, j]) for j in range(len(cs)) if M[k, j]} for k in range(K)]
     K_b = int(L['K_b']) if target == 'update' else K
     cl_in = []

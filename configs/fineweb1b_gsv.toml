@@ -1,0 +1,129 @@
+# Rung 4a + 4b + 5: FineWeb-1B Base (1.015B) + OpenAlex 125.1M Science Surgery (1.140B) + FineWeb Growth (2.173B!)
+# Section 1.3.D safeguards: clean headlines/snippets/registered domains, top-120..150 medoid-capped baked/info
+# with balanced FineWeb+OpenAlex mixed-cell quotas & chained reuse, and vectorized columnar full-corpus facets!
+
+[map]
+name = "fineweb1b"
+title = "FineWeb 1.01B web"
+out = "/data2/hunt-lab/hexmap"
+work = "/data2/hunt-lab/hexmap/build/fineweb1b"
+threads = 16
+device = "cpu"
+kind = "text"
+credits_contact = "Contact: https://github.com/enjalot"
+readme = "FineWeb-10B 1.015B web slice (Qdrant/FineWeb-10B, Alibaba-NLP/gte-multilingual-base 768d), 1,024-bucket halo 2^21 display cells + 2^24 (16.78M) nested leaves, DREAMS-openTSNE 2D layout. Full-corpus counts & vectorized facets across all 1,014,549,394 docs; top-120 medoid previews per cell."
+
+[update]
+name = "fineweb1b-plus-openalex"
+title = "FineWeb 1.01B + OpenAlex 125.1M science"
+readme = "Rung 4b Scientific Coverage Surgery: all 125,130,657 OpenAlex scholarly works re-embedded into Alibaba-NLP/gte-multilingual-base (768d) and placed onto the frozen FineWeb 1.015B frame via Recipe v2 Local Surgery (1,139,680,051 documents total). Mixed cells show balanced Web + Science medoids."
+
+[recipe]
+basemap = "/home/enjalot/code/latent-basemap"
+mode = "existing"
+map_dir = "/data2/hunt-lab/hexmap/build/fineweb1b/map_v2_2d"
+levels = "15,18,21"
+top = "/data2/hunt-lab/hexmap/build/fineweb1b/map_v2_2d/top-2d-dreams.npy"
+center = false
+target_room_size = 500000
+scale = "auto"
+
+[layout]
+clusters = 2400
+families = 50
+members_shard_mib = 128
+
+[info]
+file_mib = 64
+medoid_cap_base = 120
+medoid_cap_mixed = 150
+medoid_quota_each = 75
+
+[text]
+ramp = "ember"
+noun = ["document", "documents"]
+
+[naming]
+note = "Multi-tier registered-domain + title-keyphrase names (base web regions preserved on update; OpenAlex scientific outskirts named by discipline and topic terms)."
+subject = "web documents from FineWeb and scholarly works from OpenAlex"
+order = ["districts"]
+
+[[facets]]
+key = "year"
+label = "Year"
+field = "y"
+kind = "number"
+bins = [1990, 2000, 2010, 2014, 2016, 2018, 2020, 2022, 2024]
+
+[[facets]]
+key = "domain"
+label = "Domain"
+field = "d"
+kind = "category"
+max_values = 48
+collections = ["fineweb"]
+
+[[facets]]
+key = "tok"
+label = "Length"
+field = "tok"
+kind = "category"
+max_values = 8
+collections = ["fineweb"]
+
+[[facets]]
+key = "field"
+label = "Science Field"
+field = "f"
+kind = "category"
+max_values = 32
+collections = ["openalex"]
+
+[[collections]]
+key = "fineweb"
+name = "FineWeb web documents"
+short = "FineWeb"
+role = "base"
+rows = 1014549394
+colour = "#6ca0dc"
+description = "1,014,549,394 English web documents from Qdrant/FineWeb-10B (data/00..09), embedded with Alibaba-NLP/gte-multilingual-base (768d)."
+home = "https://huggingface.co/datasets/Qdrant/FineWeb-10B"
+licence = "ODC-By 1.0"
+licence_url = "https://opendatacommons.org/licenses/by/1-0/"
+licence_status = "clear"
+commercial_ok = true
+credit = "HuggingFaceFW FineWeb & Qdrant FineWeb-10B (Alibaba-NLP/gte-multilingual-base)"
+send_to_api = false
+fields = [
+  {key = "t", label = "Headline", link = false},
+  {key = "s", label = "Snippet", link = false},
+  {key = "d", label = "Domain", link = false},
+  {key = "y", label = "Year", link = false},
+  {key = "tok", label = "Length", link = false},
+  {key = "u", label = "URL", link = true},
+]
+
+[[collections]]
+key = "openalex"
+name = "OpenAlex 125.1M scholarly works"
+short = "OpenAlex"
+role = "addition"
+rows = 125130657
+colour = "#e8944a"
+description = "All 125,130,657 searchable scholarly works from OpenAlex, re-embedded into Alibaba-NLP/gte-multilingual-base (768d) and placed onto the FineWeb 1.01B frame via Recipe v2 Local Surgery."
+home = "https://openalex.org/"
+licence = "CC0 (OpenAlex data)"
+licence_url = "https://docs.openalex.org/additional-help/faq#how-is-openalex-licensed"
+licence_status = "clear"
+commercial_ok = true
+credit = "OpenAlex (re-embedded with Alibaba-NLP/gte-multilingual-base)"
+send_to_api = false
+fields = [
+  {key = "t", label = "Title", link = false},
+  {key = "f", label = "Field", link = false},
+  {key = "tp", label = "Topic", link = false},
+  {key = "y", label = "Year", link = false},
+  {key = "doi", label = "DOI", link = true},
+]
+text = {titles = "/data2/hunt-lab/hexmap/build/openalex125m/records/titles.bin", offsets = "/data2/hunt-lab/hexmap/build/openalex125m/records/titles.off"}
+meta = {kind = "records", rec = "/data2/hunt-lab/hexmap/build/openalex125m/records/openalex.rec", off = "/data2/hunt-lab/hexmap/build/openalex125m/records/openalex.off"}

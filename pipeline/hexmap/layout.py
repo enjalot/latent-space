@@ -46,12 +46,24 @@ def cut_families(ccen, cmass, n, seed=0):
 
 
 # ------------------------------------------------------------------ patches
-def patch(P):
-    """Compact connected patch of len(P) hexagons around points P (map units, grid scale applied), and the assignment."""
+def patch(P, max_spread_ratio=3.5):
+    """Compact connected patch of len(P) hexagons around points P (map units, grid scale applied), and the assignment.
+
+    If P is much wider than an area-matched disc of len(P) hexagons (RMS radius > max_spread_ratio x disc RMS, e.g.
+    an interior surgery cluster whose sparse coarse anchors stretched its fine centroids), compress P radially about
+    its mean to disc scale before growing the patch so the greedy growth cannot degenerate into a 1-hex filament.
+    """
     from scipy.optimize import linear_sum_assignment
     from scipy.spatial import cKDTree
-    n = len(P); tree = cKDTree(P)
-    q0, r0 = H.hex_round(np.median(P, 0)); q0, r0 = int(q0), int(r0)
+    P = np.asarray(P, np.float64); n = len(P)
+    P_fit = P
+    if n > 2 and max_spread_ratio is not None:
+        mu = P.mean(0); rms = float(np.sqrt(((P - mu) ** 2).sum(1).mean()))
+        r_disc = float(np.sqrt(n * H.A_HEX / np.pi) / np.sqrt(2.0))
+        if rms > max_spread_ratio * r_disc and rms > 1e-12:
+            P_fit = mu + (P - mu) * (r_disc / rms)
+    tree = cKDTree(P_fit)
+    q0, r0 = H.hex_round(np.median(P_fit, 0)); q0, r0 = int(q0), int(r0)
     heap = [(0.0, q0, r0)]; seen = {(q0, r0)}; got = []
     while len(got) < n:
         d, q, r = heapq.heappop(heap); got.append((q, r))
@@ -60,7 +72,7 @@ def patch(P):
             if k not in seen:
                 seen.add(k); dd = tree.query(H.hex_center(*k), k=1)[0]; heapq.heappush(heap, (float(dd), k[0], k[1]))
     hq = np.array([g[0] for g in got]); hr = np.array([g[1] for g in got]); Hc = H.hex_center(hq, hr)
-    cost = ((P[:, None, :] - Hc[None, :, :]) ** 2).sum(2)
+    cost = ((P_fit[:, None, :] - Hc[None, :, :]) ** 2).sum(2)
     ri, ci = linear_sum_assignment(cost); a = np.empty(n, np.int64); a[ri] = ci
     return hq[a], hr[a], np.sqrt(cost[ri, ci])
 

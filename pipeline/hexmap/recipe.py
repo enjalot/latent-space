@@ -195,6 +195,12 @@ def chain_sizes(n, rows_per_cell):
 
 
 def finest_mass(m, k):
+    p_cell = m / 'cell.i32.npy'
+    if p_cell.exists():
+        I = np.load(p_cell, mmap_mode='r'); mass = np.zeros(k, np.int64)
+        for a in range(0, len(I), 1 << 24):
+            mass += np.bincount(np.asarray(I[a:a + (1 << 24)]), minlength=k)
+        return mass
     I = np.load(m / 'top15.i32.npy', mmap_mode='r'); mass = np.zeros(k, np.int64)
     for a in range(0, len(I), 1 << 24):
         mass += np.bincount(np.asarray(I[a:a + (1 << 24), 0]), minlength=k)
@@ -202,6 +208,9 @@ def finest_mass(m, k):
 
 
 def finest_of_rows(m):
+    p_cell = m / 'cell.i32.npy'
+    if p_cell.exists():
+        return np.load(p_cell, mmap_mode='r')
     I = np.load(m / 'top15.i32.npy', mmap_mode='r'); out = np.empty(len(I), np.int64)
     for a in range(0, len(I), 1 << 24):
         out[a:a + (1 << 24)] = I[a:a + (1 << 24), 0]

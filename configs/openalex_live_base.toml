@@ -1,0 +1,79 @@
+# OpenAlex <= 2025 Base + 2026 Monthly Live Surgery Simulation Config (gsv RTX 5090, 0 Colab CUs).
+
+[map]
+name = "2025-base"
+title = "OpenAlex <= 2025 base (122.05M works)"
+out = "/data2/hunt-lab/hexmap/live/openalex/bundles"
+work = "/data2/hunt-lab/hexmap/live/openalex/hexwork"
+threads = 16
+device = "cpu"
+kind = "text"
+credits_contact = "Contact: https://github.com/enjalot"
+readme = "OpenAlex <= 2025 frozen base map (DenseOn 768-d, 2^20 = 1,048,576 hexagons, DREAMS-openTSNE 2D), anchor for 2026 monthly live-updating surgeries."
+
+[recipe]
+basemap = "/home/enjalot/code/latent-basemap"
+mode = "existing"
+map_dir = "/data2/hunt-lab/hexmap/live/openalex/base"
+levels = "15,18,20"
+top = "/data2/hunt-lab/hexmap/live/openalex/base/top-2d-dreams.npy"
+center = false
+target_room_size = 10000
+room_radius = 0.2306
+scale = "auto"
+
+[layout]
+clusters = 1800
+families = 45
+members_shard_mib = 128
+
+[info]
+file_mib = 64
+
+[text]
+ramp = "ember"
+noun = ["work", "works"]
+
+[naming]
+note = "Base <= 2025 regions carry transferred DeepSeek V4 Flash scientific names; 2026 monthly outskirt islands are named by dominant discipline, topic, and title keyphrases."
+subject = "scholarly works from OpenAlex"
+order = ["districts"]
+
+[[facets]]
+key = "year"
+label = "Year"
+field = "y"
+kind = "number"
+bins = [1950, 1960, 1970, 1980, 1990, 1995, 2000, 2005, 2010, 2015, 2020, 2025]
+
+[[facets]]
+key = "field"
+label = "Field"
+field = "f"
+kind = "category"
+
+[[collections]]
+key = "openalex_base"
+name = "OpenAlex <= 2025 base"
+short = "<= 2025"
+role = "base"
+colour = "#7aa6d8"
+description = "Searchable OpenAlex scholarly works published <= 2025, embedded with lightonai/DenseOn (768d)."
+home = "https://openalex.org/"
+licence = "CC0 (OpenAlex data)"
+licence_url = "https://docs.openalex.org/additional-help/faq#how-is-openalex-licensed"
+licence_status = "clear"
+commercial_ok = true
+credit = "OpenAlex & Maxime Rivest (maximerivest/openalex-denseon-embeddings)"
+send_to_api = false
+fields = [
+  {key = "t", label = "Title", link = false},
+  {key = "y", label = "Year", link = false},
+  {key = "f", label = "Field", link = false},
+  {key = "tp", label = "Topic", link = false},
+  {key = "ty", label = "Type", link = false},
+  {key = "d", label = "DOI", link = true},
+]
+text = {titles = "/data2/hunt-lab/hexmap/live/openalex/base/titles.bin", offsets = "/data2/hunt-lab/hexmap/live/openalex/base/titles.off"}
+ids = {path = "/data2/hunt-lab/hexmap/live/openalex/base/work_ids.u64.npy", links = [{label = "OpenAlex", url = "https://openalex.org/W{id}"}, {label = "SMR", url = "https://sciencemadereadable.com/?work=W{id}", title = "Open on ScienceMadeReadable"}]}
+meta = {kind = "records", rec = "/data2/hunt-lab/hexmap/live/openalex/base/records.rec", off = "/data2/hunt-lab/hexmap/live/openalex/base/records.off"}

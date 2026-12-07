@@ -176,12 +176,12 @@ def write_facets(cfg, bdir: Path, man: dict, colls, records, local_of_ref):
         if kind == 'category':
             facets[key] = _category(spec, bdir, colls, records, n_mem, coll, loc, cell_of, nc); continue
         want = set(spec.get('collections') or [c.key for c in colls])
-        val = np.full(n_mem, np.nan); clean_raw = True; per_coll = {}
+        val = np.full(n_mem, np.nan, dtype=np.float32); clean_raw = True; per_coll = {}
         for ci, c in enumerate(colls):
             m = np.flatnonzero(coll == ci)
             if c.key not in want or records[ci] is None or not len(m):
                 continue
-            rows = np.unique(loc[m]); v = np.full(int(rows.max()) + 1, np.nan); n_raw = 0; n_clean = 0
+            rows = np.unique(loc[m]); v = np.full(int(rows.max()) + 1, np.nan, dtype=np.float32); n_raw = 0; n_clean = 0
             for a in range(0, len(rows), 1 << 18):
                 part = rows[a:a + (1 << 18)]
                 for r, b in zip(part.tolist(), records[ci].get(part)):
@@ -191,10 +191,20 @@ def write_facets(cfg, bdir: Path, man: dict, colls, records, local_of_ref):
                         v[r] = y; n_clean += 1
                         clean_raw &= isinstance(raw, int) and raw == y
             val[m] = v[loc[m]]; per_coll[c.key] = dict(pictures=int(len(m)), raw_values=int(n_raw), parsed=int(n_clean))
+            del v, rows
         has = ~np.isnan(val); E = edges_for(spec, val[has]); nb = len(E) + 1
-        b = np.where(has, np.searchsorted(np.array(E), np.where(has, val, 0), side='right'), nb)   # bin, nb = no value
-        _BINS[key] = (b.astype(np.uint8 if nb + 1 <= 256 else np.uint16, copy=False), nb + 1)
-        cnt = np.zeros((nc, nb + 1), np.int64); np.add.at(cnt, (cell_of, b), 1)
+        E_arr = np.array(E, dtype=np.float32)
+        b_dt = np.uint8 if nb + 1 <= 256 else np.uint16
+        b = np.full(n_mem, nb, dtype=b_dt)
+        for a in range(0, n_mem, 1 << 22):
+            e = min(n_mem, a + (1 << 22)); hs = has[a:e]
+            if hs.any():
+                b[a:e][hs] = np.searchsorted(E_arr, val[a:e][hs], side='right').astype(b_dt)
+        del val, has
+        _BINS[key] = (b, nb + 1)
+        cnt = np.zeros((nc, nb + 1), np.int64)
+        for a in range(0, n_mem, 1 << 22):
+            np.add.at(cnt, (cell_of[a:a + (1 << 22)], b[a:a + (1 << 22)]), 1)
         tbl = np.minimum(cnt, 65535).astype('<u2'); rel = f'baked/facets/{key}.bin'
         (bdir / rel).write_bytes(tbl.tobytes()); (bdir / (rel + '.gz')).write_bytes(gzip.compress(tbl.tobytes(), 6, mtime=0))
         tot = cnt.sum(0)
