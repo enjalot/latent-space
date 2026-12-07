@@ -1003,19 +1003,27 @@ function buildSets() {
   buildSetLegend();
 }
 function buildSetLegend() {
-  const ul = $('set-legend'), S = SETS?.set; decorateRows(); syncTimeColours(); if (!S || !SETS.key) { ul.replaceChildren(); ul.hidden = true; $('set-note').textContent = ''; return; }
-  const p = SETS.palette(theme().mode, theme().sets.grounds); if (!p) return;
+  const ul = $('set-legend'), S = SETS?.set; decorateRows(); syncTimeColours(); if (!S || !SETS.key) { ul.replaceChildren(); delete ul.dataset.sig; ul.hidden = true; $('set-note').textContent = ''; return; }
+  const mode = theme().mode, p = SETS.palette(mode, theme().sets.grounds); if (!p) return;
   const fx = FC?.list.find(f => f.key === SETS.key);
   ul.hidden = S.kind === 'collection' || fx?.kind === 'category';      // those rows carry the colours themselves (a timeline's months: the time bar's steps)
-  const gm = SETS.groundMask(), iso = SETS.iso;
-  ul.replaceChildren(...S.groups.map((gr, i) => {
-    const li = document.createElement('li'); li.className = 'sl-row' + (SETS.lock.has(i) ? ' locked' : '') + (iso && !iso.has(i) ? ' out' : ''); li.dataset.g = i; li.tabIndex = 0; li.setAttribute('role', 'button');
-    li.setAttribute('aria-pressed', SETS.lock.has(i));
-    const ground = (gm >> i) & 1;
-    li.innerHTML = `<span class="sw" style="background:${ground ? 'transparent' : p.hex[i]}"></span><span class="nm"></span><span class="pc">${(100 * gr.n / Math.max(1, S.n_items)).toFixed(gr.n / S.n_items < 0.1 ? 1 : 0)}%</span>`;
-    li.querySelector('.nm').textContent = gr.label + (ground ? ' (base)' : ''); li.title = `${gr.label}: ${things(gr.n)}${ground ? ' · base collection (uncolored background)' : ''} · hover to isolate, click to pin`;
-    return li;
-  }));
+  const gm = SETS.groundMask(), iso = SETS.iso, sig = `${B?.name}|${SETS.key}|${mode}`;
+  if (ul.dataset.sig !== sig || ul.children.length !== S.groups.length) {
+    ul.dataset.sig = sig;
+    ul.replaceChildren(...S.groups.map((gr, i) => {
+      const li = document.createElement('li'); li.className = 'sl-row'; li.dataset.g = i; li.tabIndex = 0; li.setAttribute('role', 'button');
+      const ground = (gm >> i) & 1;
+      li.innerHTML = `<span class="sw" style="background:${ground ? 'transparent' : p.hex[i]}"></span><span class="nm"></span><span class="pc">${(100 * gr.n / Math.max(1, S.n_items)).toFixed(gr.n / S.n_items < 0.1 ? 1 : 0)}%</span>`;
+      li.querySelector('.nm').textContent = gr.label + (ground ? ' (base)' : ''); li.title = `${gr.label}: ${things(gr.n)}${ground ? ' · base collection (uncolored background)' : ''} · hover to isolate, click to pin`;
+      return li;
+    }));
+  }
+  for (const li of ul.children) {
+    const i = +li.dataset.g, locked = SETS.lock.has(i);
+    li.classList.toggle('locked', locked);
+    li.classList.toggle('out', !!iso && !iso.has(i));
+    li.setAttribute('aria-pressed', locked);
+  }
   const noteParts = [SETS.lock.size ? 'Click a pinned group again, or press Esc, to clear.' : 'Hover a group to isolate it; click to pin.'];
   if (S.no_group?.n) noteParts.push(`${things(S.no_group.n)} have no ${S.label.toLowerCase()}.`);
   $('set-note').textContent = noteParts.join(' ');
@@ -1058,7 +1066,7 @@ function decorateRows() {
 { // hover and keep from the rows that carry colours (collections, category values)
   const ctl = $('controls'), gOf = e => { const r = e.target.closest('[data-g]'); return r && (r.closest('#colls') || r.closest('.fx-vals')) ? +r.dataset.g : null; };
   ctl.addEventListener('pointerover', e => {
-    if (e.pointerType !== 'mouse' || !SETS?.key) return;
+    if (e.pointerType !== 'mouse' || !SETS?.key || e.target.closest('#set-legend')) return;
     const g = e.target.closest('#colls') || e.target.closest('.fx-vals') ? gOf(e) : null;
     const h = g === null ? null : [g];
     if (String(h) === String(SETS.hover)) return;
