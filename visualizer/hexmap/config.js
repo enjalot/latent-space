@@ -12,10 +12,11 @@ export default {
    *  the count), optional search ({ workLocate: URL of a work-locate-1 index } when the bundle has none of its own).
    *  Labels default to manifest titles. */
   maps: [
+    // British Library first in the chooser (owner, 2026-12-07); the map opened without a #map= link is still defaultMap
+    { id: 'bl1m', label: 'British Library 1.08M', bundle: 'bl1m', world3d: 'world-v3-voronoi' },
     { id: 'monet104', label: 'MONET + 8 collections', bundle: 'monet104-plus8',      // the card counts what opens: 106M (103.6M + 2.4M added); the toggle offers MONET 103.6M alone
       world3d: 'world-monet-104m-voronoi-flat',
       toggle: [{ bundle: 'monet104-base', label: 'MONET 103.6M' }, { bundle: 'monet104-plus8', label: 'plus 8 collections' }] },
-    { id: 'bl1m', label: 'British Library 1.08M', bundle: 'bl1m', world3d: 'world-v3-voronoi' },
     // OpenAlex Live: one bundle (2026-11) shown month by month with the time bar (its design data: timeline-1); replaces openalex125m
     { id: 'openalex', label: 'OpenAlex', note: 'updated monthly', bundle: '2026-11', dataRoot: '/hunt-lab/data/hexmap/live/openalex/bundles/', noun: ['work', 'works'] },
     { id: 'treeoflife', label: 'TreeOfLife 233M', bundle: 'treeoflife233m', noun: ['organism', 'organisms'] },

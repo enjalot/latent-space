@@ -6,7 +6,11 @@
 // dark and light: it opens, names are drawn (none a placeholder), credits carry a licence and a link, the chooser lists
 // exactly the listed maps plus the open one if it is hidden; picture maps load atlas sheets near in and a book's pictures;
 // "Colour by" on bl1m, "Light the additions" on MONET and FineWeb 2.17B, a clip plays on the audio map.
-//   EXPECT_LISTED=monet104,bl1m,audioxl   the chooser must list exactly these (else: the config's maps without hidden)
+//   EXPECT_LISTED=bl1m,monet104,...       the chooser must list exactly these, in this order (else: the config's maps without hidden)
+// Also: a first visit on a light-scheme system opens dark; on a timeline map (OpenAlex Live) the time bar steps and plays,
+// counts are as of the month, Color by month, What arrived, and a header search for a real query flies to a located cell;
+// on MONET + 8 one added collection alone lights exactly the cells the baked counts give it, and the book agrees.
+// Each mode is chosen by storing it (the page opens dark unless a visitor chose otherwise).
 // Env: DIST (built site, default /data2/hunt-lab/pages-dist), OUT (screenshots), PLAYWRIGHT (folder with
 // node_modules/playwright-core; tools/playwright.cjs). Prints one line per check; exits 1 on a failed check, request or page error
 // (requests to the analytics hosts googletagmanager.com and google-analytics.com are not counted; the number ignored is printed).
@@ -21,8 +25,10 @@ const errors = [], failed = [], hosts = {}; let requests = 0; let monetThumbs = 
 const ANALYTICS = /(^|\.)(googletagmanager|google-analytics)\.com$/; let ignored = 0;      // page analytics: not data, never counted
 const skip = u => ANALYTICS.test(new URL(u).host) && ++ignored;
 /** a page in a new context (colour scheme), its errors and failed requests counted, the build served for SITE unless --site */
-async function newPage(colorScheme = 'dark') {
-  const p = await (await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme })).newPage();
+async function newPage(colorScheme = 'dark', stored = colorScheme) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme });
+  if (stored) await ctx.addInitScript(m => { try { localStorage.setItem('hexmap.appearance', m); } catch {} }, stored);      // the visitor's choice
+  const p = await ctx.newPage();
   p.on('pageerror', e => errors.push(String(e.message).slice(0, 200)));
   p.on('response', r => { requests++; const u = new URL(r.url()); hosts[u.host] = (hosts[u.host] || 0) + 1; if (u.pathname.startsWith('/monet/thumbs/full-128-20260908a/')) monetThumbs++; if (u.pathname.startsWith('/hunt/')) release++; if (/\/atlas\//.test(u.pathname) && r.status() < 400) atlas++; if (r.status() >= 400 && !skip(r.url())) failed.push(`${r.status()} ${r.url()}`); });      // any 4xx/5xx fails: the page asks only for files the bundle lists
   p.on('requestfailed', r => { const t = r.failure()?.errorText || ''; if (!/ABORTED/.test(t) && r.method() !== 'HEAD' && !skip(r.url())) failed.push(`${t} ${r.url()}`); });
@@ -95,7 +101,16 @@ try {
   const MAPS = await page.evaluate(() => hexmap.maps.map(m => ({ id: m.id, hidden: !!m.hidden, bundles: [...new Set([m.bundle, ...(m.toggle || []).map(t => t.bundle)])] })));
   const listed = process.env.EXPECT_LISTED ? process.env.EXPECT_LISTED.split(',') : MAPS.filter(m => !m.hidden).map(m => m.id);
   const same = (a, b) => a.length === b.length && a.every(x => b.includes(x));
-  check(same(MAPS.filter(m => !m.hidden).map(m => m.id), listed), `the config lists ${listed.join(', ')}; hidden: ${MAPS.filter(m => m.hidden).map(m => m.id).join(', ') || 'none'}`);
+  check(MAPS.filter(m => !m.hidden).map(m => m.id).join() === listed.join(), `the config lists ${MAPS.filter(m => !m.hidden).map(m => m.id).join(', ')} in this order (expected ${listed.join(', ')}); hidden: ${MAPS.filter(m => m.hidden).map(m => m.id).join(', ') || 'none'}`);
+  {      // a first visit (nothing stored) on a light-scheme system: dark before the first paint, and after
+    const lp = await newPage('light', null);
+    await lp.goto(SITE + 'hexmap/', { waitUntil: 'commit' });
+    const first = await lp.waitForFunction(() => document.documentElement.dataset.mode, null, { timeout: 60000 }).then(h => h.jsonValue());
+    await ready(lp); const after = await lp.evaluate(() => ({ html: document.documentElement.dataset.mode, theme: hexmap.theme.mode, pref: hexmap.appearance.pref, meta: document.querySelector('meta[name="theme-color"]')?.content }));
+    check(first === 'dark' && after.html === 'dark' && after.theme === 'dark' && after.pref === 'dark', `opens dark on a light-scheme system (first paint ${first}; ${JSON.stringify(after)})`);
+    await lp.screenshot({ path: `${OUT}/hexmap-${site ? 'live' : 'dist'}-first-visit-light-system.png`, timeout: 120000 }).catch(() => {});
+    await lp.context().close();
+  }
   for (const scheme of ['dark', 'light']) {
     await page.close().catch(() => {}); page = await newPage(scheme);
     for (const m of MAPS) for (const b of m.bundles) {
@@ -106,11 +121,11 @@ try {
         credits: document.getElementById('credits')?.innerText || '', links: [...document.querySelectorAll('#credits a[href^="http"]')].length, sets: hexmap.SETS?.available().length || 0 }));
       for (const w of [3, 6, 12]) { await toBiggest(page, w); await page.waitForTimeout(800); await ready(page); st.names = Math.max(st.names, await page.evaluate(() => hexmap.namesShown || 0)); }      // names fade in with zoom: the most seen at the whole map or 3, 6, 12 px in the biggest region
       st.declared = +((await page.evaluate(() => hexmap.B.manifest.names_note || '')).match(/(\d+) placeholders?/)?.[1] || 0) + (KNOWN_PH[b] || 0);      // placeholders the manifest owns up to, plus known ones
-      const cs = await cards(page), want = m.hidden ? [...listed, m.id] : listed;
+      const cs = await cards(page), want = MAPS.filter(x => !x.hidden || x.id === m.id).map(x => x.id);      // in the config's order
       check(st.b === b && st.mode === scheme && st.hash.includes(`map=${m.id}`), `${tag}: opens by its link (${st.kind}, ${scheme} mode)`);
       check(st.names > 0 && st.ph <= st.declared, `${tag}: ${st.names} names drawn (whole map or 3-12 px), ${st.ph} placeholder names (${st.declared} declared in names_note)`);
       check(/Licen[cs]e/.test(st.credits) && st.links > 0, `${tag}: credits carry a license and ${st.links} source link(s)`);
-      check(same(cs, want), `${tag}: the chooser lists ${cs.join(', ')}${m.hidden ? ' (hidden: listed only while open)' : ''}`);
+      check(cs.join() === want.join(), `${tag}: the chooser lists ${cs.join(', ')}${m.hidden ? ' (hidden: listed only while open)' : ''}`);
       await toBiggest(page, 40); await page.waitForTimeout(800); await ready(page); await page.screenshot({ path: `${OUT}/hexmap-${site ? 'live' : 'dist'}-${scheme}-${b}.png`, timeout: 120000 }).catch(() => {});
       if (st.kind === 'pictures') {
         check(atlas > a0, `${tag}: atlas sheets near in (${atlas - a0} loaded)`);
@@ -136,6 +151,66 @@ try {
         const rows = await page.evaluate(() => ({ rows: document.querySelectorAll('#set-legend .sl-row').length, segs: hexmap.G.visible.reduce((a, b) => a + (hexmap.SETS.lines(b)?.n || 0), 0) }));
         check(rows.rows > 0 && rows.segs > 0, `${tag}: Colour by ${key}: ${rows.rows} legend rows, ${rows.segs} outline segments near in`);
         await page.screenshot({ path: `${OUT}/hexmap-${site ? 'live' : 'dist'}-${scheme}-${b}-colourby.png`, timeout: 120000 }).catch(() => {});
+      }
+      if (scheme === 'dark' && await page.evaluate(() => !!hexmap.TL)) {      // a map that grows by month (OpenAlex Live)
+        await page.evaluate(() => hexmap.flyTo(hexmap.fitBox(hexmap.B.fits.land, 1.04))); await page.waitForTimeout(1200); await ready(page);
+        const t0 = await page.evaluate(() => ({ steps: document.querySelectorAll('#timebar .tb-step').length, m: hexmap.TL.m, last: hexmap.TL.last }));
+        const tot = await page.evaluate(() => { const T = hexmap.TL, out = []; for (let m = 0; m <= T.last; m++) { T.go(m, false); out.push(T.total()); } return out; });
+        check(t0.steps === t0.last + 1 && t0.m === t0.last && tot.every((v, i) => !i || v >= tot[i - 1]) && tot[tot.length - 1] > tot[0] && tot[tot.length - 1] === await page.evaluate(() => hexmap.B.manifest.n_rows),
+          `${tag}: the time bar has ${t0.steps} months, opens on the latest, steps with totals rising to n_rows (${tot.map(v => (v / 1e6).toFixed(2) + 'M').join(', ')})`);
+        const asOf = await page.evaluate(async () => { const T = hexmap.TL; await new Promise(r => { const t = () => (T.index ? r() : setTimeout(t, 100)); t(); });
+          const c = hexmap.B.clusters.find(c => T.clusterBorn(c) >= 1) || hexmap.B.clusters[0]; hexmap.setHexW(20, (c.box[0] + c.box[2]) / 2, (c.box[1] + c.box[3]) / 2); T.go(T.last, false);
+          await new Promise(r => { const t = () => (hexmap.idle() ? r() : setTimeout(t, 100)); setTimeout(t, 300); });
+          for (const b of hexmap.G.visible) for (let i = 0; i < b.n; i++) { const cell = b.orig[i], mo = hexmap.cellMonths(cell); if (!mo) continue; const k = mo.findIndex((v, j) => j > 0 && v > 0); if (k < 1) continue;
+            const late = hexmap.asOfCount(cell); T.go(k - 1, false); const early = hexmap.asOfCount(cell); T.go(T.last, false); if (early < late) return { cell, k, early, late }; }
+          return null; });
+        check(!!asOf, `${tag}: counts are as of the month (cell ${asOf?.cell}: ${asOf?.early} works before month ${asOf?.k}, ${asOf?.late} at the latest)`);
+        await page.evaluate(() => { hexmap.TL.go(hexmap.TL.last - 2, false); hexmap.TL.play(); });
+        const playing = await page.evaluate(() => hexmap.TL.playing);
+        await page.waitForFunction(() => !hexmap.TL.playing, null, { timeout: 20000 }).catch(() => {});
+        const end = await page.evaluate(() => ({ m: hexmap.TL.m, last: hexmap.TL.last, playing: hexmap.TL.playing }));
+        check(playing && end.m === end.last && !end.playing, `${tag}: play runs to the last month and stops (${end.m} of ${end.last})`);
+        await page.evaluate(() => document.querySelector('#timebar .tb-col').click()); await page.waitForTimeout(800); await ready(page);
+        const col = await page.evaluate(() => ({ on: hexmap.SETS?.key === hexmap.TL.set?.key && !!hexmap.SETS?.key, pressed: document.querySelector('#timebar .tb-col').getAttribute('aria-pressed'), coloured: [...document.querySelectorAll('#timebar .tb-step i')].filter(i => i.style.background).length }));
+        check(col.on && col.pressed === 'true' && col.coloured > 0, `${tag}: Color by month colours the map and the steps (${col.coloured} coloured steps)`);
+        await page.screenshot({ path: `${OUT}/hexmap-${site ? 'live' : 'dist'}-${scheme}-${b}-bymonth.png`, timeout: 120000 }).catch(() => {});
+        await page.evaluate(() => document.querySelector('#timebar .tb-col').click());
+        await page.evaluate(() => document.querySelector('#timebar .tb-what').click()); await page.waitForTimeout(800);
+        const what = await page.evaluate(() => { const el = document.querySelector('#timebar .tb-whatpanel'); return { shown: !el.hidden, head: el.querySelector('.tw-h')?.textContent, rows: el.querySelectorAll('.tw-row').length }; });
+        check(what.shown && what.rows > 0, `${tag}: What arrived: "${what.head}", ${what.rows} places`);
+        await page.evaluate(() => document.querySelector('#timebar .tb-what').click());
+        const q = process.env.SEARCH_QUERY || 'protein structure prediction with deep learning';
+        const sr = await page.evaluate(async q => { const S = hexmap.search; if (!S?.enabled) return { enabled: false }; await S.run(q);
+          for (let i = 0; i < 100 && !hexmap.search.nResults; i++) await new Promise(r => setTimeout(r, 200));
+          const items = hexmap.search.items(), i = items.findIndex(x => x.loc); if (i < 0) return { enabled: true, n: items.length, located: 0 };
+          hexmap.search.select(i); await new Promise(r => setTimeout(r, 2500)); const L = items[i].loc, k = hexmap.cam.k;
+          return { enabled: true, n: items.length, located: items.filter(x => x.loc).length, title: items[i].title, cell: L.cell, off: Math.hypot(hexmap.cam.cx - L.x, hexmap.cam.cy - L.y) * k, w: k * Math.sqrt(3) }; }, q);
+        check(sr.enabled && sr.located > 0 && sr.off < 200, `${tag}: header search "${q}": ${sr.n} results, ${sr.located} located; the first located ("${(sr.title || '').slice(0, 60)}") flies to cell ${sr.cell} (centre ${sr.off?.toFixed?.(0)} px away, hexagon ${sr.w?.toFixed?.(0)} px)`);
+        await page.screenshot({ path: `${OUT}/hexmap-${site ? 'live' : 'dist'}-${scheme}-${b}-search.png`, timeout: 120000 }).catch(() => {});
+        await page.evaluate(() => hexmap.search.clear());
+      }
+      if (scheme === 'dark' && b === 'monet104-plus8') {      // one added collection alone (the owner's case: Prelinger)
+        const man = await page.evaluate(() => hexmap.B.manifest), added = man.collections.filter(c => c.kind !== 'base'), c0 = added.find(c => c.key === 'prelinger') || added[0];
+        await page.goto('about:blank'); await page.goto(SITE + `hexmap/#map=${m.id}&bundle=${b}&show=1&off=${added.filter(c => c.key !== c0.key).map(c => c.key).join(',')}`, { waitUntil: 'load' }); await ready(page);
+        const r = await page.evaluate(async key => {
+          const base = hexmap.B.base, set = hexmap.B.manifest.design.sets.find(x => x.key === 'collection'), G1 = set.groups.length + 1;
+          const ix = (await (await fetch(base + 'baked/design/sets.json')).json()).sets.collection, raw = await (await fetch(base + set.files.table)).arrayBuffer();
+          const tab = set.dtype === '<u4' ? new Uint32Array(raw) : new Uint16Array(raw), c0 = hexmap.B.manifest.collections.find(c => c.key === key), g = ix.columns[c0.id];
+          const f = hexmap.B.find[key][0]; hexmap.setView(f[2], f[3], Math.log2(30 / Math.sqrt(3)));
+          await new Promise(r => { const t = () => (hexmap.idle() ? r() : setTimeout(t, 150)); setTimeout(t, 400); });
+          const out = []; for (const b of hexmap.G.visible) for (let i = 0; i < b.n; i += 3) { const c = b.orig[i], s = hexmap.selCount(c); if (s) out.push([c, s[0], tab[c * G1 + g]]); }
+          return { out, name: c0.name }; }, c0.key);
+        const wrong = r.out.filter(([c, k, want]) => k !== want), lit = r.out.filter(x => x[1] > 0);
+        check(r.out.length > 200 && lit.length > 0 && !wrong.length, `${tag}: ${r.name} alone: ${lit.length} of ${r.out.length} sampled cells lit, each exactly where the baked counts hold it${wrong.length ? ` (disagree: ${JSON.stringify(wrong.slice(0, 3))})` : ''}`);
+        if (lit.length) {
+          const [cell, , want] = lit[0]; await page.evaluate(c => hexmap.openBook(c), cell);
+          await page.waitForFunction(() => hexmap.bookSel, null, { timeout: 60000 }).catch(() => {});
+          const bs = await page.evaluate(() => ({ ...hexmap.bookSel, text: document.querySelector('#book .b-adds-t')?.textContent }));
+          check(bs.n === want && (bs.by?.[c0.key] || 0) === bs.n && Object.keys(bs.by || {}).length === 1, `${tag}: ${r.name} alone: the book header says "${bs.text}" (baked: ${want})`);
+          await page.screenshot({ path: `${OUT}/hexmap-${site ? 'live' : 'dist'}-${scheme}-${b}-alone.png`, timeout: 120000 }).catch(() => {});
+          await page.evaluate(() => document.querySelector('#book .b-x')?.click());
+        }
+        await page.goto('about:blank'); await page.goto(SITE + `hexmap/#map=${m.id}&bundle=${b}`, { waitUntil: 'load' }); await ready(page);      // back to the link as it was, for the checks that follow
       }
       if (b === 'monet104-plus8' || b === 'fineweb2b-plus-openalex') {
         await page.evaluate(() => hexmap.setHexW(3)); const shown = await page.evaluate(() => !document.getElementById('g-show').hidden);

@@ -20,7 +20,7 @@ import r2 as R  # noqa: E402  (deploy/r2.py: client, existing, upload, TYPES, CA
 
 R.TYPES.update({'.gzm': 'application/octet-stream', '.bin': 'application/octet-stream', '.idx': 'application/octet-stream',
                 '.u64': 'application/octet-stream', '.blob': 'application/octet-stream'})
-SKIP = {'README.md'}
+SKIP = {'README.md', 'names-ledger.jsonl'}      # names-ledger: the naming step's spending ledger, not read by the page
 
 
 def files(root: Path, key: str):
@@ -32,7 +32,7 @@ def files(root: Path, key: str):
 
 
 def inventory(data_root: Path, release: str, bundles):
-    base = f'hunt/{release}/hexmap'; groups = {}; stores = set()
+    base = f'hunt/{release}/hexmap'; groups = {}; stores = set(); outside = {}
     for b in bundles:
         bd = data_root / b; groups[f'{b} · bundle'] = list(files(bd, f'{base}/{b}'))
         for s in json.loads((bd / 'manifest.json').read_text())['thumb_stores']['stores']:
@@ -41,7 +41,13 @@ def inventory(data_root: Path, release: str, bundles):
         info = json.loads((bd / 'manifest.json').read_text()).get('baked', {}).get('info', {})
         for u in info.get('files', []):
             assert not u.startswith(('/', 'http')), f'{b}: absolute info URL {u}'
-            assert (bd / u).resolve().is_relative_to(data_root.resolve()), u
+            p = (bd / u).resolve(); assert p.is_relative_to(data_root.resolve()), u
+            if not p.is_relative_to(bd.resolve()):      # an info file in another bundle's folder (OpenAlex Live: earlier months'): that file only
+                rel = p.relative_to(data_root.resolve()).as_posix(); outside.setdefault(rel.split('/')[0], []).append((f'{base}/{rel}', p, p.stat().st_size))
+    sent = {k for g in groups.values() for k, _, _ in g}      # info files of a bundle that is itself in this release are sent with it
+    for k, items in sorted(outside.items()):
+        if (rest := sorted({i for i in items if i[0] not in sent})):
+            groups[f'info in {k}'] = rest
     for d in sorted(stores):
         rel = d.relative_to(data_root.resolve()).as_posix(); groups[f'store {rel}'] = list(files(d, f'{base}/{rel}'))
     return groups
