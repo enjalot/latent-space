@@ -104,3 +104,57 @@ def test_work_locate(tmp_path):
     assert rep['listed_by_located_cell'] == rep['sampled'] and I['n_works'] == m - 1 and I['duplicates']['member_ids_repeated'] == 1
     assert json.loads((b / 'manifest.json').read_text())['baked']['work_locate'] == 'baked/work_locate/index.json'
     assert run('locate-register', b)['listed_by_located_cell'] == 200
+
+
+def test_patch_spread_clamp_prevents_filaments():
+    """Oversized point clouds compress to disc scale in layout.patch() instead of degenerating into 1-hex filaments."""
+    from hexmap import hexlib as H, layout as LY
+
+    rng = np.random.default_rng(7)
+    # Two distant clumps 400 map units apart (40 centroids total): unclamped grows a 1-hex filament.
+    P = np.vstack([rng.normal([-200.0, 0.0], 8.0, size=(20, 2)), rng.normal([200.0, 0.0], 8.0, size=(20, 2))])
+    q_raw, r_raw, _ = LY.patch(P, max_spread_ratio=None)
+    q_fix, r_fix, _ = LY.patch(P)
+
+    def frac_le2(q, r):
+        s = set(zip(q.tolist(), r.tolist()))
+        degs = [sum(((int(qq) + int(dq), int(rr) + int(dr)) in s) for dq, dr in H.NB) for qq, rr in zip(q, r)]
+        return sum(d <= 2 for d in degs) / len(degs)
+
+    assert frac_le2(q_raw, r_raw) >= 0.9
+    assert frac_le2(q_fix, r_fix) <= 0.25
+
+    # Normal disc-scale points (rms ~ r_disc) must be untouched (bitwise identical).
+    P_ok = rng.normal([10.0, -5.0], 4.0, size=(40, 2))
+    q1, r1, _ = LY.patch(P_ok, max_spread_ratio=None)
+    q2, r2, _ = LY.patch(P_ok)
+    assert np.array_equal(q1, q2) and np.array_equal(r1, r2)
+
+
+def test_design_names_records_samples_across_full_cluster(tmp_path):
+    """design_names.records() must sample across the whole cluster rather than stopping at the first (r, q) prefix."""
+    import gzip, types
+    from hexmap.design import REC
+    from hexmap.design_names import records
+
+    n_cells = 120
+    (tmp_path / 'baked' / 'info').mkdir(parents=True)
+    blob = bytearray()
+    idx = np.zeros(n_cells, np.dtype([('file', '<u2'), ('res', '<u2'), ('len', '<u4'), ('off', '<u8')]))
+    for c in range(n_cells):
+        side = 'west' if c < 60 else 'east'
+        payload = '\n'.join(json.dumps({'t': f'{side}-{c}-{j}', 'tp': side}) for j in range(10)).encode()
+        gz = gzip.compress(payload)
+        idx[c] = (0, 0, len(gz), len(blob))
+        blob.extend(gz)
+    (tmp_path / 'baked' / 'info' / 's0.gzm').write_bytes(bytes(blob))
+    idx.tofile(tmp_path / 'baked' / 'info' / 'cells.bin')
+
+    cells_arr = np.zeros(n_cells, REC)
+    cells_arr['count'] = 100
+    b = types.SimpleNamespace(dir=tmp_path, man={'baked': {'info': {'files': ['baked/info/s0.gzm']}}}, c=cells_arr)
+    out = records(b, np.arange(n_cells), np.random.default_rng(42), per_cell=6, limit=240)
+    sides = {r['tp'] for r in out}
+    assert sides == {'west', 'east'}
+    east_share = sum(r['tp'] == 'east' for r in out) / len(out)
+    assert 0.30 <= east_share <= 0.70

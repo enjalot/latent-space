@@ -56,10 +56,16 @@ def _cap(s):
 
 
 def records(b: Bundle, cells, rng, per_cell=6, limit=400):
-    """a sample of the per-picture records of `cells` (baked/info)"""
+    """a count-weighted spatial sample of the per-picture records of `cells` (baked/info)"""
     info = b.man['baked']['info']; idx = np.fromfile(b.dir / 'baked' / 'info' / 'cells.bin', np.dtype([('file', '<u2'), ('res', '<u2'), ('len', '<u4'), ('off', '<u8')]))
+    cells = np.asarray(cells, np.int64)
+    if len(cells) > 1:
+        w = b.c['count'][cells].astype(np.float64); live = w > 0
+        order = rng.choice(cells[live], size=int(live.sum()), replace=False, p=w[live] / w[live].sum()) if live.any() else rng.permutation(cells)
+    else:
+        order = cells
     out = []
-    for c in cells:
+    for c in order:
         e = idx[c]
         if not e['len']:
             continue
