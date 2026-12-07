@@ -67,13 +67,24 @@ def get_cu_balance() -> tuple[float | None, float | None]:
         return None, None
 
 
-def colab_exec_py(session: str, code: str, timeout: int = 120) -> str:
+def colab_exec_py(session: str, code: str, timeout: int = 120, retries: int = 5) -> str:
     with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False) as tf:
         tf.write(code)
         tf_path = tf.name
     try:
-        r = run_colab(["exec", "-s", session, "--timeout", "0", "-f", tf_path], check=True, timeout=timeout)
-        return r.stdout or ""
+        last_err: Exception | None = None
+        for attempt in range(1, retries + 1):
+            try:
+                r = run_colab(["exec", "-s", session, "--timeout", "0", "-f", tf_path], check=True, timeout=timeout)
+                return r.stdout or ""
+            except Exception as e:
+                last_err = e
+                if attempt < retries:
+                    wait_s = min(30, 5 * attempt)
+                    print(f"  [colab_exec retry {attempt}/{retries}] {str(e).splitlines()[0][:140]}; sleeping {wait_s}s...", flush=True)
+                    time.sleep(wait_s)
+        assert last_err is not None
+        raise last_err
     finally:
         try:
             os.unlink(tf_path)
@@ -135,7 +146,15 @@ print('CHUNKS_JSON:' + json.dumps(names))
         with open(tmp_dst, "wb") as fout:
             for nm in parts:
                 p_local = local_dst.parent / f".chunk_{nm}"
-                run_colab(["download", "-s", session, f"{chunk_dir_rel}/{nm}", str(p_local)], check=True, timeout=300)
+                for dl_try in range(1, 4):
+                    try:
+                        run_colab(["download", "-s", session, f"{chunk_dir_rel}/{nm}", str(p_local)], check=True, timeout=300)
+                        break
+                    except Exception as ce:
+                        if dl_try == 3:
+                            raise
+                        print(f"  [chunk {nm} retry {dl_try}/3] {str(ce).splitlines()[0][:120]}", flush=True)
+                        time.sleep(5 * dl_try)
                 with open(p_local, "rb") as fin:
                     shutil.copyfileobj(fin, fout, length=8 << 20)
                 p_local.unlink(missing_ok=True)
@@ -411,8 +430,13 @@ def main() -> None:
         colab_exec_py(
             session,
             """
-import subprocess, sys
-# Ensure huggingface_hub & pyarrow present
+import os, subprocess, sys
+# Leave 2 CPU cores free for Jupyter HTTP + download streaming so colab_cli's 10s read timeout never fires!
+env = os.environ.copy()
+n_cpu = os.cpu_count() or 4
+env["RAYON_NUM_THREADS"] = str(max(2, n_cpu - 2))
+env["OMP_NUM_THREADS"] = str(max(2, n_cpu - 2))
+env["TOKENIZERS_PARALLELISM"] = "true"
 cmd = [
     sys.executable, "/content/atl_a1/rung_a1_worker.py",
     "--mode", "colab",
@@ -424,7 +448,7 @@ cmd = [
     "--scratch-dir", "/content/atl_a1/scratch",
 ]
 logf = open("/content/atl_a1/worker.log", "w")
-p = subprocess.Popen(cmd, stdout=logf, stderr=subprocess.STDOUT, start_new_session=True)
+p = subprocess.Popen(cmd, stdout=logf, stderr=subprocess.STDOUT, start_new_session=True, env=env)
 print("WORKER_PID:", p.pid)
 """,
             timeout=60,
@@ -537,7 +561,7 @@ for p in ['/content/atl_a1/out/shard_{sid:06d}.ready', '/content/atl_a1/out/shar
                     print(f"  [shard ERR on Colab — keeping A100 alive!] shard_{cur_sid:06d}: {st}", flush=True)
                     shard_failed = True
                     break
-                time.sleep(8)
+                time.sleep(15)
 
             # Immediately queue NEXT shard on Colab GPU BEFORE downloading cur_sid (full GPU/network overlap!)
             next_sid = None
@@ -545,8 +569,14 @@ for p in ['/content/atl_a1/out/shard_{sid:06d}.ready', '/content/atl_a1/out/shar
                 next_sid = claim_next_shard(db_path, owner, order=args.order)
                 if next_sid is not None:
                     leased_sids.append(next_sid)
-                    submit_shard(next_sid)
-                    print(f"  [pipelined -> Colab] shard_{next_sid:06d} running while handling shard_{cur_sid:06d}...", flush=True)
+                    try:
+                        submit_shard(next_sid)
+                        print(f"  [pipelined -> Colab] shard_{next_sid:06d} running while handling shard_{cur_sid:06d}...", flush=True)
+                    except Exception as se:
+                        print(f"  [submit_shard ERR — still downloading finished shard_{cur_sid:06d} first!] {se}", flush=True)
+                        release_shards(db_path, [next_sid], owner, err=f"submit_err: {se}")
+                        leased_sids.remove(next_sid)
+                        next_sid = None
 
             if shard_failed:
                 release_shards(db_path, [cur_sid], owner, err="colab_shard_err")
