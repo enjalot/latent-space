@@ -434,7 +434,7 @@ and so on; "as of m" = the works of groups `0..m`. Written by `python -m hexmap.
   index; not capped at 12 groups). Per-cell per-month counts are that set's `files.cells` (per block) and
   `files.table` (cells order), `dtype` as stated; totals equal the manifest's collections.
 - `manifest.design.timeline = {version: "timeline-1", unit, set: "collection", months: [{m, key, date, label}],
-  index: "baked/design/timeline.json", birth: {...}, far: {...}, coast_birth: {...}, rule}`.
+  index: "baked/design/timeline.json", birth: {...}, far: {...}, coast_birth: {...}, coast_base: {...}, rule}`.
 - **Birth of a cell** = the first month in which it holds any work (0 for every cell of the base; the base's cells
   never move). `baked/design/timeline/birth.blk.gzm`: one gzip member per block (ranges in `timeline.json`
   `birth.blocks`, block ids in order), inflated = `u8` per cell in `cells.blk.bin` order; `birth.bin` (+ `.gz`): `u8`
@@ -451,7 +451,8 @@ and so on; "as of m" = the works of groups `0..m`. Written by `python -m hexmap.
     land exists (area-weighted median of the deepest texels' birth).
   - G: the month with the most arrivals among the additions (1 ..), 0 = none: argmax over months >= 1 of the works
     summed over the texel's cells (each weighted by its deepest-level texels).
-  - B: the additions' share of all the texel's works at the end, 16 steps (`round(15 * share) * 17`).
+  - B: the additions' share of all the texel's works at the end, `share = (B / 255)^2` (a square root, so the small
+    shares that are typical (additions are 3% of the works) keep their steps: 1% reads 26).
   - A: land share, 16 steps (as the set tiles).
   - **Rule** as of `m`: draw a texel's land when `R <= m`; light it as arrivals when `1 <= G <= m`, with strength B.
     Exact per cell at the deepest level for land (R); approximate everywhere for lighting (a texel whose largest month
@@ -461,10 +462,13 @@ and so on; "as of m" = the works of groups `0..m`. Written by `python -m hexmap.
 - **Coast birth** `baked/design/timeline/coast-birth/{t}/{x}_{y}.webp` (`design.present["coast-birth"]`): lossless
   grey (read R), the coast field's frame and levels: per texel the birth month of the land the coast distance is
   measured to (water: of the nearest land texel; land: of the cell itself); coarser levels: the largest of the 2 x 2.
-  Tiles where every value is 0 are absent (= 0). The coast field is the final land's; as of `m`, **draw contours and
-  bands only where coast birth <= m**: around land not yet born they would ring empty water. Approximate: the contours
-  of older land are then missing (not redrawn farther out) next to land born later, a band about the width of that
-  land.
+  Tiles where every value is 0 are absent (= 0).
+- **Coast of the base land** `baked/design/timeline/coast-base/{t}/{x}_{y}.webp` (`design.present["coast-base"]`):
+  the coast field (same encoding) of the base land alone, for exactly the tiles listed in coast-birth (elsewhere it
+  equals the final field). The coast field is the final land's; as of `m`, **read the distance from `coast` where coast
+  birth <= m and from `coast-base` where it is > m**, so contours never ring land not yet born and older land keeps
+  whole contours. Exact for the base month; for months in between, land born before `m` inside such texels is
+  measured as water (a contour may cross its edge; the land is drawn over it).
 - **`timeline.json`** (`.gz`): `{version, unit, months: [{m, key, label, works, cumulative, cells_born, regions_born:
   [{id, name, point: [x, y], works, works_this_month}], placement: {into_existing_cells, new_cells_beside_land,
   new_islands} (shares of the month's works, from the data), ledger: {beside_existing, outskirts} (the build's own

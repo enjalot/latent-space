@@ -4,6 +4,7 @@
     python -m hexmap.design coast  <bundle dir>                     # one step (each also updates manifest.design)
     python -m hexmap.design sets   <bundle dir>
     python -m hexmap.design far    <bundle dir>                     # picture maps: far colour tuned per cell, per mode
+    python -m hexmap.design timeline <bundle dir> [--ledger monthly-ledger.jsonl]   # maps that grow by month (after sets)
     python -m hexmap.design thumb  <bundle dir>
     python -m hexmap.design verify <bundle dir> [--shots DIR]       # checks and verification renders
 
@@ -332,7 +333,7 @@ def thumb(b: Bundle, width=320, margin=0.04, max_bytes=40_000):
 
 
 # ------------------------------------------------------------------ CLI
-def run(step, bdir, workers=12, shots=None, texel=None, base=None):
+def run(step, bdir, workers=12, shots=None, texel=None, base=None, ledger=None):
     bdir = Path(bdir); b = Bundle(bdir); b.out.mkdir(parents=True, exist_ok=True)
     lo, hi = density_bounds(b)
     dens = dict(scale='map', count_lo=lo, count_hi=hi, rule='cw = clamp((ln count - ln count_lo) / (ln count_hi - ln count_lo), 0, 1); count_lo, count_hi = the 2nd and 99.5th percentile of count per cell')
@@ -349,6 +350,12 @@ def run(step, bdir, workers=12, shots=None, texel=None, base=None):
         from .design_far import far_tuned
         t = time.monotonic(); meta = far_tuned(b, workers=workers); dt = round(time.monotonic() - t, 1)
         update_design(bdir, far_tuned=meta, present={f'far-{m}': tile_ids(b.out / f'far-{m}') for m in meta['files']}, timing=dict(far_tuned_s=dt))
+    if step == 'timeline' or (step == 'all' and any(st.get('timeline') for st in (json.loads((bdir / 'manifest.json').read_text()).get('design') or {}).get('sets') or [])):
+        from .design_timeline import timeline
+        t = time.monotonic(); b = Bundle(bdir); meta = timeline(b, ledger=Path(ledger) if ledger else None, workers=workers); dt = round(time.monotonic() - t, 1)
+        update_design(bdir, timeline=meta, present={'timeline-far': tile_ids(b.out / 'timeline' / 'far'), 'coast-birth': tile_ids(b.out / 'timeline' / 'coast-birth'),
+                                                    'coast-base': tile_ids(b.out / 'timeline' / 'coast-base')},
+                      timing=dict(timeline_s=dt))
     if step in ('thumb', 'all'):
         meta, dt = thumb(b)
         update_design(bdir, thumb=meta, density=dens, timing=dict(thumb_s=dt))
@@ -363,12 +370,13 @@ def run(step, bdir, workers=12, shots=None, texel=None, base=None):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog='python -m hexmap.design', description=__doc__.split('\n')[0])
-    ap.add_argument('step', choices=['all', 'coast', 'sets', 'far', 'thumb', 'verify', 'clean'])
+    ap.add_argument('step', choices=['all', 'coast', 'sets', 'far', 'timeline', 'thumb', 'verify', 'clean'])
     ap.add_argument('bundle'); ap.add_argument('--workers', type=int, default=12); ap.add_argument('--shots', default=None)
     ap.add_argument('--base', default=None, help='sets: a bundle with the same cells whose collection counts are exact (a growth bundle\'s base)')
+    ap.add_argument('--ledger', default=None, help='timeline: the build\'s monthly ledger (JSON lines: month, top_topics, docked_pct, outskirt_pct)')
     ap.add_argument('--texel', type=float, default=None, help='coast: deepest level = first texel <= this (map units; default 0.3)')
     a = ap.parse_args(argv)
-    t = time.monotonic(); run(a.step, a.bundle, a.workers, a.shots, a.texel, a.base); log(f'{Path(a.bundle).name}: design {a.step} done in {time.monotonic() - t:.1f} s')
+    t = time.monotonic(); run(a.step, a.bundle, a.workers, a.shots, a.texel, a.base, a.ledger); log(f'{Path(a.bundle).name}: design {a.step} done in {time.monotonic() - t:.1f} s')
 
 
 if __name__ == '__main__':

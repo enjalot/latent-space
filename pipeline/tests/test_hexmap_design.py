@@ -59,3 +59,26 @@ def test_design(tmp_path):
     assert max(rep['thumb_bytes'].values()) <= 40_000 and (tmp_path / 'shots' / 'bundle.png').exists()
     # every listed tile is on disk; deepest coast level texel <= 0.3
     assert D['coast']['texel'] <= 0.3 and D['coast']['levels'] > Bundle(b).tmax + 1
+
+
+def test_timeline(tmp_path):
+    """the synthetic bundle's two additions renamed as months: the collection set becomes a timeline"""
+    from hexmap.design import run
+    b = tmp_path / 'bundle'; shutil.copytree(SRC, b, ignore=shutil.ignore_patterns('design'))
+    man = json.loads((b / 'manifest.json').read_text())
+    for c, k in zip(man['collections'], ['base', '2026-01', '2026-02']):
+        c['key'] = k
+    (b / 'manifest.json').write_text(json.dumps(man, indent=1))
+    run('coast', b, workers=4); run('sets', b, workers=4); run('timeline', b, workers=4); run('thumb', b)
+    D = json.loads((b / 'manifest.json').read_text())['design']
+    S = next(s for s in D['sets'] if s['key'] == 'collection')
+    assert S['ordered'] and [g['label'] for g in S['timeline']['groups']] == ['Up to 2025', 'Jan 2026', 'Feb 2026']
+    assert [g['n'] for g in S['groups']] == [c['n'] for c in man['collections']]
+    T = json.loads((b / 'baked' / 'design' / 'timeline.json').read_text())
+    n = man['n_cells']; birth = np.fromfile(b / 'baked' / 'design' / 'timeline' / 'birth.bin', np.uint8)
+    assert len(birth) == n and birth.max() <= 2 and [m['cells_born'] for m in T['months']] == np.bincount(birth, minlength=3).tolist()
+    assert T['months'][-1]['cumulative'] == man['n_rows'] and T['months'][-1]['cells'] == n
+    assert len(T['clusters']['birth']) == man['n_clusters'] and sum(map(sum, T['clusters']['counts'])) == man['n_rows']
+    assert D['present']['timeline-far'] and D['present']['coast-birth']
+    rep = run('verify', b)
+    assert rep['tiles_listed_ok']
