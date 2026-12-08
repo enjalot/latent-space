@@ -38,6 +38,7 @@ export default {
         { bundle: 'fineweb1b-plus-openalex', label: '+ OpenAlex 125M' },
         { bundle: 'fineweb2b-plus-openalex', label: '+ FineWeb 2.17B' },
       ] },
+    { id: 'atlantic100m', label: 'Atlantic-CC 131M Web', bundle: 'atlantic100m', noun: ['document', 'documents'] },
   ],
   defaultMap: 'monet104',
   /** the 3D site (its index.html), for the link to the same data in 3D; null hides the link */
