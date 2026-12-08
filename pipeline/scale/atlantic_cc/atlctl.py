@@ -38,6 +38,7 @@ LOG_COLAB = WORK_DIR / "logs/colab_a100.log"
 SVC_GSV = "atlantic-a1-embed.service"
 SVC_COLAB = "atlantic-a1-colab.service"
 COLAB_DRIVER = Path("/home/enjalot/code/latent-hunt-lab-text2d/pipeline/scale/atlantic_cc/rung_a1_colab.py")
+HF_EXPORTER = Path("/home/enjalot/code/latent-hunt-lab-text2d/pipeline/scale/atlantic_cc/rung_export_hf.py")
 VENV_PY = Path("/home/enjalot/code/latent-basemap/.venv/bin/python")
 
 
@@ -331,6 +332,23 @@ def cmd_colab(args) -> None:
     os.execv(str(VENV_PY), cmd)
 
 
+def cmd_export_hf(args) -> None:
+    cmd = [
+        str(VENV_PY), str(HF_EXPORTER),
+        "--work-dir", str(WORK_DIR),
+        "--out-dir", str(args.out_dir),
+        "--rungs", args.rungs,
+        "--workers", str(args.workers),
+    ]
+    if args.shard_ids:
+        cmd += ["--shard-ids", args.shard_ids]
+    if args.include_snippet:
+        cmd.append("--include-snippet")
+    if args.allow_partial:
+        cmd.append("--allow-partial")
+    os.execv(str(VENV_PY), cmd)
+
+
 def cmd_logs(args) -> None:
     lf = LOG_COLAB if args.colab else LOG_GSV
     if not lf.exists():
@@ -368,6 +386,14 @@ def main() -> None:
     p_colab.add_argument("--order", choices=["desc", "asc"], default="desc")
     p_colab.add_argument("--session", type=str, default="")
 
+    p_exp = sub.add_parser("export-hf", help="Pack committed shards into HF-native Parquet staging folder on /archive")
+    p_exp.add_argument("--rungs", type=str, default="A1", help="Comma-separated rungs, e.g. A1 or A1,A2")
+    p_exp.add_argument("--out-dir", type=Path, default=Path("/archive/datasets/atlantic-cc-v1/hf_stage"))
+    p_exp.add_argument("--workers", type=int, default=4)
+    p_exp.add_argument("--shard-ids", type=str, default="")
+    p_exp.add_argument("--include-snippet", action="store_true")
+    p_exp.add_argument("--allow-partial", action="store_true")
+
     p_logs = sub.add_parser("logs", help="View gsv or Colab worker logs")
     p_logs.add_argument("-n", "--lines", type=int, default=40)
     p_logs.add_argument("-f", "--follow", action="store_true")
@@ -380,6 +406,7 @@ def main() -> None:
         "resume": cmd_resume,
         "verify": cmd_verify,
         "colab": cmd_colab,
+        "export-hf": cmd_export_hf,
         "logs": cmd_logs,
     }[args.cmd](args)
 
