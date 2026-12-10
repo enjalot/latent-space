@@ -56,10 +56,8 @@ export default {
     { id: 'monet104', label: 'MONET + 8 collections', bundle: 'monet104-plus8', world3d: 'world-monet-104m-voronoi-flat',
       toggle: [{ bundle: 'monet104-base', label: 'MONET 103.6M' }, { bundle: 'monet104-plus8', label: 'plus 8 collections' }] },
     { id: 'openalex', label: 'OpenAlex', note: 'updated monthly', bundle: '2026-11', noun: ['work', 'works'], dataRoot: '$OA_DATA' },      // OpenAlex Live, month by month (listed, owner 2026-12-07)
-    { id: 'treeoflife', label: 'TreeOfLife 233M', bundle: 'treeoflife233m', noun: ['organism', 'organisms'], dataRoot: '$BIG_DATA',
-      hidden: true },      // TreeOfLife: hidden until the owner says to list them
-    { id: 'audioxl', label: 'LAION-Audio-XL 365M', bundle: 'audioxl365m', noun: ['clip', 'clips'], dataRoot: '$BIG_DATA',
-      hidden: true },      // LAION-Audio-XL: hidden until the owner says to list them
+    { id: 'treeoflife', label: 'TreeOfLife 233M', bundle: 'treeoflife233m', noun: ['organism', 'organisms'], dataRoot: '$BIG_DATA' },      // listed (owner, 2026-12-10)
+    { id: 'audioxl', label: 'LAION-Audio-XL 365M', bundle: 'audioxl365m', noun: ['clip', 'clips'], dataRoot: '$BIG_DATA' },      // listed (owner, 2026-12-10)
     { id: 'relaion', label: 'ReLAION-Natural 514M', bundle: 'relaion514m', noun: ['photo', 'photos'], dataRoot: '$BIG_DATA',
       hidden: true },      // Re-LAION: hidden until the owner says to list them
     { id: 'fineweb', label: 'FineWeb + OpenAlex 2.17B', bundle: 'fineweb2b-plus-openalex', noun: ['document', 'documents'], dataRoot: '$FW_DATA',

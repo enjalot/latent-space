@@ -4,13 +4,12 @@ Live (2026-12-07, `gh-pages` c55e5fd, built from `main` 984e9e9): https://enjalo
 unchanged: MONET 104M by default, British Library by `#world=world-v3-voronoi`, release `20261130a`) and
 https://enjalot.github.io/latent-space/hexmap/ (hexagon maps; dark by default, owner 2026-12-07). The map chooser lists, in
 this order, British Library 1.08M, MONET + 8 collections (with its MONET 103.6M toggle; still the map opened without a
-`#map=` link) and OpenAlex ("updated monthly", OpenAlex Live 2026-11, month by month). Hidden from the chooser
-(`hidden: true` in `build-pages.sh`) but live by their links, until the owner says to list them:
+`#map=` link) and OpenAlex ("updated monthly", OpenAlex Live 2026-11, month by month), then, listed on the owner's word on
+2026-12-10, TreeOfLife 233M and LAION-Audio-XL 365M (`#map=treeoflife`, `#map=audioxl`, release `hexmap-20261207d`).
+Hidden from the chooser (`hidden: true` in `build-pages.sh`) but live by their links, until the owner says to list them:
 
 | map | direct link | release |
 | --- | --- | --- |
-| TreeOfLife 233M | https://enjalot.github.io/latent-space/hexmap/#map=treeoflife | `hexmap-20261207d` |
-| LAION-Audio-XL 365M | https://enjalot.github.io/latent-space/hexmap/#map=audioxl | `hexmap-20261207d` |
 | ReLAION-Natural 514M | https://enjalot.github.io/latent-space/hexmap/#map=relaion | `hexmap-20261207d` |
 | FineWeb 1.01B / + OpenAlex 1.14B / + FineWeb 2.17B | https://enjalot.github.io/latent-space/hexmap/#map=fineweb (2.17B), `#map=fineweb&bundle=fineweb1b`, `#map=fineweb&bundle=fineweb1b-plus-openalex` | `hexmap-20261207c` |
 
