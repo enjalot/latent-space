@@ -543,6 +543,45 @@ for (const name of (process.env.HEXMAP_ADDITIONS || '').split(',').filter(Boolea
     await ap.close();
   }
 } catch (e) { check(false, `${name}: additions selection: ${e.message}`); }
+// Pictures on their way and pictures that cannot load, on a picture map (HEXMAP_ADDITIONS or HEXMAP_DESIGN). The test's
+// server holds no thumbnail stores or source pictures, so both are played in the page: each picture's record gets a title
+// and a link to another site, stored thumbnails come from a canvas. The hover card shows its shimmer while thumbnails and
+// links are slowed (1.5 s), at the size it keeps, then the pictures; in the book, every stored thumbnail fails and every
+// link is refused, so each card falls back from the store to the source and then to its text: its title, "Picture
+// unavailable" with the source's site, no shimmer; its large view shows the same in the frame.
+for (const name of [...new Set([...(process.env.HEXMAP_ADDITIONS || '').split(','), ...(process.env.HEXMAP_DESIGN || '').split(',')].filter(Boolean))].slice(0, 1)) try {
+  const fp = await browser.newPage({ viewport: { width: 1100, height: 760 } }), ferr = []; fp.on('pageerror', e => ferr.push(String(e)));
+  let refuse = false;
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAHElEQVR42mNk+M9Qz0AEYBxVSF+FAGQpAk0AAJcfAhGQb9q9AAAAAElFTkSuQmCC', 'base64');
+  await fp.route(u => !u.host.startsWith('127.'), async r => { if (refuse) return r.abort(); await new Promise(z => setTimeout(z, 1500)); r.fulfill({ status: 200, contentType: 'image/png', body: PNG }); });
+  await fp.goto(`${base}index.html#bundle=${name}`, { waitUntil: 'load' }); await fp.waitForFunction('window.hexmap && hexmap.state.ready', null, { timeout: 90000 });
+  const cell = await fp.evaluate(async () => {
+    const B = hexmap.B, cl = B.clusters[Math.floor(B.clusters.length / 3)], bx = cl.box; hexmap.setHexW(30, (bx[0] + bx[2]) / 2, (bx[1] + bx[3]) / 2);
+    await new Promise(r => { const t = () => (hexmap.idle() ? r() : setTimeout(t, 150)); setTimeout(t, 300); });
+    B.info ||= { collections: {} };
+    B.cellInfo = async c => { const m = await B.members(c); return Array.from({ length: m.n }, (_, k) => ({ t: `Test picture ${c}-${k}`, u: `https://pictures.example.org/${c}/${k}.jpg` })); };
+    B.cellInfoCached = () => true;
+    const cv = document.createElement('canvas'); cv.width = cv.height = 32; cv.getContext('2d').fillStyle = '#7a8'; cv.getContext('2d').fillRect(0, 0, 32, 32);
+    const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+    window.__thumb = 'slow'; B.fetchThumb = async () => { if (window.__thumb === 'fail') throw new Error('test: the thumbnail store fails'); await new Promise(z => setTimeout(z, 1500)); return blob; };
+    let best = -1, n = 0; for (const b of hexmap.G.visible) for (let i = 0; i < b.n; i++) { const c = b.orig[i], k = B.cells.count[c]; if (k > n && k < 150) { n = k; best = c; } } return best; });
+  const at = await fp.evaluate(c => { const C = hexmap.B.cells; hexmap.setView(C.x[c], C.y[c], Math.log2(30 / Math.sqrt(3))); return { x: innerWidth / 2, y: innerHeight / 2 }; }, cell);
+  await fp.waitForTimeout(800); await fp.mouse.move(at.x - 2, at.y - 2); await fp.mouse.move(at.x, at.y); await fp.waitForTimeout(700);
+  const tip = () => fp.evaluate(() => ({ wait: document.querySelectorAll('#tip .tp-thumb.wait').length, in: document.querySelectorAll('#tip .tp-thumb.in').length, fail: document.querySelectorAll('#tip .tp-thumb.fail').length, h: document.getElementById('tip').offsetHeight }));
+  const t0 = await tip(); await fp.waitForTimeout(4000); const t1 = await tip();
+  check(t0.wait > 0 && t0.in === 0 && t1.in > 0 && t1.wait === 0 && t1.h === t0.h, `${name}: the hover card shows a shimmer while its pictures are on the way (${t0.wait} slots), then the pictures (${t1.in} in, ${t1.fail} failed), at one size (${t0.h} / ${t1.h} px)`);
+  refuse = true; await fp.evaluate(() => { window.__thumb = 'fail'; }); await fp.mouse.move(5, 750);
+  await fp.evaluate(c => hexmap.openBook(c), cell); await fp.waitForTimeout(800);
+  await fp.waitForFunction(() => { const cs = [...document.querySelectorAll('#book .card[data-loaded="1"]')]; return cs.length > 0 && cs.every(c => c.classList.contains('noimg') || c.classList.contains('in')); }, null, { timeout: 40000 }).catch(() => {});
+  const bk = await fp.evaluate(() => { const cs = [...document.querySelectorAll('#book .card[data-loaded="1"]')], f = cs.filter(c => c.classList.contains('noimg')), txt = c => c.querySelector('.card-fail')?.textContent || '';
+    return { n: cs.length, failed: f.length, titled: f.filter(c => /Test picture/.test(txt(c))).length, host: f.filter(c => /Picture unavailable · pictures\.example\.org/.test(txt(c))).length, shimmer: cs.filter(c => c.classList.contains('wait')).length, sample: f[0] && txt(f[0]) }; });
+  check(bk.failed > 0 && bk.titled === bk.failed && bk.host === bk.failed && bk.shimmer === 0, `${name}: failed pictures in the book show their text and no shimmer (${bk.failed} of ${bk.n} failed; ${bk.titled} titled, ${bk.host} name the source's site, ${bk.shimmer} shimmering; e.g. "${bk.sample}")`);
+  await fp.locator('#book .card.noimg').first().click(); await fp.waitForTimeout(2500);
+  const vw = await fp.evaluate(() => ({ shown: !document.querySelector('#book .viewer .vfail')?.hidden, text: document.querySelector('#book .viewer .vfail')?.textContent }));
+  check(vw.shown && /Test picture/.test(vw.text || '') && /Picture unavailable/.test(vw.text || ''), `${name}: the large view of a failed picture shows its title and the note in the frame ("${vw.text}")`);
+  check(ferr.length === 0, `${name}: pictures on their way and failed: no page errors${ferr.length ? ': ' + ferr.slice(0, 2).join(' | ') : ''}`);
+  await fp.close();
+} catch (e) { check(false, `${name}: pictures on their way and failed: ${e.message}`); }
 await browser.close(); server.close();
 console.log(failed ? `${failed} check(s) failed` : 'all checks passed');
 process.exit(failed ? 1 : 0);

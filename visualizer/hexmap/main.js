@@ -713,13 +713,18 @@ const tip = (() => {
   let cur = -1, timer = 0, recs = null, mons = null, failed = false, sig = '', size = [0, 0], picGen = 0, picUrls = [], picGrid = null, picCell = -1;
   const div = (cls, text) => { const d = document.createElement('div'); d.className = cls; d.textContent = text; return d; };
   const clearPicUrls = () => { for (const u of picUrls) URL.revokeObjectURL(u); picUrls = []; };
+  // a slot's picture: shimmer while on its way (the slot has its final size), fade in, or settle into a plain tile
+  const picIn = (img, g) => { if (g !== picGen) return; img.parentNode?.classList.remove('wait'); img.parentNode?.classList.add('in'); };
+  const picFail = (img, g) => { img.onload = img.onerror = null; img.removeAttribute('src'); if (g !== picGen) return; img.parentNode?.classList.remove('wait'); img.parentNode?.classList.add('fail'); };
   const fillExt = (img, urls, g) => {
-    let idx = 0;
+    let idx = 0, t = 0;
     const step = () => {
-      if (g !== picGen || idx >= urls.length) { img.onload = img.onerror = null; img.removeAttribute('src'); return; }
+      clearTimeout(t);
+      if (g !== picGen || idx >= urls.length) return picFail(img, g);
       img.referrerPolicy = 'no-referrer'; img.decoding = 'async';
-      img.onload = () => { img.onload = img.onerror = null; if (g === picGen) img.parentNode?.classList.add('in'); };
+      img.onload = () => { clearTimeout(t); img.onload = img.onerror = null; if (img.naturalWidth < 8) { idx++; return step(); } picIn(img, g); };      // a 1-pixel answer is no picture
       img.onerror = () => { idx++; step(); };
+      t = setTimeout(() => { idx++; step(); }, 9000);      // a source that never answers
       img.src = urls[idx];
     };
     step();
@@ -740,7 +745,7 @@ const tip = (() => {
       gridEl.classList.toggle('single', want === 1);
       gridEl.replaceChildren();
       const slots = picked.map(k => {
-        const box = document.createElement('div'); box.className = 'tp-thumb';
+        const box = document.createElement('div'); box.className = 'tp-thumb wait';
         const img = document.createElement('img'); img.alt = '';
         box.append(img); gridEl.append(box);
         return { k, ref: m.ref[k], img, local: !!nb.refPlace(m.ref[k]) };
@@ -750,11 +755,12 @@ const tip = (() => {
       for (const s of slots) {
         if (!s.local) continue;
         nb.fetchThumb(s.ref).then(b => {
-          if (!b || B !== nb || cur !== c || g !== picGen) return;
+          if (B !== nb || cur !== c || g !== picGen) return;
+          if (!b) return picFail(s.img, g);
           const u = URL.createObjectURL(b); picUrls.push(u);
-          s.img.onload = () => { if (g === picGen) s.img.parentNode?.classList.add('in'); };
+          s.img.onload = () => picIn(s.img, g); s.img.onerror = () => picFail(s.img, g);
           s.img.src = u;
-        }).catch(() => {});
+        }).catch(() => picFail(s.img, g));
       }
       // 2) Fill remaining non-local contact-sheet slots from baked/info/ external URLs
       const needExt = slots.filter(s => !s.local);
@@ -763,10 +769,10 @@ const tip = (() => {
         if (B !== nb || cur !== c || g !== picGen) return;
         for (const s of needExt) {
           const urls = tipUrlCandidates(r?.[s.k]);
-          if (urls.length) fillExt(s.img, urls, g);
+          if (urls.length) fillExt(s.img, urls, g); else picFail(s.img, g);
         }
       }
-    } catch {}
+    } catch { for (const b of gridEl.querySelectorAll('.tp-thumb.wait')) { b.classList.remove('wait'); b.classList.add('fail'); } }
   }
   function renderText(c) {
     el.classList.remove('pic-tip');
@@ -810,7 +816,7 @@ const tip = (() => {
       picGrid = document.createElement('div'); picGrid.className = 'tp-grid';
       const slotsN = Math.min(PIC_SLOTS, Math.max(1, n));
       if (slotsN === 1) picGrid.classList.add('single');
-      for (let i = 0; i < slotsN; i++) { const b = document.createElement('div'); b.className = 'tp-thumb'; picGrid.append(b); }
+      for (let i = 0; i < slotsN; i++) { const b = document.createElement('div'); b.className = 'tp-thumb wait'; picGrid.append(b); }
       const g = picGen;
       setTimeout(() => { if (cur === c && g === picGen) loadPicSheet(c, picGrid, g); }, B.cellInfoCached(c) ? 0 : 110);
     }
