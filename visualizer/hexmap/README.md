@@ -204,6 +204,15 @@ the sender of the last host message, before that to `window.parent`):
   - `{type: 'ended', id}` when a playing track reaches its end; `{type: 'error', message, for}` for a message it could not
     take (a track whose times do not increase).
 
+**Look-ahead.** While a track plays, every 150 ms the map asks for what the views of the next 5 s (wall time, at the
+current rate, every 0.4 s) will need, soonest first, after the view in hand: blocks (`blocks.js` `prefetch`) and atlas
+sheets at the sizes in use (`near.js` `prefetch`, never more sheets than the layers left beside the view's own; an
+embedded map on a desktop keeps 20 large-sheet layers instead of 10). These requests share the existing caps (4 in flight
+each) and are kept from cancellation for 20 frames; what falls behind is released by the usual least-recently-used
+eviction. A seek loads its own view first (look-ahead uses only the slots left free). The map draws atlas sheets (32 and
+96 px on MONET) in its cells; there is no separate 256 px picture per cell on the map, so at 200 px hexagons the
+pictures are the 96 px sheets, magnified.
+
 ## URL hash
 
 `#map=<id>&bundle=<name>&x=<map x>&y=<map y>&z=<log2 px per map unit>&show=<0 everything | 1 light the additions>

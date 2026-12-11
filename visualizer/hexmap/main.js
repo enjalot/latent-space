@@ -527,7 +527,8 @@ function frame(now, once) {
   const facRamp = fOn && B.text ? [Math.min(0.2, Math.max(0.05, 2 * FC.active.total / Math.max(1, B.manifest.n_rows))), 0.42] : null;      // floor: any match at all reads clearly apart from none
   FAR.needFlags = state.mode === 1;     // far-add: the holds-arrivals flag
   v.dpr = DPR;
-  let want = FAR.update(v, farOn) + G.update(v, fAll || w >= wHand * 0.8) + N.update(v, w);      // far tiles only while they are drawn
+  let want = FAR.update(v, farOn) + G.update(v, fAll || w >= wHand * 0.8) + N.update(v, w);
+  if (EMB?.playing && now - (EMB.aheadAt || 0) > 150) { EMB.aheadAt = now; const vs = EMB.ahead(W, H); G.prefetch(vs.filter(x => SQ3 * x.k >= wHand * 0.8)); N.prefetch(vs.map(x => ({ ...x, dpr: DPR }))); }      // embedded, playing a track: what the camera will need next      // far tiles only while they are drawn
   if (fOn && FC.active.joint) for (const b of G.visible || []) { if (b.facV !== FC.version) facetToBlock(b); if (b.facExact === false) want++; }      // exact cell counts by block
   const text = !!B.text; if (TXT) want += TXT.update(v, Math.log2(cam.k) >= B.text.zDistrict - 0.3);
   if (DS) want += DS.update(v, true, SETS?.key && farOn ? SETS.key : null);
@@ -1382,7 +1383,7 @@ async function load(name) {
   FAR = createFar(B, R, O, { tileCap: phone ? 40 : 80, density: !!B.text, tuned: ftOk ? { files: ft.files } : null, mode: APP.mode, tlUrl: DS.tlFarUrl }); FAR.onChange = () => { dirty = true; };
   G = createBlocks(B, R, O, { cellBudget: phone ? 250000 : B.manifest.design?.timeline && B.manifest.n_cells <= TL_BUDGET ? TL_BUDGET + 50000 : 700000 }); G.onChange = () => { dirty = true; };
   // a text map has no sheets, members' thumbnails or opened cells: nothing of the near layer is created or fetched
-  N = B.text ? NO_NEAR() : createNear(B, R, phone ? { layersSmall: 32, layersBig: 6, sheetBytes: 96e6, pages: 2, bigPages: 1, inflight: 3, thumbInflight: 8 } : {});
+  N = B.text ? NO_NEAR() : createNear(B, R, phone ? { layersSmall: 32, layersBig: 6, sheetBytes: 96e6, pages: 2, bigPages: 1, inflight: 3, thumbInflight: 8 } : EMBED ? { layersBig: 20 } : {});      // embedded on a desktop: room for the sheets ahead of a track
   N.geom = G; N.onChange = () => { dirty = true; };
   if (B.text) { TXT = createText(B, G, { blocks: phone ? 12 : 24, R, O }); TXT.onChange = () => { dirty = true; hudKey = ''; list.refresh(); }; }
   AUD = createAudio(B, () => { dirty = true; }, {

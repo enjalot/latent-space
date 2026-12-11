@@ -82,6 +82,18 @@ export function createEmbed(M, hooks) {
     if (E.ready && (p > 0) !== (E.pending > 0)) post({ type: 'loading', pending: p });      // on the change between something pending and nothing
     E.pending = p;
   };
+  /** the views of the next seconds of the track at the current rate (wall seconds 0.4 to `horizon`, every 0.4), soonest
+   *  first, for look-ahead loading; none unless playing (a paused or seeked map loads its own view first) */
+  E.ahead = (W, H, horizon = 5) => {
+    if (!E.playing || !E.track) return [];
+    const out = [];
+    for (let s = 0.4; s <= horizon + 1e-9; s += 0.4) {
+      const t = E.t + s * E.rate; if (t > E.track.t1 + 0.4 * E.rate) break;
+      const c = E.track.at(Math.min(t, E.track.t1)), k = c.w / SQ3, hw = W / 2 / k, hh = H / 2 / k;
+      out.push({ x0: c.x - hw, x1: c.x + hw, y0: c.y - hh, y1: c.y + hh, cx: c.x, cy: c.y, k });
+    }
+    return out;
+  };
   E.announce = () => { E.ready = true; post({ type: 'ready', map: hooks.mapId(), bounds: M.B.manifest.bounds, limits: hooks.limits() }); };
   return E;
 }

@@ -98,6 +98,22 @@ export function createNear(B, R, opts = {}) {
     return SIZES[i];
   }
   N.thumbOn = hexW => hexW >= (opts.thumbPx ?? 14);
+  /** look-ahead (an embedded map playing a track): the sheets the views to come will need at the sizes in use, soonest
+   *  first, with the request slots the view in hand leaves free; kept from cancellation for a few frames after each call */
+  const ahead = new Map(); const aheadOk = (sz, k) => (ahead.get(sz + '|' + k) ?? -1) >= frame;
+  N.prefetch = views => {
+    for (const [k, f] of ahead) if (f < frame) ahead.delete(k);
+    const room = {}, seen = new Set(); for (const sz of [SMALL, big]) if (sz) room[sz] = layersFor(sz) - (N.inView?.[sz] || 0);      // never more than the layers left beside the view's own
+    for (const v of views) {
+      if (!N.thumbOn(SQ3 * v.k)) continue;
+      for (const [k] of blocksIn(v)) for (const sz of [SMALL, big]) {
+        if (!sz || seen.has(sz + '|' + k)) continue; seen.add(sz + '|' + k);
+        const map = sheets[sz], s = map.get(k); if (!(map.get(k)?.used === frame) && room[sz]-- <= 0) continue; ahead.set(sz + '|' + k, frame + 20);
+        if (s) { if (s.state === 'ready') s.used = frame; continue; }
+        if (inflight < (opts.inflight ?? 4)) loadSheet(sz, k);
+      }
+    }
+  };
   N.update = (v, hexW) => {
     frame++; let want = 0;
     const on = N.thumbOn(hexW), all = on ? blocksIn(v) : [], dev = hexW * (v.dpr || 1);
@@ -107,8 +123,8 @@ export function createNear(B, R, opts = {}) {
     useBig(on && px !== SMALL ? px : null);
     for (const sz of [SMALL, big]) {
       if (!sz) continue;
-      const list = all.slice(0, layersFor(sz)), keys = new Set(list.map(l => l[0])), map = sheets[sz];
-      for (const [k, s] of map) { if (keys.has(k)) s.used = frame; else if (s.state === 'loading') s.ctrl.abort(); else if (s.state === 'full') map.delete(k); }
+      const list = all.slice(0, layersFor(sz)), keys = new Set(list.map(l => l[0])), map = sheets[sz]; (N.inView ??= {})[sz] = list.length;
+      for (const [k, s] of map) { if (keys.has(k)) s.used = frame; else if (s.state === 'loading' && !aheadOk(sz, k)) s.ctrl.abort(); else if (s.state === 'full') map.delete(k); }
       for (const [k] of list) { if (map.has(k)) continue; want++; if (inflight < (opts.inflight ?? 4)) loadSheet(sz, k); }
     }
     for (const blk of dirtyBlocks) if (blk.set) R.updateLayers(blk.set, blk.layers); dirtyBlocks.clear();

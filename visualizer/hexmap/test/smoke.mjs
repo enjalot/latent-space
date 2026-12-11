@@ -582,6 +582,29 @@ for (const name of [...new Set([...(process.env.HEXMAP_ADDITIONS || '').split(',
   check(ferr.length === 0, `${name}: pictures on their way and failed: no page errors${ferr.length ? ': ' + ferr.slice(0, 2).join(' | ') : ''}`);
   await fp.close();
 } catch (e) { check(false, `${name}: pictures on their way and failed: ${e.message}`); }
+// Embed mode (README "Embedding"): the test bundle in a cross-origin frame plays a synthetic track: 'ready' arrives, 'time'
+// advances monotonically while playing, a seek (paused) lands on the track's camera, and 'ended' fires at the end.
+try {
+  const ep = await browser.newPage({ viewport: { width: 900, height: 600 } }), eerr = [];
+  ep.on('pageerror', e => eerr.push(String(e)));
+  await ep.setContent(`<body style="margin:0"><iframe id=f src="${base}index.html#bundle=${BUNDLE}&embed=1&mode=dark" style="width:800px;height:500px;border:0"></iframe><script>
+    window.msgs = []; addEventListener('message', e => { if (e.data && e.data.source === 'hexmap') msgs.push({ ...e.data, at: performance.now() }); });
+    window.send = m => document.getElementById('f').contentWindow.postMessage({ source: 'hexmap-host', ...m }, '*');</script></body>`);
+  await ep.waitForFunction(() => msgs.some(m => m.type === 'ready'), null, { timeout: 90000 });
+  const rd = await ep.evaluate(() => msgs.find(m => m.type === 'ready')), bd = rd.bounds, fr = ep.frames().find(f => f.url().includes('embed=1'));
+  const cx = (bd[0] + bd[2]) / 2, cy = (bd[1] + bd[3]) / 2, dx = (bd[2] - bd[0]) / 6;
+  const kf = [{ t: 0, x: cx - dx, y: cy, w: 8 }, { t: 1, x: cx, y: cy + dx / 4, w: 20 }, { t: 2, x: cx + dx, y: cy, w: 8 }];
+  await ep.evaluate(kf => { send({ type: 'track', id: 'synthetic', keyframes: kf }); send({ type: 'play', rate: 1 }); }, kf);
+  await ep.waitForFunction(() => msgs.some(m => m.type === 'ended'), null, { timeout: 15000 }).catch(() => {});
+  const tm = await ep.evaluate(() => msgs.filter(m => m.type === 'time').map(m => m.t)), ended = await ep.evaluate(() => msgs.some(m => m.type === 'ended' && m.id === 'synthetic'));
+  check(tm.length >= 8 && tm.every((t, i) => !i || t >= tm[i - 1]) && tm[tm.length - 1] === 2 && ended, `embed: 'ready' (${rd.map}, w ${rd.limits.wMin.toFixed(2)}-${rd.limits.wMax}); a 2 s track plays: ${tm.length} 'time' messages, increasing to ${tm[tm.length - 1]}; 'ended' ${ended ? 'fired' : 'missing'}`);
+  await ep.evaluate(() => { send({ type: 'pause' }); send({ type: 'seek', t: 1 }); }); await ep.waitForTimeout(300);
+  const cam = await fr.evaluate(() => ({ x: hexmap.cam.cx, y: hexmap.cam.cy, w: Math.sqrt(3) * hexmap.cam.k }));
+  const err = Math.hypot(cam.x - kf[1].x, cam.y - kf[1].y) * cam.w / Math.sqrt(3);      // CSS px
+  check(err < 1 && Math.abs(Math.log(cam.w / kf[1].w)) < 0.01, `embed: a seek to a keyframe lands on its camera (${err.toFixed(2)} px off, w ${cam.w.toFixed(2)} for ${kf[1].w})`);
+  check(eerr.length === 0, `embed: no page errors${eerr.length ? ': ' + eerr.slice(0, 2).join(' | ') : ''}`);
+  await ep.close();
+} catch (e) { check(false, `embed: ${e.message}`); }
 await browser.close(); server.close();
 console.log(failed ? `${failed} check(s) failed` : 'all checks passed');
 process.exit(failed ? 1 : 0);

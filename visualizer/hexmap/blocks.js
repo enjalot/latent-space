@@ -67,6 +67,13 @@ export function createBlocks(B, R, O, opts = {}) {
     }
     return out.sort((p, q) => p[1] - q[1]);
   }
+  /** look-ahead (an embedded map playing a track): the blocks the views to come will need, soonest first, with the request
+   *  slots the view in hand leaves free; kept from cancellation and eviction for a few frames after each call */
+  const ahead = new Map(); const aheadOk = b => (ahead.get(b) ?? -1) >= frame;
+  K.prefetch = views => {
+    for (const [b, f] of ahead) if (f < frame) ahead.delete(b);
+    for (const v of views) for (const [b] of blocksIn(v, 0.1)) { ahead.set(b, frame + 20); b.used = frame; if (b.state === 'none' && inflight < inflightCap) load(b); }
+  };
   /** decide what to fetch and draw; active = hexagons large enough for cells (w >= ~2) */
   K.update = (v, active) => {
     frame++; let want = 0; const list = active ? blocksIn(v, 0.25) : [], keep = new Set(list.map(l => l[0]));
@@ -74,12 +81,12 @@ export function createBlocks(B, R, O, opts = {}) {
     if (uploads.length) {
       const t0 = performance.now(), order = new Map(list.map((l, i) => [l[0], i]));
       uploads.sort((a, b) => (order.get(a) ?? 1e9) - (order.get(b) ?? 1e9));
-      do { const b = uploads.shift(); if (b.state === 'decoded') { if (keep.has(b) || !active) upload(b); else { b.decoded = null; b.state = 'none'; } } }
+      do { const b = uploads.shift(); if (b.state === 'decoded') { if (keep.has(b) || !active || aheadOk(b)) upload(b); else { b.decoded = null; b.state = 'none'; } } }
       while (uploads.length && performance.now() - t0 < (opts.uploadMs ?? 5));
       K.stats.uploadMs = Math.max(K.stats.uploadMs || 0, performance.now() - t0);
     }
     for (const [b] of list) { b.used = frame; if (b.state === 'none') { want++; if (inflight < inflightCap) load(b); } }
-    for (const b of byKey.values()) if (b.state === 'loading' && !keep.has(b)) { b.ctrl.abort(); b.state = 'none'; }
+    for (const b of byKey.values()) if (b.state === 'loading' && !keep.has(b) && !aheadOk(b)) { b.ctrl.abort(); b.state = 'none'; }
     for (const b of list) if (b[0].state === 'decoded') want++;
     if (held > budget) {
       const ready = [...byKey.values()].filter(b => b.state === 'ready' && b.used < frame).sort((a, b) => a.used - b.used);
