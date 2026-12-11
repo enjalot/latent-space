@@ -172,7 +172,8 @@ A bundle with `manifest.design.sets` offers "Colour by" in the options: None (th
 ## Embedding
 
 `…/hexmap/#map=<id>&embed=1` (optionally `&mode=dark|light`, `&bundle=<name>`, `&interactive=1`) shows the map alone,
-filling its frame: no header, options, picker, time bar, legends, hints or pending note; names, coast, count pills and
+filling its frame: no header, options, picker, time bar, legends, hints or pending note (`&loading=1` brings back the map's
+own small "Loading this view…" note; the `loading` message to the host is sent either way); names, coast, count pills and
 pictures are drawn as on the page. Input is ignored unless `interactive=1` (then pan, zoom and the hover card work);
 nothing opens on a click. It works in a cross-origin `<iframe>`. `embed.js` is loaded only in this mode, so the page
 itself pays nothing for it; the mode set by a host is not remembered.
@@ -209,7 +210,9 @@ current rate, every 0.4 s) will need, soonest first, after the view in hand: blo
 sheets at the sizes in use (`near.js` `prefetch`, never more sheets than the layers left beside the view's own; an
 embedded map on a desktop keeps 20 large-sheet layers instead of 10). These requests share the existing caps (4 in flight
 each) and are kept from cancellation for 20 frames; what falls behind is released by the usual least-recently-used
-eviction. A seek loads its own view first (look-ahead uses only the slots left free). The map draws atlas sheets (32 and
+eviction. A seek loads its own view first (look-ahead uses only the slots left free). Arriving atlas sheets and far tiles are put on the GPU
+from the frame loop, not from the fetch's callback: sheets in 256-row strips, far tiles one or two at a time, about 2 ms
+a frame each (a whole 1536 px sheet in one call held the main thread long enough to drop frames while panning). The map draws atlas sheets (32 and
 96 px on MONET) in its cells; there is no separate 256 px picture per cell on the map, so at 200 px hexagons the
 pictures are the 96 px sheets, magnified.
 

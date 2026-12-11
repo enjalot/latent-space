@@ -546,5 +546,5 @@ body.panel-closed .tb-setui { left: max(0px, calc(204px - max(0px, (100vw - 1064
 
 /* ---- embed mode (#embed=1, embed.js): the map alone, filling its frame; names, coast, pills and pictures as on the page ---- */
 :root.embed { --top: 0px; --side: 0px; }
-:root.embed #top, :root.embed #bar, :root.embed #ladder-box, :root.embed #hint, :root.embed #toast, :root.embed #pending, :root.embed #legend,
+:root.embed #top, :root.embed #bar, :root.embed #ladder-box, :root.embed #hint, :root.embed #toast, :root.embed:not(.embed-loading) #pending, :root.embed #legend,
 :root.embed #timebar, :root.embed #picker, :root.embed #audio-hud, :root.embed #book, :root.embed #list, :root.embed #g-search { display: none !important; }

@@ -18,7 +18,7 @@ export function createNear(B, R, opts = {}) {
   const SMALL = SIZES[0];
   const sheetBytes = px => (BLK * px) ** 2 * 4, budget = opts.sheetBytes ?? 288e6;
   const layersFor = px => Math.max(1, Math.min(R.maxLayers, px === SMALL ? (opts.layersSmall ?? 64) : Math.min(opts.layersBig ?? 10, Math.floor(budget / sheetBytes(px)))));
-  const blockCells = new Map(), dirtyBlocks = new Set(), loaded = new Set();
+  const blockCells = new Map(), dirtyBlocks = new Set(), loaded = new Set(), uploads = [];
   const arrays = {}, sheets = {}, free = {};
   const alloc = px => { arrays[px] = R.sheetArray(px, layersFor(px)); sheets[px] = new Map(); free[px] = []; for (let l = layersFor(px) - 1; l >= 0; l--) free[px].push(l); };
   for (const px of SIZES) sheets[px] = new Map();
@@ -71,8 +71,8 @@ export function createNear(B, R, opts = {}) {
         if (!victim) { bm.close?.(); s.state = 'full'; return; }
         layer = victim[1].layer; setLayer(px, victim[0], -1); map.delete(victim[0]);
       }
-      R.putSheet(arrays[px], layer, bm); bm.close?.();
-      s.state = 'ready'; s.layer = layer; setLayer(px, key, layer); N.stats.sheets[px] = (N.stats.sheets[px] || 0) + 1;
+      // the upload waits for the frame loop, a few rows at a time within a budget (N.update), not here in the fetch's callback
+      s.state = 'uploading'; s.layer = layer; uploads.push({ px, key, s, bm, map, y: 0 });
     }).catch(e => { if (e.name === 'AbortError') map.delete(key); else s.state = 'none'; })
       .finally(() => { inflight--; N.onChange(); });
   }
@@ -127,13 +127,26 @@ export function createNear(B, R, opts = {}) {
       for (const [k, s] of map) { if (keys.has(k)) s.used = frame; else if (s.state === 'loading' && !aheadOk(sz, k)) s.ctrl.abort(); else if (s.state === 'full') map.delete(k); }
       for (const [k] of list) { if (map.has(k)) continue; want++; if (inflight < (opts.inflight ?? 4)) loadSheet(sz, k); }
     }
+    // sheet uploads: rows in strips, the sheets in view first, within a time budget per frame (at least one strip)
+    if (uploads.length) {
+      const t0 = performance.now(), STRIP = opts.uploadRows ?? 256;
+      uploads.sort((a, b) => (b.s.used === frame) - (a.s.used === frame));
+      while (uploads.length) {
+        const u = uploads[0];
+        if (sheets[u.px] !== u.map || u.map.get(u.key) !== u.s) { u.bm.close?.(); uploads.shift(); continue; }      // dropped meanwhile
+        const h = Math.min(STRIP, u.bm.height - u.y); R.putSheetRows(arrays[u.px], u.s.layer, u.bm, u.y, h); u.y += h;
+        if (u.y >= u.bm.height) { uploads.shift(); u.bm.close?.(); u.s.state = 'ready'; setLayer(u.px, u.key, u.s.layer); N.stats.sheets[u.px] = (N.stats.sheets[u.px] || 0) + 1; }
+        if (performance.now() - t0 > (opts.uploadMs ?? 2)) break;
+      }
+      if (uploads.length) want++;
+    }
     for (const blk of dirtyBlocks) if (blk.set) R.updateLayers(blk.set, blk.layers); dirtyBlocks.clear();
     return want;
   };
-  N.pending = () => inflight;
+  N.pending = () => inflight + uploads.length;
 
   N.geom = null;
-  N.dispose = () => { for (const px of SIZES) for (const s of sheets[px].values()) s.ctrl?.abort(); for (const px of Object.keys(arrays)) R.dropTex(arrays[px]); };
+  N.dispose = () => { for (const u of uploads) u.bm.close?.(); uploads.length = 0; for (const px of SIZES) for (const s of sheets[px].values()) s.ctrl?.abort(); for (const px of Object.keys(arrays)) R.dropTex(arrays[px]); };
   /** checks: ready sheets per size, the size in use, texture bytes held by sheet arrays */
   N.sheetCount = () => ({ ...Object.fromEntries(SIZES.map(px => [`s${px}`, [...sheets[px].values()].filter(s => s.state === 'ready').length])), big,
     bytes: Object.keys(arrays).reduce((n, px) => n + layersFor(+px) * sheetBytes(+px), 0) });

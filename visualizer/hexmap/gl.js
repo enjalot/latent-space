@@ -456,6 +456,14 @@ export function createRenderer(canvas) {
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     return t;
   };
+  /** rows y0 .. y0 + h of a sheet's bitmap into its layer (a large sheet goes in over a few frames: one 1536 px sheet in one
+   *  call held the main thread for several ms, and a few arriving together dropped frames while panning) */
+  R.putSheetRows = (t, layer, bitmap, y0, h) => {
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y0);
+    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, y0, layer, bitmap.width, h, 1, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+  };
   R.putSheet = (t, layer, bitmap) => {
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, bitmap.width, bitmap.height, 1, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);

@@ -141,7 +141,7 @@ const readHash = () => Object.fromEntries(new URLSearchParams(location.hash.slic
 /** embed mode (#embed=1): the map alone in a frame, its camera driven by the host page (embed.js, loaded only then; README,
  *  "Embedding"); no input unless #interactive=1, nothing opens on a click */
 const H0 = readHash(), EMBED = H0.embed === '1', INPUT = !EMBED || H0.interactive === '1'; let EMB = null;
-if (EMBED) document.documentElement.classList.add('embed');
+if (EMBED) document.documentElement.classList.add('embed'); if (EMBED && H0.loading === '1') document.documentElement.classList.add('embed-loading');      // the map's own 'Loading this view' note, off unless asked for
 
 // ---- input ----------------------------------------------------------------------------------------------------------
 const ptrs = new Map(); let gesture = null, lastTap = null, tapTimer = 0;

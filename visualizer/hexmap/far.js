@@ -33,7 +33,8 @@ export function createFar(B, R, O, opts = {}) {
     const colour = tuned ? fetchBitmap(B.base + tuned.files[t.mode].replace('{t}', z).replace('{x}', x).replace('{y}', y), 'far', t.ctrl.signal) : get('far');
     const tlu = opts.tlUrl?.(z, x, y);      // a timeline map: its far tile of births and arrivals, beside the colour tile
     Promise.all([colour, tlu ? fetchBitmap(tlu, 'far', t.ctrl.signal).catch(() => null) : null, f.plain ? null : !f.meta || F.needFlags ? get('far-add').catch(() => null) : null, metaName ? get(metaName).catch(() => null) : null])      // plain (text maps): the colour tile and its count
-      .then(([a, tl, b, c]) => { if (!a) { t.state = 'none'; return; } t.tex = R.tileTex(a, false); if (tl) { t.tl = R.tileTex(tl, true); tl.close?.(); } t.add = b ? R.tileTex(b, true) : null; t.meta = c ? R.tileTex(c, true) : null; a.close?.(); b?.close?.(); c?.close?.(); t.state = 'ready'; t.readyAt = performance.now(); F.stats.tiles++; })
+      // the uploads (a colour tile with its mipmaps, a few ms each) wait for the frame loop: one or two a frame (F.update)
+      .then(([a, tl, b, c]) => { if (!a) { t.state = 'none'; return; } t.state = 'decoded'; tileUploads.push([t, a, tl, b, c]); })
       .catch(e => { if (e.name === 'AbortError') tiles.delete(k); else t.state = 'none'; })
       .finally(() => { inflight--; F.onChange(); });
   }
@@ -43,7 +44,18 @@ export function createFar(B, R, O, opts = {}) {
   }
   /** fetch for view v (map rect, k CSS px per map unit, dpr); returns how many wanted tiles are missing */
   F.deepTexelsPerUnit = f.tile_px * 2 ** f.levels[f.levels.length - 1] / f.side;
+  const tileUploads = [];
+  function uploadTiles() {
+    const t0 = performance.now();
+    while (tileUploads.length) {
+      const [t, a, tl, b, c] = tileUploads.shift();
+      if (t.state === 'decoded') { t.tex = R.tileTex(a, false); if (tl) t.tl = R.tileTex(tl, true); t.add = b ? R.tileTex(b, true) : null; t.meta = c ? R.tileTex(c, true) : null; t.state = 'ready'; t.readyAt = performance.now(); F.stats.tiles++; }
+      for (const x of [a, tl, b, c]) x?.close?.();
+      if (performance.now() - t0 > 2) break;
+    }
+  }
   F.update = (v, wantAny) => {
+    uploadTiles();
     frame++; if (!wantAny) { F.fading = false; return 0; }      // not drawn: nothing is fading (else idle() waits forever)
     // level chosen in device pixels (v.dpr): a tile texel is at most ~1.15 device pixels, so high-density screens get the
     // finer level instead of a magnified, blurred coarser one
@@ -94,7 +106,7 @@ export function createFar(B, R, O, opts = {}) {
   /** the page's mode ('dark' | 'light'): with tuned tiles, the other pyramid is drawn from now on */
   F.setMode = m => { mode = m; F.onChange(); };
   F.tuned = !!tuned;
-  F.pending = () => inflight + (F.fading ? 1 : 0);
+  F.pending = () => inflight + tileUploads.length + (F.fading ? 1 : 0);
   F.dispose = () => { for (const t of tiles.values()) { t.ctrl?.abort(); R.dropTex(t.tex); R.dropTex(t.add); R.dropTex(t.meta); R.dropTex(t.tl); } tiles.clear(); R.dropLines(F.lines?.cluster); R.dropLines(F.lines?.family); };
   return F;
 }
