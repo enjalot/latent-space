@@ -128,6 +128,7 @@ const rungW = r => (r.w === null ? SQ3 * homeView().k : Math.max(r.w, SQ3 * home
 // ---- hash ---------------------------------------------------------------------------------------------------------
 let hashTimer = 0;
 function hashNow() {
+  if (EMBED) return;      // the host keeps the frame's address
   const p = new URLSearchParams(); if (MAPS.length > 1) p.set('map', mapOf(B.name).id); p.set('bundle', B.name); p.set('x', cam.cx.toFixed(3)); p.set('y', cam.cy.toFixed(3)); p.set('z', Math.log2(cam.k).toFixed(3));
   if (state.mode) p.set('show', state.mode); if (state.off.size) p.set('off', [...state.off].join(',')); if (state.previews) p.set('pv', 1); if (state.guide) p.set('zg', 1);
   if (FC?.sel.size) p.set('fc', FC.hash());
@@ -137,15 +138,21 @@ function hashNow() {
 }
 function changed() { dirty = true; if (B) { clearTimeout(hashTimer); hashTimer = setTimeout(hashNow, 250); } }
 const readHash = () => Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
+/** embed mode (#embed=1): the map alone in a frame, its camera driven by the host page (embed.js, loaded only then; README,
+ *  "Embedding"); no input unless #interactive=1, nothing opens on a click */
+const H0 = readHash(), EMBED = H0.embed === '1', INPUT = !EMBED || H0.interactive === '1'; let EMB = null;
+if (EMBED) document.documentElement.classList.add('embed');
 
 // ---- input ----------------------------------------------------------------------------------------------------------
 const ptrs = new Map(); let gesture = null, lastTap = null, tapTimer = 0;
 canvas.addEventListener('pointerdown', e => {
+  if (!INPUT) return;
   canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); anim = null; hideHint();
   if (ptrs.size === 1) gesture = { kind: 'pan', moved: 0, t: performance.now() };
   else if (ptrs.size === 2) { const [p, q] = [...ptrs.values()]; gesture = { kind: 'pinch', d: Math.hypot(p.x - q.x, p.y - q.y), mx: (p.x + q.x) / 2, my: (p.y + q.y) / 2 }; }
 });
 canvas.addEventListener('pointermove', e => {
+  if (!INPUT) return;
   if (e.pointerType === 'mouse' && !ptrs.size) { state.hover = [e.clientX, e.clientY]; dirty = true; }
   if (!ptrs.has(e.pointerId)) return;
   const prev = ptrs.get(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (!gesture) return;
@@ -166,7 +173,7 @@ const endPtr = e => {
 };
 canvas.addEventListener('pointerup', endPtr); canvas.addEventListener('pointercancel', endPtr);
 canvas.addEventListener('pointerleave', () => { state.hover = null; dirty = true; });
-canvas.addEventListener('wheel', e => { e.preventDefault(); anim = null; hideHint(); const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY; zoomAt(e.clientX, e.clientY, Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0018))); clearTimeout(wheelEnd); wheelEnd = setTimeout(() => { dirty = true; }, 120); }, { passive: false });
+canvas.addEventListener('wheel', e => { if (!INPUT) return; e.preventDefault(); anim = null; hideHint(); const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY; zoomAt(e.clientX, e.clientY, Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0018))); clearTimeout(wheelEnd); wheelEnd = setTimeout(() => { dirty = true; }, 120); }, { passive: false });
 let wheelEnd = 0;
 function tap(sx, sy) {
   const now = performance.now();
@@ -177,7 +184,7 @@ function tap(sx, sy) {
   lastTap = { t: now, x: sx, y: sy }; clearTimeout(tapTimer); tapTimer = setTimeout(() => { lastTap = null; pick(sx, sy); }, 260);
 }
 addEventListener('keydown', e => {
-  if (e.target.tagName === 'INPUT' || book.open) return;
+  if (!INPUT || e.target.tagName === 'INPUT' || book.open) return;
   const s = 80 / cam.k;
   if (e.key === '+' || e.key === '=') zoomAt(W / 2, H / 2, 1.6); else if (e.key === '-' || e.key === '_') zoomAt(W / 2, H / 2, 1 / 1.6);
   else if (e.key === 'ArrowLeft') { cam.cx -= s; changed(); } else if (e.key === 'ArrowRight') { cam.cx += s; changed(); }
@@ -188,6 +195,7 @@ let hintShown = true; function hideHint() { if (hintShown) { hintShown = false; 
 
 // ---- picking ---------------------------------------------------------------------------------------------------------
 function pick(sx, sy) {
+  if (EMBED) return;      // an embedded map opens nothing
   if (SR.hasResults) {
     const hit = SR.pickAt(sx, sy, x => (x - cam.cx) * cam.k + W / 2, y => (y - cam.cy) * cam.k + H / 2, hexW());
     if (hit >= 0) { SR.selectResult(hit, true); return; }
@@ -492,6 +500,7 @@ function frameNow() { dirty = true; frame(performance.now(), true); }
 function frame(now, once) {
   if (!once) requestAnimationFrame(frame); stepAnim(now); if (TL?.tick(now)) dirty = true;
   if (!B || !G) return;
+  if (EMB) { EMB.tick(now); EMB.after(); }
   const dt = now - lastFrame; lastFrame = now;
   if (!dirty) return; dirty = false;
   const t0 = performance.now();
@@ -1455,6 +1464,18 @@ M.farTexelsPerDevicePx = () => { const f = B?.baked?.farGeom; if (!f || FAR?.zt 
 (async () => {
   const h = readHash(), name = h.bundle || (MAPS.find(m => m.id === h.map) || MAPS.find(m => m.id === config.defaultMap) || MAPS[0]).bundle;
   await Promise.race([fontsReady, new Promise(r => setTimeout(r, 2500))]);      // the faces first (at most 2.5 s), so the first names drawn are the right ones
+  if (EMBED) {
+    if (h.mode === 'dark' || h.mode === 'light') APP.set(h.mode, false);
+    state.panel = false; applyPanel();
+    EMB = (await import('./embed.js')).createEmbed(M, {
+      setCamera: (x, y, k) => { anim = null; cam.cx = x; cam.cy = y; cam.k = k; clampCam(); dirty = true; },
+      setMode: m => { if (m === 'dark' || m === 'light' || m === 'auto') APP.set(m, false); },
+      mapId: () => mapOf(B.name)?.id ?? B.name, limits: () => ({ wMin: kMin() * SQ3, wMax: MAX_W }),
+      pending: () => (M.lastWant || 0) + G.pending() + (FAR.pending() || 0) + (N?.pending() || 0) + (PV?.pending() || 0) + (TXT?.pending() || 0),
+      cellTitle: c => TXT?.of(c)?.text || null,
+    });
+    M.embed = EMB;
+  }
   try { await load(name); } catch (e) { $('loading').textContent = `This map could not be opened (${name}): ${e.message}`; console.error(e); return; }
   state.mode = h.show === '1' ? 1 : 0;      // 'Only new regions' (show=2) is gone: old links show everything
   state.guide = h.zg === '1'; applyGuide(); if (h.pv === '1' && !B.text) setPreviews(true); if (h.off) for (const k of h.off.split(',')) state.off.add(k);      // glow= and fo= of older links are ignored
@@ -1466,5 +1487,5 @@ M.farTexelsPerDevicePx = () => { const f = B?.baked?.farGeom; if (!f || FAR?.zt 
   buildControls();
   if (h.x && h.y && h.z) { cam.cx = +h.x; cam.cy = +h.y; cam.k = 2 ** +h.z; } else Object.assign(cam, homeView());
   clampCam(); dirty = true; requestAnimationFrame(frame);
-  requestAnimationFrame(() => { $('loading').classList.add('gone'); state.ready = true; M.readyAt = performance.now(); M.bytesAtReady = totalBytes(); });
+  requestAnimationFrame(() => { $('loading').classList.add('gone'); state.ready = true; M.readyAt = performance.now(); M.bytesAtReady = totalBytes(); EMB?.announce(); });
 })();
