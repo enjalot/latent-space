@@ -531,7 +531,7 @@ function frame(now, once) {
   FAR.needFlags = state.mode === 1;     // far-add: the holds-arrivals flag
   v.dpr = DPR;
   let want = FAR.update(v, farOn) + G.update(v, fAll || w >= wHand * 0.8) + N.update(v, w);
-  if (EMB?.playing && now - (EMB.aheadAt || 0) > 150) { EMB.aheadAt = now; const vs = EMB.ahead(W, H); G.prefetch(vs.filter(x => SQ3 * x.k >= wHand * 0.8)); N.prefetch(vs.map(x => ({ ...x, dpr: DPR }))); }      // embedded, playing a track: what the camera will need next      // far tiles only while they are drawn
+  if (EMB?.playing && now - (EMB.aheadAt || 0) > 150) { EMB.aheadAt = now; const vs = EMB.ahead(W, H); G.prefetch(vs.filter(x => SQ3 * x.k >= wHand * 0.8)); if (!B.text) N.prefetch(vs.map(x => ({ ...x, dpr: DPR }))); }      // embedded, playing a track: what the camera will need next      // far tiles only while they are drawn
   if (fOn && FC.active.joint) for (const b of G.visible || []) { if (b.facV !== FC.version) facetToBlock(b); if (b.facExact === false) want++; }      // exact cell counts by block
   const text = !!B.text; if (TXT) want += TXT.update(v, Math.log2(cam.k) >= B.text.zDistrict - 0.3);
   if (DS) want += DS.update(v, true, SETS?.key && farOn ? SETS.key : null);
