@@ -4,11 +4,11 @@
  *  of the camera its nose is and breaches whatever that touches. */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { tierConfig } from './tiles.js';
+
 
 // The research vessel: generated with Tripo3D (text to model P2-20260801, 5,060 triangles;
 // records in gsv:/data2/hunt-lab/ship/). Its long axis is x, nose toward +x, about 1 unit long.
-const MODEL = new URL('./assets/research-ship.glb', import.meta.url).href, LENGTH_M = 3.4;
+const MODEL = new URL('./assets/research-ship-lite.glb', import.meta.url).href, LENGTH_M = 3.4;
 
 export function createShip({ camera, scene }) {
   const group = new THREE.Group(), body = new THREE.Group(); group.add(body);
@@ -24,10 +24,27 @@ export function createShip({ camera, scene }) {
     add(new THREE.CylinderGeometry(0.16, 0.2, 0.9, 8), dark, sx * 0.5, -0.02, 1.35, Math.PI / 2);   // engines
   }
   const drawn = body.children.slice();                 // the built-in craft: shown until the model arrives, and if it never does
-  const glowMat = new THREE.MeshBasicMaterial({ color: 0x7fe6ff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
-  const flames = [-1, 1].map(sx => { const f = new THREE.Mesh(new THREE.ConeGeometry(0.15, 1, 8), glowMat); f.position.set(sx * 0.5, -0.02, 2.2); f.rotation.x = Math.PI / 2; body.add(f); return f; });
+  // Soft exhaust seen down the nozzle. The core stays white as the plume
+  // stretches on acceleration, without a full-frame bloom pass.
+  const glowMat = new THREE.ShaderMaterial({
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+    uniforms: { power: { value: 0 } },
+    vertexShader: `varying vec2 vUv;
+      void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+    fragmentShader: `varying vec2 vUv; uniform float power;
+      void main() {
+        vec2 p = vUv * 2. - 1.;
+        float r2 = dot(p, p);
+        float core = exp(-32. * r2);
+        float haze = max(0., exp(-4.8 * r2) - .01);
+        gl_FragColor = vec4(vec3(.18,.68,1.) * haze + vec3(.85,1.,1.) * core, .72 + .28 * power);
+      }`,
+  });
+  const nozzle = new THREE.PlaneGeometry(1.5, 1.5);
+  const flames = [-1, 1].map(sx => { const f = new THREE.Mesh(nozzle, glowMat); f.position.set(sx * .5, -.02, 1.85); body.add(f); return f; });
   const flameZ = { v: 1.8 };
-  if (tierConfig && !tierConfig.shipModel) {} else new GLTFLoader().load(MODEL, g => {     // tiles: the mobile tier keeps the built-in craft (6.5 MB less)
+  // The base-colour-only model keeps the same geometry at 316 KiB.
+  new GLTFLoader().load(MODEL, g => {
     const m = g.scene, box = new THREE.Box3().setFromObject(m), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
     const holder = new THREE.Group(); m.position.sub(mid); holder.add(m); holder.rotation.y = Math.PI / 2; holder.scale.setScalar(LENGTH_M / size.x);      // +x (its nose) to -z (ahead of you)
     m.traverse(o => { if (o.isMesh) { o.frustumCulled = false; if (o.material?.map) o.material = new THREE.MeshBasicMaterial({ map: o.material.map, fog: false, color: new THREE.Color(1.15, 1.15, 1.15) });   /* drawn as painted, a touch brighter */ } });      // drawn as painted: its texture already carries its shading, and there is no environment here for a metal to reflect
@@ -63,15 +80,21 @@ export function createShip({ camera, scene }) {
       const speed = camera.position.distanceTo(lastPos) / dt; lastPos.copy(camera.position);
       const k = Math.min(1, dt * 7), turn = Math.max(-1, Math.min(1, e.y / dt * 0.55)), nose = Math.max(-1, Math.min(1, e.x / dt * 0.45));
       roll += (turn * 0.75 - roll) * k; yaw += (turn * 0.3 - yaw) * k; pitch += (nose * 0.4 - pitch) * k; thrust += (Math.min(1, speed / 240) - thrust) * Math.min(1, dt * 4);
+      // Limit the wingspan in portrait while keeping the flight ray and contact range fixed.
+      body.scale.setScalar(Math.min(1, camera.aspect * 1.42));
       body.rotation.set(pitch, yaw, roll);
       body.position.set(-yaw * 1.4, Math.sin(time * 1.3) * 0.05 + pitch * 0.8, 0);                 // it slides a little into the turn, and never sits quite still
-      for (const f of flames) { const wd = f.userData.wide || 1; f.scale.set(wd, 0.5 + 2.6 * thrust + 0.15 * Math.sin(time * 40 + f.position.x * 9), wd); f.position.z = flameZ.v + f.scale.y * 0.5; }
-      glowMat.opacity = 0.5 + 0.5 * thrust;
+      for (const f of flames) {
+        const width = (f.userData.wide || 1) * (1 + .16 * thrust + .025 * Math.sin(time * 24 + f.position.x));
+        f.scale.set(width, width * (1 + .75 * thrust), 1);
+        f.position.z = flameZ.v + .08 + .55 * thrust;
+      }
+      glowMat.uniforms.power.value = thrust;
       if (lit) {                                           // redrawn every frame from the nose to the place, in the camera's own space
         camera.updateWorldMatrix(true, false); local.copy(target); camera.worldToLocal(local);
         const len = local.distanceTo(NOSE); beam.position.copy(NOSE); beam.lookAt(target); const flick = 0.85 + 0.15 * Math.sin(time * 47);        // (lookAt takes a place in the world)
-        core.scale.set(0.035, 0.035, len); halo.scale.set(0.12 * flick, 0.12 * flick, len); beam.visible = len > 0.5;
-        spot.position.copy(local); spot.scale.setScalar(Math.max(0.12, len * 0.012) * flick); spot.visible = beam.visible;
+        core.scale.set(0.021, 0.021, len); halo.scale.set(0.12 * flick, 0.12 * flick, len); beam.visible = len > 0.5;
+        spot.position.copy(local); spot.scale.setScalar(Math.max(0.12, len * 0.006) * flick); spot.visible = beam.visible;
       }
     },
     dispose() { camera.remove(group, sun); scene.remove(sky); },

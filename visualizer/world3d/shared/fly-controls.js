@@ -6,7 +6,7 @@ import * as THREE from 'three';
 
 export const FLIGHT_METRES_PER_SECOND = 6;
 
-export function createFlyControls({ camera, domElement, speed = FLIGHT_METRES_PER_SECOND, boost = 4, lookSpeed = 0.0032, onTap = null }) {
+export function createFlyControls({ camera, domElement, speed = FLIGHT_METRES_PER_SECOND, boost = 4, lookSpeed = 0.0032, onStick = null, onTap = null }) {
   const keys = new Set(), stick = new THREE.Vector2(), vel = new THREE.Vector3(), wish = new THREE.Vector3();
   let yaw = camera.rotation.y, pitch = camera.rotation.x, enabled = true;
   const pointers = new Map();
@@ -22,13 +22,15 @@ export function createFlyControls({ camera, domElement, speed = FLIGHT_METRES_PE
     const p = pointers.get(e.pointerId); if (!p) return;
     const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; p.moved += Math.abs(dx) + Math.abs(dy);
     if (!enabled) return;
-    if (p.move) stick.set(THREE.MathUtils.clamp((p.x - p.x0) / 60, -1, 1), THREE.MathUtils.clamp((p.y - p.y0) / 60, -1, 1));
-    else { yaw -= dx * lookSpeed; pitch = THREE.MathUtils.clamp(pitch - dy * lookSpeed, -1.45, 1.45); }
+    if (p.move) {
+      stick.set(THREE.MathUtils.clamp((p.x - p.x0) / 60, -1, 1), THREE.MathUtils.clamp((p.y - p.y0) / 60, -1, 1));
+      onStick?.(stick.x, stick.y);
+    } else { yaw -= dx * lookSpeed; pitch = THREE.MathUtils.clamp(pitch - dy * lookSpeed, -1.45, 1.45); }
   }
   function up(e) {
     const p = pointers.get(e.pointerId); if (!p) return; pointers.delete(e.pointerId);
-    if (p.move) stick.set(0, 0);
-    if (onTap && p.moved < 8 && performance.now() - p.t < 400) {
+    if (p.move) { stick.set(0, 0); onStick?.(0, 0); }
+    if (onTap && e.type === 'pointerup' && p.moved < 8 && performance.now() - p.t < 400) {
       const r = domElement.getBoundingClientRect();
       onTap({ x: ((e.clientX - r.left) / r.width) * 2 - 1, y: -((e.clientY - r.top) / r.height) * 2 + 1 }, e);
     }

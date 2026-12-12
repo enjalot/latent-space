@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="icon" href="data:,">
 <title>Latent Space — 3D World Explorer</title>
 <link rel="stylesheet" href="./style.css">
 <link rel="stylesheet" href="./hud.css">
@@ -17,7 +18,7 @@
 <div id="reticle" aria-hidden="true"></div>
 
 <div id="hudbar" aria-hidden="true"></div>
-<div id="hudtag" aria-hidden="true"><div class="t"></div><div class="n"></div><div class="d"></div><div class="p"><div class="bar"><i></i></div><span></span></div></div>
+<div id="hudtag"><div class="t"></div><div class="n"></div><div class="d" id="description"></div><div class="p"><div class="bar"><i></i></div><span></span></div><button id="more" type="button" aria-controls="description" aria-label="Room description" aria-expanded="false" hidden>⌃</button></div>
 <nav id="place" aria-label="Where you are">
   <div class="crumbs">
     <button id="crumb-top" type="button" class="crumb">✦ <span id="crumb-top-name">Basemap</span></button>

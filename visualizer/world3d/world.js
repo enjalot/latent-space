@@ -37,10 +37,17 @@ async function texture(url, anisotropy = 4) {
 
 export async function loadWorld(name) {
   const base = `${DATA_ROOT}${name}/`;
+  // This release predates tilesLayout. Fetch its default PRISM solution alongside
+  // top.json. A different release, a missing asset or custom knobs use live spacing.
+  const baked = TIER && name === 'world-monet-104m-voronoi-flat' && DATA.endsWith('/hunt/20261130a/')
+    ? fetch(new URL('./assets/monet-104m-20261130a.json', import.meta.url))
+      .then(r => r.ok ? r.json() : null).catch(() => null) : null;
   const res = await fetchGz(base + 'top.json');
   if (!res.ok) throw new Error(`top.json: HTTP ${res.status}`);
   const top = await res.json();
   const clusters = top.clusters;
+  const layout = await baked;
+  if (!top.tilesLayout && layout?.positions?.length === clusters.length) top.tilesLayout = layout;
   const byId = new Map(clusters.map((c, i) => [c.id, i]));
   let lo = Infinity, hi = -Infinity;
   for (const c of clusters) { const l = Math.log10(Math.max(1, c.count)); lo = Math.min(lo, l); hi = Math.max(hi, l); }

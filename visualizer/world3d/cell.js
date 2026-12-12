@@ -150,10 +150,10 @@ export async function createCell({ world, cluster, item, top, topAtlas, round, k
             vec3 outward = e.x < e.y ? T * sign(vUv.x - .5) : B * sign(vUv.y - .5);
             vec3 Nb = normalize(N + outward * bev * 1.25);
             float diff = max(dot(Nb, L), 0.), spec = pow(max(dot(reflect(-L, Nb), V), 0.), 28.) * (.25 + .75 * bev), fres = pow(1. - max(dot(N, V), 0.), 3.);
-            vec3 col = pic * (.5 + .62 * diff) + vec3(1., .93, .8) * spec * .5;
+            vec3 col = pic * (.66 + .42 * diff) + vec3(1., .93, .8) * spec * .5;
             col = mix(col, col * vec3(.5, .42, .36) + vec3(.03, .02, .012), bev * (1. - diff) * .7);            // shadowed bevels go dark, lit ones stay bright
             vec3 warm = vec3(1., .66, .3);
-            col += warm * vFull * (exp(-d * 11.) * .75 + fres * .45);                                           // light spilling in from the edges: more images, more light
+            col += warm * vFull * (exp(-d * 16.) * .48 + fres * .25);                                           // light spilling in from the edges: more images, more light
             col += warm * vHover * (exp(-d * 7.) * (.7 + .3 * sin(uTime * 4.)) + .08);
             col = mix(col, fogColor, smoothstep(fogNear, fogFar, vViewZ) * .85);
             gl_FragColor = vec4(col, 1.);

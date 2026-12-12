@@ -50,7 +50,7 @@ for (const [key, name] of Object.entries(BUNDLE_SHORT)) {
 
 const canvas = $('c');
 // darker, neutral air than the shared default: fog fades things to night instead of to milk, so pictures keep their contrast
-const stage = createStage({ canvas, night: { background: '#080c14', fog: '#0b1019' }, warm: { background: '#120c0b', fog: '#1a1210' } });
+const stage = createStage({ canvas, adaptive: touch, night: { background: '#060b18', fog: '#112447' }, warm: { background: '#120c0b', fog: '#1a1210' } });
 const { camera, worldRoot, scene } = stage;
 // fog / draw distance knob: the shared stage owns the mood palette; scale its fog range after every mood change
 // and, inside a cluster, fit the fog to the cell (far membrane just visible) so depth reads
@@ -175,7 +175,11 @@ let transition = null, cell = null, savedPose = null, exitViaWall = false, glide
 const raycaster = new THREE.Raycaster();
 const NEXT_LAYOUT = { packed: 'spaced', spaced: 'map', map: 'packed' };
 const isInside = () => transition?.state === 'inside';
-fly = createFlyControls({ camera, domElement: canvas, speed: state.speed, onTap(ndc) {
+fly = createFlyControls({ camera, domElement: canvas, speed: state.speed, onStick(x, y) {
+  const k = 18 / Math.max(1, Math.hypot(x, y));
+  $('stick').style.setProperty('--dx', x * k + 'px');
+  $('stick').style.setProperty('--dy', y * k + 'px');
+}, onTap(ndc) {
   dismissHelp();
   if (sheet.open || glide) return;
   aimRay(ndc);                                         // with the ship, a click acts on what the laser points at
@@ -639,13 +643,13 @@ function refreshPlace() {
 function fitTrail() {
   const b = document.body, place = $('place'), crumbs = place.querySelector('.crumbs');
   b.classList.remove('fit-0', 'fit-1', 'fit-2', 'fit-3'); b.classList.toggle('trail-deep', !$('crumb-mid').hidden || !$('crumb-block').hidden);
-  if (!matchMedia('(max-width: 700px)').matches || !b.classList.contains('hud')) { place.style.right = ''; return; }
+  if (!matchMedia('(max-width: 700px), (pointer: coarse) and (max-height: 510px)').matches || !b.classList.contains('hud')) { place.style.right = ''; return; }
   const cut = () => [...crumbs.children].some(e => !e.hidden && e.scrollWidth > e.clientWidth + 1);
   const room = () => { place.style.right = `${innerWidth - $('buttons').getBoundingClientRect().left + 4}px`; };
   room();
   for (const step of ['fit-0', 'fit-1', 'fit-2', 'fit-3']) { if (!cut()) break; b.classList.add(step); room(); }
 }
-addEventListener('resize', fitTrail);
+addEventListener('resize', () => { fitTrail(); placeTag(); hover.dirty = true; });
 function refreshAim() {
   const aim = $('aim'); let text = '', cue = '';
   if (!transition && hover.global >= 0) {
@@ -663,19 +667,26 @@ function refreshAim() {
   const tag = $('hudtag'); let t = '', n = '', d = '';
   if (!transition && hover.global >= 0) { const c = top.items[hover.global].cluster; t = c.label; n = `${fmt(c.count)} images${c.subCount ? ` · ${fmt(c.subCount)} groups inside` : ''}`; d = state.naming === 'places' ? (c.blurb || '') : ''; }
   else if (isInside() && cell && hover.leaf < 0 && (hover.kin || hover.beyond >= 0)) { const o = hover.kin ? hover.kin.cluster : top.items[hover.beyond].cluster; t = o.label; n = `${fmt(o.count)} images · ${hover.kin ? 'beyond the wall' : 'click to fly there'}`; }
+  const more = $('more');
+  if (tag.children[0].textContent !== t) more.setAttribute('aria-expanded', 'false');
+  more.hidden = !touch || !d;
   tag.children[0].textContent = t; tag.children[1].textContent = n + (cue ? ` · ${cue}` : ''); tag.children[2].textContent = d; tag.classList.toggle('on', !!t); placeTag();
 }
+$('more').onclick = e => {
+  const button = e.currentTarget;
+  button.setAttribute('aria-expanded', button.getAttribute('aria-expanded') !== 'true');
+};
 function placeTag() {
   const tag = $('hudtag'); if (!tag.classList.contains('on') && !tag.classList.contains('loading')) return;
+  if (touch) return; // touch layouts reserve space for the tag in CSS
   const w = tag.offsetWidth, h = tag.offsetHeight;
   if (state.ship) {                                    // with the ship: a fixed place just under it, wherever the pointer is
     const below = (2.1 / 11) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * innerHeight / 2;
     const hull = (1.25 / 11) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * innerHeight / 2;      // from the ship's middle to under its engines, on screen
     tag.style.transform = `translate(${Math.round(innerWidth / 2 - w / 2)}px, ${Math.round(Math.min(innerHeight - h - 8, innerHeight / 2 + below + hull + 10))}px)`; return;
   }
-  const x = touch ? innerWidth / 2 : pointerPx.x, y = touch ? innerHeight / 2 : pointerPx.y;
-  // beside and below the pointer; on a phone, centred under the reticle so it does not cover what you aim at
-  tag.style.transform = `translate(${Math.round(Math.max(8, Math.min(innerWidth - w - 8, touch ? x - w / 2 : x + 20)))}px, ${Math.round(Math.max(62, Math.min(innerHeight - h - 8, y + (touch ? 64 : 24))))}px)`;
+  const { x, y } = pointerPx;
+  tag.style.transform = `translate(${Math.round(Math.max(8, Math.min(innerWidth - w - 8, x + 20)))}px, ${Math.round(Math.max(62, Math.min(innerHeight - h - 8, y + 24)))}px)`;
 }
 addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { pointerPx.x = e.clientX; pointerPx.y = e.clientY; placeTag(); } });
 function updateHover() {
@@ -692,7 +703,7 @@ function updateHover() {
   if (state.ship) { ship.setLaser(at); if (at) hover.ndc.copy(at.clone().project(camera)); }      // the pictures of a leaf fly out from where the laser lands
   if (beyond !== (hover.beyond ?? -1)) { hover.beyond = beyond; top.setAim(beyond); refreshAim(); }
   if (global === hover.global && item === hover.item && kin === hover.kin) return;
-  if (global !== hover.global && !transition) { top.setAim(global); if (state.surface === 'sharp' && global >= 0) loadMosaic(world, top.items[global].cluster).catch(() => {}); }
+  if (global !== hover.global && !transition) { top.setAim(global); if (!world.tiles && state.surface === 'sharp' && global >= 0) loadMosaic(world, top.items[global].cluster).catch(() => {}); }
   hover.global = global; hover.item = item; hover.leaf = leaf;
   if (!transition && global >= 0) { const sw = top.items[global].cluster.subworld; if (sw) setTimeout(() => { if (hover.global === global && !transition) loadSub(sw).catch(() => {}); }, 180); }
   if (cell) {
@@ -813,8 +824,8 @@ for (const b of $('lift').children) {
 
 // ---- help ----------------------------------------------------------------------------------------------------------
 const help = $('help');
-help.textContent = touch ? 'Drag to look. Lower-left: move; ▲ ▼ rise and descend. Tap a cluster to shrink into it; tap a picture inside to open its leaf.'
-  : 'Drag to look · WASD to fly (Space / Shift up / down, Ctrl fast) · click a cluster to shrink into it · M layout: packed / map spaced / map (C shapes, O points, G grid) · B cube leaves · H hunt · K knobs · 1–9, 0 clustering, J leaf size, Esc back up';
+help.textContent = touch ? 'Drag to look\nTap to enter'
+  : 'Drag to look · WASD to fly · Click to enter · Esc to exit';
 let helpGone = false; function dismissHelp() { if (helpGone) return; helpGone = true; setTimeout(() => help.classList.add('gone'), 5000); }
 
 /** the ray that aims: from the ship's nose straight ahead when the ship is on, otherwise through a point on the screen */
@@ -827,7 +838,7 @@ for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEv
 addEventListener('wheel', e => { if (e.ctrlKey || e.metaKey) e.preventDefault(); }, { passive: false });
 addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && ['Equal', 'Minus', 'Digit0', 'NumpadAdd', 'NumpadSubtract'].includes(e.code)) e.preventDefault(); });
 document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });          // two fingers never pinch the page
-{ let last = 0; document.addEventListener('touchend', e => { const t = performance.now(); if (t - last < 320 && !e.target.closest('input, #sheet')) e.preventDefault(); last = t; }, { passive: false }); }      // nor does a double tap
+{ let last = 0; document.addEventListener('touchend', e => { const t = performance.now(); if (t - last < 320 && !e.target.closest('input, button, #sheet')) e.preventDefault(); last = t; }, { passive: false }); }      // nor does a double tap
 document.addEventListener('selectstart', e => { if (!e.target.closest?.('input, textarea')) e.preventDefault(); });
 
 // ---- a link to exactly this view (for showing someone, or reporting something that looks wrong) -----------------------

@@ -17,9 +17,9 @@ import { wrapAtlas } from 'shared/thumb-atlas.js';
 import { DATA } from './config.js';
 
 export const TIERS = {
-  mobile:  { label: 'mobile',  byteCap: 60e6,  range: 0.3, parallel: 2, sharp: 16, signs: 0,   shadows: false, preload: false, shipModel: false },
-  web:     { label: 'web workhorse', byteCap: 100e6, range: 0.55, parallel: 3, sharp: 40, signs: 30,  shadows: true,  preload: false, shipModel: true },
-  desktop: { label: 'desktop bundle', byteCap: Infinity, range: Infinity, parallel: 6, sharp: 24, signs: 100, shadows: true, preload: true, shipModel: true },
+  mobile:  { label: 'mobile',  byteCap: 60e6,  range: 0.3, parallel: 2, sharp: 16, signs: 0,   shadows: false, preload: false },
+  web:     { label: 'web workhorse', byteCap: 100e6, range: 0.55, parallel: 3, sharp: 40, signs: 30,  shadows: true,  preload: false },
+  desktop: { label: 'desktop bundle', byteCap: Infinity, range: Infinity, parallel: 6, sharp: 24, signs: 100, shadows: true, preload: true },
 };
 const q = new URLSearchParams(location.search);
 // which budget: ?tier=, else the folder's own, else by device (a phone or tablet gets the mobile one). ?tier=none: no tiles at all.
@@ -88,6 +88,7 @@ export async function loadTiles(world) {
   stats.maxTexture = maxTex; stats.midFits = midFits;
   const pages = m.pages.map((p, k) => ({ ...p, k, state: midFits ? 'wait' : 'skipped', centre: null }));
   stats.pagesTotal += midFits ? pages.length : 0;
+  const recent = new Map();
   const tiles = {
     manifest: man, atlas, slot, pages, base,
     /** item positions (top-level local coords) -> each page's centre, for nearest-first fetching */
@@ -112,7 +113,17 @@ export async function loadTiles(world) {
       const reach = (tierConfig.range ?? Infinity) * (tiles.extent || Infinity);          // beyond this a cluster stays colours
       for (const p of waiting.slice(0, tierConfig.parallel - inflight)) if (d(p) <= reach) fetchPage(p);
     },
-    near(c) { return nearOf(world, tiles, c); },
+    near(c) { return nearOf(tiles, c); },
+    // Keep a few turns of flight cached. The world owns this list, so it
+    // cannot keep another world's textures alive after navigation.
+    touch(c) {
+      recent.delete(c); recent.set(c, true);
+      if (recent.size <= tierConfig.sharp * 4) return;
+      const oldest = recent.keys().next().value;
+      recent.delete(oldest);
+      nears.get(oldest).atlas.dispose();
+      nears.delete(oldest);
+    },
     get midLoaded() { return pages.filter(p => p.state === 'in').length; },
     get midTex() { return midTex; },
   };
@@ -160,19 +171,24 @@ export async function loadTiles(world) {
 }
 
 const nears = new WeakMap();
-function nearOf(world, tiles, c) {
+function nearOf(tiles, c) {
   if (!nears.has(c)) {
     const s = tiles.slot[c.index], nm = tiles.manifest.near;
     nears.set(c, ktx2(tiles.base + nm.pattern.replace('{slot}', s)).then(({ tex }) => {
       stats.near++; stats.gpuBytes += texBytes(tex);
       const a = wrapAtlas(tex, { width: nm.blockPx, height: nm.blockPx, blockPx: nm.blockPx, cols: 1, n: nm.cells, faces: 1 });
       a.firstBlock = () => 0; a.ready = true; nears.get(c).atlas = a; a.dispose = () => { stats.gpuBytes -= texBytes(tex); stats.near--; tex.dispose(); };
+      a.touch = () => tiles.touch(c); a.touch();
       return a;
     }, err => { nears.delete(c); throw err; }));
   }
   return nears.get(c);
 }
-export const nearNow = c => nears.get(c)?.atlas || null;
+export function nearNow(c) {
+  const a = nears.get(c)?.atlas;
+  a?.touch();
+  return a || null;
+}
 
 /** Signs for the nearest N clusters in view: a fixed pool of N plates, re-labelled as the nearest set changes. */
 export function createNearSigns({ items, count, onName = it => it.cluster.label }) {
@@ -189,16 +205,17 @@ export function createNearSigns({ items, count, onName = it => it.cluster.label 
     const mesh = new THREE.Mesh(geo, mat); mesh.visible = false; object.add(mesh); pool.push({ mesh, geo, item: -1 });
   }
   function draw(k, it) {
-    const y = k * CH; ctx.clearRect(0, y, CW, CH); ctx.fillStyle = 'rgba(23,18,15,.92)'; ctx.beginPath(); ctx.roundRect(4, y + 4, CW - 8, CH - 8, 14); ctx.fill();
-    ctx.strokeStyle = '#e9dcc4'; ctx.lineWidth = 4; ctx.beginPath(); ctx.roundRect(9, y + 9, CW - 18, CH - 18, 10); ctx.stroke();
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#f4ead8'; let px = 40; const text = String(onName(it) || '').toUpperCase();
-    ctx.font = `${px}px Georgia, serif`; while (ctx.measureText(text).width > CW - 40 && px > 14) { px -= 2; ctx.font = `${px}px Georgia, serif`; }
-    ctx.fillText(text, CW / 2, y + 62); ctx.fillStyle = '#f0bf78'; ctx.font = '26px Georgia, serif'; ctx.fillText(`${Number(it.count).toLocaleString('en-US')} images`, CW / 2, y + 118);
+    const y = k * CH; ctx.clearRect(0, y, CW, CH); ctx.fillStyle = 'rgba(5,20,37,.94)'; ctx.beginPath(); ctx.roundRect(4, y + 4, CW - 8, CH - 8, 14); ctx.fill();
+    ctx.strokeStyle = '#66c9e3'; ctx.lineWidth = 3; ctx.beginPath(); ctx.roundRect(9, y + 9, CW - 18, CH - 18, 10); ctx.stroke();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#f4fbff'; let px = 42; const text = String(onName(it) || '');
+    ctx.font = `600 ${px}px system-ui, sans-serif`; while (ctx.measureText(text).width > CW - 40 && px > 14) { px -= 2; ctx.font = `600 ${px}px system-ui, sans-serif`; }
+    ctx.fillText(text, CW / 2, y + 62); ctx.fillStyle = '#f0bf78'; ctx.font = '26px monospace'; ctx.fillText(`${Number(it.count).toLocaleString('en-US')} images`, CW / 2, y + 118);
   }
   const cam = new THREE.Vector3(), fr = new THREE.Frustum(), pm = new THREE.Matrix4(), v = new THREE.Vector3(), sph = new THREE.Sphere(); let next = 0, t = 0;
   return {
     object, setHot() {}, setVisible(x) { object.visible = x; },
     update(dt, camera) {
+      if (!object.visible) return;
       t += dt; object.updateWorldMatrix(true, false); cam.copy(camera.position); object.worldToLocal(cam);
       if (t >= next) {
         next = t + 0.3; pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); fr.setFromProjectionMatrix(pm);

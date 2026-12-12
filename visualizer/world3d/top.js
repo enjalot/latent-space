@@ -89,7 +89,9 @@ export function createTop({ world, atlas, faceAtlas = null, state, onError }) {
 
   // ---- mid: mosaic shapes ---------------------------------------------------------------------------------
   const segments = shapeArg === 'blob' ? 3 : 8;      // rounder silhouettes than the shared default of 6: these are seen close
-  const solid = shapes({ items: solidItems, atlas: vatlas, shape: shapeArg, look: state.look === 'triplanar' ? 'triplanar' : 'mosaic', tileOf: vatlas === atlas ? tileOf : vatlas.slot ? it => vatlas.slot[it.cluster.index] : it => it.cluster.index, segments });
+  // Nested worlds also draw the parent without updating it. Keep its complete geometry.
+  const staticBatch = vox && !!world.tiles && world.top.levels !== 3 && !world.top.parent;
+  const solid = shapes({ staticBatch, items: solidItems, atlas: vatlas, shape: shapeArg, look: state.look === 'triplanar' ? 'triplanar' : 'mosaic', tileOf: vatlas === atlas ? tileOf : vatlas.slot ? it => vatlas.slot[it.cluster.index] : it => it.cluster.index, segments });
   object.add(solid.object);
 
   // ---- near: the cell look. A membrane that sits on the surface when far and lifts off it as you approach ---
@@ -188,7 +190,7 @@ export function createTop({ world, atlas, faceAtlas = null, state, onError }) {
   const all = [...solidItems, ...moteItems], nAll = all.length;
   const lantern = (() => {
     const center = new Float32Array(nAll * 3), rad = new Float32Array(nAll), col = new Float32Array(nAll * 3), kind = new Float32Array(nAll), hid = new Float32Array(nAll), full = new Float32Array(nAll);
-    all.forEach((it, i) => { center.set(it.position, i * 3); rad[i] = it.reach; col.set(it.color, i * 3); kind[i] = i >= solidItems.length ? 1 : 0; full[i] = it.glow; });
+    all.forEach((it, i) => { center.set(it.position, i * 3); rad[i] = it.reach; col.set(mono ? [.12, .56, 1] : it.color, i * 3); kind[i] = i >= solidItems.length ? 1 : 0; full[i] = it.glow; });
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     g.setAttribute('aCenter', new THREE.InstancedBufferAttribute(center, 3)); g.setAttribute('aRadius', new THREE.InstancedBufferAttribute(rad, 1));
@@ -204,13 +206,13 @@ export function createTop({ world, atlas, faceAtlas = null, state, onError }) {
         void main(){ vec4 view = modelViewMatrix * vec4(aCenter, 1.); float rw = aRadius * length(modelMatrix[0].xyz), dist = length(view.xyz);
           float far = smoothstep(uNear, uFar, dist / rw);
           // the halo is the count: its reach and brightness grow with the number of images inside (aFull = count / largest)
-          float s = max(rw * (1.1 + .9 * aFull) * mix(1., .8, aKind), uMinPx * max(.1, -view.z) / uPx);
+          float s = max(rw * (1.35 + 1.1 * aFull) * mix(1., .8, aKind), uMinPx * max(.1, -view.z) / uPx);
           view.xy += position.xy * s; vP = position.xy; vColor = aColor; vCore = rw / s;
           vA = (.1 + .9 * aFull) * mix(.75, 1., far) * uStrength * (1. - aHidden) * mix(1., .55, aKind) * (.94 + .06 * sin(uTime * .8 + aRadius * 37.));
           gl_Position = vA > .002 ? projectionMatrix * view : vec4(2., 2., 2., 1.); }`,
       fragmentShader: `varying vec2 vP; varying vec3 vColor; varying float vA, vCore; void main(){ float r = length(vP); if (r > 1.) discard;
           float edge = clamp((r - vCore * .8) / max(1e-3, 1. - vCore * .8), 0., 1.);
-          float a = pow(1. - edge, 1.9) * .36 * vA;
+          float a = pow(1. - edge, 2.1) * .68 * vA;
           vec3 c = vColor;
           gl_FragColor = vec4(c * a, a);
           #include <colorspace_fragment>
@@ -238,7 +240,7 @@ export function createTop({ world, atlas, faceAtlas = null, state, onError }) {
     });
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    const mat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: mono ? 0.35 : 0.5, depthWrite: false, fog: true });
+    const mat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: mono ? 0.21 : 0.4, depthWrite: false, fog: true });
     const lines = new THREE.LineSegments(g, mat); lines.frustumCulled = false; lines.visible = state.lines; object.add(lines);
     return { lines, count: pos.length / 6, dispose() { g.dispose(); mat.dispose(); } };
   })();
@@ -263,27 +265,57 @@ export function createTop({ world, atlas, faceAtlas = null, state, onError }) {
 
   // ---- near, on demand: the closest shapes wear their own 8×8 mosaic -----------------------------------------
   const sharp = new Map();           // solid index -> one-shape containers drawn a hair outside the atlas-skinned shape
-  let nextScan = 0;                    // (the instance underneath stays, so picking and the transition are untouched)
+  let nextScan = 0;
+  const pending = new Set();
+  let wanted = new Set();
   let wall = null;                      // the glass wall of the cluster being visited (its opacity follows the knob)
   let hot = -1;                         // solid index of the aimed shape (voxel shimmer)
   function dropSharp(i) { const h = sharp.get(i); if (!h) return; object.remove(h.object); h.dispose(); sharp.delete(i); }
-  function scanSharp(camLocal) {
+  const view = new THREE.Frustum(), clip = new THREE.Matrix4(), sphere = new THREE.Sphere();
+  function scanSharp(camLocal, camera, root) {
     const near = [];
+    clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(root.matrixWorld);
+    view.setFromProjectionMatrix(clip);
     solidItems.forEach((it, i) => {
-      const k = Math.hypot(it.position[0] - camLocal.x, it.position[1] - camLocal.y, it.position[2] - camLocal.z) / it.reach;
-      if (k < 9 && i !== entered) near.push([k, i]); else if (k > 10 || i === entered) dropSharp(i);
+      if (i === entered || it.fx?.[0] === 0) return;
+      sphere.center.fromArray(it.position);
+      sphere.radius = (it.bound ?? it.reach) * 1.1;
+      const k = sphere.center.distanceTo(camLocal) / it.reach;
+      if (k > (world.tiles ? 14 : 9) || !view.intersectsSphere(sphere)) return;
+      // Prefer the target, then the largest apparent rooms. Give a small
+      // advantage to resident textures so two close candidates don't flicker.
+      near.push([i === hot ? 0 : sharp.has(i) ? k * .9 : k, i]);
     });
     near.sort((a, b) => a[0] - b[0]);
-    near.slice(SHARP_MAX).forEach(([k, i]) => { if (k > 7) dropSharp(i); });
-    for (const [, i] of near.slice(0, SHARP_MAX)) {
-      if (sharp.has(i)) continue;
+    wanted = new Set(near.slice(0, SHARP_MAX).map(pair => pair[1]));
+    for (const i of sharp.keys()) if (!wanted.has(i)) dropSharp(i);
+    // Refresh the cache entries of active materials, including the entry shell.
+    if (world.tiles) {
+      for (const i of sharp.keys()) nearNow(solidItems[i].cluster);
+      if (entered >= 0) nearNow(solidItems[entered].cluster);
+    }
+  }
+  function streamSharp() {
+    // Re-evaluate priority after each scan. Do not enqueue a flight's worth
+    // of requests or upload a burst of newly decoded textures in one frame.
+    let uploads = TIER === 'mobile' ? 1 : 3;
+    for (const i of wanted) {
+      if (sharp.has(i) || pending.has(i) || i === entered) continue;
       const it = solidItems[i], c = it.cluster, m = world.tiles ? nearNow(c) : mosaicNow(c);
-      if (!m) { (world.tiles ? world.tiles.near(c) : loadMosaic(world, c)).catch(err => onError?.(`surface of ${c.label}`, err)); continue; }
+      if (!m) {
+        if (pending.size >= (tierConfig?.parallel ?? 4)) continue;
+        pending.add(i);
+        (world.tiles ? world.tiles.near(c) : loadMosaic(world, c))
+          .catch(err => { wanted.delete(i); onError?.(`surface of ${c.label}`, err); })
+          .finally(() => pending.delete(i));
+        continue;
+      }
       // voxels: an exact copy pulled toward the camera by polygon offset (a slightly larger copy z-fights on every face)
       const h = shapes({ items: [vox ? it : { ...it, size: it.size * 1.004 }], atlas: m, shape: shapeArg, look: solid.look, segments: 12, tileOf: () => 0, offset: -2 });
       if (vox && i === hot) h.setHot(0);
       h.uniforms.uTintLod.value = 99; light(h.uniforms);
       object.add(h.object); sharp.set(i, h);
+      if (--uploads === 0) break;
     }
   }
 
@@ -294,7 +326,7 @@ export function createTop({ world, atlas, faceAtlas = null, state, onError }) {
       items: base.items, round: base.round, look: layer === 'mote' ? 'mosaic' : solid.look, atlas, object,
       wallAt: base.wallAt ? (i, u, out) => base.wallAt(i, u, out) : null, contains: base.contains ? (i, u, m) => base.contains(i, u, m) : null,
       hero(i, opts = {}) {
-        const c = base.items[i].cluster, m = layer === 'mote' ? null : mosaicNow(c);
+        const c = base.items[i].cluster, m = layer === 'mote' ? null : world.tiles ? nearNow(c) : mosaicNow(c);
         const outer = opts.side !== THREE.BackSide;
         const h = base.hero(i, { ...opts, atlas: m || (layer === 'mote' ? atlas : vatlas), look: layer === 'mote' && outer ? 'membrane' : opts.look });
         if (h.uniforms.uShrink) h.uniforms.uShrink.value = wrap ? 1 : 0.93;
@@ -325,7 +357,7 @@ export function createTop({ world, atlas, faceAtlas = null, state, onError }) {
   const facades = { solid: facade('solid'), mote: moteShell ? facade('mote') : null };
   // daylight on the pictures: neutral and bright so the thumbnails read; fuller clusters are also lit from within
   function light(u) { if (u.uShrink) u.uShrink.value = wrap ? 1 : 0.93;        // a shell has no gaps between its squares
-    u.uRim.value = state.rim * 0.3; u.uAmbient.value = 0.7; u.uLight.value.setRGB(0.9, 0.89, 0.86); u.uLit.value = state.rim * 0.3; u.uGamma.value = 1.45;
+    u.uRim.value = state.rim * 0.3; u.uAmbient.value = 0.66; u.uLight.value.setRGB(1.12, 1.1, 1.05); u.uLit.value = state.rim * 0.3; u.uGamma.value = 1.18;
     u.uWallDark.value.setRGB(0.012, 0.008, 0.007); u.uWallLight.value.setRGB(0.05, 0.036, 0.028); }
   // a name sign on a post on top of every cluster; the aimed one turns to face the camera
   const posts = tierConfig ? createNearSigns({ items: solidItems, count: tierConfig.signs }) : createSignposts({ items: solidItems }); object.add(posts.object);
@@ -384,13 +416,18 @@ export function createTop({ world, atlas, faceAtlas = null, state, onError }) {
       if (state.surface !== 'sharp') for (const i of [...sharp.keys()]) dropSharp(i);
     },
     update(dt, time, camera, pxPerUnit, root) {
+      camera.updateWorldMatrix(true, false);
       posts.setVisible(state.tags && solid.object.visible); posts.update(dt, camera);
       map?.update(pxPerUnit); solid.uniforms.uTime.value = time; lantern.mat.uniforms.uTime.value = time; lantern.mat.uniforms.uPx.value = pxPerUnit; aim.ringMat.uniforms.uTime.value = time;
       if (state.look === 'cell' && !hull && !vox && object.visible && time >= nextNear) { nextNear = time + 0.25; scanNear(root.worldToLocal(tmp.copy(camera.position))); }
       if (near) { near.membrane.uniforms.uTime.value = time; near.sparks.mat.uniforms.uTime.value = time; near.sparks.mat.uniforms.uPx.value = pxPerUnit; }
       for (const h of sharp.values()) h.uniforms.uTime.value = time;
       if (moteShell) { moteShell.uniforms.uTime.value = time; moteSprites.uniforms.uTime.value = time; moteLights.uniforms.uTime.value = time; moteLights.uniforms.uPx.value = pxPerUnit * 0.75; }
-      if (state.surface === 'sharp' && time >= nextScan && object.visible && solid.object.visible) { nextScan = time + 0.25; scanSharp(root.worldToLocal(tmp.copy(camera.position))); }
+      if (state.surface === 'sharp' && object.visible && solid.object.visible) {
+        if (time >= nextScan) { nextScan = time + .2; scanSharp(root.worldToLocal(tmp.copy(camera.position)), camera, root); }
+        if (sharp.size < wanted.size) streamSharp();
+      }
+      solid.updateVisibility?.(camera, sharp);
       if (world.tiles && object.visible) world.tiles.update(root.worldToLocal(tmp.copy(camera.position)));
     },
     dispose() {

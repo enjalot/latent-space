@@ -1,4 +1,4 @@
-/** spacing: overlap-removal and spatial-arrangement strategies for top-level cluster shapes (N ≈ 100–250).
+/** spacing: overlap-removal and spatial-arrangement strategies for top-level cluster shapes (up to thousands of rooms).
  *  Modes:
  *    legacy     the original sequential Gauss-Seidel bounding-sphere push (top.js default)
  *    jacobi     estimate natural uniform scale first, then order-independent damped Jacobi on bounding spheres
@@ -89,11 +89,20 @@ function distMatrix(pts) {
 
 function kNearest(D, n, k) {
   const out = new Array(n);
-  const idx = Array.from({ length: n }, (_, i) => i);
+  // Only 5–8 neighbours are needed. Keep the short sorted prefix instead
+  // of sorting every distance in each row of the world.
   for (let i = 0; i < n; i++) {
-    const row = i * n;
-    idx.sort((a, b) => (a === i ? 1e18 : D[row + a]) - (b === i ? 1e18 : D[row + b]));
-    out[i] = idx.slice(0, Math.min(k, n - 1));
+    const row = i * n, near = [];
+    for (let j = 0; j < n; j++) {
+      if (i === j) continue;
+      const d = D[row + j];
+      if (near.length === k && d >= D[row + near[k - 1]]) continue;
+      let at = near.length;
+      while (at && d < D[row + near[at - 1]]) at--;
+      near.splice(at, 0, j);
+      if (near.length > k) near.pop();
+    }
+    out[i] = near;
   }
   return out;
 }
@@ -373,7 +382,13 @@ function shapeSatStep(list, surfs, bounds, radii, pad, disp, cnt, damping) {
   const n = list.length;
   disp.fill(0); cnt.fill(0);
   let overlaps = 0;
-  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+  // Sweep the left edges of the bounding spheres. No position changes
+  // until the pass ends, so we can stop at the first non-overlapping interval.
+  const left = list.map((it, i) => it.position[0] - bounds[i]);
+  const order = Array.from({ length: n }, (_, i) => i).sort((i, j) => left[i] - left[j]);
+  for (let x = 0; x < n; x++) for (let y = x + 1; y < n; y++) {
+    const i = order[x], j = order[y];
+    if (left[j] >= list[i].position[0] + bounds[i] + pad) break;
     const a = list[i].position, b = list[j].position;
     const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
     const d2 = dx * dx + dy * dy + dz * dz, broad = bounds[i] + bounds[j] + pad;

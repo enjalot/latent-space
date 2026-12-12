@@ -1,6 +1,6 @@
 /* HUD mode (body.hud, knob "HUD"): the trail and the buttons sit in one bar across the top, drawn like a ship's console,
    and whatever you point at is named in a tag under the pointer. With the knob off the page is as it was. */
-body.hud { --hud: #6fe3ff; --hud2: #ffb347; --hudbg: rgba(5, 16, 26, .86); --hudfont: 'Eurostile', 'Bank Gothic', 'Orbitron', 'Rajdhani', 'Share Tech Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
+body.hud { --hud: #6fe3ff; --hud2: #ffb347; --hudbg: rgba(5, 16, 26, .86); --hudfont: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
 #hudbar, #hudtag { display: none; }
 body.hud #hudbar { display: block; position: fixed; left: 0; right: 0; top: 0; height: 54px; z-index: 4; pointer-events: none;
   background: linear-gradient(var(--hudbg), rgba(5, 16, 26, .7)), repeating-linear-gradient(0deg, transparent 0 2px, rgba(111, 227, 255, .05) 2px 3px);
@@ -42,7 +42,7 @@ body.hud.sheet-open #hudtag, body.hud.sheet-open #hudbar { display: none; }
 /* phone: one row. The buttons are 40 px squares at the right; the trail takes the rest (main.js fitTrail sets its right
    edge and, when it does not fit, drops the counts, then shrinks the earlier parts to their mark, then the search label). */
 #find-toggle .ico { display: none; }
-@media (max-width: 700px) {
+@media (max-width: 700px), (pointer: coarse) and (max-height: 510px) {
   body.hud #hudbar { height: 52px; }
   body.hud #place { top: 2px; right: 96px; height: 44px; padding: 0 2px 0 6px; gap: 0; }
   body.hud #place .crumbs { flex: 1 1 auto; min-width: 0; gap: 0; }
@@ -63,3 +63,53 @@ body.hud.sheet-open #hudtag, body.hud.sheet-open #hudbar { display: none; }
   body.hud.fit-3 #find-toggle { width: 40px; padding: 0; } body.hud.fit-3 #find-toggle .lbl { display: none; } body.hud.fit-3 #find-toggle .ico { display: block; }
 }
 
+
+/* Keep the readout and flight controls in separate lanes on touch screens. */
+body.hud #hudtag { background: linear-gradient(110deg, #071828fa, #071321ee); border-color: #76def68c; }
+body.hud #hudtag .t { font: 600 16px/1.24 system-ui, sans-serif; letter-spacing: .015em; text-transform: none; }
+body.hud #hudtag .n { font-size: 11px; letter-spacing: .1em; margin-top: 4px; }
+body.hud #hudtag .d { font: 13px/1.45 system-ui, sans-serif; color: #bfcede; }
+body.hud #help { background: #071321cc; color: #c5dbea; padding: 8px 12px; font: 12px/1.45 system-ui, sans-serif; }
+body.touch { --deck: max(16px, env(safe-area-inset-bottom)); }
+body.touch.hud #hudtag {
+  top: auto; bottom: calc(var(--deck) + 118px); left: 50%; transform: translateX(-50%);
+  width: min(86vw, 364px); box-sizing: border-box; max-width: none; padding: 10px 14px;
+  text-align: center; border-radius: 2px; clip-path: polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px);
+}
+body.touch.hud #hudtag .d { display: none; }
+body.touch.hud #hudtag .t { font-size: 15px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+body.touch #lift { right: max(20px, env(safe-area-inset-right)); bottom: var(--deck); }
+body.touch #lift button, body.touch #stick {
+  background: radial-gradient(circle at 50% 44%, #163650db, #061423ee);
+  border: 1px solid #87d8ff80; box-shadow: inset 0 0 14px #3edcff15, 0 4px 16px #030b17a6;
+  color: #bcefff;
+}
+body.touch #lift button.down { background: #216388; border-color: white; }
+body.touch #stick { bottom: calc(var(--deck) + 7px); left: max(16px, env(safe-area-inset-left)); }
+body.touch #stick::before { content: ''; position: absolute; inset: 16px; border-radius: 50%; border: 1px solid #99eaff66; background: #65cafa17; transform: translate(var(--dx,0), var(--dy,0)); }
+body.touch #stick::after { color: #c8f3ff; font: 11px ui-monospace, monospace; text-transform: uppercase; letter-spacing: .06em; }
+body.touch #exit, body.touch #help {
+  left: 50%; right: auto; bottom: calc(var(--deck) + 30px); transform: translateX(-40%);
+  box-sizing: border-box; width: min(38vw, 170px); max-width: none; text-align: center;
+}
+body.touch #exit { min-height: 44px; font-size: 11px; padding: 6px; }
+body.touch.inside #help, body.touch.nested #help, body.touch.travelling #help, body.sheet-open #stick { display: none; }
+@media (orientation: landscape) {
+  body.touch.hud #hudtag { bottom: calc(var(--deck) + 72px); width: min(54vw, 320px); padding: 6px 8px; }
+  body.touch.hud #hudtag .t { font-size: 13px; }
+  body.touch.hud #hudtag .n { font-size: 10px; }
+  body.touch #exit, body.touch #help { bottom: var(--deck); transform: translateX(-50%); }
+}
+@media (max-height: 700px) {
+  body.touch.hud #hudtag { top: 60px; bottom: auto; }
+}
+body.touch #help { white-space: pre-line; }
+body.touch #hudtag:not(.on) { visibility: hidden; }
+body.touch #hudtag.loading { visibility: visible; }
+#more { position: absolute; right: 0; top: 0; width: 42px; height: 100%; border: 0; background: none; color: var(--hud); font: 18px system-ui; }
+#hudtag.on #more { pointer-events: auto; }
+#more[aria-expanded="true"] { transform: rotate(180deg); }
+body.touch #hudtag:has(#more:not([hidden])) .t { margin-inline: 18px; }
+body.touch.hud #hudtag:has(#more[aria-expanded="true"]) .d {
+  display: block; max-height: 24vh; overflow: auto; padding-right: 24px; text-align: left; pointer-events: auto;
+}

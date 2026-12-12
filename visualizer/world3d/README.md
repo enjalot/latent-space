@@ -7,7 +7,7 @@ vendored in `shared/`: no build step, no `npm install`.
 ## Run
 
 ```bash
-python3 -m http.server 8000      # in this folder, then open http://localhost:8000/
+python3 -m http.server 8000 --bind 127.0.0.1      # in this folder, then open http://localhost:8000/
 ```
 
 `config.js` is the only file that knows where data lives (`DATA`, `MONET_THUMBS`, `MONET_REFS`, `SEARCH`). By default
@@ -48,3 +48,34 @@ PLAYWRIGHT=<folder holding node_modules/playwright-core> node tools/shots.mjs jo
 ```
 
 `PLAYWRIGHT` (or `NODE_PATH`) is how every harness in the repository finds `playwright-core`; see the root README.
+
+### Studio GPU checks
+
+On Studio, serve the viewer on loopback and run the checks from this directory with
+`PLAYWRIGHT` set as above. The harness uses installed Chrome and checks that WebGL reports Apple Metal.
+
+```bash
+node tools/quality.cjs http://127.0.0.1:8000/ /tmp/world-shots
+node tools/quality.cjs http://127.0.0.1:8000/ /tmp/world-shots --flight
+```
+
+The first run saves desktop and touch screenshots, checks control placement after rotation,
+moves the touch stick, enters and exits a room, and switches back to the base atlas.
+The second samples actual frame intervals and triangle counts over a six-second approach
+with 4× CPU throttling. The GPU remains the Mac's GPU.
+
+### Rendering and assets
+
+- Touch rendering targets up to 2.5 device pixels per CSS pixel within roughly two megapixels.
+  Sustained missed frames reduce the resolution. Three consecutive smooth windows restore a step.
+- `shared/voxel-batch.js` packs the static tiled shells by room and face direction. It streams
+  visible ranges into a single instanced draw and omits rooms already drawn with sharp tiles.
+  Animated breach shells and nested worlds use the full voxel renderer.
+- `assets/research-ship-lite.glb` keeps the original ship geometry and a 768 px base colour texture.
+  The painted material needs neither the original normal map nor the metallic texture.
+- `assets/monet-104m-20261130a.json` is the default PRISM layout of the public 104M world.
+  It uses the same fields as a bundle's `tilesLayout`. To reproduce it, block the layout asset
+  for one reload, use the default settings, and save the eight layout settings from `proto.state`
+  (layout, spacer, gap, expand, spread, size, sizing, shape), `proto.top.spacing` as `stats`
+  without its timing, and `proto.top.solidItems.map(it => it.position.map(Math.fround))` as
+  `positions`. Other releases and settings can always compute their own spacing.
