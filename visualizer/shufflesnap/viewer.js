@@ -3,6 +3,8 @@ import { createPages } from './pages.js';
 import config from './config.js';
 import { createMetadataClient, hexWorldPos, imgUrlCandidates, labelOf, shortUrl } from './metadata.js';
 
+const hosted = window.parent !== window && new URLSearchParams(location.search).get('atlas') === '1';
+document.documentElement.classList.toggle('in-atlas', hosted);
 const DATA_BASE = config.dataBase;
 const HEXMAP_BASE = config.hexmapUrl;
 const MAPS_BY_ID = new Map(config.maps.map(m => [m.id, m]));
@@ -210,8 +212,11 @@ const darkMedia = matchMedia('(prefers-color-scheme: dark)');
 function applyAppearance(pref) {
   const mode = pref === 'auto' ? (darkMedia.matches ? 'dark' : 'light') : pref === 'light' ? 'light' : 'dark';
   document.documentElement.dataset.mode = mode;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', mode === 'light' ? '#d9e5ed' : '#04070b');
-  document.querySelectorAll('#appearance button').forEach(b => b.classList.toggle('on', b.dataset.ap === pref));
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', mode === 'light' ? '#c3d9e6' : '#04070b');
+  document.querySelectorAll('#appearance button').forEach(b => {
+    b.classList.toggle('on', b.dataset.ap === pref);
+    b.setAttribute('aria-pressed',String(b.dataset.ap === pref));
+  });
   state.dirty = true;
 }
 
@@ -235,17 +240,21 @@ function initAppearance() {
 
 function setPanelOpen(open) {
   document.body.classList.toggle('panel-closed', !open);
+  resizeCanvas();
   panelBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
   try { localStorage.setItem('shufflesnap.panel', open ? '1' : '0'); } catch {}
 }
 
 function initPanel() {
+  if (hosted) return;
   let open = false;
   try {
     const saved = localStorage.getItem('shufflesnap.panel');
-    if (saved !== null) open = saved === '1' && !smallScreen;
+    if (saved !== null) open = saved === '1';
   } catch {}
-  setPanelOpen(open);
+  if (smallScreen) open = false;
+  document.body.classList.toggle('panel-closed', !open);
+  panelBtn.setAttribute('aria-expanded',String(open));
   panelBtn.addEventListener('click', () => {
     setPanelOpen(document.body.classList.contains('panel-closed'));
   });
@@ -258,12 +267,17 @@ function buildMapList() {
     btn.type = 'button';
     btn.className = 'map-card';
     btn.dataset.map = m.id;
-    btn.setAttribute('role', 'radio');
+    if (m.kind === 'cells') btn.title = 'Open this layout in HexMap';
     btn.innerHTML = `<span class="mc-title">${m.label}</span><span class="mc-sub">${m.subtitle}</span>`;
     btn.addEventListener('click', () => {
+      if (m.kind === 'cells') {
+        location.assign(HEXMAP_BASE+'#'+new URLSearchParams({map:m.hexmapId,bundle:m.hexBundle,layout:'grid'}));
+        return;
+      }
       if (m.id !== state.mapId) loadMap(m.id);
       if (smallScreen) setPanelOpen(false);
     });
+    if (m.kind === 'cells') btn.querySelector('.mc-title').append(' ↗');
     mapListEl.append(btn);
   }
   if (config.articleUrl) linkArticle.href = config.articleUrl;
@@ -296,17 +310,16 @@ function hexmapCellUrl(q, r) {
 
 function minTilePx() {
   if (!state.manifest) return 0.25;
-  const topBar = document.getElementById('top')?.offsetHeight || 52;
-  const availH = Math.max(120, state.viewH - topBar - 16);
-  return Math.min((state.viewW - 16) / state.manifest.gridW, availH / state.manifest.gridH) * 0.96;
+  return Math.min(Math.max(1,state.viewW-state.left-24)/state.manifest.gridW,
+    Math.max(1,state.viewH-state.top-24)/state.manifest.gridH)*0.96;
 }
 
 function clampCamera() {
   if (!state.manifest) return;
   const minTp = minTilePx();
   state.tilePx = Math.max(minTp, Math.min(maxTilePx(), state.tilePx));
-  const halfW = state.viewW / (2 * state.tilePx);
-  const halfH = state.viewH / (2 * state.tilePx);
+  const halfW = (state.viewW-state.left) / (2 * state.tilePx);
+  const halfH = (state.viewH-state.top) / (2 * state.tilePx);
   if (halfW * 2 >= state.manifest.gridW) {
     state.cx = state.manifest.gridW / 2;
   } else {
@@ -321,15 +334,15 @@ function clampCamera() {
 
 function screenToWorld(sx, sy) {
   return {
-    wx: state.cx + (sx - state.viewW / 2) / state.tilePx,
-    wy: state.cy + (sy - state.viewH / 2) / state.tilePx,
+    wx: state.cx + (sx - state.centerX) / state.tilePx,
+    wy: state.cy + (sy - state.centerY) / state.tilePx,
   };
 }
 
 function worldToScreen(wx, wy) {
   return {
-    sx: (wx - state.cx) * state.tilePx + state.viewW / 2,
-    sy: (wy - state.cy) * state.tilePx + state.viewH / 2,
+    sx: (wx - state.cx) * state.tilePx + state.centerX,
+    sy: (wy - state.cy) * state.tilePx + state.centerY,
   };
 }
 
@@ -349,6 +362,7 @@ function scheduleHashUpdate() {
   clearTimeout(hashTimer);
   hashTimer = setTimeout(() => {
     if (!state.manifest) return;
+    if (hosted) { window.dispatchEvent(new Event('gridchange')); return; }
     const h = `#map=${encodeURIComponent(state.mapId)}&cx=${state.cx.toFixed(2)}&cy=${state.cy.toFixed(2)}&tp=${state.tilePx.toFixed(2)}`;
     if (location.hash !== h) history.replaceState(null, '', h);
   }, 180);
@@ -371,11 +385,18 @@ function animateTo(targetCx, targetCy, targetTp, durationMs = 340) {
 }
 
 function resizeCanvas() {
+  const fitted = state.manifest && state.tilePx <= minTilePx()*1.001;
+  state.left = !hosted && innerWidth>760 && !document.body.classList.contains('panel-closed') ? $('bar').offsetWidth : 0;
+  state.top = hosted ? 0 : $('top').offsetHeight;
+  state.centerX = (innerWidth + state.left)/2;
+  state.centerY = (innerHeight + state.top)/2;
   state.viewW = window.innerWidth;
   state.viewH = window.innerHeight;
   state.dpr = Math.min(window.devicePixelRatio || 1, 2);
   canvas.width = Math.round(state.viewW * state.dpr);
   canvas.height = Math.round(state.viewH * state.dpr);
+  if (fitted) state.tilePx = minTilePx();
+  if (state.manifest) scheduleHashUpdate();
   clampCamera();
   state.dirty = true;
 }
@@ -437,7 +458,7 @@ async function loadMap(mapId, initialView = null) {
   document.querySelectorAll('.map-card').forEach(btn => {
     const active = btn.dataset.map === mapId;
     btn.classList.toggle('on', active);
-    btn.setAttribute('aria-checked', active ? 'true' : 'false');
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
   });
 
   const base = `${DATA_BASE}/${mapId}`;
@@ -732,7 +753,7 @@ function renderMetadataPanel(container, infoRes) {
     dt.textContent = f.label || f.key;
     const dd = document.createElement('dd');
     const text = Array.isArray(v) ? v.join(', ') : String(v);
-    if (f.link) {
+    if (f.link && /^https?:\/\//i.test(text)) {
       const a = document.createElement('a');
       a.href = text;
       a.target = '_blank';
@@ -767,8 +788,8 @@ function formatSnippet(infoRes) {
 
 function upgradeLightboxWithExternal(rec, epoch) {
   const urls = imgUrlCandidates(rec, 'viewer');
-  if (rec?.u || rec?.url || rec?.image_url) {
-    lbOrig.href = rec.u || rec.url || rec.image_url;
+  if (urls.length) {
+    lbOrig.href = urls.at(-1);
     lbOrig.hidden = false;
   } else {
     lbOrig.hidden = true;
@@ -840,6 +861,9 @@ function updateInspector(gx, gy) {
   const changed = !state.selected || state.selected.gx !== gx || state.selected.gy !== gy;
   state.selected = { gx, gy };
   if (changed) {
+    state.metaAbort?.abort();
+    state.metaEpoch++;
+    if (state.lightboxOpen) { lbInfo.replaceChildren(); lbOrig.hidden = true; }
     state.selectedInfo = null;
     inspSnippet.textContent = '';
     inspSnippet.hidden = true;
@@ -993,6 +1017,15 @@ function loadExternalImg(img, urls, { onOk, onFail } = {}) {
   next();
 }
 
+function releaseBookJobs() {
+  bookBusy = 0;
+  for (const img of bookGrid.querySelectorAll('img')) {
+    img.releaseJob?.();
+    img.onload = img.onerror = null;
+    img.removeAttribute('src');
+  }
+}
+
 function pumpBookQueue() {
   while (bookBusy < 8 && bookQueue.length) {
     const j = bookQueue.pop();
@@ -1004,11 +1037,18 @@ function pumpBookQueue() {
     }
     bookBusy++;
     card?.classList.add('wait');
+    let finished = false;
     const done = () => {
+      if (finished) return;
+      finished = true;
+      j.img.releaseJob = null;
+      if (j.img.src.startsWith('blob:')) URL.revokeObjectURL(j.img.src);
+      if (j.gen !== bookGen) return;
       bookBusy--;
       card?.classList.remove('wait');
       pumpBookQueue();
     };
+    j.img.releaseJob = done;
     const bk = state.book;
     const tryExternal = async () => {
       if (j.gen !== bookGen || !state.bookOpen || state.book !== bk) return done();
@@ -1068,6 +1108,7 @@ const bookFarIo = new IntersectionObserver(entries => {
     if (!e.isIntersecting) {
       const img = e.target.querySelector('img');
       if (img?.src) {
+        img.releaseJob?.();
         img.onload = img.onerror = null;
         img.removeAttribute('src');
         e.target.classList.remove('in');
@@ -1138,6 +1179,7 @@ async function openCellBook(gx, gy) {
   state.dirty = true;
 
   const g = ++bookGen;
+  releaseBookJobs();
   bookQueue.length = 0;
   bookIo.disconnect();
   bookFarIo.disconnect();
@@ -1221,7 +1263,7 @@ async function openCellBook(gx, gy) {
     state.book = bk;
 
     const totalStr = `${data.n.toLocaleString()} ${data.n === 1 ? nounOne : nounMany}`;
-    const localStr = data.localCount > 0 ? ` · ${data.localCount} cached 256px` : '';
+    const localStr = data.localCount > 0 ? ` · ${data.localCount} local thumbnails` : '';
     bookCount.textContent = `${totalStr}${localStr} · hex (${meta.q}, ${meta.r})`;
 
     bookGrid.replaceChildren();
@@ -1248,6 +1290,7 @@ async function openCellBook(gx, gy) {
 function closeCellBook() {
   if (!state.bookOpen) return;
   bookGen++;
+  releaseBookJobs();
   bookQueue.length = 0;
   bookIo.disconnect();
   bookFarIo.disconnect();
@@ -1316,11 +1359,12 @@ function refreshBookMemberLightbox(epoch = state.metaEpoch) {
   if (!bk?.data || !state.lightboxOpen || state.lightboxMode !== 'book') return;
   const it = bk.data.items[bk.memberIdx];
   const rec = bk.recs?.[it.k] ?? null;
+  const source = bk.data.sourceFor(it.coll);
   renderMetadataPanel(lbInfo, {
     rec,
-    collection: bk.data.collection,
-    collectionMeta: bk.data.collectionMeta,
-    fields: bk.data.fields,
+    collection: source.coll,
+    collectionMeta: source.collMeta,
+    fields: source.fields,
   });
   upgradeLightboxWithExternal(rec, epoch);
 }
@@ -1513,6 +1557,7 @@ function drawPyramidLevel(level, vx0, vy0, vx1, vy1, dx, dy) {
 }
 
 function render(now) {
+  if (state.paused) return;
   if (state.anim) {
     const a = state.anim;
     const t = Math.max(0, Math.min(1, (now - a.t0) / a.dur));
@@ -1541,10 +1586,10 @@ function render(now) {
   const { viewW, viewH, dpr, tilePx, manifest } = state;
   const isLight = document.documentElement.dataset.mode === 'light';
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = isLight ? '#d9e5ed' : '#04070b';
+  ctx.fillStyle = isLight ? '#c3d9e6' : '#04070b';
   ctx.fillRect(0, 0, viewW, viewH);
 
-  const tl = screenToWorld(0, 0);
+  const tl = screenToWorld(state.left, state.top);
   const br = screenToWorld(viewW, viewH);
   const vx0 = Math.max(0, tl.wx);
   const vy0 = Math.max(0, tl.wy);
@@ -1663,8 +1708,8 @@ function render(now) {
     const effGP = (effW * effH) / 1e9;
     const scaleLabel = effGP >= 1 ? `${effGP.toFixed(1)} GP` : `${Math.round((effW * effH) / 1e6)} MP`;
     const tpLabel = tilePx < 10 ? tilePx.toFixed(1) : Math.round(tilePx);
-    hudScaleEl.textContent = `${tpLabel} px/image`;
-    hudDimsEl.textContent = `${manifest.nCells.toLocaleString()} cells (${manifest.gridW.toLocaleString()}×${manifest.gridH.toLocaleString()}) · ${scaleLabel} eq.`;
+    hudScaleEl.textContent = `${tpLabel} px/${isCellMap() ? 'cell' : 'photo'}`;
+    hudDimsEl.textContent = `${manifest.nCells.toLocaleString()} ${isCellMap() ? 'cells' : 'photos'} (${manifest.gridW.toLocaleString()}×${manifest.gridH.toLocaleString()}) · ${scaleLabel} eq.`;
     document.querySelectorAll('#zoom-presets button').forEach(btn => {
       const z = btn.dataset.zoom;
       const isAct =
@@ -1717,8 +1762,8 @@ canvas.addEventListener('pointermove', e => {
     const midY = (pts[0].y + pts[1].y) * 0.5;
     const nextTp = Math.max(minTilePx(), Math.min(maxTilePx(), pinchStart.tp * (dist / pinchStart.dist)));
     state.tilePx = nextTp;
-    state.cx = pinchStart.wx - (midX - state.viewW / 2) / state.tilePx;
-    state.cy = pinchStart.wy - (midY - state.viewH / 2) / state.tilePx;
+    state.cx = pinchStart.wx - (midX - state.centerX) / state.tilePx;
+    state.cy = pinchStart.wy - (midY - state.centerY) / state.tilePx;
     clampCamera();
     state.dirty = true;
     return;
@@ -1811,13 +1856,13 @@ canvas.addEventListener('wheel', e => {
   const factor = Math.exp(-delta * (e.ctrlKey ? 0.008 : 0.0022));
   const nextTp = Math.max(minTilePx(), Math.min(maxTilePx(), wheelTarget * factor));
   if (!e.ctrlKey && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    animateTo(wx - (e.clientX - state.viewW / 2) / nextTp, wy - (e.clientY - state.viewH / 2) / nextTp, nextTp, 105);
-    state.anim.wheel = { wx, wy, x: e.clientX - state.viewW / 2, y: e.clientY - state.viewH / 2 };
+    animateTo(wx - (e.clientX - state.centerX) / nextTp, wy - (e.clientY - state.centerY) / nextTp, nextTp, 105);
+    state.anim.wheel = { wx, wy, x: e.clientX - state.centerX, y: e.clientY - state.centerY };
     return;
   }
   state.tilePx = nextTp;
-  state.cx = wx - (e.clientX - state.viewW / 2) / state.tilePx;
-  state.cy = wy - (e.clientY - state.viewH / 2) / state.tilePx;
+  state.cx = wx - (e.clientX - state.centerX) / state.tilePx;
+  state.cy = wy - (e.clientY - state.centerY) / state.tilePx;
   clampCamera();
   state.dirty = true;
   scheduleHashUpdate();
@@ -1878,7 +1923,7 @@ document.querySelectorAll('#zoom-presets button').forEach(btn => {
 copyBtn.addEventListener('click', async () => {
   scheduleHashUpdate();
   const h = `#map=${encodeURIComponent(state.mapId)}&cx=${state.cx.toFixed(2)}&cy=${state.cy.toFixed(2)}&tp=${state.tilePx.toFixed(2)}`;
-  const url = `${location.origin}${location.pathname}${h}`;
+  const url = `${location.origin}${location.pathname}${location.search}${h}`;
   try {
     await navigator.clipboard.writeText(url);
     showToast('Link copied');
@@ -1942,6 +1987,13 @@ window.addEventListener('resize', resizeCanvas);
 // Expose test hooks for headless verification
 window.shufflesnap = {
   state,
+  applyAppearance,
+  home: () => homeBtn.click(),
+  fit: minTilePx,
+  pause(value) {
+    if (state.paused && !value) requestAnimationFrame(render);
+    state.paused = value;
+  },
   openLightbox,
   closeLightbox,
   openCellBook,

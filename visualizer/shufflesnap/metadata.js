@@ -66,7 +66,14 @@ async function fetchRangeBuf(url, start, end, signal) {
   const r = await fetch(url, { headers: { Range: `bytes=${start}-${end - 1}` }, signal });
   if (r.status === 404) { r.body?.cancel?.(); return null; }
   if (r.status !== 206) { r.body?.cancel?.(); throw new Error(`Expected 206 for ${url}, got ${r.status}`); }
-  return r.arrayBuffer();
+  const range = r.headers.get('content-range');
+  if (range && !range.startsWith(`bytes ${start}-${end-1}/`)) {
+    await r.body?.cancel();
+    throw Error('Incorrect metadata range');
+  }
+  const buf = await r.arrayBuffer();
+  if (buf.byteLength !== end-start) throw Error('Truncated metadata range');
+  return buf;
 }
 
 async function fetchShardedRange(file, base, start, end, signal) {
@@ -267,7 +274,7 @@ export function createMetadataClient(hexDataBase) {
     const gz = await fetchShardedRange(I.files[fileIdx], bundle.base, at, at + len, signal);
     if (!gz) return null;
     const plain = await gunzipBuf(gz);
-    const lines = new TextDecoder().decode(plain).split('\n').filter(Boolean).map(l => {
+    const lines = new TextDecoder().decode(plain).trimEnd().split('\n').map(l => {
       try { return JSON.parse(l); } catch { return null; }
     });
     cellInfoCache.set(cKey, lines);
@@ -275,8 +282,8 @@ export function createMetadataClient(hexDataBase) {
     return lines;
   }
 
-  function collectionMetaOf(bundle) {
-    const coll = bundle.manifest.collections?.[0] || null;
+  function collectionMetaOf(bundle, id = 0) {
+    const coll = bundle.manifest.collections?.find(c => c.id === id) || null;
     const infoColls = bundle.manifest.baked?.info?.collections || {};
     const collMeta = (coll && infoColls[coll.key]) || Object.values(infoColls)[0] || null;
     return { coll, collMeta, fields: collMeta?.fields || [] };
@@ -292,25 +299,24 @@ export function createMetadataClient(hexDataBase) {
     if (!loc) return null;
 
     let targetRef = loc.repRef;
-    if (isFullPhotos && thumbRef?.store?.blob) {
+    if (isFullPhotos && !thumbRef?.store?.blob) return null;
+    if (isFullPhotos) {
       const offsetsUrl = thumbRef.store.blob
         .replace('{shard:04d}', String(thumbRef.shard).padStart(4, '0'))
         .replace(/\.blob$/, '.offsets.u64');
       const row = await resolveRowInShard(offsetsUrl, thumbRef.byteOffset, signal);
-      if (row >= 0) targetRef = ((thumbRef.shard << 14) | row) >>> 0;
+      if (row < 0 || row >= 16384) return null;
+      targetRef = ((thumbRef.store.id << 28) | (thumbRef.shard << 14) | row) >>> 0;
     }
 
     const [members, lines] = await Promise.all([
       readCellMembers(bundle, loc.cellIdx, signal),
       fetchCellInfoLines(bundle, loc.cellIdx, signal),
     ]);
-    let k = 0;
-    const want = targetRef & 0x0FFFFFFF;
-    for (let i = 0; i < members.n; i++) {
-      if ((members.ref[i] & 0x0FFFFFFF) === want) { k = i; break; }
-    }
+    const k = members.ref.indexOf(targetRef);
+    if (k < 0) return null;
     const rec = lines?.[k] ?? null;
-    const { coll, collMeta, fields } = collectionMetaOf(bundle);
+    const { coll, collMeta, fields } = collectionMetaOf(bundle, members.coll[k]);
     return {
       rec,
       memberIndex: k,
@@ -361,7 +367,8 @@ export function createMetadataClient(hexDataBase) {
       localCount,
       items,
       recsPromise,
-      fetchThumb: (ref, sig) => fetchMemberThumb(bundle, ref, sig),
+      fetchThumb: (ref, sig) => fetchMemberThumb(bundle, ref, sig || signal),
+      sourceFor: id => collectionMetaOf(bundle, id),
       collection: coll,
       collectionMeta: collMeta,
       fields,

@@ -8,7 +8,7 @@
 :root {
   --r: 10px;
   --top: 52px;
-  --side: 300px;
+  --side: 320px;
   --bg: #04070b;
   --poster-bg: #0b1118;
   --panel: rgba(5, 10, 14, 0.94);
@@ -34,7 +34,7 @@
 }
 
 :root[data-mode="light"] {
-  --bg: #d9e5ed;
+  --bg: #c3d9e6;
   --poster-bg: #cfdbe4;
   --panel: rgba(255, 255, 255, 0.96);
   --sheet: #ffffff;
@@ -731,3 +731,7 @@ body:not(.panel-closed) .inspector { left: calc(var(--side) + 14px); }
   .lightbox { padding: 14px 12px; }
   .lightbox .nav { top: auto; bottom: 14px; transform: none; }
 }
+
+/* The parent atlas owns navigation and appearance in the integrated layout. */
+.in-atlas #top, .in-atlas #bar { display:none }
+.in-atlas { --top:0px; --side:0px }

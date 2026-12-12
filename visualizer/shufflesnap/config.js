@@ -3,7 +3,7 @@
 export default {
   dataBase: '/hunt-lab/data/hexmap/shufflesnap/tiled',
   hexDataBase: '/hunt-lab/data/hexmap',
-  hexmapUrl: '/hunt-lab/hexmap/',
+  hexmapUrl: '/hunt-lab/hexmap-next/',
   articleUrl: 'https://shufflesnap.lab.enjalot.org/',
   defaultMap: 'monet104m',
   maps: [
@@ -19,9 +19,17 @@ export default {
       noun: ['photo', 'photos'],
     },
     {
+      id: 'monet104-plus8',
+      label: 'MONET + 8 collections',
+      subtitle: '1.08M representative cells',
+      kind: 'cells', maxTilePx: 256, hexmapId: 'monet104',
+      hexBundle: 'monet104-plus8', hexBundleParam: 'monet104-plus8',
+      noun: ['photo', 'photos'],
+    },
+    {
       id: 'treeoflife233m',
       label: 'TreeOfLife 233M',
-      subtitle: '903K cells · click cell for organisms',
+      subtitle: '903K cells with photos',
       kind: 'cells',
       maxTilePx: 256,
       hexmapId: 'treeoflife',
@@ -31,8 +39,8 @@ export default {
     },
     {
       id: 'relaion514m',
-      label: 'ReLAION 514M',
-      subtitle: '1.98M cells · click cell for photos',
+      label: 'Re-LAION 514M',
+      subtitle: '1.98M cells with photos · 2,400 regions',
       kind: 'cells',
       maxTilePx: 256,
       hexmapId: 'relaion',
