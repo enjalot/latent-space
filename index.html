@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="icon" href="data:,">
+<title>Latent Space — 3D World Explorer</title>
+<link rel="stylesheet" href="./style.css?v=20261212015412">
+<link rel="stylesheet" href="./hud.css?v=20261212015412">
+<script type="importmap">{"imports":{
+  "three":"./v/20261212015412/shared/vendor/three/three.module.min.js",
+  "three/addons/":"./v/20261212015412/shared/vendor/three/addons/",
+  "shared/":"./v/20261212015412/shared/"}}</script>
+<script>if(location.hostname==='enjalot.github.io'){var s=document.createElement('script');s.async=true;s.src='https://www.googletagmanager.com/gtag/js?id=G-W8EM95KSJZ';document.head.appendChild(s);window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-W8EM95KSJZ');}</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="tags" aria-hidden="true"></div>
+<div id="reticle" aria-hidden="true"></div>
+
+<div id="hudbar" aria-hidden="true"></div>
+<div id="hudtag"><div class="t"></div><div class="n"></div><div class="d" id="description"></div><div class="p"><div class="bar"><i></i></div><span></span></div><button id="more" type="button" aria-controls="description" aria-label="Room description" aria-expanded="false" hidden>⌃</button></div>
+<nav id="place" aria-label="Where you are">
+  <div class="crumbs">
+    <button id="crumb-top" type="button" class="crumb">✦ <span id="crumb-top-name">Basemap</span></button>
+    <button id="crumb-mid" type="button" class="crumb here" hidden></button>
+    <span id="crumb-block" class="crumb here" hidden></span>
+  </div>
+  <div id="place-detail"></div>
+  <div id="aim"></div>
+</nav>
+
+<div id="buttons">
+  <button id="find-toggle" type="button" class="pill" aria-controls="find" aria-expanded="false" title="Search the images by description (key /)" aria-label="Search" hidden><svg class="ico" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M15 15l5.5 5.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span class="lbl">search</span></button>
+  <button id="knob-toggle" type="button" class="pill icon" aria-controls="knobs" aria-expanded="false" aria-label="Settings" title="Settings (key K)"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M10.3 2.5h3.4l.5 2.6 1.9.8 2.2-1.5 2.4 2.4-1.5 2.2.8 1.9 2.6.5v3.4l-2.6.5-.8 1.9 1.5 2.2-2.4 2.4-2.2-1.5-1.9.8-.5 2.6h-3.4l-.5-2.6-1.9-.8-2.2 1.5-2.4-2.4 1.5-2.2-.8-1.9-2.6-.5v-3.4l2.6-.5.8-1.9-1.5-2.2 2.4-2.4 2.2 1.5 1.9-.8z"/><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
+</div>
+<div id="bundles" role="radiogroup" aria-label="Clustering method"></div>
+
+<aside id="hunt" aria-live="polite">
+  <div class="target"><img id="hunt-img" alt="The image to find"><span id="hunt-timer"></span></div>
+  <div id="hunt-note"></div>
+  <button id="hunt-next" type="button" class="pill" hidden>next image</button>
+</aside>
+<div id="ember-wrap" aria-hidden="true"><div id="ember-word"></div><div id="ember"></div></div>
+
+<aside id="knobs" aria-label="Design knobs"></aside>
+
+<pre id="stats" hidden></pre>
+<div id="help"></div>
+<div id="stick" aria-hidden="true"></div>
+<div id="lift" aria-label="Rise and descend"><button type="button" data-code="KeyE" aria-label="rise">▲</button><button type="button" data-code="KeyQ" aria-label="descend">▼</button></div>
+<button id="exit" type="button" class="pill">grow back out <kbd>Esc</kbd></button>
+<section id="find" aria-label="Search the images" hidden>
+  <form id="find-form"><input id="find-q" type="search" placeholder="describe an image: a map of London, an owl, a ship in a storm…" autocomplete="off" enterkeyhint="search" aria-label="Describe an image"><button class="pill" type="submit">search</button><button id="find-close" class="pill" type="button" aria-label="Close search">×</button></form>
+  <div id="find-note" role="status"></div>
+  <div id="find-where"></div>
+  <div id="find-results"></div>
+</section>
+<div id="peek" aria-hidden="true"></div>
+<div id="sheet" role="dialog" aria-label="Images in this leaf"></div>
+<div id="toast" role="status"></div>
+<div id="loading"></div>
+<div id="progress" role="status"><div class="bar"><i></i></div><span></span></div>
+<script type="module" src="./v/20261212015412/main.js"></script>
+</body>
+</html>
