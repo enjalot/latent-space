@@ -4,6 +4,7 @@
  *  Hash: #bundle=<name>&x=&y=&z=<log2 px per map unit>&show=<0|1|2>&off=<keys>&pv=1&fc=<facet>:<from>-<to>&cb=<set>&so=0&sv=0&iso=<groups>
  *  window.hexmap exposes state for scripted checks (tools/shots.mjs, test/smoke.mjs). */
 import { openBundle, stats, totalBytes, SQ3, dataRootOf } from './bundle.js';
+import { createShuffle } from './shuffle.js';
 import config from './config.js';
 import { createRenderer } from './gl.js';
 import { createBlocks } from './blocks.js';
@@ -45,7 +46,7 @@ const cam = { cx: 0, cy: 0, k: 1 };
 const SETOPT_KEY = 'hexmap.setopts', setPref = (() => { try { const v = JSON.parse(localStorage.getItem(SETOPT_KEY) || '{}'); return { line: v.line !== false, fill: v.fill !== false }; } catch { return { line: true, fill: true }; } })();
 const saveSetPref = () => { setPref.line = state.setLine; setPref.fill = state.setFill; try { localStorage.setItem(SETOPT_KEY, JSON.stringify(setPref)); } catch {} };
 const state = { setFill: setPref.fill, setLine: setPref.line, mode: 0, off: new Set(), previews: false, guide: false, panel: true, ready: false, hover: null };
-let dirty = true, anim = null;
+let dirty = true, anim = null, snap = null;
 // the design system (themes/): Deep field (dark) or Atlas (light), from the system setting unless the options say otherwise
 const APP = createAppearance();
 let TH = null;      // the current mode's theme for this kind of map (themes/index.js themeFor)
@@ -134,6 +135,7 @@ function hashNow() {
   if (FC?.sel.size) p.set('fc', FC.hash());
   if (TL && TL.m !== TL.last) p.set('tm', TL.m); if (TL?.mode) p.set('tmm', 1);
   if (SETS && SETS.key !== (mapOf(B.name).colourBy ?? null)) p.set('cb', SETS.key || 'none'); if (SETS?.key && !state.setLine) p.set('so', 0); if (SETS?.key && !state.setFill) p.set('sv', 0); if (SETS?.lock.size) p.set('iso', [...SETS.lock].join(','));
+  snap?.write(p);
   history.replaceState(history.state, '', '#' + p);
 }
 function changed() { dirty = true; if (B) { clearTimeout(hashTimer); hashTimer = setTimeout(hashNow, 250); } }
@@ -184,6 +186,7 @@ function tap(sx, sy) {
   lastTap = { t: now, x: sx, y: sy }; clearTimeout(tapTimer); tapTimer = setTimeout(() => { lastTap = null; pick(sx, sy); }, 260);
 }
 addEventListener('keydown', e => {
+  if (snap?.active) return;
   if (!INPUT || e.target.tagName === 'INPUT' || book.open) return;
   const s = 80 / cam.k;
   if (e.key === '+' || e.key === '=') zoomAt(W / 2, H / 2, 1.6); else if (e.key === '-' || e.key === '_') zoomAt(W / 2, H / 2, 1 / 1.6);
@@ -940,6 +943,7 @@ function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add
 /** the options panel: open by default on desktop, closed on phones; the choice is remembered (local storage) */
 const PANEL_KEY = 'hexmap.panel';
 function applyPanel() {
+  snap?.resize();
   document.body.classList.toggle('panel-closed', !state.panel); $('panel-btn').setAttribute('aria-expanded', state.panel);
   dirty = true;
 }
@@ -951,7 +955,7 @@ $('panel-btn').addEventListener('click', () => {
 });
 function applyGuide() { $('ladder-box').hidden = !state.guide; dirty = true; }
 $('zoomguide').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { state.guide = b.dataset.zg === '1'; applyGuide(); sync(); changed(); } });
-$('home').addEventListener('click', () => flyTo(homeView()));
+$('home').addEventListener('click', () => snap?.active ? snap.home() : flyTo(homeView()));
 $('copy').addEventListener('click', () => {
   clearTimeout(hashTimer); hashNow(); const url = location.href; let ok = false;
   try { if (navigator.clipboard && isSecureContext) { navigator.clipboard.writeText(url); ok = true; } } catch {}
@@ -959,7 +963,7 @@ $('copy').addEventListener('click', () => {
   toast(ok ? 'Link copied' : url);
 });
 $('appearance').addEventListener('click', e => { const b = e.target.closest('button'); if (b) APP.set(b.dataset.ap); });
-APP.onPref = () => sync();
+APP.onPref = () => { sync(); snap?.theme(APP.pref); };
 APP.onChange = () => {
   // with tuned far tiles the other mode's pyramid has to arrive: the current picture is held over the map until it has
   // (at most 4 s) and then fades, instead of a moment of empty water
@@ -1229,6 +1233,7 @@ function buildCredits() {
 }
 $('credits-btn').addEventListener('click', () => { const c = $('credits'); c.hidden = !c.hidden; $('credits-btn').textContent = c.hidden ? 'Sources and credits' : 'Hide sources'; });
 function buildControls() {
+  snap?.reset(B.name);
   const t = B.manifest.title || B.manifest.name || B.name; const mp = mapOf(B.name), tg = mp?.bundle !== B.name ? (mp?.toggle || []).find(x => x.bundle === B.name) : null, lbl = tg?.label || mp?.label || t;      // the toggle's other bundle is named as the toggle names it
   document.title = `${lbl} — Latent Space 2D Atlas`; $('title').textContent = lbl; $('title').title = t;
   $('g-show').hidden = !B.hasArrivals || !!TL; buildCredits(); buildFacets();      // a timeline map shows its additions with the time bar
@@ -1448,6 +1453,20 @@ async function switchTo(name) {
   const t0 = performance.now(); const wait = () => (M.idle() || performance.now() - t0 > 8000 ? releasePicture() : setTimeout(wait, 50)); setTimeout(wait, 80);
   Object.assign(cam, keep); clampCam(); changed();
 }
+if (!EMBED && config.dataRoot === '/hunt-lab/data/hexmap/') {
+  snap = createShuffle({
+    root: config.dataRoot,
+    view: () => ({ cam: { ...cam }, home: homeView(), W, H, left: sideBar(), top: topBar(), pref: APP.pref }),
+    prepare() {
+      anim = null; hideHint(); tip.hide();
+      if (narrow() && state.panel) { state.panel = false; applyPanel(); }
+    },
+    setCam(c) { anim = null; Object.assign(cam, c); clampCam(); changed(); },
+    changed, toast,
+  });
+  addEventListener('resize', () => snap.resize());
+}
+
 M.toMap = (x, y) => toMap(x, y); M.homeView = () => homeView();
 M.switchTo = switchTo; M.flyTo = flyTo; M.fitBox = (b, p) => fitBox(b, p);
 M.setView = (x, y, z) => { anim = null; cam.cx = x; cam.cy = y; cam.k = 2 ** z; clampCam(); changed(); };
@@ -1488,5 +1507,6 @@ M.farTexelsPerDevicePx = () => { const f = B?.baked?.farGeom; if (!f || FAR?.zt 
   buildControls();
   if (h.x && h.y && h.z) { cam.cx = +h.x; cam.cy = +h.y; cam.k = 2 ** +h.z; } else Object.assign(cam, homeView());
   clampCam(); dirty = true; requestAnimationFrame(frame);
+  if (H0.layout === 'grid') snap?.open(H0);
   requestAnimationFrame(() => { $('loading').classList.add('gone'); state.ready = true; M.readyAt = performance.now(); M.bytesAtReady = totalBytes(); EMB?.announce(); });
 })();

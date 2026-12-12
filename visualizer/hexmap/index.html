@@ -29,7 +29,7 @@
     <span id="h-cel-part" class="part cel" hidden><button id="h-cel" data-fit="cell" title="List items in this cell"></button><span id="h-cel-n" class="n"></span></span>
   </nav>
   <div id="g-search" class="hsearch" hidden></div>
-  <div class="right"><button id="search-btn" class="tb icon-btn" aria-label="Search papers" title="Search papers (/)" aria-expanded="false" aria-controls="g-search" hidden><svg class="ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 15l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><button id="audio-crosshair" class="tb" hidden aria-pressed="false" aria-label="Crosshair center-hex audio loop" title="Crosshair center-hex audio loop (C)"><svg class="ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg><span class="lbl">Crosshair</span></button><button id="home" class="tb" aria-label="Whole map" title="Whole map"><svg class="ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span class="lbl">Whole map</span></button><button id="copy" class="tb">Copy link</button></div>
+  <div class="right"><button id="snap-toggle" class="tb" hidden title="Switch to the ShuffleSnap grid">Grid ⇄</button><button id="search-btn" class="tb icon-btn" aria-label="Search papers" title="Search papers (/)" aria-expanded="false" aria-controls="g-search" hidden><svg class="ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 15l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><button id="audio-crosshair" class="tb" hidden aria-pressed="false" aria-label="Crosshair center-hex audio loop" title="Crosshair center-hex audio loop (C)"><svg class="ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg><span class="lbl">Crosshair</span></button><button id="home" class="tb" aria-label="Whole map" title="Whole map"><svg class="ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span class="lbl">Whole map</span></button><button id="copy" class="tb">Copy link</button></div>
 </header>
 
 <nav id="ladder-box" aria-label="Zoom levels" hidden>
@@ -42,6 +42,12 @@
   <div id="controls">
     <!-- one order on every map: which version → what is shown → filters and colour (a field's Colour switch) → search → appearance → more -->
     <div class="group" id="g-map" hidden><div class="label">Map</div><div class="seg" id="maps"></div></div>
+    <div class="group" id="g-layout" hidden>
+      <div class="label">Layout</div>
+      <div class="seg" role="group" aria-label="Layout"><button id="snap-hex">Hex map</button><button id="snap-grid">ShuffleSnap</button></div>
+      <p class="note" id="snap-note"></p>
+      <a id="snap-full" href="https://hexmap.lab.enjalot.org/shufflesnap/">Explore all 103.5M MONET photos ↗</a>
+    </div>
     <div class="group" id="g-version" hidden><div class="label">Version</div><div class="seg" id="version"></div></div>
     <div class="group" id="g-show" hidden>
       <div class="label">Show</div>
