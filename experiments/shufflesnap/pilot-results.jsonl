@@ -1,0 +1,9 @@
+{"x":4965,"y":4966,"mode":0,"ms":721,"reads":144,"bytes":245754,"same":true,"errors":[]}
+{"x":4965,"y":4966,"mode":1,"ms":672,"reads":13,"bytes":360032,"same":true,"pages":{"reads":12,"bytes":359004,"failures":0,"hits":123},"errors":[]}
+{"x":4965,"y":4966,"mode":"fail","ms":1242,"reads":145,"bytes":246782,"same":true,"pages":{"reads":0,"bytes":0,"failures":12,"hits":123},"errors":[]}
+{"x":5061,"y":5062,"mode":0,"ms":675,"reads":144,"bytes":479958,"same":true,"errors":[]}
+{"x":5061,"y":5062,"mode":1,"ms":664,"reads":13,"bytes":647470,"same":true,"pages":{"reads":12,"bytes":646442,"failures":0,"hits":123},"errors":[]}
+{"x":2021,"y":8006,"mode":0,"ms":663,"reads":144,"bytes":417670,"same":true,"errors":[]}
+{"x":2021,"y":8006,"mode":1,"ms":679,"reads":13,"bytes":562116,"same":true,"pages":{"reads":12,"bytes":561088,"failures":0,"hits":123},"errors":[]}
+{"x":8005,"y":2022,"mode":0,"ms":657,"reads":144,"bytes":341168,"same":true,"errors":[]}
+{"x":8005,"y":2022,"mode":1,"ms":676,"reads":13,"bytes":480186,"same":true,"pages":{"reads":12,"bytes":479158,"failures":0,"hits":123},"errors":[]}

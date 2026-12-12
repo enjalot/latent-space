@@ -1,4 +1,5 @@
 // ShuffleSnap companion viewer: gigapixel image pyramid + native Range reads + HexMap cell book & lightbox.
+import { createPages } from './pages.js';
 import config from './config.js';
 import { createMetadataClient, hexWorldPos, imgUrlCandidates, labelOf, shortUrl } from './metadata.js';
 
@@ -388,6 +389,10 @@ async function loadMap(mapId, initialView = null) {
     for (const ctrl of requests.values()) ctrl.abort();
     requests.clear();
   }
+  state.pages?.dispose();
+  state.pages = null;
+  state.pageMiss = new Set();
+  state.metaEpoch++;
   state.metaAbort?.abort();
   state.hover = null;
   state.previous = null;
@@ -442,6 +447,13 @@ async function loadMap(mapId, initialView = null) {
   });
   if (state.epoch !== myEpoch) return;
 
+  if (mapId === 'monet104m' && new URLSearchParams(location.search).get('pages') === '1') {
+    const root = base + '/pilot-v1';
+    const index = await fetch(root+'/index.json').then(r=>r.ok ? r.json() : null).catch(()=>null);
+    if (state.epoch !== myEpoch) return;
+    if (index?.format === 'SSP1' && index.grid === mapId && Array.isArray(index.regions))
+      state.pages = createPages(root,readRange,index);
+  }
   state.manifest = manifest;
   state.storesById = new Map(manifest.stores.map(s => [s.id, s]));
 
@@ -612,39 +624,49 @@ async function ensureCellMeta(gx, gy, signal) {
   };
 }
 
-function requestHiResCell(gx, gy) {
+function requestHiResCell(gx, gy, dense = false) {
   const key = `${state.mapId}:${gx}:${gy}`;
   if (hiResCache.has(key) || hiResInFlight.has(key) || hiResFailed.has(key)) return;
   if (hiResActive >= HIRES_CONCURRENCY) return;
-  const ref = getCellThumbRef(gx, gy);
+  const page = dense && !state.pageMiss.has(key) && state.pages?.get(gx,gy);
+  const ref = page ? null : getCellThumbRef(gx, gy);
   if (ref === 'pending') return;
-  if (!ref) { hiResFailed.add(key); return; }
+  if (!page && !ref) { hiResFailed.add(key); return; }
 
   const myEpoch = state.epoch;
   const ctrl = new AbortController();
   hiResInFlight.set(key, ctrl);
   hiResActive += 1;
 
-  const url = formatBlobUrl(ref.store.blob, ref.shard);
-  const end = ref.byteOffset + ref.byteLength - 1;
-  readRange(url, ref.byteOffset, end, ctrl.signal)
-    .then(async blob => {
-      const bmp = await createImageBitmap(blob);
-      return { bmp, blob };
+  const direct = async () => {
+    const url = formatBlobUrl(ref.store.blob, ref.shard);
+    const end = ref.byteOffset + ref.byteLength - 1;
+    return { blob: await readRange(url, ref.byteOffset, end, ctrl.signal) };
+  };
+  (page || direct())
+    .then(async image => {
+      if (!image || ctrl.signal.aborted || state.epoch !== myEpoch) return null;
+      return { ...image, bmp: await createImageBitmap(image.blob) };
     })
-    .then(({ bmp, blob }) => {
+    .then(image => {
+      if (!image) {
+        if (!ctrl.signal.aborted && page) state.pageMiss.add(key);
+        return;
+      }
+      const { bmp, blob } = image;
       if (ctrl.signal.aborted || state.epoch !== myEpoch) { bmp.close?.(); return; }
-      hiResCache.set(key, { bmp, blob, px: ref.store.px, t: null });
+      const px = ref?.store.px ?? 128;
+      hiResCache.set(key, { bmp, blob, px, ref:image.ref, t:null });
       state.dirty = true;
       if (state.selected && state.selected.gx === gx && state.selected.gy === gy) {
-        drawInspectorThumb(bmp, ref.store.px);
+        drawInspectorThumb(bmp, px);
         if (state.lightboxOpen && !lbImg.dataset.extLoaded) {
           setLightboxBlob(blob);
         }
       }
     })
     .catch(() => {
-      if (!ctrl.signal.aborted && state.epoch === myEpoch) hiResFailed.add(key);
+      if (!ctrl.signal.aborted && state.epoch === myEpoch) (page ? state.pageMiss : hiResFailed).add(key);
     })
     .finally(() => {
       if (hiResInFlight.get(key) === ctrl) hiResInFlight.delete(key);
@@ -1605,7 +1627,7 @@ function render(now) {
       const cap = Math.min(HIRES_CONCURRENCY, hiResActive + 4);
       for (const m of missing) {
         if (hiResActive >= cap) break;
-        requestHiResCell(m.gx, m.gy);
+        requestHiResCell(m.gx, m.gy, true);
       }
     }
   }
@@ -1934,6 +1956,9 @@ window.shufflesnap = {
     pinned: pinnedPyrCache.size,
     pyrCached: pyrCache.map.size,
     hiResCached: hiResCache.map.size,
+    pages: state.pages?.stats,
+    active: hiResActive,
+    failed: hiResFailed.size,
     selected: state.selected,
     hasInfo: !!state.selectedInfo?.rec,
     bookOpen: state.bookOpen,
