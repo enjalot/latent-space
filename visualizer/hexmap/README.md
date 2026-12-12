@@ -190,7 +190,7 @@ the sender of the last host message, before that to `window.parent`):
 - host → map (`source: 'hexmap-host'`):
   - `{type: 'track', id, keyframes: [{t, x, y, w}, …]}`: a camera track, `t` in seconds, increasing. The map plays it
     itself, every frame, from its own clock: position along a monotone cubic in time through the keyframes (per axis,
-    Fritsch–Carlson: continuous velocity at keyframes, no overshoot between them), zoom linear in `log w`. Thousands of
+    Fritsch–Carlson: continuous velocity at keyframes, no overshoot between them), the same interpolation for `log w`. Thousands of
     keyframes are fine (one binary search per frame at most). The camera moves to the track at the current time.
   - `{type: 'seek', t}` (camera to the track at `t`; playing continues if it was), `{type: 'play', rate?}` (rate: track
     seconds per second, default 1; from the start if at the end), `{type: 'pause'}`, `{type: 'camera', x, y, w}` (a jump,

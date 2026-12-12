@@ -557,7 +557,7 @@ function frame(now, once) {
   if (farOn && SETS?.key && (state.setFill || state.setLine)) DS.setTiles(SETS.key)?.draw(v, (tex, r, z, x, y) => R.setTile(tex, r, { fill: state.setFill, line: state.setLine, lineW: setLineW(w) * 0.5, dpr: DPR, pres: presIso?.texAt(z, x, y) || null }));
   const blks = drawA > 0 ? G.visible : [];
   const inset = 1;      // the space between cells is the theme's gap (lookOf)
-  const each = (o, alpha = 1) => { for (const b of blks) R.hexes(b.set, null, { ...o, alpha: alpha * drawA }); };
+  const each = (o, alpha = 1) => R.hexBlocks(blks, { ...o, alpha: alpha * drawA });
   const drawLevel = (L, alpha) => {
     if (L === 0) { each({ ...base, inset, thumb: !text && N.thumbOn(w) ? (N.bigSize() ? 2 : 1) : 0 }, alpha); return; }
     const l = PV?.level(L); if (!l) return;
@@ -599,7 +599,7 @@ function frame(now, once) {
       for (const b of blks) R.setLines(SETS.lines(b), lw, lw / 2, null, drawA); }
   }
   drawOverlay(v, w, vis, T, L);
-  hud(v, w);
+  if (!EMBED) hud(v, w);
   if (M.afterFrame) M.afterFrame(R.gl, canvas);      // checks: read the drawing buffer in the same task (tools/sweep.mjs)
   const cpu = performance.now() - t0; M.cpu.push(cpu); if (M.cpu.length > 600) M.cpu.shift(); M.frames.push(dt); if (M.frames.length > 600) M.frames.shift();
   if (want) M.lastWant = want;
@@ -1381,9 +1381,9 @@ async function load(name) {
   // picture maps whose bundle bakes tuned far tiles for both modes (design far_tuned): those, else the far tiles tuned in the shader
   const ft = DS.ok && !B.text ? B.manifest.design?.far_tuned : null, ftOk = ft?.files?.dark && ft?.files?.light && B.manifest.design.present?.['far-dark'] && B.manifest.design.present?.['far-light'];
   FAR = createFar(B, R, O, { tileCap: phone ? 40 : 80, density: !!B.text, tuned: ftOk ? { files: ft.files } : null, mode: APP.mode, tlUrl: DS.tlFarUrl }); FAR.onChange = () => { dirty = true; };
-  G = createBlocks(B, R, O, { cellBudget: phone ? 250000 : B.manifest.design?.timeline && B.manifest.n_cells <= TL_BUDGET ? TL_BUDGET + 50000 : 700000 }); G.onChange = () => { dirty = true; };
+  G = createBlocks(B, R, O, { uploadMs: EMBED ? 2 : 5, cellBudget: phone ? 250000 : B.manifest.design?.timeline && B.manifest.n_cells <= TL_BUDGET ? TL_BUDGET + 50000 : 700000 }); G.onChange = () => { dirty = true; };
   // a text map has no sheets, members' thumbnails or opened cells: nothing of the near layer is created or fetched
-  N = B.text ? NO_NEAR() : createNear(B, R, phone ? { layersSmall: 32, layersBig: 6, sheetBytes: 96e6, pages: 2, bigPages: 1, inflight: 3, thumbInflight: 8 } : EMBED ? { layersBig: 20 } : {});      // embedded on a desktop: room for the sheets ahead of a track
+  N = B.text ? NO_NEAR() : createNear(B, R, phone ? { layersSmall: 32, layersBig: 6, sheetBytes: 96e6, pages: 2, bigPages: 1, inflight: 3, thumbInflight: 8 } : EMBED ? { layersBig: 20, retain: true, uploadMs: 1.4, uploadBytes: 4 * 1024 * 1024 } : {});      // embedded on a desktop: room for the sheets ahead of a track
   N.geom = G; N.onChange = () => { dirty = true; };
   if (B.text) { TXT = createText(B, G, { blocks: phone ? 12 : 24, R, O }); TXT.onChange = () => { dirty = true; hudKey = ''; list.refresh(); }; }
   AUD = createAudio(B, () => { dirty = true; }, {

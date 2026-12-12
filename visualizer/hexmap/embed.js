@@ -6,11 +6,11 @@
  *  x= and y=); w: hexagon width in CSS px (the page's zoom: w = sqrt(3) * px per map unit).
  *
  *  A track is played by the map itself, every frame, from its own clock: position along a monotone cubic in time through
- *  the keyframes (per axis, Fritsch-Carlson: C1, so speed is continuous at keyframes, and no overshoot between them), zoom
- *  linear in log w. */
+ *  the keyframes (per axis, Fritsch-Carlson: C1, so speed is continuous at keyframes, and no overshoot between them), including
+ *  log width so the zoom speed is continuous too. */
 const SQ3 = Math.sqrt(3);
 
-/** a camera track: per-axis monotone cubic Hermite in time for x and y; log w linear */
+/** a camera track: per-axis monotone cubic Hermite in time for x, y and log width */
 export function makeTrack(keyframes) {
   const K = (keyframes || []).filter(k => Number.isFinite(k?.t) && Number.isFinite(k?.x) && Number.isFinite(k?.y) && k.w > 0);
   const n = K.length; if (!n) return null;
@@ -27,7 +27,7 @@ export function makeTrack(keyframes) {
     }
     return m;
   };
-  const MX = slopes(X), MY = slopes(Y);
+  const MX = slopes(X), MY = slopes(Y), ML = slopes(L);
   let last = 0;
   const seg = t => { let i = Math.min(last, n - 2); if (T[i] > t || T[i + 1] < t) { let lo = 0, hi = n - 2; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (T[mid] <= t) lo = mid; else hi = mid - 1; } i = lo; } return (last = i); };
   const herm = (V, Mv, i, u, h) => { const u2 = u * u, u3 = u2 * u; return (2 * u3 - 3 * u2 + 1) * V[i] + (u3 - 2 * u2 + u) * h * Mv[i] + (-2 * u3 + 3 * u2) * V[i + 1] + (u3 - u2) * h * Mv[i + 1]; };
@@ -38,7 +38,7 @@ export function makeTrack(keyframes) {
       if (n === 1 || t <= T[0]) return { x: X[0], y: Y[0], w: Math.exp(L[0]) };
       if (t >= T[n - 1]) return { x: X[n - 1], y: Y[n - 1], w: Math.exp(L[n - 1]) };
       const i = seg(t), h = T[i + 1] - T[i], u = (t - T[i]) / h;
-      return { x: herm(X, MX, i, u, h), y: herm(Y, MY, i, u, h), w: Math.exp(L[i] + (L[i + 1] - L[i]) * u) };
+      return { x: herm(X, MX, i, u, h), y: herm(Y, MY, i, u, h), w: Math.exp(herm(L, ML, i, u, h)) };
     },
   };
 }
