@@ -1,16 +1,21 @@
-# visualizer/shufflesnap — companion gigapixel grid viewer
+# ShuffleSnap photo viewer
 
-A companion pan-and-zoom photo grid viewer to [`visualizer/hexmap/`](../hexmap/). Every image in a collection (up to **103.5M individual MONET photos** on a `10,170 × 10,176` grid, or **903K representative TreeOfLife cells**) is packed edge-to-edge using ShuffleSnap while preserving local embedding neighborhoods.
+[Open MONET](https://hexmap.lab.enjalot.org/shufflesnap/) to pan across 103,489,920 individual photos in a 10,170 × 10,176 grid. It uses a Canvas 2D renderer, a multiresolution WebP mosaic, native thumbnails at deep zoom and the source cell’s member records for inspection.
 
-Plain static ES modules (Canvas2D, no build step, no dependencies) that read a multi-level WebP image pyramid far out, switch smoothly to HTTP `Range` reads of native 128px/256px WebP shards near in, and resolve per-image metadata directly from the sibling HexMap bundle's `baked/info/` tables on tap.
+## Overview grids
 
-## Datasets
+The three representative grids live inside [the atlas](https://hexmap.lab.enjalot.org/hunt-lab/hexmap-next/). Use **Grid ⇄** in the header or **ShuffleSnap** in Layout. A WebGL2 pass moves one point per included source cell. The atlas hosts a same-origin copy of the tile renderer under its existing header and sidebar. Click a square to open its members, then use the book's HexMap link to return to that hex. Filters stay in the hex view. Embedded article flights stay on the hex renderer.
 
-Configured in [`config.js`](config.js):
+| Grid | Retained | Original hexes |
+| --- | ---: | ---: |
+| [MONET + 8](https://hexmap.lab.enjalot.org/hunt-lab/hexmap-next/#map=monet104&layout=grid) | 1,077,395 | 1,077,400 |
+| [TreeOfLife](https://hexmap.lab.enjalot.org/hunt-lab/hexmap-next/#map=treeoflife&layout=grid) | 903,430 | 957,919 |
+| [Re‑LAION](https://hexmap.lab.enjalot.org/hunt-lab/hexmap-next/#map=relaion&layout=grid) | 1,982,977 | 2,095,721 |
 
-- **MONET 104M** (`monet104m`, default hero view) — all 103,489,920 MONET photos packed into a 424-gigapixel 11-level WebP pyramid (`z=0..10`), switching to native 128px shard Range reads when zoomed in, with HexMap `info-1` metadata (`source collection`, `original URL`, `dimensions`, `aesthetic score`) and full-screen lightbox inspection.
-- **TreeOfLife 233M** (`treeoflife233m`) — 903,430 representative organism cells with native 256px shard Range reads, taxonomy/source metadata, and high-res external image upgrade in full-screen view.
+The companion map list routes to these layouts. Original grid hashes still open in the standalone viewer. The [interactive article](https://shufflesnap.lab.enjalot.org/#cluster-morph) owns the separate color and cluster experiment.
 
-## Run locally
+## Data and deployment
 
-Serve this folder and `/hunt-lab/data/` with a static server that supports HTTP `Range` requests (such as `moonshine_range_server.py`, `npx http-server`, or Caddy; plain `python -m http.server` does not support `Range`).
+The lab configuration in config.js expects same-origin byte-range hosting under /hunt-lab/data/hexmap/. Running the atlas deploy script with its lab configuration includes the grid client in the versioned release. Other configurations leave the layout switch hidden. Regenerate the overview sidecars whenever assignments change. The full photo demo and the atlas each have a copy of the viewer in a deployed release, so refresh both for client changes.
+
+See the [experiment log](../../experiments/shufflesnap/README.md) for verification, browser checks and the opt-in page format.

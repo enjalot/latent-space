@@ -363,7 +363,7 @@ function scheduleHashUpdate() {
   hashTimer = setTimeout(() => {
     if (!state.manifest) return;
     if (hosted) { window.dispatchEvent(new Event('gridchange')); return; }
-    const h = `#map=${encodeURIComponent(state.mapId)}&cx=${state.cx.toFixed(2)}&cy=${state.cy.toFixed(2)}&tp=${state.tilePx.toFixed(2)}`;
+    const h = `#map=${encodeURIComponent(state.mapId)}&cx=${state.cx.toFixed(2)}&cy=${state.cy.toFixed(2)}&tp=${state.tilePx.toFixed(5)}`;
     if (location.hash !== h) history.replaceState(null, '', h);
   }, 180);
 }
@@ -612,12 +612,12 @@ function getCellThumbRef(gx, gy) {
   return { byteOffset, byteLength, shard, store };
 }
 
-function getCellMeta(gx, gy) {
+function getCellMeta(gx, gy, request = true) {
   if (!state.manifest) return null;
   const chunkX = Math.floor(gx / RANGE_CHUNK_COLS);
   const dv = metaChunkCache.get(`${state.mapId}:${gy}:${chunkX}`);
   if (dv === undefined) {
-    requestChunk(gy, chunkX, true);
+    if (request) requestChunk(gy, chunkX, true);
     return 'pending';
   }
   if (!dv) return null;
@@ -631,7 +631,8 @@ function getCellMeta(gx, gy) {
 }
 
 async function ensureCellMeta(gx, gy, signal) {
-  const existing = getCellMeta(gx, gy);
+  // The book reads a single record on a miss. Avoid starting a duplicate row request.
+  const existing = getCellMeta(gx, gy, false);
   if (existing && existing !== 'pending') return existing;
   if (!state.manifest) return null;
   const off = (gy * state.manifest.gridW + gx) * 8;
@@ -1557,7 +1558,7 @@ function drawPyramidLevel(level, vx0, vy0, vx1, vy1, dx, dy) {
 }
 
 function render(now) {
-  if (state.paused) return;
+  if (state.paused) { state.idle = true; return; }
   if (state.anim) {
     const a = state.anim;
     const t = Math.max(0, Math.min(1, (now - a.t0) / a.dur));
@@ -1707,7 +1708,7 @@ function render(now) {
     const effH = Math.round(manifest.gridH * tilePx);
     const effGP = (effW * effH) / 1e9;
     const scaleLabel = effGP >= 1 ? `${effGP.toFixed(1)} GP` : `${Math.round((effW * effH) / 1e6)} MP`;
-    const tpLabel = tilePx < 10 ? tilePx.toFixed(1) : Math.round(tilePx);
+    const tpLabel = tilePx < 0.1 ? tilePx.toPrecision(2) : tilePx < 10 ? tilePx.toFixed(1) : Math.round(tilePx);
     hudScaleEl.textContent = `${tpLabel} px/${isCellMap() ? 'cell' : 'photo'}`;
     hudDimsEl.textContent = `${manifest.nCells.toLocaleString()} ${isCellMap() ? 'cells' : 'photos'} (${manifest.gridW.toLocaleString()}×${manifest.gridH.toLocaleString()}) · ${scaleLabel} eq.`;
     document.querySelectorAll('#zoom-presets button').forEach(btn => {
@@ -1922,7 +1923,7 @@ document.querySelectorAll('#zoom-presets button').forEach(btn => {
 
 copyBtn.addEventListener('click', async () => {
   scheduleHashUpdate();
-  const h = `#map=${encodeURIComponent(state.mapId)}&cx=${state.cx.toFixed(2)}&cy=${state.cy.toFixed(2)}&tp=${state.tilePx.toFixed(2)}`;
+  const h = `#map=${encodeURIComponent(state.mapId)}&cx=${state.cx.toFixed(2)}&cy=${state.cy.toFixed(2)}&tp=${state.tilePx.toFixed(5)}`;
   const url = `${location.origin}${location.pathname}${location.search}${h}`;
   try {
     await navigator.clipboard.writeText(url);
@@ -1991,7 +1992,7 @@ window.shufflesnap = {
   home: () => homeBtn.click(),
   fit: minTilePx,
   pause(value) {
-    if (state.paused && !value) requestAnimationFrame(render);
+    if (state.idle && !value) { state.idle = false; requestAnimationFrame(render); }
     state.paused = value;
   },
   openLightbox,

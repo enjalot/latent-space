@@ -213,7 +213,7 @@ export function createMetadataClient(hexDataBase) {
     return map.get(`${q},${r}`) || null;
   }
 
-  async function resolveRowInShard(offsetsUrl, byteOffset, signal) {
+  async function resolveRowInShard(offsetsUrl, byteOffset, byteLength, signal) {
     let offs = shardOffsetsCache.get(offsetsUrl);
     if (!offs) {
       const r = await fetch(offsetsUrl, { signal });
@@ -233,7 +233,7 @@ export function createMetadataClient(hexDataBase) {
       else hi = mid;
     }
     const row = lo - 1;
-    return row >= 0 && offs[row] === byteOffset ? row : -1;
+    return row >= 0 && offs[row] === byteOffset && offs[row+1] === byteOffset+byteLength ? row : -1;
   }
 
   async function readCellMembers(bundle, cellIdx, signal) {
@@ -304,7 +304,7 @@ export function createMetadataClient(hexDataBase) {
       const offsetsUrl = thumbRef.store.blob
         .replace('{shard:04d}', String(thumbRef.shard).padStart(4, '0'))
         .replace(/\.blob$/, '.offsets.u64');
-      const row = await resolveRowInShard(offsetsUrl, thumbRef.byteOffset, signal);
+      const row = await resolveRowInShard(offsetsUrl, thumbRef.byteOffset, thumbRef.byteLength, signal);
       if (row < 0 || row >= 16384) return null;
       targetRef = ((thumbRef.store.id << 28) | (thumbRef.shard << 14) | row) >>> 0;
     }
