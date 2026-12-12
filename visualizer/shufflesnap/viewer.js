@@ -320,16 +320,16 @@ function clampCamera() {
   state.tilePx = Math.max(minTp, Math.min(maxTilePx(), state.tilePx));
   const halfW = (state.viewW-state.left) / (2 * state.tilePx);
   const halfH = (state.viewH-state.top) / (2 * state.tilePx);
-  if (halfW * 2 >= state.manifest.gridW) {
-    state.cx = state.manifest.gridW / 2;
-  } else {
-    state.cx = Math.max(halfW * 0.35, Math.min(state.manifest.gridW - halfW * 0.35, state.cx));
+  // Both axes unlock continuously from the same fitted scale. Switching
+  // from a forced center to a free camera when the photo grid filled one
+  // axis used to release the entire wheel/pinch displacement in one frame.
+  function limit(center, size, half) {
+    const mid = size / 2;
+    const radius = Math.max(0, Math.min(mid, half * (state.tilePx / minTp - 1)));
+    return Math.max(mid - radius, Math.min(mid + radius, center));
   }
-  if (halfH * 2 >= state.manifest.gridH) {
-    state.cy = state.manifest.gridH / 2;
-  } else {
-    state.cy = Math.max(halfH * 0.35, Math.min(state.manifest.gridH - halfH * 0.35, state.cy));
-  }
+  state.cx = limit(state.cx, state.manifest.gridW, halfW);
+  state.cy = limit(state.cy, state.manifest.gridH, halfH);
 }
 
 function screenToWorld(sx, sy) {
