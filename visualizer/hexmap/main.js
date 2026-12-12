@@ -1490,6 +1490,7 @@ M.farTexelsPerDevicePx = () => { const f = B?.baked?.farGeom; if (!f || FAR?.zt 
     EMB = (await import('./embed.js')).createEmbed(M, {
       setCamera: (x, y, k) => { anim = null; cam.cx = x; cam.cy = y; cam.k = k; clampCam(); dirty = true; },
       setMode: m => { if (m === 'dark' || m === 'light' || m === 'auto') APP.set(m, false); },
+      setMonth: m => { if (TL && TL.m !== m) TL.go(m, false); },
       mapId: () => mapOf(B.name)?.id ?? B.name, limits: () => ({ wMin: kMin() * SQ3, wMax: MAX_W }),
       pending: () => (M.lastWant || 0) + G.pending() + (FAR.pending() || 0) + (N?.pending() || 0) + (PV?.pending() || 0) + (TXT?.pending() || 0),
       cellTitle: c => TXT?.of(c)?.text || null,

@@ -1557,7 +1557,33 @@ function drawPyramidLevel(level, vx0, vy0, vx1, vy1, dx, dy) {
   return { drawn, total };
 }
 
+let flight = null;
+async function attachFlight() {
+  // Use the same clock, interpolation, rate, seeking and loading protocol as
+  // HexMap. The tour encodes grid positions in units of sqrt(3) per square.
+  const {createEmbed} = await import(import.meta.url.includes('/grid/') ? '../embed.js' : '../hexmap/embed.js');
+  const pitch = Math.sqrt(3);
+  const {gridW,gridH} = state.manifest;
+  flight = createEmbed({}, {
+    setCamera(x,y,k) {
+      if (![x,y,k].every(Number.isFinite) || k<=0) return;
+      state.cx=x/pitch;
+      state.cy=y/pitch;
+      state.tilePx=Math.max(minTilePx(),Math.min(maxTilePx(),k*pitch));
+      state.dirty=true;
+    },
+    mapId: () => MAPS_BY_ID.get(state.mapId).hexmapId,
+    bounds: () => [0,0,gridW*pitch,gridH*pitch],
+    limits: () => ({ wMin:minTilePx(), wMax:maxTilePx() }),
+    pending: () => pyrInFlight.size+hiResActive+thumbChunkInFlight.size,
+    setMode: applyAppearance,
+  });
+  applyAppearance(new URLSearchParams(location.hash.slice(1)).get('mode'));
+  flight.announce();
+}
+
 function render(now) {
+  if (flight) { flight.tick(now); flight.after(); }
   if (state.paused) { state.idle = true; return; }
   if (state.anim) {
     const a = state.anim;
@@ -2030,5 +2056,10 @@ resizeCanvas();
 const init = parseHash();
 const knownInit = MAPS_BY_ID.has(init.map);
 const startMap = knownInit ? init.map : DEFAULT_MAP;
-loadMap(startMap, knownInit || !init.map ? init : null);
+const loading = loadMap(startMap, knownInit || !init.map ? init : null);
+if (hosted && new URLSearchParams(location.search).get('flight') === '1') {
+  loading.then(attachFlight).catch(error => parent.postMessage({
+    source:'hexmap', type:'error', message:String(error)
+  }, '*'));
+}
 requestAnimationFrame(render);

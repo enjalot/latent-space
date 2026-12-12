@@ -47,13 +47,22 @@ export function makeTrack(keyframes) {
 export function createEmbed(M, hooks) {
   const E = { track: null, id: null, t: 0, playing: false, rate: 1, lastNow: 0, lastTime: 0, region: -2, pending: 0, host: null, ready: false };
   const post = msg => { const to = E.host || (window.parent !== window ? window.parent : null); if (to) try { to.postMessage({ source: 'hexmap', ...msg }, '*'); } catch {} };
-  const setCam = c => { hooks.setCamera(c.x, c.y, c.w / SQ3); };
+  let months = [];
+  const setCam = c => {
+    if (months.length) {
+      const cue = months.findLast(m => m.t <= E.t);
+      if (cue) hooks.setMonth?.(cue.tm);
+    }
+    hooks.setCamera(c.x, c.y, c.w / SQ3);
+  };
   const sendTime = () => { E.lastTime = performance.now(); post({ type: 'time', t: E.t, playing: E.playing }); };
   addEventListener('message', ev => {
     const d = ev.data; if (!d || typeof d !== 'object' || d.source !== 'hexmap-host' || typeof d.type !== 'string') return;
     E.host = ev.source || E.host;
     try {
-      if (d.type === 'track') { E.track = makeTrack(d.keyframes); E.id = d.id ?? null; E.t = E.track ? Math.max(E.track.t0, Math.min(E.t, E.track.t1)) : 0; if (E.track) setCam(E.track.at(E.t)); hooks.onTrack?.(E); sendTime(); }
+      if (d.type === 'track') {
+        months = Array.isArray(d.months) ? d.months.filter(m => Number.isFinite(m?.t) && Number.isInteger(m.tm)) : [];
+        E.track = makeTrack(d.keyframes); E.id = d.id ?? null; E.t = E.track ? Math.max(E.track.t0, Math.min(E.t, E.track.t1)) : 0; if (E.track) setCam(E.track.at(E.t)); hooks.onTrack?.(E); sendTime(); }
       else if (d.type === 'seek') { if (!E.track) return; E.t = Math.max(E.track.t0, Math.min(+d.t || 0, E.track.t1)); setCam(E.track.at(E.t)); hooks.onSeek?.(E); sendTime(); }
       else if (d.type === 'play') { if (!E.track) return; if (d.rate > 0) E.rate = +d.rate; if (E.t >= E.track.t1) E.t = E.track.t0; E.playing = true; E.lastNow = 0; sendTime(); }
       else if (d.type === 'pause') { E.playing = false; sendTime(); }
@@ -71,12 +80,14 @@ export function createEmbed(M, hooks) {
   };
   /** after each frame: the region under the view's centre (for captions) and whether the view is all drawn */
   E.after = () => {
-    const B = M.B, G = M.G, cam = M.cam; if (!B || !G) return;
-    const r = G.clusterAt(cam.cx, cam.cy);
-    if (r !== E.region) {
-      E.region = r; const cl = r >= 0 ? B.byId.get(r) : null, f = cl ? B.famById.get(cl.family) : null, c = G.cellAt(cam.cx, cam.cy);
-      const cell = c >= 0 && B.cells.have[c] ? { count: B.cells.count[c], ...(hooks.cellTitle?.(c) ? { title: hooks.cellTitle(c) } : {}) } : undefined;
-      post({ type: 'at', t: E.t, region: cl ? { id: cl.id, name: cl.name, n: cl.n } : null, family: f ? { id: f.id, name: f.name } : null, ...(cell ? { cell } : {}) });
+    const B = M.B, G = M.G, cam = M.cam;
+    if (B && G) {
+      const r = G.clusterAt(cam.cx, cam.cy);
+      if (r !== E.region) {
+        E.region = r; const cl = r >= 0 ? B.byId.get(r) : null, f = cl ? B.famById.get(cl.family) : null, c = G.cellAt(cam.cx, cam.cy);
+        const cell = c >= 0 && B.cells.have[c] ? { count: B.cells.count[c], ...(hooks.cellTitle?.(c) ? { title: hooks.cellTitle(c) } : {}) } : undefined;
+        post({ type: 'at', t: E.t, region: cl ? { id: cl.id, name: cl.name, n: cl.n } : null, family: f ? { id: f.id, name: f.name } : null, ...(cell ? { cell } : {}) });
+      }
     }
     const p = hooks.pending();
     if (E.ready && (p > 0) !== (E.pending > 0)) post({ type: 'loading', pending: p });      // on the change between something pending and nothing
@@ -94,6 +105,6 @@ export function createEmbed(M, hooks) {
     }
     return out;
   };
-  E.announce = () => { E.ready = true; post({ type: 'ready', map: hooks.mapId(), bounds: M.B.manifest.bounds, limits: hooks.limits() }); };
+  E.announce = () => { E.ready = true; post({ type: 'ready', map: hooks.mapId(), bounds: hooks.bounds?.() ?? M.B.manifest.bounds, limits: hooks.limits() }); };
   return E;
 }
