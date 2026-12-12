@@ -4,7 +4,7 @@
 
 ## Overview grids
 
-The three representative grids live inside [the atlas](https://hexmap.lab.enjalot.org/hunt-lab/hexmap-next/). Use **Grid ⇄** in the header or **ShuffleSnap** in Layout. A WebGL2 pass moves one point per included source cell. The atlas hosts a same-origin copy of the tile renderer under its existing header and sidebar. Click a square to open its members, then use the book's HexMap link to return to that hex. Filters stay in the hex view. Embedded article flights stay on the hex renderer.
+The three representative grids live inside [the atlas](https://hexmap.lab.enjalot.org/hunt-lab/hexmap-next/). Use **Grid ⇄** in the header or **ShuffleSnap** in Layout. The atlas moves the retained cells between positions and shapes in its own WebGL2 canvas. Its camera, zoom guide, names, counts and book work in both layouts. Filters and region preview mosaics resume in hex view. Embedded tours can request the same change in place.
 
 | Grid | Retained | Original hexes |
 | --- | ---: | ---: |
@@ -16,6 +16,6 @@ The companion map list routes to these layouts. Original grid hashes still open 
 
 ## Data and deployment
 
-The lab configuration in config.js expects same-origin byte-range hosting under /hunt-lab/data/hexmap/. Running the atlas deploy script with its lab configuration includes the grid client in the versioned release. Other configurations leave the layout switch hidden. Regenerate the overview sidecars whenever assignments change. The full photo demo and the atlas each have a copy of the viewer in a deployed release, so refresh both for client changes.
+The lab configuration in config.js expects same-origin byte ranges under /hunt-lab/data/hexmap/. The atlas deploy script ships its own grid drawing code with the atlas. Other configurations leave the layout switch hidden. Run `experiments/shufflesnap/overview.py` after changing the saved assignments or references to rebuild the lab's layout files. The standalone MONET viewer has a separate entry point.
 
 See the [experiment log](../../experiments/shufflesnap/README.md) for verification, browser checks and the opt-in page format.

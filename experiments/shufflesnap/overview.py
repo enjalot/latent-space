@@ -102,6 +102,37 @@ def build(root, name, audit):
     tmp = path.with_suffix('.tmp')
     tmp.write_bytes(payload)
     tmp.replace(path)
+    # Atlas records retain source identity. A cell can be picked before its
+    # original hex block arrives, including at overview zoom. The native thumb
+    # is fetched by its actual packed ref through the atlas store.
+    ids = np.empty(w*h, dtype='<u4')
+    ids[pos] = idx
+    np.testing.assert_array_equal(ids[pos], idx)
+    # Each label must sit on a retained member of its own region or family.
+    # Pick the member closest to the centroid, even for disjoint groups.
+    clusters = json.loads((source/'clusters.json').read_text())
+    family = np.array([c['family'] for c in clusters])
+    y, x = np.divmod(np.arange(w*h), w)
+    for groups, flag in [(meta['f2'], 1), (family[meta['f2']], 2)]:
+        count = np.maximum(1, np.bincount(groups))
+        dx = x - (np.bincount(groups, weights=x)/count)[groups]
+        dy = y - (np.bincount(groups, weights=y)/count)[groups]
+        dist = dx*dx + dy*dy
+        best = np.full(len(count), np.inf)
+        np.minimum.at(best, groups, dist)
+        winners = np.flatnonzero(dist == best[groups])
+        _, first = np.unique(groups[winners], return_index=True)
+        points['f3'][winners[first]] |= flag
+    path = tiled/'layout-v2.bin.gz'
+    tmp = path.with_suffix('.tmp')
+    with tmp.open('wb') as f, gzip.GzipFile(filename='', fileobj=f, mode='wb', compresslevel=2, mtime=0) as out:
+        # Five consecutive 4-byte columns, aligned for CPU views and GL uploads.
+        words = meta.view('<u4').reshape(-1, 2)
+        colors = points.view('<u4').reshape(-1, 2)[:, 1]
+        for column in [words[:, 0], words[:, 1], refs, colors, ids]:
+            out.write(column.tobytes())
+    tmp.replace(path)
+    result['layout_bytes'] = path.stat().st_size
     return result
 
 

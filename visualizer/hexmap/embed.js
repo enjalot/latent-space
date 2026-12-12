@@ -58,9 +58,21 @@ export function createEmbed(M, hooks) {
   const sendTime = () => { E.lastTime = performance.now(); post({ type: 'time', t: E.t, playing: E.playing }); };
   addEventListener('message', ev => {
     const d = ev.data; if (!d || typeof d !== 'object' || d.source !== 'hexmap-host' || typeof d.type !== 'string') return;
+    if (window.parent !== window && ev.source !== window.parent) return;
     E.host = ev.source || E.host;
     try {
-      if (d.type === 'track') {
+      if (d.type === 'layout') {
+        const {x,y,w}=d.camera || {};
+        if (!M.shuffle || ![x,y,w].every(Number.isFinite) || w<=0) throw Error('Invalid layout request');
+        E.playing=false;
+        const grid=d.layout==='grid';
+        M.shuffle.change(grid,null,{cx:x,cy:y,k:Math.min(w,256)/SQ3}).then(()=>{
+          E.region=-2;
+          if(M.shuffle.active===grid) E.announce();
+          else post({type:'error',for:'layout',message:'Could not load the requested layout'});
+        });
+      }
+      else if (d.type === 'track') {
         months = Array.isArray(d.months) ? d.months.filter(m => Number.isFinite(m?.t) && Number.isInteger(m.tm)) : [];
         E.track = makeTrack(d.keyframes); E.id = d.id ?? null; E.t = E.track ? Math.max(E.track.t0, Math.min(E.t, E.track.t1)) : 0; if (E.track) setCam(E.track.at(E.t)); hooks.onTrack?.(E); sendTime(); }
       else if (d.type === 'seek') { if (!E.track) return; E.t = Math.max(E.track.t0, Math.min(+d.t || 0, E.track.t1)); setCam(E.track.at(E.t)); hooks.onSeek?.(E); sendTime(); }
@@ -81,10 +93,11 @@ export function createEmbed(M, hooks) {
   /** after each frame: the region under the view's centre (for captions) and whether the view is all drawn */
   E.after = () => {
     const B = M.B, G = M.G, cam = M.cam;
-    if (B && G) {
-      const r = G.clusterAt(cam.cx, cam.cy);
+    if (B && G && !M.shuffle?.moving) {
+      const gridCell = M.shuffle?.active ? M.shuffle.at(cam.cx,cam.cy) : null;
+      const r = gridCell === null ? G.clusterAt(cam.cx, cam.cy) : gridCell >= 0 ? B.cells.cluster[gridCell] : -1;
       if (r !== E.region) {
-        E.region = r; const cl = r >= 0 ? B.byId.get(r) : null, f = cl ? B.famById.get(cl.family) : null, c = G.cellAt(cam.cx, cam.cy);
+        E.region = r; const cl = r >= 0 ? B.byId.get(r) : null, f = cl ? B.famById.get(cl.family) : null, c = gridCell ?? G.cellAt(cam.cx, cam.cy);
         const cell = c >= 0 && B.cells.have[c] ? { count: B.cells.count[c], ...(hooks.cellTitle?.(c) ? { title: hooks.cellTitle(c) } : {}) } : undefined;
         post({ type: 'at', t: E.t, region: cl ? { id: cl.id, name: cl.name, n: cl.n } : null, family: f ? { id: f.id, name: f.name } : null, ...(cell ? { cell } : {}) });
       }
@@ -105,6 +118,6 @@ export function createEmbed(M, hooks) {
     }
     return out;
   };
-  E.announce = () => { E.ready = true; post({ type: 'ready', map: hooks.mapId(), bounds: hooks.bounds?.() ?? M.B.manifest.bounds, limits: hooks.limits() }); };
+  E.announce = () => { E.ready = true; post({ type: 'ready', layout:M.shuffle?.active?'grid':'hex', map: hooks.mapId(), bounds: hooks.bounds?.() ?? M.B.manifest.bounds, limits: hooks.limits() }); };
   return E;
 }

@@ -70,12 +70,12 @@ const hexW = () => SQ3 * cam.k;                       // a hexagon's width on sc
 // the free area of the screen: below the header, right of the options panel when it is open beside the map (on a phone
 // it covers the map instead), left of the zoom guide when shown
 const narrow = () => W <= 760 || (phone && W <= 900);
-const topBar = () => (narrow() ? 48 : 52);
+const topBar = () => EMBED ? 0 : (narrow() ? 48 : 52);
 const sideBar = () => (!narrow() && state.panel ? 320 : 0);
 const guideW = () => (state.guide ? (narrow() ? 118 : 186) : 0);
 const freeArea = () => ({ x0: sideBar(), y0: topBar(), x1: W - (narrow() ? 0 : guideW()), y1: H - (narrow() && state.guide ? 150 : 0) });
 function fitBox([x0, y0, x1, y1], pad = 1.25) {
-  const A = freeArea(), w = A.x1 - A.x0 - 40, h = A.y1 - A.y0 - 40;
+  const A = freeArea(), w = Math.max(1,A.x1 - A.x0 - 40), h = Math.max(1,A.y1 - A.y0 - 40);
   const k = Math.min(w / ((x1 - x0) * pad), h / ((y1 - y0) * pad));
   return { cx: (x0 + x1) / 2 - (A.x0 + A.x1 - W) / 2 / k, cy: (y0 + y1) / 2 - (A.y0 + A.y1 - H) / 2 / k, k };
 }
@@ -88,14 +88,15 @@ function mainLand() {
   const L = B.cells.land, m = [q(0, 0.005, false), q(1, 0.005, false), q(2, 0.005, true), q(3, 0.005, true)];
   return (B.mainLand = m[2] > m[0] && m[3] > m[1] ? [Math.max(L[0], m[0] - 2), Math.max(L[1], m[1] - 2), Math.min(L[2], m[2] + 2), Math.min(L[3], m[3] + 2)] : L);
 }
-const homeView = () => fitBox(B.text ? mainLand() : B.cells.land, 1.04);            // fit the land, not the bounding box
+const homeView = () => snap?.active ? snap.home() : hexHome();
+const hexHome = () => fitBox(B.text ? mainLand() : B.cells.land, 1.04);            // fit the land, not the bounding box
 const kMin = () => Math.min(homeView().k, B.text ? fitBox(B.cells.land, 1.04).k : Infinity) * 0.6;
 /** every map stops where a hexagon is this wide (CSS px): a picture cell is its one thumbnail and count, a text or audio
  *  cell its label and count; a click opens the details (the book, the list). The camera is clamped on every input, so the
  *  limit is a soft stop: nothing springs back when a pinch or wheel ends, and a link with a deeper zoom opens at it. */
 const MAX_W = 256;
 const kMax = () => MAX_W / SQ3;
-const clampCam = () => { cam.k = Math.min(kMax(), Math.max(kMin(), cam.k)); const b = B.manifest.bounds; cam.cx = Math.min(b[2], Math.max(b[0], cam.cx)); cam.cy = Math.min(b[3], Math.max(b[1], cam.cy)); };
+const clampCam = () => { cam.k = Math.min(kMax(), Math.max(kMin(), cam.k)); const b = snap?.active ? snap.bounds : B.manifest.bounds; cam.cx = Math.min(b[2], Math.max(b[0], cam.cx)); cam.cy = Math.min(b[3], Math.max(b[1], cam.cy)); };
 const toMap = (sx, sy) => [cam.cx + (sx - W / 2) / cam.k, cam.cy + (sy - H / 2) / cam.k];
 function zoomAt(sx, sy, f) { const [mx, my] = toMap(sx, sy); cam.k *= f; clampCam(); cam.cx = mx - (sx - W / 2) / cam.k; cam.cy = my - (sy - H / 2) / cam.k; clampCam(); changed(); }
 function flyTo(t, ms = 650) { anim = { a: { ...cam }, b: { ...t, k: Math.min(kMax(), Math.max(kMin(), t.k)) }, t0: performance.now(), ms }; dirty = true; }
@@ -148,13 +149,13 @@ if (EMBED) document.documentElement.classList.add('embed'); if (EMBED && H0.load
 // ---- input ----------------------------------------------------------------------------------------------------------
 const ptrs = new Map(); let gesture = null, lastTap = null, tapTimer = 0;
 canvas.addEventListener('pointerdown', e => {
-  if (!INPUT) return;
+  if (!INPUT || snap?.moving) return;
   canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); anim = null; hideHint();
   if (ptrs.size === 1) gesture = { kind: 'pan', moved: 0, t: performance.now() };
   else if (ptrs.size === 2) { const [p, q] = [...ptrs.values()]; gesture = { kind: 'pinch', d: Math.hypot(p.x - q.x, p.y - q.y), mx: (p.x + q.x) / 2, my: (p.y + q.y) / 2 }; }
 });
 canvas.addEventListener('pointermove', e => {
-  if (!INPUT) return;
+  if (!INPUT || snap?.moving) return;
   if (e.pointerType === 'mouse' && !ptrs.size) { state.hover = [e.clientX, e.clientY]; dirty = true; }
   if (!ptrs.has(e.pointerId)) return;
   const prev = ptrs.get(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (!gesture) return;
@@ -175,7 +176,7 @@ const endPtr = e => {
 };
 canvas.addEventListener('pointerup', endPtr); canvas.addEventListener('pointercancel', endPtr);
 canvas.addEventListener('pointerleave', () => { state.hover = null; dirty = true; });
-canvas.addEventListener('wheel', e => { if (!INPUT) return; e.preventDefault(); anim = null; hideHint(); const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY; zoomAt(e.clientX, e.clientY, Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0018))); clearTimeout(wheelEnd); wheelEnd = setTimeout(() => { dirty = true; }, 120); }, { passive: false });
+canvas.addEventListener('wheel', e => { if (!INPUT || snap?.moving) return; e.preventDefault(); anim = null; hideHint(); const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY; zoomAt(e.clientX, e.clientY, Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0018))); clearTimeout(wheelEnd); wheelEnd = setTimeout(() => { dirty = true; }, 120); }, { passive: false });
 let wheelEnd = 0;
 function tap(sx, sy) {
   const now = performance.now();
@@ -186,27 +187,34 @@ function tap(sx, sy) {
   lastTap = { t: now, x: sx, y: sy }; clearTimeout(tapTimer); tapTimer = setTimeout(() => { lastTap = null; pick(sx, sy); }, 260);
 }
 addEventListener('keydown', e => {
-  if (snap?.active) return;
+  if (snap?.moving) return;
   if (!INPUT || e.target.tagName === 'INPUT' || book.open) return;
   const s = 80 / cam.k;
   if (e.key === '+' || e.key === '=') zoomAt(W / 2, H / 2, 1.6); else if (e.key === '-' || e.key === '_') zoomAt(W / 2, H / 2, 1 / 1.6);
   else if (e.key === 'ArrowLeft') { cam.cx -= s; changed(); } else if (e.key === 'ArrowRight') { cam.cx += s; changed(); }
   else if (e.key === 'ArrowUp') { cam.cy -= s; changed(); } else if (e.key === 'ArrowDown') { cam.cy += s; changed(); } else return;
-  e.preventDefault();
+  clampCam(); e.preventDefault();
 });
 let hintShown = true; function hideHint() { if (hintShown) { hintShown = false; setTimeout(() => $('hint').classList.add('gone'), 1200); } }
 
 // ---- picking ---------------------------------------------------------------------------------------------------------
+const cellAt = (x,y) => snap?.active ? snap.at(x,y) : G.cellAt(x,y);
+const regionBox = cl => snap?.active ? snap.region(cl) : cl.box;
+const familyBox = f => snap?.active ? snap.family(f) : f.bbox;
 function pick(sx, sy) {
-  if (EMBED) return;      // an embedded map opens nothing
-  if (SR.hasResults) {
+  if (EMBED || snap?.moving) return;      // an embedded map opens nothing
+  if (SR.hasResults && !snap?.active) {
     const hit = SR.pickAt(sx, sy, x => (x - cam.cx) * cam.k + W / 2, y => (y - cam.cy) * cam.k + H / 2, hexW());
     if (hit >= 0) { SR.selectResult(hit, true); return; }
   }
   const [mx, my] = toMap(sx, sy);
-  const c = G.cellAt(mx, my); if (c < 0 || tlGone(c)) return;
+  const c = cellAt(mx, my); if (c < 0 || tlGone(c)) return;
   if (hexW() >= 14) { if (AUD) AUD.click(c, TXT?.of(c)?.text || ''); if (B.text) openList(c); else openBook(c); return; }
-  const cl = B.byId.get(B.cells.cluster[c]); if (cl) flyTo(fitBox(cl.box, 1.4));
+  if (snap?.active) {
+    const [cx,cy] = snap.point(c);
+    flyTo({cx,cy,k:48/SQ3}); return;
+  }
+  const cl = B.byId.get(B.cells.cluster[c]); if (cl) flyTo(fitBox(regionBox(cl), 1.4));
 }
 M.pick = pick;
 
@@ -218,8 +226,8 @@ const book = createBook({
     const C = B.cells, cl = B.byId.get(C.cluster[i]), f = cl && B.famById.get(cl.family), k = cl ? i - cl.cell_start : 0;
     const part = (text, cls, fn) => { const b = document.createElement('button'); b.className = cls; b.textContent = text; b.onclick = fn; return b; };
     const path = [];
-    if (f) path.push(part(f.name, 'fam', () => { book.close(); flyTo(fitBox(f.bbox)); }), document.createTextNode(' › '));
-    if (cl) path.push(part(cl.name, 'clu' + ((cl.name_overlap ?? 1) < 0.5 ? ' weak' : ''), () => { book.close(); flyTo(fitBox(cl.box, 1.4)); }));
+    if (f) path.push(part(f.name, 'fam', () => { book.close(); flyTo(fitBox(familyBox(f))); }), document.createTextNode(' › '));
+    if (cl) path.push(part(cl.name, 'clu' + ((cl.name_overlap ?? 1) < 0.5 ? ' weak' : ''), () => { book.close(); flyTo(fitBox(regionBox(cl), 1.4)); }));
     return { path, count: `cell ${fmt(k + 1)} of ${fmt(cl?.n_cells || 1)} in this region · ${things(C.count[i])}`,
       hasPrev: cl && k > 0, hasNext: cl && k < cl.n_cells - 1 };
   },
@@ -227,7 +235,10 @@ const book = createBook({
     const C = B.cells, cl = B.byId.get(C.cluster[bookCell]); if (!cl) return;
     const k = bookCell - cl.cell_start + d; if (k < 0 || k >= cl.n_cells) return;
     if (!C.have[cl.cell_start + k]) await B.cellRecord(cl.cell_start + k);      // its block is not loaded: 20 bytes by range
-    bookCell = cl.cell_start + k; cam.cx = C.x[bookCell]; cam.cy = C.y[bookCell]; changed(); book.show(bookCell); M.bookCell = bookCell;
+    bookCell = cl.cell_start + k;
+    const pos = snap?.active ? snap.point(bookCell) : [C.x[bookCell], C.y[bookCell]];
+    if (pos) [cam.cx,cam.cy] = pos;
+    changed(); book.show(bookCell); M.bookCell = bookCell;
   },
   onClose: () => { bookCell = -1; dirty = true; },
 });
@@ -252,8 +263,8 @@ const list = createList({
   describe: i => {
     const C = B.cells, cl = B.byId.get(C.cluster[i]), f = cl && B.famById.get(cl.family), t = TXT?.of(i), path = [], sep = () => document.createTextNode(' › ');
     const narrowClose = () => { if (narrow()) list.close(); };
-    if (f) path.push(pathButton(f.name, 'fam', () => { narrowClose(); flyTo(fitBox(f.bbox)); }));
-    if (cl) path.push(sep(), pathButton(cl.name, 'clu', () => { narrowClose(); flyTo(fitBox(cl.box, 1.4)); }));
+    if (f) path.push(pathButton(f.name, 'fam', () => { narrowClose(); flyTo(fitBox(familyBox(f))); }));
+    if (cl) path.push(sep(), pathButton(cl.name, 'clu', () => { narrowClose(); flyTo(fitBox(regionBox(cl), 1.4)); }));
     if (t?.district) path.push(sep(), pathButton(t.district.name, 'dis', () => { narrowClose(); flyTo(districtView(t.district)); }));
     return { title: t?.text || (t ? 'This cell' : '…'), path, count: things(asOfCount(i)) + asOfText() };
   },
@@ -504,11 +515,24 @@ function frame(now, once) {
   if (!once) requestAnimationFrame(frame); stepAnim(now); if (TL?.tick(now)) dirty = true;
   if (!B || !G) return;
   if (EMB) { EMB.tick(now); EMB.after(); }
+  snap?.step(now);
   const dt = now - lastFrame; lastFrame = now;
   if (!dirty) return; dirty = false;
   const t0 = performance.now();
   const v = { x0: cam.cx - W / 2 / cam.k, x1: cam.cx + W / 2 / cam.k, y0: cam.cy - H / 2 / cam.k, y1: cam.cy + H / 2 / cam.k, cx: cam.cx, cy: cam.cy, k: cam.k };
   const w = hexW();
+  if (snap?.active || snap?.opaque) {
+    const T = theme(), L = resolve(T,w);
+    R.begin(cam,lookOf(T,L,w));
+    if (!snap.opaque) snap.draw(v,W,H,now);
+    snap.drawMotion(W,H);
+    drawOverlay(v,w,[],T,L);
+    if (!EMBED && !snap.moving) hud(v,w);
+    M.lastWant=snap.pending();
+    if (M.afterFrame) M.afterFrame(R.gl,canvas);
+    if (anim) dirty=true;
+    return;
+  }
   const vis = B.clusters.filter(c => !(c.box[0] > v.x1 || c.box[2] < v.x0 || c.box[1] > v.y1 || c.box[3] < v.y0));
   // which level: flat colour far, preview level L (pictures w * 2^L about 42..85 px), cells near
   const Lf = Math.log2(60 / w), maxL = PV?.levels.length ? Math.max(...PV.levels.map(l => l.L)) : 0;
@@ -601,8 +625,9 @@ function frame(now, once) {
       for (const b of blks) R.setLines(SETS.lines(b), lw + 2, lw / 2, cas, drawA);
       for (const b of blks) R.setLines(SETS.lines(b), lw, lw / 2, null, drawA); }
   }
+  snap?.drawMotion(W,H);
   drawOverlay(v, w, vis, T, L);
-  if (!EMBED) hud(v, w);
+  if (!EMBED && !snap?.moving) hud(v, w);
   if (M.afterFrame) M.afterFrame(R.gl, canvas);      // checks: read the drawing buffer in the same task (tools/sweep.mjs)
   const cpu = performance.now() - t0; M.cpu.push(cpu); if (M.cpu.length > 600) M.cpu.shift(); M.frames.push(dt); if (M.frames.length > 600) M.frames.shift();
   if (want) M.lastWant = want;
@@ -616,12 +641,18 @@ function drawOverlay(v, w, vis, T, L) {
   // a frame that only clears the canvas let Chromium later show an older buffer (names reappearing after a gesture,
   // test/gesture.mjs): every frame also draws one invisible pixel under the header
   ctx.fillStyle = 'rgba(0,0,0,0.004)'; ctx.fillRect(0, 0, 1, 1);
+  if (snap?.moving) return;
+  const grid = snap?.active;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
   const z = Math.log2(cam.k), set = W < 700 ? 'phone' : 'desktop', FADE = 0.25, fonts = T.fonts, text = !!B.text; let nNames = 0;
   const FA = freeArea(), LOG = globalThis.__labelLog || null; if (LOG) LOG.push(['#', 0]);      // checks (test/gesture.mjs): every label's type size, per draw
   // the cell level first, names over it: a picture cell's count pill (from 64 px), a text or audio cell's words and pill
   const CT = L.cellTag, Ri = Math.max(1, cam.k - (L.gap.width || 0) / 2 / 0.8660254);
-  if (!text && CT.opacity > 0.01 && pillFits(CT, Ri) && G.visible) {
+  if (grid && CT.opacity > .01 && pillFits(CT,Ri)) {
+    let n = 0;
+    snap.visible(v,(x,y,count) => { if (pill(ctx, CT, fonts.tag, count, sx(x), sy(y), Ri)) n++; });
+    M.pillsShown=n;
+  } else if (!grid && !text && CT.opacity > 0.01 && pillFits(CT, Ri) && G.visible) {
     let np = 0;
     for (const b of G.visible) {
       if (b.state !== 'ready' || !b.qr) continue;
@@ -663,22 +694,32 @@ function drawOverlay(v, w, vis, T, L) {
     const start = clu && Math.abs(l.z_min - zReg) < 0.02 ? l.z_min - EARLY : l.z_min, early = clu && z < l.z_min;
     if (z < start || ((!clu || baked4) && z >= l.z_max) || wA <= 0) continue;
     const a = wA * Math.min(1, l.z_min < -50 ? 1 : start < l.z_min ? (z - start) / EARLY : (z - l.z_min) / FADE, clu ? (baked4 ? Math.min(1, (l.z_max - z) / 0.12) : thumbA) : (l.z_max - z) / FADE); if (a < 0.03) continue;
-    const x = sx(l.x), y = sy(l.y), tla = TL && tlb ? Math.min(1, Math.max(0, TL.mf - tlb + 1)) : 1; if (tla < 0.03) continue;
-    // drawn at the baked anchor only: the bake guarantees no two names overlap there from z_min on
+    const point = grid ? snap.label(l) : null;
+    if (grid && !point) continue;
+    const x = sx(point ? point[0] : l.x), y = sy(point ? point[1] : l.y), tla = TL && tlb ? Math.min(1, Math.max(0, TL.mf - tlb + 1)) : 1; if (tla < 0.03) continue;
+    // Grid labels have different neighbors, so recheck collisions even above z_min.
     if (x < -l.w || x > W + l.w || y < -40 || y > H + 40) continue;
     if (l.kind === 'family') {
+      if (grid) {
+        const [bw,bh] = nameBox(ctx,FL,fonts.family,l.lines,FL.size);
+        const margin = FL.readout ? FL.size : 0;
+        if (y-bh/2<FA.y0 || y+bh/2+margin>FA.y1 || x-bw/2<FA.x0 || x+bw/2>FA.x1 ||
+            !free(x,y+margin/2,bw,bh+margin)) continue;
+      }
       const f = B.famById.get(l.id), ro = f && FL.readout ? `${many(f.n_clusters, 'region')} · ${fmt(f.n)}`.toUpperCase() : null;
       const [bw, bh] = drawName(ctx, FL, fonts.family, l.lines, x, y, FL.size, a * FL.opacity, null, ro); keep(x, y, bw, bh); nNames++; continue;
     }
     if (l.kind === 'subfamily') { const [bw, bh] = drawName(ctx, { ...FL, readout: 0, tracking: (FL.tracking || 0) * 0.5 }, fonts.family, l.lines, x, y, FL.size * 0.92, a * FL.opacity); keep(x, y, bw, bh); nNames++; continue; }
     const c = B.byId.get(l.id), weak = c?.rec ? (c.name_overlap ?? 1) < 0.5 : !!c?.weak;     // baked-3 startup carries the flag
-    const col = (B.hasArrivals && state.mode && c?.state === 'new') ? L.highlight.labelColor : null, T2 = weak ? { ...RL, italic: true } : RL, size = (RL.size || 13) * (l.s || 1);
+    const col = (!grid && B.hasArrivals && state.mode && c?.state === 'new') ? L.highlight.labelColor : null, T2 = weak ? { ...RL, italic: true } : RL, size = (RL.size || 13) * (l.s || 1);
     const [bw, bh] = nameBox(ctx, T2, fonts.region, l.lines, size);
-    if (early && !free(x, y, bw, bh)) continue;
+    if (grid && (y-bh/2<FA.y0 || y+bh/2>FA.y1 || x-bw/2<FA.x0 || x+bw/2>FA.x1)) continue;
+    if ((grid || early) && !free(x, y, bw, bh)) continue;
     drawName(ctx, T2, fonts.region, l.lines, x, y, size, a * RL.opacity * tla, col); keep(x, y, bw, bh); nNames++; nReg++; if (a > 0.9) nRegFull++;
     if (LOG) LOG.push([`r${l.id}`, size]);
   }
   M.namesShown = nNames; M.regionNames = [nReg, nRegFull];
+  if (grid) return drawSelection(w,L,Ri);
   // a month's new regions while playing: an expanding ring in the accent for 1.6 s at the region's middle
   for (let k = flashes.length - 1; k >= 0; k--) {
     const f = flashes[k], u = (performance.now() - f.t0) / 1600; if (u >= 1) { flashes.splice(k, 1); continue; }
@@ -690,15 +731,22 @@ function drawOverlay(v, w, vis, T, L) {
   SR.draw(ctx, sx, sy, cam, W, H, w);
   // the cell under the pointer (desktop) or the opened cell: an outline inside the hexagon on a casing (one state
   // language: hovered = a thin outline in the mode's hover colour, selected = a thicker one in its select colour)
+  drawSelection(w,L,Ri);
+}
+function drawSelection(w,L,Ri) {
   const SEL = L.select;
   const mark = (i, colour, lw) => {
-    const C = B.cells, cx = sx(C.x[i]), cy = sy(C.y[i]), r = Math.max(2, Ri - lw / 2);
-    ctx.beginPath(); for (let k = 0; k < 6; k++) { const an = (Math.PI / 180) * (60 * k - 30); const px = cx + r * Math.cos(an), py = cy + r * Math.sin(an); k ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
+    const C = B.cells, point = snap?.active ? snap.point(i) : [C.x[i],C.y[i]];
+    if (!point) return;
+    const cx = sx(point[0]), cy = sy(point[1]), r = Math.max(2, Ri - lw / 2);
+    ctx.beginPath();
+    if (snap?.active) ctx.rect(cx-w/2+lw/2,cy-w/2+lw/2,w-lw,w-lw);
+    else for (let k = 0; k < 6; k++) { const an = (Math.PI / 180) * (60 * k - 30); const px = cx + r * Math.cos(an), py = cy + r * Math.sin(an); k ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
     ctx.closePath(); ctx.lineJoin = 'round'; ctx.lineWidth = lw + 2; ctx.strokeStyle = css(SEL.casing, 0.7); ctx.stroke(); ctx.lineWidth = lw; ctx.strokeStyle = colour; ctx.stroke();
   };
   let tipCell = -1;
   if (state.hover && w >= 14 && !book.open) {
-    const [mx, my] = toMap(...state.hover), c = G.cellAt(mx, my);
+    const [mx, my] = toMap(...state.hover), c = cellAt(mx, my);
     if (c >= 0 && !tlGone(c)) {
       mark(c, SEL.hover, 1.6);
       if (c !== bookCell) tipCell = c;
@@ -865,10 +913,10 @@ let hudKey = '';
 function hud(v, w) {
   if (hudHeld) return;      // the old map's display stays while its picture is held
   const R2 = rungs();
-  const c = G.nearCell(cam.cx, cam.cy, 5);
+  const c = snap?.active ? (w > rungW(R2[0])*1.04 ? snap.centerCell() : -1) : G.nearCell(cam.cx, cam.cy, 5);
   let cl = c >= 0 ? B.byId.get(B.cells.cluster[c]) : null;
-  if (!cl) { const id = G.clusterAt(cam.cx, cam.cy); if (id >= 0) cl = B.byId.get(id) || null; }      // baked locate index
-  if (!cl) { let bd = Infinity; for (const k of B.clusters) { const x = k.label?.[0] ?? (k.box[0] + k.box[2]) / 2, y = k.label?.[1] ?? (k.box[1] + k.box[3]) / 2, d = (x - cam.cx) ** 2 + (y - cam.cy) ** 2; if (d < bd) { bd = d; cl = k; } } if (bd * cam.k * cam.k > (Math.min(W, H) * 0.6) ** 2) cl = null; }
+  if (!cl && !snap?.active) { const id = G.clusterAt(cam.cx, cam.cy); if (id >= 0) cl = B.byId.get(id) || null; }      // baked locate index
+  if (!cl && !snap?.active) { let bd = Infinity; for (const k of B.clusters) { const x = k.label?.[0] ?? (k.box[0] + k.box[2]) / 2, y = k.label?.[1] ?? (k.box[1] + k.box[3]) / 2, d = (x - cam.cx) ** 2 + (y - cam.cy) ** 2; if (d < bd) { bd = d; cl = k; } } if (bd * cam.k * cam.k > (Math.min(W, H) * 0.6) ** 2) cl = null; }
   if (cl && B.record && !cl.rec) B.record(cl.id).then(() => { hudKey = ''; dirty = true; }).catch(() => {});
   let f = cl ? B.famById.get(cl.family) : null;
   let zoomedOut = w < 2.2 && !cl;
@@ -880,12 +928,12 @@ function hud(v, w) {
   const TX = B.text, zNow = Math.log2(cam.k), ct = TX && c >= 0 && zNow >= TX.zDistrict ? TXT.of(c) : null;
   const dis = ct?.district || null, cellOn = !!TX && c >= 0 && zNow >= TX.zCell;
   const here = TX ? (zNow >= TX.zCell ? 4 : zNow >= TX.zDistrict ? 3 : w <= ws[0] * 1.03 ? 0 : Math.min(2, Math.round(pos))) : Math.round(pos);
-  const fa = facetOn() ? FC.active : null, asOf = (n, id, kind) => (TL ? TL.worksOf(id, kind) ?? n : n), inr = (n, x, rough = fa?.estimated) => (fa ? `${rough ? 'about ' : ''}${fmt(x)} of ${fmt(n)} ${nouns()} in range` : `${about(n)} ${nouns()}`);
+  const fa = facetOn() && !snap?.active ? FC.active : null, asOf = (n, id, kind) => (TL ? TL.worksOf(id, kind) ?? n : n), inr = (n, x, rough = fa?.estimated) => (fa ? `${rough ? 'about ' : ''}${fmt(x)} of ${fmt(n)} ${nouns()} in range` : `${about(n)} ${nouns()}`);
   // facets counted together: the map's total is exact; a family's is summed from coarse hexagons (about); a region's is exact once its cells are in
   // a text map's whole-map view with a filter on: the trail speaks for the whole map (its exact total), not for the region under the centre
   if (TX && fa && here === 0) { cl = null; f = null; zoomedOut = true; }
   const cluIn = cl && fa ? clusterIn(cl) : null, famRough = fa ? fa.estimated || !!fa.regionsApprox : false, cellIn = fa && c >= 0 ? facIn(c) : null;
-  const key = `${state.mode}:${ADD.sel}|${f?.id}|${cl?.id}|${pos.toFixed(2)}|${cellN}|${zoomedOut}|${fa ? `${FC.version}:${cluIn}:${cellIn}` : 0}` + (TX ? `|${dis?.id}|${cellOn ? c : ''}|${ct ? ct.text : ''}|${here}` : '');
+  const key = `${snap?.active}:${state.mode}:${ADD.sel}|${f?.id}|${cl?.id}|${pos.toFixed(2)}|${cellN}|${zoomedOut}|${fa ? `${FC.version}:${cluIn}:${cellIn}` : 0}` + (TX ? `|${dis?.id}|${cellOn ? c : ''}|${ct ? ct.text : ''}|${here}` : '');
   M.hud = { family: f?.name, cluster: cl?.name, pos: +pos.toFixed(2), here, district: dis?.name ?? null, cell: cellOn ? ct?.text ?? null : null };
   document.body.classList.toggle('deep-3', !!dis && !cellOn); document.body.classList.toggle('deep-4', cellOn && !!ct);      // phones show the deepest name only
   document.body.classList.toggle('trail-wins', !!cl && w >= rungW(RUNGS[2]) * 0.9);      // phones: title at world/families, trail inside a region
@@ -898,9 +946,9 @@ function hud(v, w) {
     : cellN ? `this cell: ${fa ? `${facInText(c)} of ${things(cellN)} in range` : things(cellN)} · ${phone ? 'tap' : 'click'} to inspect` : `${many(cl.n_cells, 'cell')} · ${inr(cl.n, cluIn ?? (fa?.byCluster.get(cl.id) || 0), fa ? fa.estimated || cluIn === null : false)}`;
   // Light the additions: the region's items from the selected collections (its record's collection mix), the same selection
   // the family's total follows the selected collections as the region's does (the sum of its regions' collection mixes)
-  if (f && !TX && state.mode === 1 && B.hasArrivals && $('h-fam-n').textContent) { const k = B.clusters.filter(c2 => c2.family === f.id).map(c2 => c2.id).reduce((a2, id) => { const m = B.byId.get(id)?.collection_mix;      // by the regions' own family (families.json lists only base regions)
+  if (!snap?.active && f && !TX && state.mode === 1 && B.hasArrivals && $('h-fam-n').textContent) { const k = B.clusters.filter(c2 => c2.family === f.id).map(c2 => c2.id).reduce((a2, id) => { const m = B.byId.get(id)?.collection_mix;      // by the regions' own family (families.json lists only base regions)
  return a2 + (m ? selectedColls().reduce((a3, c2) => a3 + (m[c2.key] || 0), 0) : 0); }, 0); $('h-fam-n').textContent += ` · ${fmt(k)} from ${selName()}`; M.famSel = k; }
-  if (cl && !TX && !cellN && state.mode === 1 && B.hasArrivals && cl.collection_mix) { const k = selectedColls().reduce((a2, c2) => a2 + (cl.collection_mix[c2.key] || 0), 0); $('h-clu-n').textContent += ` · ${fmt(k)} from ${selName()}`; }
+  if (!snap?.active && cl && !TX && !cellN && state.mode === 1 && B.hasArrivals && cl.collection_mix) { const k = selectedColls().reduce((a2, c2) => a2 + (cl.collection_mix[c2.key] || 0), 0); $('h-clu-n').textContent += ` · ${fmt(k)} from ${selName()}`; }
   // text maps: › district, then › the cell's text
   const showDis = !!dis, showCel = cellOn && !!ct; hudCell = showCel ? c : -1;
   $('h-sep2').hidden = $('h-dis-part').hidden = !showDis; $('h-sep3').hidden = $('h-cel-part').hidden = !showCel;
@@ -922,8 +970,8 @@ $('hud').addEventListener('click', e => {
   if (fit === 'cell') { if (hudCell >= 0) openList(hudCell); }
   else if (fit[0] === 'd') { const d = B.text?.districts?.[+fit.slice(1)]; if (d) flyTo(districtView(d)); }
   else if (fit === 'home') flyTo(homeView());
-  else if (fit[0] === 'f') { const f = B.famById.get(+fit.slice(1)); if (f) flyTo(fitBox(f.bbox)); }
-  else if (fit[0] === 'c') { const cl = B.byId.get(+fit.slice(1)); if (cl) flyTo(fitBox(cl.box, 1.4)); }
+  else if (fit[0] === 'f') { const f = B.famById.get(+fit.slice(1)); if (f) flyTo(fitBox(familyBox(f))); }
+  else if (fit[0] === 'c') { const cl = B.byId.get(+fit.slice(1)); if (cl) flyTo(fitBox(regionBox(cl), 1.4)); }
 });
 function buildLadder() {
   const el = $('ladder'); el.replaceChildren();
@@ -953,9 +1001,9 @@ $('panel-btn').addEventListener('click', () => {
   if (!state.panel) FC?.prepare?.().catch(() => {});      // opening the options: the filter data starts loading if it has not
   state.panel = !state.panel; applyPanel(); try { localStorage.setItem(PANEL_KEY, state.panel ? '1' : '0'); } catch {}
 });
-function applyGuide() { $('ladder-box').hidden = !state.guide; dirty = true; }
+function applyGuide() { snap?.resize(); $('ladder-box').hidden = !state.guide; dirty = true; }
 $('zoomguide').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { state.guide = b.dataset.zg === '1'; applyGuide(); sync(); changed(); } });
-$('home').addEventListener('click', () => snap?.active ? snap.home() : flyTo(homeView()));
+$('home').addEventListener('click', () => flyTo(homeView()));
 $('copy').addEventListener('click', () => {
   clearTimeout(hashTimer); hashNow(); const url = location.href; let ok = false;
   try { if (navigator.clipboard && isSecureContext) { navigator.clipboard.writeText(url); ok = true; } } catch {}
@@ -963,7 +1011,7 @@ $('copy').addEventListener('click', () => {
   toast(ok ? 'Link copied' : url);
 });
 $('appearance').addEventListener('click', e => { const b = e.target.closest('button'); if (b) APP.set(b.dataset.ap); });
-APP.onPref = () => { sync(); snap?.theme(APP.pref); };
+APP.onPref = () => { sync(); };
 APP.onChange = () => {
   // with tuned far tiles the other mode's pyramid has to arrive: the current picture is held over the map until it has
   // (at most 4 s) and then fades, instead of a moment of empty water
@@ -1233,7 +1281,7 @@ function buildCredits() {
 }
 $('credits-btn').addEventListener('click', () => { const c = $('credits'); c.hidden = !c.hidden; $('credits-btn').textContent = c.hidden ? 'Sources and credits' : 'Hide sources'; });
 function buildControls() {
-  snap?.reset(B.name);
+  snap?.reset(B);
   const t = B.manifest.title || B.manifest.name || B.name; const mp = mapOf(B.name), tg = mp?.bundle !== B.name ? (mp?.toggle || []).find(x => x.bundle === B.name) : null, lbl = tg?.label || mp?.label || t;      // the toggle's other bundle is named as the toggle names it
   document.title = `${lbl} — Latent Space 2D Atlas`; $('title').textContent = lbl; $('title').title = t;
   $('g-show').hidden = !B.hasArrivals || !!TL; buildCredits(); buildFacets();      // a timeline map shows its additions with the time bar
@@ -1262,7 +1310,7 @@ function buildControls() {
         : B.clusters.filter(k => share(k) >= 20).sort((a, b) => share(b) - share(a));
       if (!places.length) { toast(`No region holds ${c.name}`); return; }
       const i = ((jumpAt.get(c.key) ?? -1) + 1) % places.length, k = places[i]; jumpAt.set(c.key, i);
-      flyTo(fitBox(k.box, 1.8), 800); toast(`${c.name}: place ${i + 1} of ${places.length} · ${fmt(share(k))} of its ${fmt(c.n)} ${nouns()} · ${k.name}`);
+      flyTo(fitBox(regionBox(k), 1.8), 800); toast(`${c.name}: place ${i + 1} of ${places.length} · ${fmt(share(k))} of its ${fmt(c.n)} ${nouns()} · ${k.name}`);
     };
     ul.append(li);
   }
@@ -1453,16 +1501,19 @@ async function switchTo(name) {
   const t0 = performance.now(); const wait = () => (M.idle() || performance.now() - t0 > 8000 ? releasePicture() : setTimeout(wait, 50)); setTimeout(wait, 80);
   Object.assign(cam, keep); clampCam(); changed();
 }
-if (!EMBED && config.dataRoot === '/hunt-lab/data/hexmap/') {
-  snap = createShuffle({
-    root: config.dataRoot,
-    view: () => ({ cam: { ...cam }, home: homeView(), W, H, left: sideBar(), top: topBar(), pref: APP.pref }),
+if (config.dataRoot === '/hunt-lab/data/hexmap/') {
+  snap = M.shuffle = createShuffle({
+    root: config.dataRoot, R, cam, fitBox, hexHome, phone,
+    view: () => {
+      const A = freeArea();
+      return {dx:(A.x0+A.x1-W)/2,dy:(A.y0+A.y1-H)/2};
+    },
     prepare() {
-      anim = null; hideHint(); tip.hide();
+      anim = null; hideHint(); tip.hide(); clearTimeout(tapTimer); lastTap=null;
+      ptrs.clear(); gesture=null; canvas.classList.remove('dragging');
       if (narrow() && state.panel) { state.panel = false; applyPanel(); }
     },
-    setCam(c) { anim = null; Object.assign(cam, c); clampCam(); changed(); },
-    changed, toast,
+    repaint: () => { dirty=true; }, changed, toast,
   });
   addEventListener('resize', () => snap.resize());
 }
@@ -1473,10 +1524,10 @@ M.setView = (x, y, z) => { anim = null; cam.cx = x; cam.cy = y; cam.k = 2 ** z; 
 M.setHexW = (w, x = cam.cx, y = cam.cy) => M.setView(x, y, Math.log2(w / SQ3));
 /** a note while the view's data (cells, set counts, months, far tiles) has been on its way for more than 300 ms */
 { let since = 0; setInterval(() => {
-  const p = state.ready && !!B && (M.lastWant > 0 || G.pending() > 0 || !!SETS?.pending() || !!TL?.pending() || !!DS?.pending() || FAR.pending() > 0), now = performance.now();
+  const p = state.ready && !!B && (snap?.active ? snap.pending()>0 : M.lastWant > 0 || G.pending() > 0 || !!SETS?.pending() || !!TL?.pending() || !!DS?.pending() || FAR.pending() > 0), now = performance.now();
   since = p ? since || now : 0; const show = p && now - since > 300; if ($('pending').hidden === show) $('pending').hidden = !show; M.pendingShown = show;
 }, 100); }
-M.idle = () => !!N && !anim && !dirty && N.pending() === 0 && !(PV?.pending()) && !FAR.pending() && !G.pending() && !(TXT?.pending()) && !(DS?.pending()) && !(SETS?.pending()) && !(TL?.pending()) && M.lastWant === 0;
+M.idle = () => snap?.active ? !snap.moving && !anim && !dirty && !snap.pending() : !!N && !anim && !dirty && N.pending() === 0 && !(PV?.pending()) && !FAR.pending() && !G.pending() && !(TXT?.pending()) && !(DS?.pending()) && !(SETS?.pending()) && !(TL?.pending()) && M.lastWant === 0;
 M.totalBytes = totalBytes;
 /** texels of the far tile level in use per device pixel (1 = sharp; below 1 the tile is magnified) */
 M.farTexelsPerDevicePx = () => { const f = B?.baked?.farGeom; if (!f || FAR?.zt === undefined) return null; return (f.tile_px * 2 ** FAR.zt / f.side) / (cam.k * DPR); };
@@ -1492,7 +1543,8 @@ M.farTexelsPerDevicePx = () => { const f = B?.baked?.farGeom; if (!f || FAR?.zt 
       setMode: m => { if (m === 'dark' || m === 'light' || m === 'auto') APP.set(m, false); },
       setMonth: m => { if (TL && TL.m !== m) TL.go(m, false); },
       mapId: () => mapOf(B.name)?.id ?? B.name, limits: () => ({ wMin: kMin() * SQ3, wMax: MAX_W }),
-      pending: () => (M.lastWant || 0) + G.pending() + (FAR.pending() || 0) + (N?.pending() || 0) + (PV?.pending() || 0) + (TXT?.pending() || 0),
+      bounds: () => snap?.active ? snap.bounds : B.manifest.bounds,
+      pending: () => snap?.active ? snap.pending() : (M.lastWant || 0) + G.pending() + (FAR.pending() || 0) + (N?.pending() || 0) + (PV?.pending() || 0) + (TXT?.pending() || 0),
       cellTitle: c => TXT?.of(c)?.text || null,
     });
     M.embed = EMB;
@@ -1508,6 +1560,12 @@ M.farTexelsPerDevicePx = () => { const f = B?.baked?.farGeom; if (!f || FAR?.zt 
   buildControls();
   if (h.x && h.y && h.z) { cam.cx = +h.x; cam.cy = +h.y; cam.k = 2 ** +h.z; } else Object.assign(cam, homeView());
   clampCam(); dirty = true; requestAnimationFrame(frame);
-  if (H0.layout === 'grid') snap?.open(H0);
+  if (H0.layout === 'grid') {
+    await snap?.open(H0);
+    if (EMBED && !snap?.active) {
+      parent.postMessage({source:'hexmap',type:'error',message:'Could not open the grid'}, '*');
+      return;
+    }
+  }
   requestAnimationFrame(() => { $('loading').classList.add('gone'); state.ready = true; M.readyAt = performance.now(); M.bytesAtReady = totalBytes(); EMB?.announce(); });
 })();

@@ -37,19 +37,25 @@ Run `node measure.cjs` on Studio with playwright-core on NODE_PATH. The 15×9 vi
 
 The two grids answer different questions. A representative grid gives equal area to every retained source cell, regardless of its member count. A photo grid gives equal area to each retained photo. A highly populated hex would have to fan out into many more squares than a sparse one in a full MONET morph. Keeping the modes separate avoids implying a one-to-one mapping that does not exist.
 
-The source atlas uses WebGL2. The photo renderer uses Canvas 2D and cached pyramid tiles, followed by bounded native thumbnail reads. The temporary WebGL2 canvas draws one point per retained hex with its source color. One draw per frame interpolates the shape and position. The photo tiles take over at the end. At high zoom the camera pulls back during the transition to limit point overdraw. The first click fetches a gzip sidecar and prewarms the overview. An unchanged round trip restores the original camera. A moved grid targets the source of its center square. The cell book targets the exact selected hex. In the reverse direction, a missing source hex maps to the nearest retained cell. The top bar, map selector, appearance, side panel, fit and link controls stay in place. Hex-specific overlays and filters are hidden in the grid and preserved for the return.
+The initial atlas switch drew a transition on a temporary canvas, then handed input and drawing to an embedded copy of the standalone viewer. The second viewport reserved space around the header and sidebar. The live atlas now keeps one WebGL2 context, animation loop, canvas, camera and event target. One point per retained cell moves from the source hexagon to the assigned square. Both the normal hex pass and grid pass zoom out for a deep transition to keep overdraw low. The atlas paints the entire viewport, including behind its controls. Only fitting and choosing which cell to follow use the unobstructed area.
 
-The plain atlas, embedded tour frames and public object-store configuration do not load the sidecar. Direct links and reduced-motion preferences skip animation. The same-origin frame pauses its render loop in hex view. A dataset switch removes that frame and aborts pending layout work. The frame keeps its caches for fast return on the same map, which costs memory. Profile real phones before raising texture budgets. For a wider rollout, add content hashes for the source, assignment, tiles and sidecar to one release manifest. Dimension checks alone cannot catch a stale permutation with identical dimensions.
+The photo grid uses the existing image pyramid, then the original thumbnail references at detail zoom. The root tile stays resident. Cached ancestors cover missing detail while the next images load. Native images use the same centered square crop as the pyramid. The renderer uploads up to four images per frame and evicts unused textures over a soft budget of 36 MiB on coarse pointers and 88 MiB elsewhere. Changing dataset disposes the caches and buffers. Hex-only filters and region preview mosaics keep their settings and are inactive while looking at the grid. The atlas overlays use the same type, count badges and selection styling in both views. Label positions use a retained member nearest each group's centroid.
+
+The full MONET explorer still runs independently. Previously each axis forced the camera to the midpoint until the grid spanned the viewport on that axis. Crossing the threshold released accumulated wheel motion all at once. Both axes now release continuously from the fitted scale, bounded by the grid center limits. Studio reproduced a 171 CSS pixel displacement on an off-center zoom through 0.1 px per photo. The new regression zooms from 0.0702 to 0.2109 px and requires less than 0.01 CSS pixel drift.
+
+Hex-only sessions skip the assignment download. Direct links and reduced motion skip animation. In the Moonshine player, the host pauses and sends a `layout` message carrying the destination camera. The same atlas frame acknowledges readiness after the transition. The host restores the track, time and play state. The data and viewer changes here are on the lab review copies.
 
 ### Assignment checks
 
-Run `python overview.py --audit-relaion` in this directory with the data environment. This rewrites only the three generated overview-v1.bin.gz files via temporary files. Each little-endian record contains signed 16-bit q and r, three RGB bytes and one padding byte. Destination x and y come from the row-major vertex index. The audit compares saved assignments, source cells, the entire row-major metadata index and the source references. The output is recorded in overview-results.jsonl. Grid edge percentages use every horizontal and vertical pair at distance one.
+Run `python overview.py` in the data environment to build all three assignments. Add `--audit-relaion` for the longer source and tile audit. Both the original overview-v1 and the current layout-v2 gzip files are written via temporary files. The build checks the permutation and the full source coordinates, counts, clusters, thumbnail stores and shards against the tiled metadata. See overview-results.jsonl for the original audit. Grid edge percentages use every horizontal and vertical pair at distance one.
 
-| Bundle | Retained / source | Sidecar MB | Same region | Hex neighbors |
+The current layout file uses five consecutive little-endian columns, each four bytes per square in row-major order. They hold two signed 16-bit axial coordinates, two unsigned 16-bit values for region and count, the packed thumbnail reference, RGB plus a byte of label flags (1 for region and 2 for family), and the original 32-bit cell ID. The grid dimensions come from the manifest. The viewer verifies the file size, cell ID range and uniqueness, and region IDs before accepting the layout. The first grid visit downloads the following compressed sizes, in decimal MB.
+
+| Bundle | Retained / source | Layout MB | Same region | Hex neighbors |
 | --- | ---: | ---: | ---: | ---: |
-| MONET + 8 | 1,077,395 / 1,077,400 | 6.55 | 94.24% | 66.23% |
-| TreeOfLife | 903,430 / 957,919 | 5.39 | 94.33% | 66.56% |
-| Re‑LAION | 1,982,977 / 2,095,721 | 11.95 | 95.32% | 65.21% |
+| MONET + 8 | 1,077,395 / 1,077,400 | 13.98 | 94.24% | 66.23% |
+| TreeOfLife | 903,430 / 957,919 | 11.35 | 94.33% | 66.56% |
+| Re‑LAION | 1,982,977 / 2,095,721 | 24.78 | 95.32% | 65.21% |
 
 Re‑LAION retains 500,784,486 of 514,367,913 members by source cell counts. All 2,400 regions survive. The rectangle excludes 112,734 cells with no usable 32px atlas pixels and ten with pixels. We checked all 1,982,977 selected offsets and lengths against their original shard indexes and decoded all 10,578 JPEG pyramid tiles. We did not decode every native thumbnail or verify every external source URL. Across 3,963,136 grid edges, roughly one in three connects hexes that were not immediate neighbors. Use this layout for visual browsing. Use the hex map for topological comparisons and the complete cell inventory. If complete coverage is required, retain the spare cells with padding in the final row and give missing representatives an explicit placeholder.
 
@@ -62,16 +68,16 @@ The lab data machine ran CPU-only checks with NumPy 2.5.5, Pillow 13.0.0 and shu
 - `python builders/verify.py` rebuilt thumbs.bin and meta.bin for all three representative layouts in temporary storage. All six files matched the deployed bytes. `python builders/build_morph_data.py --out-dir STAGING` reproduced both Moonshine morph datasets byte for byte.
 - For new representative layouts, run builders/render_poster.py with the source bundle and an output directory to produce the assignment. Feed its NPZ to builders/build_tiles.py. Use builders/build_monet104m.py with an explicit output directory for the full layout, bands and coarsen phases. The large MONET pyramid was reused for this review. All four command-line entry points passed their help checks.
 - The article builds with `npm run build`. Vite still flags the 986 KB minified application chunk. The [interactive diagram](https://shufflesnap.lab.enjalot.org/#pyramid-walk) uses one real z8 tile at (78,78), four z9 descendants and sixteen z10 descendants. Only one branch appears at a time. Studio tested direct figure links, quadrant changes, detail links, both morph datasets and narrow and wide layouts.
-- Run `node check-atlas.cjs`, `node measure-transition.cjs`, `node measure-transition.cjs --capture` and `node measure.cjs` on Studio with playwright-core and Chrome. The atlas check exercised deep links, book selection, round trips within 0.001 map units of the target, copy links, a simulated unavailable layout and retry, reduced motion, MONET metadata and cross-viewer navigation. The page benchmark was repeated after the final viewport adjustments. It reproduced the response counts, bytes and equal pixels from the initial run.
+- Run `node check-atlas.cjs`, `node measure-transition.cjs`, `node measure-transition.cjs --capture` and `node measure.cjs` on Studio with playwright-core and Chrome. The atlas test checks canvas, context, camera and book identity, opens a real cell, checks a round trip and cursor lock, resizes the viewport, verifies the drawing buffer, forces a layout fetch failure and retries. It also checks the full MONET viewer at low and high zoom.
 
 ### Studio transition timings
 
-Chrome with ANGLE Metal on an Apple M2 Max. MONET + 8 and Re‑LAION used 1350 × 850 CSS pixels. TreeOfLife used a 390 × 844 emulated phone viewport at 2×. Each cell below is the 95th percentile interval in milliseconds for forward / reverse. Each direction contributed 68–70 animation intervals.
+Chrome with ANGLE Metal on an Apple M2 Max. MONET + 8 and Re‑LAION used 1350 × 850 CSS pixels. TreeOfLife used a 390 × 844 emulated phone viewport at 2×. Each cell below is the 95th percentile interval in milliseconds for forward / reverse. Each direction contributed 57 animation intervals.
 
 | Dataset | Normal | With DevTools JPEG screencast |
 | --- | ---: | ---: |
-| MONET + 8 | 16.7 / 16.7 | 16.8 / 16.7 |
-| TreeOfLife | 16.7 / 16.7 | 16.8 / 16.7 |
-| Re‑LAION | 16.8 / 16.8 | 16.8 / 16.7 |
+| MONET + 8 | 16.8 / 16.7 | 16.8 / 16.7 |
+| TreeOfLife | 16.7 / 16.8 | 16.8 / 16.8 |
+| Re‑LAION | 16.8 / 16.8 | 16.7 / 16.8 |
 
 Maximum observed interval was 16.8 ms in both runs. No sampled interval exceeded 25 ms. These numbers describe animation callbacks during the flight. They exclude initial network wait and shader setup. They do not measure delivered video frames, OS-level recording performance or the GPU of a physical phone.

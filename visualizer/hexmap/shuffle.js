@@ -1,270 +1,335 @@
-import { SQ3, hexX, hexY } from './bundle.js';
+import { SQ3, hexX, hexY } from './bundle.js'
+import { createGridTiles } from './grid-tiles.js'
 
-const $ = id => document.getElementById(id);
-const supported = new Set(['monet104-plus8', 'treeoflife233m', 'relaion514m']);
-const next = () => new Promise(requestAnimationFrame);
-const smooth = t => t*t*(3-2*t);
-
-// One vertex per retained cell. The grid position is implicit in the row order.
-// Peel back to the overview first at high magnification so points neither
-// flood the fragment stage nor fly through the viewport at thousands of px/frame.
-function createFlight(bytes, cols, {W,H,left,top,cam,home}, grid, fit) {
-  const canvas = document.createElement('canvas');
-  canvas.id = 'snap-flight';
-  const ratio = Math.min(devicePixelRatio, 2);
-  canvas.width = W*ratio;
-  canvas.height = H*ratio;
-  const gl = canvas.getContext('webgl2', { alpha:false, antialias:false, depth:false });
-  if (!gl) return null;
-  const program = gl.createProgram();
-  function shader(type, src) {
-    const s = gl.createShader(type);
-    gl.shaderSource(s, src);
-    gl.compileShader(s);
-    gl.attachShader(program,s);
-    gl.deleteShader(s);
-  }
-  shader(gl.VERTEX_SHADER, `#version 300 es
-    layout(location=0) in vec2 qr;
-    layout(location=1) in vec3 rgb;
-    uniform int cols;
-    uniform vec3 hexCam, gridCam;
-    uniform vec2 size, offset;
-    uniform float t, ratio;
-    out vec3 colour;
-    void main() {
-      vec2 h = vec2(1.7320508*(qr.x+0.5*qr.y),1.5*qr.y);
-      vec2 g = vec2(gl_VertexID % cols,gl_VertexID / cols)+0.5;
-      vec2 pos = mix((h-hexCam.xy)*hexCam.z,(g-gridCam.xy)*gridCam.z+offset,t);
-      gl_Position = vec4(pos*vec2(2.,-2.)/size,0.,1.);
-      gl_PointSize = max(1.,ratio*mix(2.*hexCam.z,gridCam.z,t));
-      colour = rgb;
-    }`);
-  shader(gl.FRAGMENT_SHADER, `#version 300 es
-    precision highp float;
-    in vec3 colour;
-    out vec4 pixel;
-    uniform float t;
-    void main() {
-      vec2 p=abs(gl_PointCoord-0.5);
-      float hex=max(p.x,dot(p,vec2(0.5,0.8660254)))-0.4330127;
-      if(mix(hex,max(p.x,p.y)-0.5,t)>0.) discard;
-      pixel=vec4(colour,1.);
-    }`);
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    console.warn(gl.getProgramInfoLog(program));
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
-    return null;
-  }
-  gl.useProgram(program);
-  const buf = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER,buf);
-  gl.bufferData(gl.ARRAY_BUFFER,bytes,gl.STATIC_DRAW);
-  gl.vertexAttribPointer(0,2,gl.SHORT,false,8,0);
-  gl.vertexAttribPointer(1,3,gl.UNSIGNED_BYTE,true,8,4);
-  gl.enableVertexAttribArray(0);
-  gl.enableVertexAttribArray(1);
-  const loc = key => gl.getUniformLocation(program,key);
-  gl.uniform2f(loc('size'),W,H);
-  gl.uniform2f(loc('offset'),left/2,top/2);
-  gl.uniform1f(loc('ratio'),ratio);
-  gl.uniform1i(loc('cols'),cols);
-  const hc = loc('hexCam'), gc = loc('gridCam'), time = loc('t');
-  if (document.documentElement.dataset.mode === 'light') gl.clearColor(.765,.85,.90,1);
-  else gl.clearColor(.016,.027,.043,1);
-  const deep = cam.k > 3*home.k || grid.tilePx > 3*fit;
-  const margin = deep ? .28 : 0;
-  canvas.style.opacity = 0;
-  document.body.append(canvas);
-  return {
-    draw(u) {
-      const t = smooth(Math.min(1,Math.max(0,(u-margin)/(1-2*margin))));
-      const a = deep ? smooth(Math.min(1,u/margin)) : 0;
-      const b = deep ? smooth(Math.min(1,(1-u)/margin)) : 0;
-      const k = cam.k * (home.k/cam.k)**a;
-      const tp = grid.tilePx * (fit/grid.tilePx)**b;
-      gl.uniform3f(hc,cam.cx+(home.cx-cam.cx)*a,cam.cy+(home.cy-cam.cy)*a,k);
-      gl.uniform3f(gc,grid.cx+(cols/2-grid.cx)*b,grid.cy+(grid.manifest.gridH/2-grid.cy)*b,tp);
-      gl.uniform1f(time,t);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.drawArrays(gl.POINTS,0,bytes.byteLength/8);
-      canvas.style.opacity = Math.min(1,8*u,8*(1-u));
-    },
-    dispose() {
-      canvas.remove();
-      gl.deleteBuffer(buf);
-      gl.deleteProgram(program);
-      gl.getExtension('WEBGL_lose_context')?.loseContext();
-    },
-  };
+const $ = (id) => document.getElementById(id)
+const supported = new Set(['monet104-plus8', 'treeoflife233m', 'relaion514m'])
+const smooth = (u) => {
+  const t = Math.min(1, Math.max(0, u))
+  return t * t * (3 - 2 * t)
+}
+const same = (a, b) => b && a.cx === b.cx && a.cy === b.cy && a.k === b.k
+const interpolate = (a, b, t) => {
+  const k = a.k * (b.k / a.k) ** t
+  const f = Math.abs(a.k - b.k) < 1e-7 ? t : (((k - a.k) / (b.k - a.k)) * b.k) / k
+  return { cx: a.cx + (b.cx - a.cx) * f, cy: a.cy + (b.cy - a.cy) * f, k }
 }
 
-export function createShuffle({root, view, prepare, setCam, changed, toast}) {
-  let bundle, frame, api, bytes, controller, entry;
-  let active = false, busy = false;
-  const toggle = $('snap-toggle'), hex = $('snap-hex'), grid = $('snap-grid');
-  function sync() {
-    document.body.classList.toggle('snap-grid',active);
-    toggle.textContent = busy ? 'Loading…' : active ? 'Hexes ⇄' : 'Grid ⇄';
-    toggle.title = active ? 'Return to the hex map' : 'Switch to the ShuffleSnap grid';
-    toggle.disabled = grid.disabled = hex.disabled = busy;
-    for (const btn of [grid,hex]) {
-      const on = (btn === grid) === active;
-      btn.classList.toggle('on',on);
-      btn.setAttribute('aria-pressed',on);
+// Source identity is independent of which atlas blocks happen to be resident.
+// The assignment never changes the hex coordinates in B.cells.
+function indexLayout(B, manifest, raw) {
+  const { gridW: w, gridH: h } = manifest,
+    n = w * h
+  if (raw.byteLength !== 20 * n || manifest.id !== B.name || !n) throw Error('Grid and bundle disagree')
+  const qr = new Int16Array(raw, 0, 2 * n),
+    meta = new Uint16Array(raw, 4 * n, 2 * n)
+  const refs = new Uint32Array(raw, 8 * n, n),
+    colors = new Uint8Array(raw, 12 * n, 4 * n)
+  const ids = new Uint32Array(raw, 16 * n, n),
+    reverse = new Int32Array(B.cells.n).fill(-1)
+  const regionNames = new Map(),
+    familyNames = new Map()
+  const regions = new Map(),
+    families = new Map(),
+    bounds = [0, 0, SQ3 * w, SQ3 * h]
+  for (const cl of B.clusters) {
+    if (!families.has(cl.family)) families.set(cl.family, [Infinity, Infinity, -Infinity, -Infinity])
+    regions.set(cl.id, [Infinity, Infinity, -Infinity, -Infinity])
+  }
+  for (let i = 0; i < n; i++) {
+    const id = ids[i],
+      box = regions.get(meta[2 * i])
+    if (id >= reverse.length || reverse[id] !== -1 || !box) throw Error('Invalid grid cell')
+    reverse[id] = i
+    const x = i % w,
+      y = Math.floor(i / w)
+    const flag = colors[i * 4 + 3]
+    if (flag & 1) regionNames.set(meta[2 * i], [(x + 0.5) * SQ3, (y + 0.5) * SQ3])
+    if (flag & 2) familyNames.set(B.byId.get(meta[2 * i]).family, [(x + 0.5) * SQ3, (y + 0.5) * SQ3])
+    if (x < box[0]) box[0] = x
+    if (y < box[1]) box[1] = y
+    if (x + 1 > box[2]) box[2] = x + 1
+    if (y + 1 > box[3]) box[3] = y + 1
+  }
+  for (const [cid, box] of regions) {
+    if (!Number.isFinite(box[0])) continue
+    const f = families.get(B.byId.get(cid).family)
+    for (let j = 0; j < 4; j++) {
+      box[j] *= SQ3
+      f[j] = j < 2 ? Math.min(f[j], box[j]) : Math.max(f[j], box[j])
     }
-    $('snap-note').textContent = active
-      ? api.state.manifest.nCells.toLocaleString('en-US')+' cells with photos. Zoom in and tap a square to see its members. Filters apply in hex view.'
-      : 'ShuffleSnap arranges one photo per available cell in a continuous grid.';
   }
-  function resize() {
-    if (!frame) return;
-    const {left,top,W,H} = view();
-    Object.assign(frame.style,{left:left+'px',top:top+'px',width:(W-left)+'px',height:(H-top)+'px'});
+  function at(x, y) {
+    const col = Math.floor(x / SQ3),
+      row = Math.floor(y / SQ3)
+    if (!Number.isFinite(col + row) || col < 0 || col >= w || row < 0 || row >= h) return -1
+    const i = row * w + col,
+      id = ids[i],
+      C = B.cells
+    if (!C.have[id]) {
+      const q = qr[i * 2],
+        r = qr[i * 2 + 1]
+      C.q[id] = q
+      C.r[id] = r
+      C.x[id] = hexX(q, r)
+      C.y[id] = hexY(r)
+      C.cluster[id] = meta[i * 2]
+      C.count[id] = meta[i * 2 + 1]
+      C.have[id] = 1
+    }
+    return id
   }
-  function clear() {
-    controller?.abort();
-    frame?.remove();
-    frame = api = bytes = entry = null;
-    busy = active = false;
+  function point(id) {
+    const i = reverse[id]
+    return i >= 0 ? [((i % w) + 0.5) * SQ3, (Math.floor(i / w) + 0.5) * SQ3] : null
+  }
+  function nearest(x, y) {
+    let best = Infinity,
+      slot = 0
+    for (let i = 0; i < n; i++) {
+      const dx = hexX(qr[2 * i], qr[2 * i + 1]) - x,
+        dy = hexY(qr[2 * i + 1]) - y
+      const d = dx * dx + dy * dy
+      if (d < best) {
+        best = d
+        slot = i
+        if (d < 1e-6) break
+      }
+    }
+    return point(ids[slot])
+  }
+  function label(l) {
+    if (l.kind === 'cluster') return regionNames.get(l.id)
+    if (l.kind === 'family') return familyNames.get(l.id)
+    return null
+  }
+  function visible(v, visit) {
+    const x0 = Math.max(0, Math.floor(v.x0 / SQ3)),
+      x1 = Math.min(w, Math.ceil(v.x1 / SQ3))
+    const y0 = Math.max(0, Math.floor(v.y0 / SQ3)),
+      y1 = Math.min(h, Math.ceil(v.y1 / SQ3))
+    for (let y = y0; y < y1; y++)
+      for (let x = x0; x < x1; x++) {
+        visit((x + 0.5) * SQ3, (y + 0.5) * SQ3, meta[2 * (y * w + x) + 1])
+      }
+  }
+  return { manifest, bounds, qr, refs, colors, regions, families, at, point, nearest, label, visible }
+}
+
+export function createShuffle({ root, R, cam, view, prepare, repaint, changed, toast, fitBox, hexHome, phone }) {
+  let B, layout, tiles, op, motion, hexPose, entry, previousHome
+  let active = false
+  const toggle = $('snap-toggle'),
+    hex = $('snap-hex'),
+    grid = $('snap-grid')
+  const home = () => fitBox(layout.bounds, 1.04)
+  const center = (c = cam) => {
+    const { dx, dy } = view()
+    return [c.cx + dx / c.k, c.cy + dy / c.k]
+  }
+  const pose = ([x, y], k) => {
+    const { dx, dy } = view()
+    return { cx: x - dx / k, cy: y - dy / k, k }
+  }
+  function sync() {
+    document.body.classList.toggle('snap-grid', active)
+    toggle.textContent = active ? 'Hexes ⇄' : 'Grid ⇄'
+    toggle.title = active ? 'Return to the hex map' : 'Switch to the ShuffleSnap grid'
+    toggle.disabled = grid.disabled = hex.disabled = !!op
+    toggle.setAttribute('aria-busy', String(!!op))
+    for (const btn of [grid, hex]) {
+      btn.classList.toggle('on', (btn === grid) === active)
+      btn.setAttribute('aria-pressed', (btn === grid) === active)
+    }
+    $('snap-note').textContent =
+      op && !layout
+        ? 'Loading cell positions…'
+        : active
+          ? layout.manifest.nCells.toLocaleString('en-US') +
+            ' cells with photos. Select a square to inspect its pictures. Filters and region previews resume in hex view.'
+          : 'ShuffleSnap arranges one photo per available cell in a continuous grid.'
+    for (const id of ['g-facets', 'g-previews', 'set-ui']) $(id).inert = active
+    for (const el of document.querySelectorAll('#show, #g-show .colls-head, #colls input, #colls label'))
+      el.inert = active
+  }
+  function reset(bundle) {
+    if (B === bundle) return
+    op?.abort()
+    motion?.done()
+    tiles?.dispose()
+    layout = tiles = op = motion = entry = hexPose = previousHome = null
+    active = false
+    B = bundle
+    toggle.hidden = $('g-layout').hidden = !supported.has(B.name)
+    $('snap-full').hidden = B.name !== 'monet104-plus8'
+    sync()
   }
   async function load(signal) {
-    const f = frame = document.createElement('iframe');
-    f.id = 'snap-frame';
-    f.title = 'ShuffleSnap photo grid';
-    f.inert = true;
-    f.style.opacity = 0;
-    resize();
-    const dir = import.meta.url.includes('/v/') ? './grid/' : '../shufflesnap/';
-    f.src = new URL(dir+'index.html?atlas=1#map='+bundle, import.meta.url);
-    document.body.append(f);
-    const data = await fetch(root+'shufflesnap/tiled/'+bundle+'/overview-v1.bin.gz',{signal});
-    if (!data.ok) throw new Error('Layout unavailable');
-    const raw = await new Response(data.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-    signal.throwIfAborted();
-    while (!f.contentWindow.shufflesnap?.state.manifest || !f.contentWindow.shufflesnap.stats().pinned) {
-      await next();
-      signal.throwIfAborted();
+    const base = root + 'shufflesnap/tiled/' + B.name + '/'
+    const get = async (file) => {
+      const res = await fetch(base + file, { signal })
+      if (!res.ok) throw Error('Grid inaccessible: ' + file)
+      return res
     }
-    api = f.contentWindow.shufflesnap;
-    const m = api.state.manifest;
-    if (m.gridW*m.gridH*8 !== raw.byteLength || api.stats().mapId !== bundle) throw new Error('Layout mismatch');
-    bytes = raw;
-    f.contentWindow.addEventListener('gridchange', () => { if (active) changed(); });
-    f.contentDocument.getElementById('book-hexmap').addEventListener('click', e => {
-      if (e.metaKey || e.ctrlKey || e.shiftKey) return;
-      e.preventDefault();
-      change(false,null,api.state.selected);
-    });
-  }
-  function enter(h, {cam,home,left,top}) {
-    const {gridW:w,gridH:hgt} = api.state.manifest;
-    if (h && [+h.gx,+h.gy,+h.tp].every(Number.isFinite) && +h.tp>0) {
-      api.setView(+h.gx,+h.gy,+h.tp);
-    } else if (cam.k <= 1.6*home.k) {
-      api.setView(w/2,hgt/2,api.fit());
-    } else {
-      // Find the closest included cell to the centre of the unobstructed map.
-      const x = cam.cx + left/(2*cam.k), y = cam.cy + top/(2*cam.k);
-      const qr = new Int16Array(bytes);
-      let best = Infinity, id = 0;
-      for (let i=0; i<qr.length; i+=4) {
-        const d = (hexX(qr[i],qr[i+1])-x)**2+(hexY(qr[i+1])-y)**2;
-        if (d < best) { best = d; id = i/4; }
-      }
-      api.setView(id%w+.5,Math.floor(id/w)+.5,cam.k*SQ3);
-    }
-    const {cx,cy,tilePx} = api.state;
-    entry = h ? null : {cx,cy,tilePx};
-  }
-  function leave(cell, {home,left,top}) {
-    const {cx,cy,tilePx,manifest} = api.state;
-    if (!cell && cx===entry?.cx && cy===entry.cy && tilePx===entry.tilePx) return;
-    if (!cell && tilePx <= api.fit()*1.05) return setCam(home);
-    const i = (cell?.gy ?? Math.floor(cy))*manifest.gridW + (cell?.gx ?? Math.floor(cx));
-    const [q,r] = new Int16Array(bytes,i*8,2);
-    const k = (cell ? Math.max(72,tilePx) : tilePx)/SQ3;
-    setCam({cx:hexX(q,r)-left/(2*k),cy:hexY(r)-top/(2*k),k});
-  }
-  async function change(toGrid,h,cell) {
-    if (!supported.has(bundle) || busy || active===toGrid) return;
-    busy = true;
-    sync();
-    prepare();
-    const op = controller = new AbortController();
-    const timeout = setTimeout(() => op.abort(),30000);
-    let flight;
+    const [manifest, raw] = await Promise.all([
+      get('manifest.json').then((r) => r.json()),
+      get('layout-v2.bin.gz').then((r) =>
+        new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),
+      ),
+    ])
+    signal.throwIfAborted()
+    const data = indexLayout(B, manifest, raw)
+    const renderer = createGridTiles(R, B, data, base, repaint, phone)
     try {
-      if (!frame) await load(op.signal);
-      clearTimeout(timeout);
-      op.signal.throwIfAborted();
-      prepare();
-      frame.inert = true;
-      api.applyAppearance(view().pref);
-      api.pause(false);
-      if (toGrid) enter(h,view());
-      else {
-        api.closeLightbox();
-        api.closeCellBook();
-        api.state.anim = null;
-        leave(cell,view());
-      }
-      if (!h && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        flight = createFlight(bytes,api.state.manifest.gridW,view(),api.state,api.fit());
-        if (flight) {
-          const start = await next();
-          for (let t=start; t<start+1150; t=await next()) {
-            op.signal.throwIfAborted();
-            const u = (t-start)/1150;
-            flight.draw(toGrid ? u : 1-u);
-            if (u>=.5) frame.style.opacity = Number(toGrid);
-          }
-        }
-      }
-      op.signal.throwIfAborted();
-      active = toGrid;
-      frame.style.opacity = Number(active);
-      frame.inert = !active;
-      api.pause(!active);
-      if (active) frame.focus();
-      else toggle.focus({preventScroll:true});
+      await renderer.prime(signal)
+      signal.throwIfAborted()
+      layout = data
+      tiles = renderer
     } catch (error) {
-      if (controller !== op) return;
-      clear();
-      console.warn('ShuffleSnap',error);
-      toast('Could not open the grid. Please try again.');
-    } finally {
-      clearTimeout(timeout);
-      flight?.dispose();
-      if (controller === op) { busy = false; sync(); changed(); }
+      renderer.dispose()
+      throw error
     }
   }
-  toggle.onclick = () => change(!active);
-  hex.onclick = () => change(false);
-  grid.onclick = () => change(true);
+  function enter(h) {
+    if (h && [+h.gx, +h.gy, +h.tp].every(Number.isFinite) && +h.tp > 0) {
+      const k = Math.max(home().k * 0.6, Math.min(+h.tp / SQ3, 256 / SQ3))
+      const { gridW, gridH } = layout.manifest
+      return pose([Math.max(0, Math.min(gridW, +h.gx)) * SQ3, Math.max(0, Math.min(gridH, +h.gy)) * SQ3], k)
+    }
+    if (cam.k <= hexHome().k * 1.6) return home()
+    return pose(layout.nearest(...center()), cam.k)
+  }
+  function leave() {
+    if (same(cam, entry)) return hexPose
+    if (cam.k <= home().k * 1.05) return hexHome()
+    const id = layout.at(...center())
+    if (id < 0) return hexHome()
+    return pose([B.cells.x[id], B.cells.y[id]], cam.k)
+  }
+  function finish(target, end) {
+    active = target
+    Object.assign(cam, end)
+    if (!active) tiles.cancel()
+    else previousHome = home()
+    motion?.done()
+    motion = op = null
+    sync()
+    changed()
+  }
+  async function change(target, h, destination) {
+    if (!B || !supported.has(B.name) || op || active === target) return
+    prepare()
+    const task = (op = new AbortController())
+    sync()
+    const timer = setTimeout(() => task.abort(), 45000)
+    try {
+      if (!layout) await load(task.signal)
+      task.signal.throwIfAborted()
+      prepare()
+      if (target) {
+        hexPose = { ...cam }
+        entry = destination || enter(h)
+      }
+      const end = destination || (target ? entry : leave())
+      if (h) entry = null
+      if (h || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        finish(target, end)
+        return
+      }
+      const a = target ? { ...cam } : end,
+        b = target ? end : { ...cam }
+      const deep = Math.max(a.k, b.k) > 1.6
+      return new Promise((done) => {
+        motion = { a, b, from: deep ? hexHome() : a, to: deep ? home() : b, deep, target, end, start: null, done }
+        repaint()
+      })
+    } catch (error) {
+      if (op !== task) return
+      op = null
+      sync()
+      console.warn('ShuffleSnap', error)
+      toast('Could not open the grid. Please try again.')
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+  // Part of the atlas frame loop. At high zoom, pull back using the normal
+  // photo renderer before moving millions of points, then dive to the same cell.
+  function step(now) {
+    const m = motion
+    if (!m) return
+    m.start ??= now
+    const u = (now - m.start) / (m.deep ? 1550 : 960)
+    if (u >= 1) {
+      finish(m.target, m.end)
+      return
+    }
+    const phase = m.target ? u : 1 - u
+    const pad = m.deep ? 0.3 : 0
+    const progress = (phase - pad) / (1 - 2 * pad)
+    const a = m.deep ? interpolate(m.a, m.from, smooth(phase / pad)) : m.a
+    const b = m.deep ? interpolate(m.b, m.to, smooth((1 - phase) / pad)) : m.b
+    active = phase >= 0.5
+    Object.assign(cam, active ? b : a)
+    m.t = smooth(progress)
+    m.alpha = smooth(Math.min(progress, 1 - progress) * 7)
+    repaint()
+  }
+  function drawMotion(W, H) {
+    if (!motion) return
+    const { from, to, t, alpha } = motion
+    if (alpha > 0) tiles.morph(from, to, t, alpha, W, H)
+    repaint()
+  }
+  function write(p) {
+    if (!active || motion) return
+    const [x, y] = center()
+    p.set('layout', 'grid')
+    p.set('gx', (x / SQ3).toFixed(3))
+    p.set('gy', (y / SQ3).toFixed(3))
+    p.set('tp', (cam.k * SQ3).toFixed(4))
+    // Keep the original hex view meaningful to readers of older URLs.
+    p.set('x', hexPose.cx.toFixed(3))
+    p.set('y', hexPose.cy.toFixed(3))
+    p.set('z', Math.log2(hexPose.k).toFixed(3))
+  }
+  toggle.onclick = () => change(!active)
+  hex.onclick = () => change(false)
+  grid.onclick = () => change(true)
   return {
-    get active() { return active || busy; },
-    reset(name) {
-      if (name===bundle) return;
-      clear();
-      controller = null;
-      bundle = name;
-      toggle.hidden = $('g-layout').hidden = !supported.has(name);
-      $('snap-full').hidden = name!=='monet104-plus8';
-      sync();
+    get active() {
+      return active
     },
-    open: h => change(true,h),
-    home: () => { if (!busy) api?.home(); },
-    theme: pref => api?.applyAppearance(pref),
-    resize,
-    write(p) {
-      if (!active) return;
-      const {cx,cy,tilePx} = api.state;
-      p.set('layout','grid');
-      p.set('gx',cx.toFixed(3));
-      p.set('gy',cy.toFixed(3));
-      p.set('tp',tilePx.toFixed(4));
+    get moving() {
+      return !!motion
     },
-  };
+    get opaque() {
+      return motion?.alpha === 1
+    },
+    get bounds() {
+      return layout.bounds
+    },
+    home,
+    reset,
+    write,
+    step,
+    drawMotion,
+    change,
+    open: (h) => change(true, h),
+    label: (l) => layout.label(l),
+    visible: (v, fn) => layout.visible(v, fn),
+    centerCell: () => layout.at(...center()),
+    at: (x, y) => layout.at(x, y),
+    point: (id) => layout.point(id),
+    region: (cl) => layout.regions.get(cl.id),
+    family: (f) => layout.families.get(f.id),
+    draw: (v, W, H, now) => tiles.draw(v, W, H, now),
+    pending: () => tiles?.pending() || 0,
+    stats: () => tiles?.stats(),
+    resize() {
+      if (!active || motion) return
+      if (same(cam, previousHome)) Object.assign(cam, home())
+      previousHome = home()
+      changed()
+    },
+  }
 }

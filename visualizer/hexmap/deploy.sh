@@ -13,12 +13,6 @@ STAMP=$(date +%Y%m%d%H%M%S)
 mkdir -p "$OUT/v/$STAMP"
 for f in *.js; do case $f in config*.js) ;; *) cp "$f" "$OUT/v/$STAMP/";; esac; done
 cp "$CONF" "$OUT/v/$STAMP/config.js"
-if grep -q "dataRoot: '/hunt-lab/data/hexmap/'" "$CONF"; then
-  grid="$OUT/v/$STAMP/grid"
-  mkdir -p "$grid"
-  cp ../shufflesnap/{index.html,style.css,viewer.js,config.js,pages.js,metadata.js} "$grid/"
-  sed -i 's|/hunt-lab/hexmap/fonts/|../../../fonts/|g' "$grid/style.css"
-fi
 cp -r themes "$OUT/v/$STAMP/themes"
 cp tuning.json "$OUT/v/$STAMP/tuning.json"
 mkdir -p "$OUT/fonts"; cp fonts/* "$OUT/fonts/"

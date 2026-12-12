@@ -37,7 +37,7 @@ const capture = process.argv.includes('--capture');
           button.click();
           while (button.disabled) {
             const t = await new Promise(requestAnimationFrame);
-            if (document.querySelector('#snap-flight')) ticks.push(t);
+            if (hexmap.shuffle.moving) ticks.push(t);
           }
           return ticks.slice(1).map((t,i)=>t-ticks[i]).sort((a,b)=>a-b);
         });
