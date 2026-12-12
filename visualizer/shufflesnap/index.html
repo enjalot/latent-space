@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Latent Space — ShuffleSnap Grid</title>
+  <meta name="color-scheme" content="dark light" />
+  <meta name="theme-color" content="#04070b" />
+  <script>
+    (function () {
+      var p = 'dark';
+      try { p = localStorage.getItem('hexmap.appearance') || 'dark'; } catch (e) {}
+      var m = p === 'auto'
+        ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+        : p === 'light' ? 'light' : 'dark';
+      document.documentElement.dataset.mode = m;
+    })();
+  </script>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="stage" aria-label="Interactive ShuffleSnap photo grid"></canvas>
+
+  <header id="top">
+    <button id="panel-btn" class="tb icon-btn" type="button" aria-controls="bar" aria-expanded="false" title="Show or hide options">
+      <span class="burger" aria-hidden="true"></span>
+    </button>
+    <span id="map-title" class="maptitle">MONET 104M</span>
+    <div id="hud-trail" class="trail" aria-live="polite">
+      <span id="hud-scale" class="trail-main">Loading…</span>
+      <span id="hud-sep" class="sep">·</span>
+      <span id="hud-dims" class="n"></span>
+    </div>
+    <div class="right">
+      <button id="btn-home" class="tb" type="button" title="Fit whole grid (0)">
+        <svg class="ico" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+        </svg>
+        <span class="lbl">Whole grid</span>
+      </button>
+      <button id="btn-copy" class="tb" type="button" title="Copy link to current view">Copy link</button>
+    </div>
+  </header>
+
+  <aside id="bar" aria-label="Options">
+    <div id="controls">
+      <div class="group">
+        <div class="label">Dataset</div>
+        <div class="map-list" id="map-list" role="radiogroup" aria-label="Choose dataset"></div>
+      </div>
+
+      <div class="group">
+        <div class="label">Zoom level</div>
+        <div class="seg" id="zoom-presets" role="group" aria-label="Zoom presets">
+          <button type="button" data-zoom="fit" title="Fit whole grid (0)">Fit</button>
+          <button type="button" data-zoom="32" title="32 px per image (1)">32px</button>
+          <button type="button" data-zoom="64" title="64 px per image (2)">64px</button>
+          <button type="button" data-zoom="128" title="128 px per image (3)">128px</button>
+          <button type="button" data-zoom="256" title="256 px per image (4)">256px</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="label">Appearance</div>
+        <div class="seg" id="appearance" role="group" aria-label="Appearance">
+          <button type="button" data-ap="dark">Dark</button>
+          <button type="button" data-ap="light">Light</button>
+          <button type="button" data-ap="auto" title="Follow system light or dark setting">Auto</button>
+        </div>
+      </div>
+
+      <div class="group links-group">
+        <div class="label">Companion views</div>
+        <div class="link-stack">
+          <a id="link-hexmap" href="/hunt-lab/hexmap/">→ Open in 2D HexMap</a>
+          <a id="link-article" href="https://shufflesnap.lab.enjalot.org/" target="_blank" rel="noopener">→ How ShuffleSnap &amp; pyramids work</a>
+        </div>
+      </div>
+
+      <p class="note" id="bar-note">Tap any picture to inspect its metadata and open full screen. Scroll or pinch to zoom all the way down to individual images.</p>
+    </div>
+  </aside>
+
+  <section id="inspector" class="inspector" aria-label="Selected image" hidden>
+    <button type="button" class="insp-thumb-wrap" id="insp-open-full" title="View full screen">
+      <canvas id="insp-thumb" width="160" height="160"></canvas>
+      <span class="insp-res" id="insp-res"></span>
+      <span class="insp-expand" aria-hidden="true">⤢</span>
+    </button>
+    <div class="insp-body">
+      <div class="insp-head">
+        <div class="insp-titles">
+          <div class="insp-family" id="insp-family"></div>
+          <div class="insp-cluster" id="insp-cluster"></div>
+        </div>
+        <button type="button" class="icon small-x" id="insp-close" aria-label="Close inspector">×</button>
+      </div>
+      <div class="insp-meta" id="insp-meta"></div>
+      <div class="insp-snippet" id="insp-snippet" hidden></div>
+      <div class="insp-actions">
+        <button type="button" class="primary" id="insp-fullscreen">Full screen</button>
+        <a id="insp-hexmap" href="#" target="_blank" rel="noopener">HexMap ↗</a>
+        <button type="button" id="insp-zoom-max">128px</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- HexMap-style cell detail book for cell-level maps (TreeOfLife 233M, ReLAION 514M) -->
+  <div id="book" class="book" role="dialog" aria-modal="true" aria-label="Cell detail view" hidden>
+    <div class="sheet">
+      <header class="book-head">
+        <div class="where">
+          <div class="b-path" id="book-path"></div>
+          <div class="b-count" id="book-count"></div>
+        </div>
+        <div class="b-nav">
+          <a id="book-hexmap" class="book-hex-link" href="#" target="_blank" rel="noopener" title="Open this cell in 2D HexMap">HexMap ↗</a>
+          <button type="button" id="book-prev" aria-label="Previous cell">‹ cell</button>
+          <button type="button" id="book-next" aria-label="Next cell">cell ›</button>
+          <button type="button" id="book-close" class="icon" aria-label="Close cell view">×</button>
+        </div>
+      </header>
+      <div class="b-grid" id="book-grid"></div>
+    </div>
+  </div>
+
+  <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-label="Full screen image viewer" hidden>
+    <button type="button" class="lb-x icon" id="lb-close" aria-label="Close full screen">×</button>
+    <button type="button" class="lb-prev icon nav" id="lb-prev" aria-label="Previous image">‹</button>
+    <figure class="lb-figure">
+      <div class="lb-img-wrap">
+        <img id="lb-img" alt="" />
+      </div>
+      <figcaption id="lb-caption"></figcaption>
+      <div class="lb-info" id="lb-info"></div>
+      <div class="lb-footer">
+        <a id="lb-hexmap" href="#" target="_blank" rel="noopener">Open region in HexMap ↗</a>
+        <a id="lb-orig" href="#" target="_blank" rel="noopener noreferrer" hidden>Open original image ↗</a>
+      </div>
+    </figure>
+    <button type="button" class="lb-next icon nav" id="lb-next" aria-label="Next image">›</button>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./viewer.js"></script>
+</body>
+</html>
