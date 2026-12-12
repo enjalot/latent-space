@@ -1,0 +1,153 @@
+{
+  "layout": {
+    "grid_w": 10170,
+    "grid_h": 10176,
+    "n_grid": 103489920,
+    "n_total_members": 103649675,
+    "n_valid_members": 103490289,
+    "preset": "fast",
+    "solve_s": 276.1,
+    "rmsd_cells": 931.466,
+    "corr_x": 0.99177,
+    "corr_y": 0.99075,
+    "total_layout_s": 304.89
+  },
+  "locality": {
+    "1": {
+      "same_hex": 0.851355,
+      "within_one": 0.990555,
+      "same_region": 0.99405,
+      "hex_distance_p50_p95_p99": [
+        0.0,
+        1.0,
+        1.0
+      ]
+    },
+    "8": {
+      "same_hex": 0.199185,
+      "within_one": 0.74927,
+      "same_region": 0.95442,
+      "hex_distance_p50_p95_p99": [
+        1.0,
+        4.0,
+        45.0
+      ]
+    },
+    "32": {
+      "same_hex": 0.00025,
+      "within_one": 0.02302,
+      "same_region": 0.82709,
+      "hex_distance_p50_p95_p99": [
+        4.0,
+        42.0,
+        87.0
+      ]
+    },
+    "128": {
+      "same_hex": 0.0,
+      "within_one": 0.0,
+      "same_region": 0.40025,
+      "hex_distance_p50_p95_p99": [
+        24.0,
+        97.0,
+        174.0
+      ]
+    },
+    "512": {
+      "same_hex": 0.0,
+      "within_one": 0.0,
+      "same_region": 0.00334,
+      "hex_distance_p50_p95_p99": [
+        125.0,
+        242.0,
+        323.0
+      ]
+    }
+  },
+  "pages": {
+    "4": {
+      "full": {
+        "direct_reads": 1056,
+        "direct_bytes": 2445692,
+        "page_reads": 64,
+        "page_bytes": 2434428
+      },
+      "viewport": {
+        "direct_reads": 144,
+        "direct_bytes": 259600,
+        "page_reads": 12,
+        "page_bytes": 400114
+      },
+      "pan": {
+        "direct_reads": 252,
+        "direct_bytes": 514472,
+        "page_reads": 21,
+        "page_bytes": 766454
+      },
+      "pick": {
+        "direct_reads": 2,
+        "direct_bytes": 3186,
+        "page_reads": 1,
+        "page_bytes": 43096
+      }
+    },
+    "8": {
+      "full": {
+        "direct_reads": 1056,
+        "direct_bytes": 2445692,
+        "page_reads": 16,
+        "page_bytes": 2433660
+      },
+      "viewport": {
+        "direct_reads": 144,
+        "direct_bytes": 259600,
+        "page_reads": 6,
+        "page_bytes": 934184
+      },
+      "pan": {
+        "direct_reads": 252,
+        "direct_bytes": 514472,
+        "page_reads": 8,
+        "page_bytes": 1292630
+      },
+      "pick": {
+        "direct_reads": 2,
+        "direct_bytes": 3186,
+        "page_reads": 1,
+        "page_bytes": 179522
+      }
+    },
+    "16": {
+      "full": {
+        "direct_reads": 1056,
+        "direct_bytes": 2445692,
+        "page_reads": 4,
+        "page_bytes": 2433468
+      },
+      "viewport": {
+        "direct_reads": 144,
+        "direct_bytes": 259600,
+        "page_reads": 2,
+        "page_bytes": 1292534
+      },
+      "pan": {
+        "direct_reads": 252,
+        "direct_bytes": 514472,
+        "page_reads": 2,
+        "page_bytes": 1292534
+      },
+      "pick": {
+        "direct_reads": 2,
+        "direct_bytes": 3186,
+        "page_reads": 1,
+        "page_bytes": 640574
+      }
+    }
+  },
+  "unique_refs": 1024,
+  "sample": [
+    4992,
+    4992,
+    32
+  ]
+}

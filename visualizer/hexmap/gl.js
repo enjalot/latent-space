@@ -456,6 +456,14 @@ export function createRenderer(canvas) {
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     return t;
   };
+  /** rows y0 .. y0 + h of a sheet's bitmap into its layer (a large sheet goes in over a few frames: one 1536 px sheet in one
+   *  call held the main thread for several ms, and a few arriving together dropped frames while panning) */
+  R.putSheetRows = (t, layer, bitmap, y0, h) => {
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y0);
+    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, y0, layer, bitmap.width, h, 1, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+  };
   R.putSheet = (t, layer, bitmap) => {
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, bitmap.width, bitmap.height, 1, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
@@ -554,8 +562,8 @@ export function createRenderer(canvas) {
   };
   R.rel = (x0, y0, x1, y1) => [(x0 - cam.cx) * cam.k, (y0 - cam.cy) * cam.k, (x1 - cam.cx) * cam.k, (y1 - cam.cy) * cam.k];
   /** draw a hex set; runs = null (all) or [[first, count], ...]; o = { land, mode, on, dim, inset, thumb, t32, t96 } */
-  R.hexes = (set, runs, o) => {
-    gl.useProgram(hexP.p); gl.bindVertexArray(set.vao);
+  const beginHexes = o => {
+    gl.useProgram(hexP.p);
     if ((o.alpha ?? 1) < 1 || o.blend) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); } else gl.disable(gl.BLEND);
     const u = hexP.u;
     gl.uniform3f(u.uCam, cam.cx - O[0], cam.cy - O[1], cam.k); gl.uniform2f(u.uView, W, H);
@@ -565,7 +573,19 @@ export function createRenderer(canvas) {
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D_ARRAY, o.tl || emptyArr); gl.uniform1i(u.uTL, 2);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, o.t32 || emptyArr); gl.uniform1i(u.uT32, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, o.t96 || emptyArr); gl.uniform1i(u.uT96, 1);
-    if (!runs) { rebase(set, 0, o.lod); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, set.n); }
+  };
+  // Whole blocks already have their zero-offset attributes in the VAO. Share all uniforms per pass.
+  R.hexBlocks = (blocks, o) => {
+    if (!blocks.length) return;
+    beginHexes(o);
+    for (const { set } of blocks) {
+      gl.bindVertexArray(set.vao);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, set.n);
+    }
+  };
+  R.hexes = (set, runs, o) => {
+    beginHexes(o); gl.bindVertexArray(set.vao);
+    if (!runs) { if (o.lod) rebase(set, 0, o.lod); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, set.n); }
     else for (const [first, n] of runs) { rebase(set, first, o.lod); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); }
     if (o.lod || runs) rebase(set, 0);
   };

@@ -543,6 +543,68 @@ for (const name of (process.env.HEXMAP_ADDITIONS || '').split(',').filter(Boolea
     await ap.close();
   }
 } catch (e) { check(false, `${name}: additions selection: ${e.message}`); }
+// Pictures on their way and pictures that cannot load, on a picture map (HEXMAP_ADDITIONS or HEXMAP_DESIGN). The test's
+// server holds no thumbnail stores or source pictures, so both are played in the page: each picture's record gets a title
+// and a link to another site, stored thumbnails come from a canvas. The hover card shows its shimmer while thumbnails and
+// links are slowed (1.5 s), at the size it keeps, then the pictures; in the book, every stored thumbnail fails and every
+// link is refused, so each card falls back from the store to the source and then to its text: its title, "Picture
+// unavailable" with the source's site, no shimmer; its large view shows the same in the frame.
+for (const name of [...new Set([...(process.env.HEXMAP_ADDITIONS || '').split(','), ...(process.env.HEXMAP_DESIGN || '').split(',')].filter(Boolean))].slice(0, 1)) try {
+  const fp = await browser.newPage({ viewport: { width: 1100, height: 760 } }), ferr = []; fp.on('pageerror', e => ferr.push(String(e)));
+  let refuse = false;
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAHElEQVR42mNk+M9Qz0AEYBxVSF+FAGQpAk0AAJcfAhGQb9q9AAAAAElFTkSuQmCC', 'base64');
+  await fp.route(u => !u.host.startsWith('127.'), async r => { if (refuse) return r.abort(); await new Promise(z => setTimeout(z, 1500)); r.fulfill({ status: 200, contentType: 'image/png', body: PNG }); });
+  await fp.goto(`${base}index.html#bundle=${name}`, { waitUntil: 'load' }); await fp.waitForFunction('window.hexmap && hexmap.state.ready', null, { timeout: 90000 });
+  const cell = await fp.evaluate(async () => {
+    const B = hexmap.B, cl = B.clusters[Math.floor(B.clusters.length / 3)], bx = cl.box; hexmap.setHexW(30, (bx[0] + bx[2]) / 2, (bx[1] + bx[3]) / 2);
+    await new Promise(r => { const t = () => (hexmap.idle() ? r() : setTimeout(t, 150)); setTimeout(t, 300); });
+    B.info ||= { collections: {} };
+    B.cellInfo = async c => { const m = await B.members(c); return Array.from({ length: m.n }, (_, k) => ({ t: `Test picture ${c}-${k}`, u: `https://pictures.example.org/${c}/${k}.jpg` })); };
+    B.cellInfoCached = () => true;
+    const cv = document.createElement('canvas'); cv.width = cv.height = 32; cv.getContext('2d').fillStyle = '#7a8'; cv.getContext('2d').fillRect(0, 0, 32, 32);
+    const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+    window.__thumb = 'slow'; B.fetchThumb = async () => { if (window.__thumb === 'fail') throw new Error('test: the thumbnail store fails'); await new Promise(z => setTimeout(z, 1500)); return blob; };
+    let best = -1, n = 0; for (const b of hexmap.G.visible) for (let i = 0; i < b.n; i++) { const c = b.orig[i], k = B.cells.count[c]; if (k > n && k < 150) { n = k; best = c; } } return best; });
+  const at = await fp.evaluate(c => { const C = hexmap.B.cells; hexmap.setView(C.x[c], C.y[c], Math.log2(30 / Math.sqrt(3))); return { x: innerWidth / 2, y: innerHeight / 2 }; }, cell);
+  await fp.waitForTimeout(800); await fp.mouse.move(at.x - 2, at.y - 2); await fp.mouse.move(at.x, at.y); await fp.waitForTimeout(700);
+  const tip = () => fp.evaluate(() => ({ wait: document.querySelectorAll('#tip .tp-thumb.wait').length, in: document.querySelectorAll('#tip .tp-thumb.in').length, fail: document.querySelectorAll('#tip .tp-thumb.fail').length, h: document.getElementById('tip').offsetHeight }));
+  const t0 = await tip(); await fp.waitForTimeout(4000); const t1 = await tip();
+  check(t0.wait > 0 && t0.in === 0 && t1.in > 0 && t1.wait === 0 && t1.h === t0.h, `${name}: the hover card shows a shimmer while its pictures are on the way (${t0.wait} slots), then the pictures (${t1.in} in, ${t1.fail} failed), at one size (${t0.h} / ${t1.h} px)`);
+  refuse = true; await fp.evaluate(() => { window.__thumb = 'fail'; }); await fp.mouse.move(5, 750);
+  await fp.evaluate(c => hexmap.openBook(c), cell); await fp.waitForTimeout(800);
+  await fp.waitForFunction(() => { const cs = [...document.querySelectorAll('#book .card[data-loaded="1"]')]; return cs.length > 0 && cs.every(c => c.classList.contains('noimg') || c.classList.contains('in')); }, null, { timeout: 40000 }).catch(() => {});
+  const bk = await fp.evaluate(() => { const cs = [...document.querySelectorAll('#book .card[data-loaded="1"]')], f = cs.filter(c => c.classList.contains('noimg')), txt = c => c.querySelector('.card-fail')?.textContent || '';
+    return { n: cs.length, failed: f.length, titled: f.filter(c => /Test picture/.test(txt(c))).length, host: f.filter(c => /Picture unavailable · pictures\.example\.org/.test(txt(c))).length, shimmer: cs.filter(c => c.classList.contains('wait')).length, sample: f[0] && txt(f[0]) }; });
+  check(bk.failed > 0 && bk.titled === bk.failed && bk.host === bk.failed && bk.shimmer === 0, `${name}: failed pictures in the book show their text and no shimmer (${bk.failed} of ${bk.n} failed; ${bk.titled} titled, ${bk.host} name the source's site, ${bk.shimmer} shimmering; e.g. "${bk.sample}")`);
+  await fp.locator('#book .card.noimg').first().click(); await fp.waitForTimeout(2500);
+  const vw = await fp.evaluate(() => ({ shown: !document.querySelector('#book .viewer .vfail')?.hidden, text: document.querySelector('#book .viewer .vfail')?.textContent }));
+  check(vw.shown && /Test picture/.test(vw.text || '') && /Picture unavailable/.test(vw.text || ''), `${name}: the large view of a failed picture shows its title and the note in the frame ("${vw.text}")`);
+  check(ferr.length === 0, `${name}: pictures on their way and failed: no page errors${ferr.length ? ': ' + ferr.slice(0, 2).join(' | ') : ''}`);
+  await fp.close();
+} catch (e) { check(false, `${name}: pictures on their way and failed: ${e.message}`); }
+// Embed mode (README "Embedding"): the test bundle in a cross-origin frame plays a synthetic track: 'ready' arrives, 'time'
+// advances monotonically while playing, a seek (paused) lands on the track's camera, and 'ended' fires at the end.
+try {
+  const ep = await browser.newPage({ viewport: { width: 900, height: 600 } }), eerr = [];
+  ep.on('pageerror', e => eerr.push(String(e)));
+  await ep.setContent(`<body style="margin:0"><iframe id=f src="${base}index.html#bundle=${BUNDLE}&embed=1&mode=dark" style="width:800px;height:500px;border:0"></iframe><script>
+    window.msgs = []; addEventListener('message', e => { if (e.data && e.data.source === 'hexmap') msgs.push({ ...e.data, at: performance.now() }); });
+    window.send = m => document.getElementById('f').contentWindow.postMessage({ source: 'hexmap-host', ...m }, '*');</script></body>`);
+  await ep.waitForFunction(() => msgs.some(m => m.type === 'ready'), null, { timeout: 90000 });
+  const rd = await ep.evaluate(() => msgs.find(m => m.type === 'ready')), bd = rd.bounds, fr = ep.frames().find(f => f.url().includes('embed=1'));
+  const cx = (bd[0] + bd[2]) / 2, cy = (bd[1] + bd[3]) / 2, dx = (bd[2] - bd[0]) / 6;
+  const kf = [{ t: 0, x: cx - dx, y: cy, w: 8 }, { t: 1, x: cx, y: cy + dx / 4, w: 20 }, { t: 2, x: cx + dx, y: cy, w: 8 }];
+  await ep.evaluate(kf => { send({ type: 'track', id: 'synthetic', keyframes: kf }); send({ type: 'play', rate: 1 }); }, kf);
+  await ep.waitForFunction(() => msgs.some(m => m.type === 'ended'), null, { timeout: 15000 }).catch(() => {});
+  const tm = await ep.evaluate(() => msgs.filter(m => m.type === 'time').map(m => m.t)), ended = await ep.evaluate(() => msgs.some(m => m.type === 'ended' && m.id === 'synthetic'));
+  check(tm.length >= 8 && tm.every((t, i) => !i || t >= tm[i - 1]) && tm[tm.length - 1] === 2 && ended, `embed: 'ready' (${rd.map}, w ${rd.limits.wMin.toFixed(2)}-${rd.limits.wMax}); a 2 s track plays: ${tm.length} 'time' messages, increasing to ${tm[tm.length - 1]}; 'ended' ${ended ? 'fired' : 'missing'}`);
+  await ep.evaluate(() => { send({ type: 'pause' }); send({ type: 'seek', t: 1 }); }); await ep.waitForTimeout(300);
+  const cam = await fr.evaluate(() => ({ x: hexmap.cam.cx, y: hexmap.cam.cy, w: Math.sqrt(3) * hexmap.cam.k }));
+  const err = Math.hypot(cam.x - kf[1].x, cam.y - kf[1].y) * cam.w / Math.sqrt(3);      // CSS px
+  check(err < 1 && Math.abs(Math.log(cam.w / kf[1].w)) < 0.01, `embed: a seek to a keyframe lands on its camera (${err.toFixed(2)} px off, w ${cam.w.toFixed(2)} for ${kf[1].w})`);
+  check(eerr.length === 0, `embed: no page errors${eerr.length ? ': ' + eerr.slice(0, 2).join(' | ') : ''}`);
+  await ep.close();
+} catch (e) { check(false, `embed: ${e.message}`); }
 await browser.close(); server.close();
 console.log(failed ? `${failed} check(s) failed` : 'all checks passed');
 process.exit(failed ? 1 : 0);

@@ -10,13 +10,13 @@ export function createBlocks(B, R, O, opts = {}) {
   const budget = opts.cellBudget ?? 700000, inflightCap = opts.inflight ?? 4;
   const byKey = new Map(B.blocks.map((b, i) => [`${b.bq}_${b.br}`, { ...b, ord: i, state: 'none', used: 0 }]));
   const worker = new Worker(new URL('./block-worker.js', import.meta.url), { type: 'module' });
-  const waiting = new Map();
+  const waiting = new Map(), loading = new Set();
   worker.onmessage = e => { const w = waiting.get(e.data.id); waiting.delete(e.data.id); w?.(e.data); };
   let frame = 0, inflight = 0, held = 0, seq = 0;
   const K = { byKey, loaded: [], stats: { loaded: 0, evicted: 0, cancelled: 0, cellsHeld: 0 }, onLoad: () => {}, onEvict: () => {}, onChange: () => {} };
 
   async function load(blk) {
-    blk.state = 'loading'; blk.ctrl = new AbortController(); inflight++;
+    loading.add(blk); blk.state = 'loading'; blk.ctrl = new AbortController(); inflight++;
     try {
       const s = blk.ctrl.signal;
       const g = blk.gz;       // baked-2: one gzip member per block and kind, inflated in the worker
@@ -27,12 +27,12 @@ export function createBlocks(B, R, O, opts = {}) {
         fetchRange(base + 'borders.cluster.bin', ...blk.bc, 'borders', s), fetchRange(base + 'borders.family.bin', ...blk.bf, 'borders', s)]);
       const id = ++seq;
       const d = await new Promise(ok => { waiting.set(id, ok); worker.postMessage({ id, gz: !!g, cells, idx, bc, bf, O, P: bk.count_p995 || 64, BS, bq: blk.bq, br: blk.br }, [cells, idx, bc, bf]); });
-      if (blk.state !== 'loading') return;               // evicted or cancelled meanwhile
+      if (s.aborted) { blk.state = 'none'; return; }               // evicted or cancelled meanwhile
       // the GPU upload and indexing happen in K.update, a few blocks per frame within a time budget
       blk.decoded = d; blk.state = 'decoded'; uploads.push(blk);
     } catch (e) {
       if (e.name === 'AbortError') { blk.state = 'none'; K.stats.cancelled++; } else { blk.state = 'error'; console.warn('block', blk.bq, blk.br, e.message); }
-    } finally { inflight--; K.onChange(); }
+    } finally { loading.delete(blk); inflight--; K.onChange(); }
   }
   const uploads = [];
   function upload(blk) {
@@ -49,6 +49,7 @@ export function createBlocks(B, R, O, opts = {}) {
       const t2 = performance.now();
       blk.state = 'ready'; held += d.n; K.stats.loaded++; blk.used = frame;
       K.onLoad(blk);
+      if (K.prof?.length >= 512) K.prof.shift();
       (K.prof ??= []).push([d.n, +(t1 - t0).toFixed(1), +(t2 - t1).toFixed(1), +(performance.now() - t2).toFixed(1)]);
     }
   }
@@ -67,6 +68,13 @@ export function createBlocks(B, R, O, opts = {}) {
     }
     return out.sort((p, q) => p[1] - q[1]);
   }
+  /** look-ahead (an embedded map playing a track): the blocks the views to come will need, soonest first, with the request
+   *  slots the view in hand leaves free; kept from cancellation and eviction for a few frames after each call */
+  const ahead = new Map(); const aheadOk = b => (ahead.get(b) ?? -1) >= frame;
+  K.prefetch = views => {
+    for (const [b, f] of ahead) if (f < frame) ahead.delete(b);
+    for (const v of views) for (const [b] of blocksIn(v, 0.1)) { ahead.set(b, frame + 20); b.used = frame; if (b.state === 'none' && inflight < inflightCap) load(b); }
+  };
   /** decide what to fetch and draw; active = hexagons large enough for cells (w >= ~2) */
   K.update = (v, active) => {
     frame++; let want = 0; const list = active ? blocksIn(v, 0.25) : [], keep = new Set(list.map(l => l[0]));
@@ -74,12 +82,12 @@ export function createBlocks(B, R, O, opts = {}) {
     if (uploads.length) {
       const t0 = performance.now(), order = new Map(list.map((l, i) => [l[0], i]));
       uploads.sort((a, b) => (order.get(a) ?? 1e9) - (order.get(b) ?? 1e9));
-      do { const b = uploads.shift(); if (b.state === 'decoded') { if (keep.has(b) || !active) upload(b); else { b.decoded = null; b.state = 'none'; } } }
+      do { const b = uploads.shift(); if (b.state === 'decoded') { if (keep.has(b) || !active || aheadOk(b)) upload(b); else { b.decoded = null; b.state = 'none'; } } }
       while (uploads.length && performance.now() - t0 < (opts.uploadMs ?? 5));
       K.stats.uploadMs = Math.max(K.stats.uploadMs || 0, performance.now() - t0);
     }
     for (const [b] of list) { b.used = frame; if (b.state === 'none') { want++; if (inflight < inflightCap) load(b); } }
-    for (const b of byKey.values()) if (b.state === 'loading' && !keep.has(b)) { b.ctrl.abort(); b.state = 'none'; }
+    for (const b of loading) if (!keep.has(b) && !aheadOk(b)) b.ctrl.abort();
     for (const b of list) if (b[0].state === 'decoded') want++;
     if (held > budget) {
       const ready = [...byKey.values()].filter(b => b.state === 'ready' && b.used < frame).sort((a, b) => a.used - b.used);
@@ -87,7 +95,7 @@ export function createBlocks(B, R, O, opts = {}) {
     }
     K.visible = list.filter(l => l[2] && l[0].state === 'ready').map(l => l[0]);
     K.missing = list.filter(l => l[2] && l[0].state !== 'ready').length;
-    K.stats.cellsHeld = held; K.stats.blocksHeld = [...byKey.values()].filter(b => b.state === 'ready').length;
+    K.stats.cellsHeld = held; K.stats.blocksHeld = K.stats.loaded - K.stats.evicted;
     return want;
   };
   K.pending = () => inflight + uploads.length;

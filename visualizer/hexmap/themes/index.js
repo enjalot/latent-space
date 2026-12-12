@@ -46,6 +46,6 @@ export function createAppearance() {
   mq.addEventListener?.('change', update);
   Object.defineProperties(A, { mode: { get: () => mode }, pref: { get: () => pref } });
   /** 'dark' | 'light' | 'auto'; every choice is stored, Auto included (no stored choice means dark) */
-  A.set = p => { pref = p; try { localStorage.setItem(KEY, p); } catch {} update(); A.onPref?.(pref); };
+  A.set = (p, keep = true) => { pref = p; if (keep) try { localStorage.setItem(KEY, p); } catch {} update(); A.onPref?.(pref); };      // keep: remember it (an embedded map does not)
   return A;
 }

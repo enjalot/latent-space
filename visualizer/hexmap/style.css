@@ -104,6 +104,15 @@ body.panel-closed #bar { transform: translateX(-102%); visibility: hidden; trans
 .card .card-lbl { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 5px 4px; font-size: 10.5px; line-height: 1.2; color: #f3f1ec; background: linear-gradient(transparent, rgba(10,12,14,.86) 55%); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; opacity: 0; transition: opacity .15s; pointer-events: none; }
 .card:hover .card-lbl, .card.noimg .card-lbl { opacity: 1; }
 .card.noimg { background: var(--card); outline: 1px solid rgb(var(--fg-rgb) / .08); }
+.card .card-fail { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 8px; text-align: center; pointer-events: none; }
+.card-fail .cf-t, .vfail .cf-t { font-size: 11px; line-height: 1.25; color: var(--text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.card-fail .cf-n, .vfail .cf-n { font-size: 10px; line-height: 1.2; color: var(--dim); overflow-wrap: anywhere; }
+.card.noimg:has(.card-fail) .card-lbl { display: none; }      /* the failed card's own text stands in for the caption */
+.card.noimg { cursor: pointer; }
+#book .viewer .vframe { position: relative; }
+#book .viewer .vfail { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; background: var(--card); border-radius: 6px; }
+#book .viewer .vfail[hidden] { display: none; }
+#book .viewer .vfail .cf-t { font-size: 15px; -webkit-line-clamp: 4; } #book .viewer .vfail .cf-n { font-size: 12px; }
 .card.noimg .card-lbl { inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px; background: none; font-size: 11px; color: var(--dim); -webkit-line-clamp: 4; }
 .card.has-local::before { content: ""; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: rgb(var(--accent-rgb) / .85); z-index: 2; pointer-events: none; box-shadow: 0 0 0 1px rgba(0,0,0,.55); }
 #book .viewer { position: fixed; inset: 0; background: rgba(8, 8, 9, .96); display: flex; align-items: center; justify-content: center; z-index: 8; touch-action: none; }
@@ -240,6 +249,10 @@ body.text-map #hint { bottom: 74px; }
 .tp-grid.single .tp-thumb { padding-top: 82%; }
 .tp-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .15s; }
 .tp-thumb.in img { opacity: 1; }
+/* a slot on its way: the book's shimmer at the slot's final size; one that cannot load settles into the plain tile */
+.tp-thumb.wait::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(100deg, transparent 32%, rgb(var(--fg-rgb) / .075) 50%, transparent 68%) 200% 0 / 220% 100% no-repeat; animation: card-wait 1.25s linear infinite; }
+.tp-thumb.fail { background: rgb(var(--fg-rgb) / .06); }
+@media (prefers-reduced-motion: reduce) { .tp-thumb.wait::after { animation: none; background: rgb(var(--fg-rgb) / .04); } .tp-thumb img { transition: none; } }
 .tp-taxa { font-size: 11.5px; color: var(--dim); margin-top: 5px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 #list { position: fixed; top: var(--top); right: 0; bottom: 0; width: min(440px, 100vw); z-index: 6; display: none; }
@@ -530,3 +543,8 @@ body.panel-closed .tb-setui { left: max(0px, calc(204px - max(0px, (100vw - 1064
 /* the works list: a work found by search (its own entry, or the version of it that is on the map) */
 .l-rows li.l-focus { background: rgb(var(--accent-rgb) / .12); box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / .55); border-radius: 6px; }
 .l-rows .l-via { font-size: 11.5px; color: var(--dim); margin-bottom: 3px; }
+
+/* ---- embed mode (#embed=1, embed.js): the map alone, filling its frame; names, coast, pills and pictures as on the page ---- */
+:root.embed { --top: 0px; --side: 0px; }
+:root.embed #top, :root.embed #bar, :root.embed #ladder-box, :root.embed #hint, :root.embed #toast, :root.embed:not(.embed-loading) #pending, :root.embed #legend,
+:root.embed #timebar, :root.embed #picker, :root.embed #audio-hud, :root.embed #book, :root.embed #list, :root.embed #g-search { display: none !important; }

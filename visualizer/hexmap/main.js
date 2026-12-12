@@ -128,6 +128,7 @@ const rungW = r => (r.w === null ? SQ3 * homeView().k : Math.max(r.w, SQ3 * home
 // ---- hash ---------------------------------------------------------------------------------------------------------
 let hashTimer = 0;
 function hashNow() {
+  if (EMBED) return;      // the host keeps the frame's address
   const p = new URLSearchParams(); if (MAPS.length > 1) p.set('map', mapOf(B.name).id); p.set('bundle', B.name); p.set('x', cam.cx.toFixed(3)); p.set('y', cam.cy.toFixed(3)); p.set('z', Math.log2(cam.k).toFixed(3));
   if (state.mode) p.set('show', state.mode); if (state.off.size) p.set('off', [...state.off].join(',')); if (state.previews) p.set('pv', 1); if (state.guide) p.set('zg', 1);
   if (FC?.sel.size) p.set('fc', FC.hash());
@@ -137,15 +138,21 @@ function hashNow() {
 }
 function changed() { dirty = true; if (B) { clearTimeout(hashTimer); hashTimer = setTimeout(hashNow, 250); } }
 const readHash = () => Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
+/** embed mode (#embed=1): the map alone in a frame, its camera driven by the host page (embed.js, loaded only then; README,
+ *  "Embedding"); no input unless #interactive=1, nothing opens on a click */
+const H0 = readHash(), EMBED = H0.embed === '1', INPUT = !EMBED || H0.interactive === '1'; let EMB = null;
+if (EMBED) document.documentElement.classList.add('embed'); if (EMBED && H0.loading === '1') document.documentElement.classList.add('embed-loading');      // the map's own 'Loading this view' note, off unless asked for
 
 // ---- input ----------------------------------------------------------------------------------------------------------
 const ptrs = new Map(); let gesture = null, lastTap = null, tapTimer = 0;
 canvas.addEventListener('pointerdown', e => {
+  if (!INPUT) return;
   canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); anim = null; hideHint();
   if (ptrs.size === 1) gesture = { kind: 'pan', moved: 0, t: performance.now() };
   else if (ptrs.size === 2) { const [p, q] = [...ptrs.values()]; gesture = { kind: 'pinch', d: Math.hypot(p.x - q.x, p.y - q.y), mx: (p.x + q.x) / 2, my: (p.y + q.y) / 2 }; }
 });
 canvas.addEventListener('pointermove', e => {
+  if (!INPUT) return;
   if (e.pointerType === 'mouse' && !ptrs.size) { state.hover = [e.clientX, e.clientY]; dirty = true; }
   if (!ptrs.has(e.pointerId)) return;
   const prev = ptrs.get(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (!gesture) return;
@@ -166,7 +173,7 @@ const endPtr = e => {
 };
 canvas.addEventListener('pointerup', endPtr); canvas.addEventListener('pointercancel', endPtr);
 canvas.addEventListener('pointerleave', () => { state.hover = null; dirty = true; });
-canvas.addEventListener('wheel', e => { e.preventDefault(); anim = null; hideHint(); const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY; zoomAt(e.clientX, e.clientY, Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0018))); clearTimeout(wheelEnd); wheelEnd = setTimeout(() => { dirty = true; }, 120); }, { passive: false });
+canvas.addEventListener('wheel', e => { if (!INPUT) return; e.preventDefault(); anim = null; hideHint(); const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY; zoomAt(e.clientX, e.clientY, Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0018))); clearTimeout(wheelEnd); wheelEnd = setTimeout(() => { dirty = true; }, 120); }, { passive: false });
 let wheelEnd = 0;
 function tap(sx, sy) {
   const now = performance.now();
@@ -177,7 +184,7 @@ function tap(sx, sy) {
   lastTap = { t: now, x: sx, y: sy }; clearTimeout(tapTimer); tapTimer = setTimeout(() => { lastTap = null; pick(sx, sy); }, 260);
 }
 addEventListener('keydown', e => {
-  if (e.target.tagName === 'INPUT' || book.open) return;
+  if (!INPUT || e.target.tagName === 'INPUT' || book.open) return;
   const s = 80 / cam.k;
   if (e.key === '+' || e.key === '=') zoomAt(W / 2, H / 2, 1.6); else if (e.key === '-' || e.key === '_') zoomAt(W / 2, H / 2, 1 / 1.6);
   else if (e.key === 'ArrowLeft') { cam.cx -= s; changed(); } else if (e.key === 'ArrowRight') { cam.cx += s; changed(); }
@@ -188,6 +195,7 @@ let hintShown = true; function hideHint() { if (hintShown) { hintShown = false; 
 
 // ---- picking ---------------------------------------------------------------------------------------------------------
 function pick(sx, sy) {
+  if (EMBED) return;      // an embedded map opens nothing
   if (SR.hasResults) {
     const hit = SR.pickAt(sx, sy, x => (x - cam.cx) * cam.k + W / 2, y => (y - cam.cy) * cam.k + H / 2, hexW());
     if (hit >= 0) { SR.selectResult(hit, true); return; }
@@ -492,6 +500,7 @@ function frameNow() { dirty = true; frame(performance.now(), true); }
 function frame(now, once) {
   if (!once) requestAnimationFrame(frame); stepAnim(now); if (TL?.tick(now)) dirty = true;
   if (!B || !G) return;
+  if (EMB) { EMB.tick(now); EMB.after(); }
   const dt = now - lastFrame; lastFrame = now;
   if (!dirty) return; dirty = false;
   const t0 = performance.now();
@@ -518,7 +527,8 @@ function frame(now, once) {
   const facRamp = fOn && B.text ? [Math.min(0.2, Math.max(0.05, 2 * FC.active.total / Math.max(1, B.manifest.n_rows))), 0.42] : null;      // floor: any match at all reads clearly apart from none
   FAR.needFlags = state.mode === 1;     // far-add: the holds-arrivals flag
   v.dpr = DPR;
-  let want = FAR.update(v, farOn) + G.update(v, fAll || w >= wHand * 0.8) + N.update(v, w);      // far tiles only while they are drawn
+  let want = FAR.update(v, farOn) + G.update(v, fAll || w >= wHand * 0.8) + N.update(v, w);
+  if (EMB?.playing && now - (EMB.aheadAt || 0) > 150) { EMB.aheadAt = now; const vs = EMB.ahead(W, H); G.prefetch(vs.filter(x => SQ3 * x.k >= wHand * 0.8)); N.prefetch(vs.map(x => ({ ...x, dpr: DPR }))); }      // embedded, playing a track: what the camera will need next      // far tiles only while they are drawn
   if (fOn && FC.active.joint) for (const b of G.visible || []) { if (b.facV !== FC.version) facetToBlock(b); if (b.facExact === false) want++; }      // exact cell counts by block
   const text = !!B.text; if (TXT) want += TXT.update(v, Math.log2(cam.k) >= B.text.zDistrict - 0.3);
   if (DS) want += DS.update(v, true, SETS?.key && farOn ? SETS.key : null);
@@ -547,7 +557,7 @@ function frame(now, once) {
   if (farOn && SETS?.key && (state.setFill || state.setLine)) DS.setTiles(SETS.key)?.draw(v, (tex, r, z, x, y) => R.setTile(tex, r, { fill: state.setFill, line: state.setLine, lineW: setLineW(w) * 0.5, dpr: DPR, pres: presIso?.texAt(z, x, y) || null }));
   const blks = drawA > 0 ? G.visible : [];
   const inset = 1;      // the space between cells is the theme's gap (lookOf)
-  const each = (o, alpha = 1) => { for (const b of blks) R.hexes(b.set, null, { ...o, alpha: alpha * drawA }); };
+  const each = (o, alpha = 1) => R.hexBlocks(blks, { ...o, alpha: alpha * drawA });
   const drawLevel = (L, alpha) => {
     if (L === 0) { each({ ...base, inset, thumb: !text && N.thumbOn(w) ? (N.bigSize() ? 2 : 1) : 0 }, alpha); return; }
     const l = PV?.level(L); if (!l) return;
@@ -589,7 +599,7 @@ function frame(now, once) {
       for (const b of blks) R.setLines(SETS.lines(b), lw, lw / 2, null, drawA); }
   }
   drawOverlay(v, w, vis, T, L);
-  hud(v, w);
+  if (!EMBED) hud(v, w);
   if (M.afterFrame) M.afterFrame(R.gl, canvas);      // checks: read the drawing buffer in the same task (tools/sweep.mjs)
   const cpu = performance.now() - t0; M.cpu.push(cpu); if (M.cpu.length > 600) M.cpu.shift(); M.frames.push(dt); if (M.frames.length > 600) M.frames.shift();
   if (want) M.lastWant = want;
@@ -713,13 +723,18 @@ const tip = (() => {
   let cur = -1, timer = 0, recs = null, mons = null, failed = false, sig = '', size = [0, 0], picGen = 0, picUrls = [], picGrid = null, picCell = -1;
   const div = (cls, text) => { const d = document.createElement('div'); d.className = cls; d.textContent = text; return d; };
   const clearPicUrls = () => { for (const u of picUrls) URL.revokeObjectURL(u); picUrls = []; };
+  // a slot's picture: shimmer while on its way (the slot has its final size), fade in, or settle into a plain tile
+  const picIn = (img, g) => { if (g !== picGen) return; img.parentNode?.classList.remove('wait'); img.parentNode?.classList.add('in'); };
+  const picFail = (img, g) => { img.onload = img.onerror = null; img.removeAttribute('src'); if (g !== picGen) return; img.parentNode?.classList.remove('wait'); img.parentNode?.classList.add('fail'); };
   const fillExt = (img, urls, g) => {
-    let idx = 0;
+    let idx = 0, t = 0;
     const step = () => {
-      if (g !== picGen || idx >= urls.length) { img.onload = img.onerror = null; img.removeAttribute('src'); return; }
+      clearTimeout(t);
+      if (g !== picGen || idx >= urls.length) return picFail(img, g);
       img.referrerPolicy = 'no-referrer'; img.decoding = 'async';
-      img.onload = () => { img.onload = img.onerror = null; if (g === picGen) img.parentNode?.classList.add('in'); };
+      img.onload = () => { clearTimeout(t); img.onload = img.onerror = null; if (img.naturalWidth < 8) { idx++; return step(); } picIn(img, g); };      // a 1-pixel answer is no picture
       img.onerror = () => { idx++; step(); };
+      t = setTimeout(() => { idx++; step(); }, 9000);      // a source that never answers
       img.src = urls[idx];
     };
     step();
@@ -740,7 +755,7 @@ const tip = (() => {
       gridEl.classList.toggle('single', want === 1);
       gridEl.replaceChildren();
       const slots = picked.map(k => {
-        const box = document.createElement('div'); box.className = 'tp-thumb';
+        const box = document.createElement('div'); box.className = 'tp-thumb wait';
         const img = document.createElement('img'); img.alt = '';
         box.append(img); gridEl.append(box);
         return { k, ref: m.ref[k], img, local: !!nb.refPlace(m.ref[k]) };
@@ -750,11 +765,12 @@ const tip = (() => {
       for (const s of slots) {
         if (!s.local) continue;
         nb.fetchThumb(s.ref).then(b => {
-          if (!b || B !== nb || cur !== c || g !== picGen) return;
+          if (B !== nb || cur !== c || g !== picGen) return;
+          if (!b) return picFail(s.img, g);
           const u = URL.createObjectURL(b); picUrls.push(u);
-          s.img.onload = () => { if (g === picGen) s.img.parentNode?.classList.add('in'); };
+          s.img.onload = () => picIn(s.img, g); s.img.onerror = () => picFail(s.img, g);
           s.img.src = u;
-        }).catch(() => {});
+        }).catch(() => picFail(s.img, g));
       }
       // 2) Fill remaining non-local contact-sheet slots from baked/info/ external URLs
       const needExt = slots.filter(s => !s.local);
@@ -763,10 +779,10 @@ const tip = (() => {
         if (B !== nb || cur !== c || g !== picGen) return;
         for (const s of needExt) {
           const urls = tipUrlCandidates(r?.[s.k]);
-          if (urls.length) fillExt(s.img, urls, g);
+          if (urls.length) fillExt(s.img, urls, g); else picFail(s.img, g);
         }
       }
-    } catch {}
+    } catch { for (const b of gridEl.querySelectorAll('.tp-thumb.wait')) { b.classList.remove('wait'); b.classList.add('fail'); } }
   }
   function renderText(c) {
     el.classList.remove('pic-tip');
@@ -810,7 +826,7 @@ const tip = (() => {
       picGrid = document.createElement('div'); picGrid.className = 'tp-grid';
       const slotsN = Math.min(PIC_SLOTS, Math.max(1, n));
       if (slotsN === 1) picGrid.classList.add('single');
-      for (let i = 0; i < slotsN; i++) { const b = document.createElement('div'); b.className = 'tp-thumb'; picGrid.append(b); }
+      for (let i = 0; i < slotsN; i++) { const b = document.createElement('div'); b.className = 'tp-thumb wait'; picGrid.append(b); }
       const g = picGen;
       setTimeout(() => { if (cur === c && g === picGen) loadPicSheet(c, picGrid, g); }, B.cellInfoCached(c) ? 0 : 110);
     }
@@ -1365,9 +1381,9 @@ async function load(name) {
   // picture maps whose bundle bakes tuned far tiles for both modes (design far_tuned): those, else the far tiles tuned in the shader
   const ft = DS.ok && !B.text ? B.manifest.design?.far_tuned : null, ftOk = ft?.files?.dark && ft?.files?.light && B.manifest.design.present?.['far-dark'] && B.manifest.design.present?.['far-light'];
   FAR = createFar(B, R, O, { tileCap: phone ? 40 : 80, density: !!B.text, tuned: ftOk ? { files: ft.files } : null, mode: APP.mode, tlUrl: DS.tlFarUrl }); FAR.onChange = () => { dirty = true; };
-  G = createBlocks(B, R, O, { cellBudget: phone ? 250000 : B.manifest.design?.timeline && B.manifest.n_cells <= TL_BUDGET ? TL_BUDGET + 50000 : 700000 }); G.onChange = () => { dirty = true; };
+  G = createBlocks(B, R, O, { uploadMs: EMBED ? 2 : 5, cellBudget: phone ? 250000 : B.manifest.design?.timeline && B.manifest.n_cells <= TL_BUDGET ? TL_BUDGET + 50000 : 700000 }); G.onChange = () => { dirty = true; };
   // a text map has no sheets, members' thumbnails or opened cells: nothing of the near layer is created or fetched
-  N = B.text ? NO_NEAR() : createNear(B, R, phone ? { layersSmall: 32, layersBig: 6, sheetBytes: 96e6, pages: 2, bigPages: 1, inflight: 3, thumbInflight: 8 } : {});
+  N = B.text ? NO_NEAR() : createNear(B, R, phone ? { layersSmall: 32, layersBig: 6, sheetBytes: 96e6, pages: 2, bigPages: 1, inflight: 3, thumbInflight: 8 } : EMBED ? { layersBig: 20, retain: true, uploadMs: 1.4, uploadBytes: 4 * 1024 * 1024 } : {});      // embedded on a desktop: room for the sheets ahead of a track
   N.geom = G; N.onChange = () => { dirty = true; };
   if (B.text) { TXT = createText(B, G, { blocks: phone ? 12 : 24, R, O }); TXT.onChange = () => { dirty = true; hudKey = ''; list.refresh(); }; }
   AUD = createAudio(B, () => { dirty = true; }, {
@@ -1449,6 +1465,18 @@ M.farTexelsPerDevicePx = () => { const f = B?.baked?.farGeom; if (!f || FAR?.zt 
 (async () => {
   const h = readHash(), name = h.bundle || (MAPS.find(m => m.id === h.map) || MAPS.find(m => m.id === config.defaultMap) || MAPS[0]).bundle;
   await Promise.race([fontsReady, new Promise(r => setTimeout(r, 2500))]);      // the faces first (at most 2.5 s), so the first names drawn are the right ones
+  if (EMBED) {
+    if (h.mode === 'dark' || h.mode === 'light') APP.set(h.mode, false);
+    state.panel = false; applyPanel();
+    EMB = (await import('./embed.js')).createEmbed(M, {
+      setCamera: (x, y, k) => { anim = null; cam.cx = x; cam.cy = y; cam.k = k; clampCam(); dirty = true; },
+      setMode: m => { if (m === 'dark' || m === 'light' || m === 'auto') APP.set(m, false); },
+      mapId: () => mapOf(B.name)?.id ?? B.name, limits: () => ({ wMin: kMin() * SQ3, wMax: MAX_W }),
+      pending: () => (M.lastWant || 0) + G.pending() + (FAR.pending() || 0) + (N?.pending() || 0) + (PV?.pending() || 0) + (TXT?.pending() || 0),
+      cellTitle: c => TXT?.of(c)?.text || null,
+    });
+    M.embed = EMB;
+  }
   try { await load(name); } catch (e) { $('loading').textContent = `This map could not be opened (${name}): ${e.message}`; console.error(e); return; }
   state.mode = h.show === '1' ? 1 : 0;      // 'Only new regions' (show=2) is gone: old links show everything
   state.guide = h.zg === '1'; applyGuide(); if (h.pv === '1' && !B.text) setPreviews(true); if (h.off) for (const k of h.off.split(',')) state.off.add(k);      // glow= and fo= of older links are ignored
@@ -1460,5 +1488,5 @@ M.farTexelsPerDevicePx = () => { const f = B?.baked?.farGeom; if (!f || FAR?.zt 
   buildControls();
   if (h.x && h.y && h.z) { cam.cx = +h.x; cam.cy = +h.y; cam.k = 2 ** +h.z; } else Object.assign(cam, homeView());
   clampCam(); dirty = true; requestAnimationFrame(frame);
-  requestAnimationFrame(() => { $('loading').classList.add('gone'); state.ready = true; M.readyAt = performance.now(); M.bytesAtReady = totalBytes(); });
+  requestAnimationFrame(() => { $('loading').classList.add('gone'); state.ready = true; M.readyAt = performance.now(); M.bytesAtReady = totalBytes(); EMB?.announce(); });
 })();

@@ -13,7 +13,7 @@ export function createBook({ root, getB, describe, onStep, onClose, getLit = () 
       <button class="b-x icon" aria-label="Close">×</button></div></header>
     <div class="b-grid"></div></div>
     <div class="viewer" hidden><button class="v-x icon" aria-label="Back to the book">×</button><button class="v-prev icon nav" aria-label="Previous">‹</button>
-      <figure><img alt=""><figcaption></figcaption><div class="info"></div></figure><button class="v-next icon nav" aria-label="Next">›</button></div>`;
+      <figure><div class="vframe"><img alt=""><div class="vfail" hidden><span class="cf-t"></span><span class="cf-n"></span></div></div><figcaption></figcaption><div class="info"></div></figure><button class="v-next icon nav" aria-label="Next">›</button></div>`;
   const $ = s => root.querySelector(s), grid = $('.b-grid'), viewer = $('.viewer'), sheet = $('.sheet');
   let onlyAdds = false;
   // what the book highlights: additions (Light the additions, or a collection switched off), pictures in a facet range
@@ -77,16 +77,30 @@ export function createBook({ root, getB, describe, onStep, onClose, getLit = () 
     const sn = rec.sn && rec.sn !== t ? rec.sn : '';
     return t ? (sn ? `${t} · ${sn}` : String(t)) : '';
   };
+  // a picture from its own site: each candidate in turn; an error, no answer in 9 s or a 1-pixel answer is a failure
   const loadExternalImg = (img, urls, { onOk, onFail } = {}) => {
-    let idx = 0;
+    let idx = 0, t = 0;
     const next = () => {
+      clearTimeout(t);
       if (idx >= urls.length) { img.onload = img.onerror = null; img.removeAttribute('src'); onFail?.(); return; }
       img.referrerPolicy = 'no-referrer'; img.decoding = 'async';
-      img.onload = () => { img.onload = img.onerror = null; onOk?.(); };
+      img.onload = () => { clearTimeout(t); if (img.naturalWidth < 8) { idx++; return next(); } img.onload = img.onerror = null; onOk?.(); };
       img.onerror = () => { idx++; next(); };
+      t = setTimeout(() => { idx++; next(); }, 9000);
       img.src = urls[idx];
     };
     next();
+  };
+  const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+  /** a picture that cannot be shown: its title or name in its place (two lines), and a note saying so, with the site it
+   *  was to come from when it was a link; the card still opens the large view with its information */
+  const markFail = (card, rec, urls = []) => {
+    if (!card) return; card.classList.remove('wait', 'in'); card.classList.add('noimg');
+    let f = card.querySelector('.card-fail'); if (!f) { f = document.createElement('span'); f.className = 'card-fail'; f.innerHTML = '<span class="cf-t"></span><span class="cf-n"></span>'; card.append(f); }
+    const t = labelOf(rec || {}), host = urls.length ? hostOf(urls[urls.length - 1]) : '';
+    f.querySelector('.cf-t').textContent = t; f.querySelector('.cf-t').hidden = !t;
+    f.querySelector('.cf-n').textContent = host ? `Picture unavailable · ${host}` : 'Picture unavailable';
+    card.title = [t, host ? `picture unavailable from ${host}` : 'picture unavailable'].filter(Boolean).join(' · ');
   };
 
   // thumbnails: a small queue, newest book only (local WebPs first, else lazy external URL from cellInfo)
@@ -113,10 +127,10 @@ export function createBook({ root, getB, describe, onStep, onClose, getLit = () 
       const rec = recs?.[j.k];
       setCardCaption(card, rec);
       const urls = imgUrlCandidates(rec, 'card');
-      if (!urls.length) { card?.classList.add('noimg'); return done(); }
+      if (!urls.length) { markFail(card, rec); return done(); }
       loadExternalImg(j.img, urls, {
-        onOk: () => { if (j.gen === gen) { card?.classList.remove('noimg'); card?.classList.add('in', 'ext'); } done(); },
-        onFail: () => { if (j.gen === gen) card?.classList.add('noimg'); done(); },
+        onOk: () => { if (j.gen === gen) { card?.classList.remove('noimg'); card?.querySelector('.card-fail')?.remove(); card?.classList.add('in', 'ext'); } done(); },
+        onFail: () => { if (j.gen === gen) markFail(card, rec, urls); done(); },
       });
     };
     if (B.refPlace(j.ref)) {
@@ -251,6 +265,11 @@ export function createBook({ root, getB, describe, onStep, onClose, getLit = () 
     if (!open?.list) return;
     if (viewer.hidden) { viewer.hidden = false; history.pushState({ hex: 'viewer' }, '', location.hash); depth = 2; }
     vAt = i; const g = ++vGen, it = open.list[i], img = viewer.querySelector('img'); img.onload = img.onerror = null; img.removeAttribute('src');
+    // a large picture that cannot load: its title and a note in the frame (the information below as always)
+    const vf = viewer.querySelector('.vfail'); vf.hidden = true; viewer.classList.remove('failed');
+    const vFail = (rec, urls = []) => { if (g !== vGen) return; img.removeAttribute('src'); const t = labelOf(rec || {}), host = urls.length ? hostOf(urls[urls.length - 1]) : '';
+      vf.querySelector('.cf-t').textContent = t; vf.querySelector('.cf-t').hidden = !t; vf.querySelector('.cf-n').textContent = host ? `Picture unavailable · ${host}` : 'Picture unavailable'; vf.hidden = false; viewer.classList.add('failed'); window.hexmap && (window.hexmap.viewerFailed = { t, host }); };
+    window.hexmap && (window.hexmap.viewerFailed = null);
     const B = getB(), c = B.collections.find(x => x.id === it.coll);
     viewer.querySelector('figcaption').textContent = `${(i + 1).toLocaleString('en-US')} of ${open.list.length.toLocaleString('en-US')}`;
     // the large picture: up to twice its store's size in CSS px (a 256 px thumbnail 512, never under 440; external URLs 560)
@@ -261,12 +280,12 @@ export function createBook({ root, getB, describe, onStep, onClose, getLit = () 
       const rec = open.recs?.[it.k] ?? await (open.recsP ? open.recsP.then(r => r?.[it.k]) : B.fetchInfo(open.cell, it.k)).catch(() => null);
       if (g !== vGen) return;
       const urls = imgUrlCandidates(rec, 'viewer');
-      if (urls.length) loadExternalImg(img, urls);
+      if (urls.length) loadExternalImg(img, urls, { onFail: () => vFail(rec, urls) }); else vFail(rec);
     };
     if (place) {
       B.fetchThumb(it.ref).then(b => {
         if (g !== vGen) return;
-        if (b) { const u = URL.createObjectURL(b); img.onload = () => URL.revokeObjectURL(u); img.src = u; }
+        if (b) { const u = URL.createObjectURL(b); img.onload = () => URL.revokeObjectURL(u); img.onerror = () => { URL.revokeObjectURL(u); loadExt(); }; img.src = u; }
         else loadExt();
       }).catch(() => loadExt());
     } else loadExt();
