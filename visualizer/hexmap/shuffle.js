@@ -2,7 +2,7 @@ import { SQ3, hexX, hexY } from './bundle.js'
 import { createGridTiles } from './grid-tiles.js'
 
 const $ = (id) => document.getElementById(id)
-const supported = new Set(['monet104-plus8', 'treeoflife233m', 'relaion514m'])
+const supported = new Set(['monet104-plus8', 'treeoflife233m', 'relaion514m', 'bl1m'])
 const smooth = (u) => {
   const t = Math.min(1, Math.max(0, u))
   return t * t * (3 - 2 * t)

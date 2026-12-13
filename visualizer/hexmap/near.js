@@ -148,6 +148,9 @@ export function createNear(B, R, opts = {}) {
         if (bytes >= (opts.uploadBytes ?? Infinity) || performance.now() - t0 > (opts.uploadMs ?? 2)) break;
       }
       if (uploads.length) want++;
+      // An upload that finished in this frame freed a request slot after this frame's requests were made: with nothing
+      // else in flight the frame loop would stop with sheets still wanted. Ask for one more frame.
+      else if (want) setTimeout(() => N.onChange(), 0);
     }
     for (const blk of dirtyBlocks) if (blk.set) R.updateLayers(blk.set, blk.layers); dirtyBlocks.clear();
     return want;
