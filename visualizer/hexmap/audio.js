@@ -122,7 +122,7 @@ export function createAudio(B, onDirty = () => {}, opts = {}) {
   let metaMap = null;              // lazy-loaded opus_meta.json.gz (cellId -> { aid, l1, cap, lic, attr })
   let metaPromise = null;
   let disposed = false;
-  let hoverEnabled = false;        // desktop hover preview toggle
+  let hoverEnabled = !phone;       // hover preview: on from the start on a desktop (owner, 2026-12-13); a browser plays nothing before the first click or key
   let crosshairEnabled = false;    // center-screen crosshair + center-hex looping mode
   let useWasmDecoder = false;      // flips true automatically if native decodeAudioData rejects Ogg/Opus (iOS Safari)
   let actx = null;
@@ -222,7 +222,7 @@ export function createAudio(B, onDirty = () => {}, opts = {}) {
     if (msg !== undefined) statusEl.textContent = msg;
     else if (!statusEl.textContent) statusEl.textContent = defaultStatus();
   }
-  updatePill();
+  updatePill(hoverEnabled ? 'Hover a waveform hex to loop its clip · click once for sound' : undefined);
 
   /** Synchronously create/resume AudioContext + silent buffer unlock (critical for iOS Safari!). */
   function ensureCtx() {
@@ -299,8 +299,9 @@ export function createAudio(B, onDirty = () => {}, opts = {}) {
   };
   window.addEventListener('keydown', onKey);
   // a phone suspends the audio context when the page is hidden or interrupted: any touch brings it back
-  const wake = () => { if (actx && actx.state !== 'running' && (hoverEnabled || crosshairEnabled)) actx.resume().catch(() => {}); };
-  window.addEventListener('pointerdown', wake, true); window.addEventListener('touchend', wake, true);
+  // also the first click or key of a visit: with hover on from the start, it is what lets the browser play sound
+  const wake = (e) => { if (!(hoverEnabled || crosshairEnabled)) return; if (!actx) { if (e?.type !== 'visibilitychange') { ensureCtx(); if (statusEl.textContent.includes('click once')) updatePill('Hover any waveform hex to loop its clip'); } } else if (actx.state !== 'running') actx.resume().catch(() => {}); };
+  window.addEventListener('pointerdown', wake, true); window.addEventListener('touchend', wake, true); window.addEventListener('keydown', wake, true);
   document.addEventListener('visibilitychange', wake);
 
   pill.append(btn, statusEl);
@@ -967,7 +968,7 @@ export function createAudio(B, onDirty = () => {}, opts = {}) {
     dispose() {
       disposed = true;
       window.removeEventListener('keydown', onKey);
-      window.removeEventListener('pointerdown', wake, true); window.removeEventListener('touchend', wake, true); document.removeEventListener('visibilitychange', wake);
+      window.removeEventListener('pointerdown', wake, true); window.removeEventListener('touchend', wake, true); window.removeEventListener('keydown', wake, true); document.removeEventListener('visibilitychange', wake);
       clearTimeout(switchTimer); decodeInflight.clear(); wanted = [];
       clearTimeout(hoverTimer);
       clearTimeout(crosshairTimer);

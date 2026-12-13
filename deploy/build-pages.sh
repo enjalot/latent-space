@@ -45,10 +45,12 @@ FW_RELEASE=${FW_RELEASE:-hexmap-20261207c}                # FineWeb: its three b
 FW_DATA=${FW_DATA:-$ASSETS/hunt/$FW_RELEASE/hexmap/}
 BIG_RELEASE=${BIG_RELEASE:-hexmap-20261207d}              # TreeOfLife, LAION-Audio-XL, Re-LAION, with their stores
 BIG_DATA=${BIG_DATA:-$ASSETS/hunt/$BIG_RELEASE/hexmap/}
+AUDIO_RELEASE=${AUDIO_RELEASE:-hexmap-20261213a}            # LAION-Audio-XL with the regenerated names and the previews rebuilt 2026-12-13 (bundle audioxl365m-names-v3)
+AUDIO_DATA=${AUDIO_DATA:-$ASSETS/hunt/$AUDIO_RELEASE/hexmap/}
 HEX_CONF=$(mktemp /data2/hunt-lab/cache/hexmap-config.XXXXXX.js)
 # hidden: true = not in the map chooser, live by its link (#map=<id>). To list a map, delete its "hidden: true".
 cat > "$HEX_CONF" <<JS
-/** Public build ($(git rev-parse --short HEAD), hexmap releases $HEX_RELEASE, $OA_RELEASE, $FW_RELEASE, $BIG_RELEASE). Written by deploy/build-pages.sh. */
+/** Public build ($(git rev-parse --short HEAD), hexmap releases $HEX_RELEASE, $OA_RELEASE, $FW_RELEASE, $BIG_RELEASE, $AUDIO_RELEASE). Written by deploy/build-pages.sh. */
 export default {
   dataRoot: '$HEX_DATA',
   maps: [
@@ -57,7 +59,7 @@ export default {
       toggle: [{ bundle: 'monet104-base', label: 'MONET 103.6M' }, { bundle: 'monet104-plus8', label: 'plus 8 collections' }] },
     { id: 'openalex', label: 'OpenAlex', note: 'updated monthly', bundle: '2026-11', noun: ['work', 'works'], dataRoot: '$OA_DATA' },      // OpenAlex Live, month by month (listed, owner 2026-12-07)
     { id: 'treeoflife', label: 'TreeOfLife 233M', bundle: 'treeoflife233m', noun: ['organism', 'organisms'], dataRoot: '$BIG_DATA' },      // listed (owner, 2026-12-10)
-    { id: 'audioxl', label: 'LAION-Audio-XL 365M', bundle: 'audioxl365m-names-v3', noun: ['clip', 'clips'], dataRoot: '$BIG_DATA' },      // listed (owner, 2026-12-10)
+    { id: 'audioxl', label: 'LAION-Audio-XL 365M', bundle: 'audioxl365m-names-v3', noun: ['clip', 'clips'], dataRoot: '$AUDIO_DATA' },      // listed (owner, 2026-12-10)
     { id: 'relaion', label: 'ReLAION-Natural 514M', bundle: 'relaion514m', noun: ['photo', 'photos'], dataRoot: '$BIG_DATA',
       hidden: true },      // Re-LAION: hidden until the owner says to list them
     { id: 'fineweb', label: 'FineWeb + OpenAlex 2.17B', bundle: 'fineweb2b-plus-openalex', noun: ['document', 'documents'], dataRoot: '$FW_DATA',
