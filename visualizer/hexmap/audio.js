@@ -943,6 +943,7 @@ export function createAudio(B, onDirty = () => {}, opts = {}) {
     },
     hover(cell, labelHint = '') {
       if (!hoverEnabled || crosshairEnabled) return;
+      if (isDrawerOpen()) { clearTimeout(hoverTimer); lastHoverCell = -1; hoverLoopCell = -1; return; }      // a cell's details are open: the pointer passing over other cells plays nothing
       if (cell === lastHoverCell) return;
       lastHoverCell = cell;
       clearTimeout(hoverTimer);
