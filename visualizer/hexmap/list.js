@@ -27,12 +27,16 @@ export function createList({ root, getB, describe, onClose, getFacet = () => nul
   root.innerHTML = `<div class="l-sheet" role="dialog" aria-label="Items in this cell">
     <header><div class="l-where"><div class="l-title"></div><div class="l-path"></div><div class="l-count"></div><button class="l-only small" hidden>Only these</button></div>
       <button class="l-x icon" aria-label="Close">×</button></header>
-    <div class="l-body"><section class="l-source" hidden></section><div class="l-audio" hidden></div><div class="l-group" hidden></div>
+    <div class="l-body"><div class="l-preview"><div class="l-audio" hidden></div><section class="l-source" hidden></section></div><div class="l-group" hidden></div>
     <ol class="l-rows"></ol></div></div>`;
   const $ = s => root.querySelector(s), rows = $('.l-rows'), audioBox = $('.l-audio');
   const sourceBox = $('.l-source');
-  const sourcePlayer = createSourcePlayer(sourceBox, () => getAudio()?.stop());
-  let sourceChosen = false;
+  // the cell's preview (top card) and one recording opened inline in its own row: only one of them plays at a time
+  const rowBox = document.createElement('section'); rowBox.className = 'l-source l-source-inline';
+  let rowPlayer = null, rowBtn = null;
+  const sourcePlayer = createSourcePlayer(sourceBox, () => { getAudio()?.stop(); rowPlayer?.stop(); });
+  rowPlayer = createSourcePlayer(rowBox, () => { getAudio()?.stop(); sourcePlayer.stop(); });
+  function closeRow() { rowPlayer.clear(); rowBox.remove(); rows.querySelectorAll('.l-selected').forEach(el => el.classList.remove('l-selected')); if (rowBtn) { rowBtn.textContent = 'Inspect recording'; rowBtn.setAttribute('aria-expanded', 'false'); rowBtn = null; } }
   $('.l-x').onclick = () => close();
   $('.l-only').onclick = () => { only = !only; if (open) head(open.cell); };
   addEventListener('keydown', e => { if (open && e.key === 'Escape') { close(); e.preventDefault(); } });
@@ -105,7 +109,7 @@ export function createList({ root, getB, describe, onClose, getFacet = () => nul
     const target = hasOwn ? cell : (near ? near.cell : -1);
 
     if (target < 0) {
-      audioBox.innerHTML = `<div class="l-aud-empty">No stored preview near this cell. Inspect a recording below to open its source.</div>`;
+      audioBox.innerHTML = `<div class="l-aud-empty">No stored preview near this cell. Inspect a recording below to play it from its source.</div>`;
       return;
     }
 
@@ -128,7 +132,7 @@ export function createList({ root, getB, describe, onClose, getFacet = () => nul
     const jumpBtn = audioBox.querySelector('.l-aud-jump');
 
     const triggerPlay = (loop) => {
-      sourcePlayer.stop();
+      sourcePlayer.stop(); rowPlayer.stop();
       AUD.unlock();
       const st = AUD.getState();
       if (st.playing && st.cell === target && (!loop || st.loop)) {
@@ -150,7 +154,7 @@ export function createList({ root, getB, describe, onClose, getFacet = () => nul
     AUD.loadMeta(target).then(m => {
       if (gNow !== gen || !open || !audioMetaEl) return;
       if (!m) return;
-      if (!sourceChosen) { sourceBox.hidden = false; sourcePlayer.show(m, hasOwn ? 'Preview recording' : 'Preview from a neighboring cell'); }
+      { sourceBox.hidden = false; sourcePlayer.show(m, hasOwn ? 'Preview recording' : 'Preview from a neighboring cell'); }
       const parts = [];
       if (!hasOwn) parts.push('Nearest playable clip:');
       if (m.preview_duration_s) parts.push(`${m.preview_duration_s}s stored preview`);
@@ -229,10 +233,12 @@ export function createList({ root, getB, describe, onClose, getFacet = () => nul
       if (getAudio()) {
         const inspect = document.createElement('button'); inspect.type = 'button'; inspect.className = 'l-inspect'; inspect.textContent = 'Inspect recording';
         inspect.onclick = () => {
-          sourceChosen = true; getAudio().stop(); sourceBox.hidden = false;
-          sourcePlayer.show(r, 'Recording in this cell');
-          rows.querySelectorAll('.l-selected').forEach(el => el.classList.remove('l-selected')); li.classList.add('l-selected');
-          sourceBox.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+          if (rowBtn === inspect) { closeRow(); return; }      // a second click closes it
+          closeRow(); getAudio().stop(); sourcePlayer.stop();
+          rowBtn = inspect; inspect.textContent = 'Close recording'; inspect.setAttribute('aria-expanded', 'true');
+          li.classList.add('l-selected'); li.append(rowBox);
+          rowPlayer.show(r, '', { autoLoad: true, caption: false });      // opens in its row and loads the player at once
+          rowBox.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
         }; li.append(inspect);
       }
       frag.append(li);
@@ -257,7 +263,7 @@ export function createList({ root, getB, describe, onClose, getFacet = () => nul
     const note = document.createElement('li'); note.className = 'l-note'; note.textContent = 'Loading…'; rows.append(note);
     if (!open) { root.classList.add('open'); root.setAttribute('aria-hidden', 'false'); history.pushState({ hex: 'list' }, '', location.hash); }
     open = { cell, recs: null };
-    sourceChosen = false; sourcePlayer.clear(); sourceBox.hidden = true; $('.l-group').hidden = true; $('.l-body').scrollTop = 0;
+    closeRow(); sourcePlayer.clear(); sourceBox.hidden = true; $('.l-group').hidden = true; $('.l-body').scrollTop = 0;
     renderAudioCard(cell);
     let recs;
     const recsP = getB().cellInfo(cell);
@@ -301,7 +307,7 @@ export function createList({ root, getB, describe, onClose, getFacet = () => nul
   function close(fromHistory = false) {
     if (!open) return; const was = open.cell; open = null; gen++;
     cancelAnimationFrame(audioRaf); audioRaf = 0; audioCell = -1;
-    sourcePlayer.clear(); getAudio()?.stop();
+    closeRow(); sourcePlayer.clear(); getAudio()?.stop();
     root.classList.remove('open'); root.setAttribute('aria-hidden', 'true'); window.hexmap && (window.hexmap.listShown = null);
     if (!fromHistory) { ours++; history.back(); }
     onClose?.(was);

@@ -369,7 +369,7 @@ body.text-map #hint { bottom: 74px; }
   #audio-hud { bottom: max(12px, env(safe-area-inset-bottom)); }
 }
 
-#list .l-audio { padding: 10px 14px 12px; border-bottom: 1px solid var(--line); background: rgb(var(--fg-rgb) / .025); flex: none; }
+#list .l-audio { padding: 12px 14px 12px; flex: none; }
 #list .l-audio[hidden] { display: none; }
 .l-aud-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .l-aud-play, .l-aud-loop, .l-aud-jump {
@@ -562,7 +562,14 @@ body.panel-closed .tb-setui { left: max(0px, calc(204px - max(0px, (100vw - 1064
 /* The source, preview, and records share one scroll surface, including on short phones. */
 .l-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .l-body .l-rows { overflow: visible; }
-.l-source { padding: 14px 16px; border-bottom: 1px solid var(--line); font-size: 12px; }
+/* the cell's preview: one card above the list (waveform, then the recording it came from), set apart on all four sides */
+.l-preview { margin: 12px 14px 14px; border: 1px solid var(--line); border-radius: 10px; background: rgb(var(--fg-rgb) / .04); overflow: hidden; }
+.l-preview:not(:has(> :not([hidden]))) { display: none; }
+.l-preview .l-source { border-top: 1px solid var(--line); }
+.l-source { padding: 12px 14px; font-size: 12px; }
+/* a recording opened in its own row */
+.l-rows .l-source-inline { padding: 10px 0 2px; }
+.l-rows .l-source-inline .l-source-slot:empty { display: none; }
 .l-source[hidden] { display: none; }
 .l-source-title { color: var(--dim); text-transform: uppercase; letter-spacing: .08em; font-size: 10px; }
 .l-source-caption { font-size: 14px; line-height: 1.5; margin: 8px 0 12px; }
@@ -573,7 +580,7 @@ body.panel-closed .tb-setui { left: max(0px, calc(204px - max(0px, (100vw - 1064
 .l-source-track { height: 7px; position: relative; background: rgb(var(--fg-rgb) / .15); overflow: hidden; border-radius: 4px; }
 .l-source-track span { position: absolute; height: 100%; background: var(--accent); }
 .l-inspect { margin-top: 8px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 5px; background: transparent; color: var(--link); cursor: pointer; }
-.l-rows .l-selected { background: rgb(var(--accent-rgb) / .1); box-shadow: inset 3px 0 var(--accent); }
+.l-rows .l-selected { background: rgb(var(--accent-rgb) / .08); box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / .45); }
 .l-aud-wave { height: 64px; }
 .l-group { padding: 12px 16px; font-size: 11px; line-height: 1.6; color: var(--dim); border-bottom: 1px solid var(--line); }
 .l-audio > .l-source-title { margin-bottom: 9px; }

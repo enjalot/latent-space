@@ -43,15 +43,16 @@ export function audioSource(record = {}) {
   return out;
 }
 
-/** One source player per drawer; all external media is loaded only on explicit request. */
+/** A source player in a given element. External media loads on request: the load button, or at once with autoLoad
+ *  when the request was the click that opened it (a row's Inspect recording). */
 export function createSourcePlayer(root, beforePlay) {
   let media = null, reload = null;
   function stop() { if (media) { const slot = media.parentNode; media.remove(); media = null; if (slot && reload) slot.replaceChildren(reload); } }
-  function show(record, context = 'Selected recording') {
+  function show(record, context = 'Selected recording', { autoLoad = false, caption: showCaption = true } = {}) {
     stop(); reload = null; root.replaceChildren();
     const source = audioSource(record);
-    const title = document.createElement('div'); title.className = 'l-source-title'; title.textContent = context; root.append(title);
-    const caption = document.createElement('p'); caption.className = 'l-source-caption'; caption.textContent = record.cap || record.t || record.l3 || record.l1 || 'Audio recording'; root.append(caption);
+    if (context) { const title = document.createElement('div'); title.className = 'l-source-title'; title.textContent = context; root.append(title); }
+    const caption = document.createElement('p'); caption.className = 'l-source-caption'; caption.textContent = record.cap || record.t || record.l3 || record.l1 || 'Audio recording'; if (showCaption) root.append(caption);
     if (!source) { const note = document.createElement('p'); note.textContent = 'No source URL is available for this recording.'; root.append(note); return; }
     const slot = document.createElement('div'); slot.className = 'l-source-slot'; root.append(slot);
     if (source.src) {
@@ -65,6 +66,7 @@ export function createSourcePlayer(root, beforePlay) {
         media.src = source.src; slot.replaceChildren(media);
       };
       reload = load; slot.append(load);
+      if (autoLoad) load.onclick();      // the visitor already asked for this recording (Inspect recording): no second click
     }
     const timing = document.createElement('div'); timing.className = 'l-source-timing';
     const duration = source.end !== null && source.start !== null ? source.end - source.start : null;
