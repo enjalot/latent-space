@@ -86,7 +86,8 @@ export function system(M) {
     // what a text or an audio map changes: no pictures, the cell's words and count are the picture
     kinds: {
       text: {
-        'layers.districtLabel': { opacity: [['districts*0.85', 0], ['districts', 1], ['label*0.85', 1], ['label', 0]], ...M.districtLabel },
+        // district names stay until the cells' own words are fully in, then cross-fade out: no zoom level without names
+        'layers.districtLabel': { opacity: [['districts*0.85', 0], ['districts', 1], ['label*1.15', 1], ['label*1.5', 0]], ...M.districtLabel },
         'layers.cellLabel': { opacity: [['label', 0], ['label*1.15', 1]], content: 'full', keyUntil: 'wrap', ...M.cellLabel,
           rule: 'A stable label prefix from 44 px, wrapped at a fixed 13 px reading size. More text is revealed as the hexagon grows; overflow uses an ellipsis.' },
         'layers.cellTag.opacity': [['tagText*0.8', 0], ['tagText', 1]],
@@ -94,7 +95,8 @@ export function system(M) {
         'layers.fill.source': 'density',
       },
       audio: {
-        'layers.districtLabel': { opacity: [['districts*0.85', 0], ['districts', 1], ['label*0.85', 1], ['label', 0]], ...M.districtLabel },
+        // audio cells get their words later (wrap), so district names hold until then
+        'layers.districtLabel': { opacity: [['districts*0.85', 0], ['districts', 1], ['wrap', 1], ['wrap*1.3', 0]], ...M.districtLabel },
         'layers.cellLabel': { opacity: [['wrap*0.85', 0], ['wrap', 1]], content: 'full', position: 'upper', ...M.cellLabel },
         'layers.clip': { opacity: 1, content: [[0.5, 'dot'], ['label', 'mini']], dotFrom: 5, ...M.clip,
           rule: 'Cells holding a playable clip: a dot from 5 px, a peak-preserving waveform from 44 px: 8, 16 and 32 bins as cells grow.' },

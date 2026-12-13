@@ -20,7 +20,7 @@ export default {
     // OpenAlex Live: one bundle (2026-11) shown month by month with the time bar (its design data: timeline-1); replaces openalex125m
     { id: 'openalex', label: 'OpenAlex', note: 'updated monthly', bundle: '2026-11', dataRoot: '/hunt-lab/data/hexmap/live/openalex/bundles/', noun: ['work', 'works'] },
     { id: 'treeoflife', label: 'TreeOfLife 233M', bundle: 'treeoflife233m', noun: ['organism', 'organisms'] },
-    { id: 'audioxl', label: 'LAION-Audio-XL 365M', bundle: 'audioxl365m', noun: ['clip', 'clips'] },
+    { id: 'audioxl', label: 'LAION-Audio-XL 365M', bundle: 'audioxl365m-names-v3', noun: ['clip', 'clips'] },
     { id: 'relaion', label: 'ReLAION-Natural 514M', bundle: 'relaion514m', noun: ['photo', 'photos'] },
     // FineWeb as one map in three steps of one frame (the same cells; the first step has fewer): the toggle keeps the view
     { id: 'fineweb', label: 'FineWeb + OpenAlex 2.17B', bundle: 'fineweb2b-plus-openalex', noun: ['document', 'documents'],

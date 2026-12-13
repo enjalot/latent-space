@@ -664,6 +664,8 @@ function drawOverlay(v, w, vis, T, L) {
     }
     M.pillsShown = np;
   } else M.pillsShown = 0;
+  // an audio map's dots and waveforms go down first, so district names and cell words always sit over them
+  if (AUD) AUD.draw(ctx, G, cam, W, H, O, { CP: L.clip, PL: L.playing, upper: L.cellLabel.opacity > 0.01, Ri });
   // a text map's two deeper levels of names: districts until the cells speak, then each cell's own words on its hexagon
   if (TXT) {
     M.districtsShown = TXT.drawDistricts(ctx, cam, W, H, z, L.districtLabel, fonts.region);
@@ -673,7 +675,6 @@ function drawOverlay(v, w, vis, T, L) {
     const keyA = 1 - smooth(T.stops.wrap.w / 1.08, T.stops.wrap.w, w);
     M.cellTextShown = TXT.drawCells(ctx, cam, W, H, { CL: L.cellLabel, CT, stack: fonts.cell, tagStack: fonts.tag, at, keyA, litOf, area: FA, log: LOG, hide: TL ? TL.hidden : null, countOf: TL ? TL.countOf : null });
   }
-  if (AUD) AUD.draw(ctx, G, cam, W, H, O, { CP: L.clip, PL: L.playing, upper: L.cellLabel.opacity > 0.01, Ri });
   // names straight from the baked table (labels.json): shown for z_min <= z < z_max, centred on the anchor, short fades
   // at the ends of a range; the phone set below 700 CSS px wide. Styled by the mode (familyLabel, regionLabel).
   const famW = rungW(RUNGS[1]), baked4 = !!B.baked?.labels4;
