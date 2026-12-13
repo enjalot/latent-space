@@ -325,7 +325,7 @@ Every run also checks that the mode follows the system setting, that Appearance 
 map chooser's keyboard behaviour, and hidden maps (the page again at `/hidden/` with one listed and two hidden maps: none
 hidden in the chooser, one opened by `#map=<id>` listed as current without the other, gone again after choosing another).
 
-`test/gesture.mjs` (GPU Chromium on the served page, default `http://127.0.0.1:8800/hunt-lab/hexmap-next/`, 2x and 3x,
+`test/gesture.mjs` (GPU Chromium on the served page, default `http://127.0.0.1:5240/hunt-lab/hexmap/`, 2x and 3x,
 both modes): pinch anchoring, lifting a finger, pan, wheel, "the picture after release is the picture before it", and
 type sizes during a slow pinch on a picture map and a text map. `tools/modes.mjs` takes screenshots of maps at given
 zooms in both modes on the GPU and reports main-thread ms per frame while panning and while zooming 1.5% a frame.

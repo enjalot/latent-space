@@ -7,12 +7,12 @@
 //     500 ms later are the same picture (mean difference under 0.25 of 255, fewer than 0.3% of pixels differing by more
 //     than 24). The area is loaded first (the page is idle), so arriving data cannot be mistaken for a settle pass.
 //  3. During a slow pinch no name or text cell changes type size by more than a pixel between consecutive draws.
-//   PLAYWRIGHT=<folder> node test/gesture.mjs [--url http://127.0.0.1:8800/hunt-lab/hexmap-next/] [--dpr 2,3] [--modes dark,light]
+//   PLAYWRIGHT=<folder> node test/gesture.mjs [--url http://127.0.0.1:5240/hunt-lab/hexmap/] [--dpr 2,3] [--modes dark,light]
 //     [--pictures monet104] [--text openalex] [--dump <dir>] (frames before and after a release, as PNG)
 import pw from '../../../tools/playwright.cjs';
 import { decode } from './png.mjs';
 const A = Object.fromEntries(process.argv.slice(2).reduce((a, x, i, v) => (x.startsWith('--') ? [...a, [x.slice(2), v[i + 1]?.startsWith('--') || v[i + 1] === undefined ? '1' : v[i + 1]]] : a), []));
-const URL0 = A.url || 'http://127.0.0.1:8800/hunt-lab/hexmap-next/';
+const URL0 = A.url || 'http://127.0.0.1:5240/hunt-lab/hexmap/';
 const browser = await pw.chromium.launch({ executablePath: pw.headlessShell(), args: A.soft ? pw.SOFTWARE_GL : ['--no-sandbox', '--use-angle=vulkan', '--enable-gpu', '--ignore-gpu-blocklist'] });
 let fails = 0;
 const check = (name, ok, detail) => { if (!ok) fails++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}: ${detail}`); };

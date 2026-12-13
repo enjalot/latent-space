@@ -18,13 +18,13 @@ Run `node measure.cjs` on Studio with playwright-core on NODE_PATH. The 15×9 vi
 
 ### Where to try it
 
-[MONET + 8 in HexMap](https://hexmap.lab.enjalot.org/hunt-lab/hexmap-next/#map=monet104) opens with the atlas. Press **Grid ⇄** or choose **ShuffleSnap** in Layout. [TreeOfLife](https://hexmap.lab.enjalot.org/hunt-lab/hexmap-next/#map=treeoflife&layout=grid) and [Re‑LAION](https://hexmap.lab.enjalot.org/hunt-lab/hexmap-next/#map=relaion&layout=grid) also open directly as grids. [Individual MONET photos](https://hexmap.lab.enjalot.org/shufflesnap/) stay in their own viewer. All links here use the lab review services.
+[MONET + 8 in HexMap](https://hexmap.lab.enjalot.org/hunt-lab/hexmap/#map=monet104) opens with the atlas. Press **Grid ⇄** or choose **ShuffleSnap** in Layout. [TreeOfLife](https://hexmap.lab.enjalot.org/hunt-lab/hexmap/#map=treeoflife&layout=grid) and [Re‑LAION](https://hexmap.lab.enjalot.org/hunt-lab/hexmap/#map=relaion&layout=grid) also open directly as grids. [Individual MONET photos](https://hexmap.lab.enjalot.org/shufflesnap/) stay in their own viewer. All links here use the lab review services.
 
 ### Changes by workstream
 
 | Commit | What changed |
 | --- | --- |
-| da88ebe, d1957ea | Brought the flight branch into main. Kept smooth camera scaling, batched block rendering, texture reuse and the earlier [flight measurements](https://hexmap-next.lab.enjalot.org/hunt-lab/hexmap-next/motion/). Companion tour changes are in the tour repositories at 5dd55ab and a454972. |
+| da88ebe, d1957ea | Brought the flight branch into main. Kept smooth camera scaling, batched block rendering, texture reuse and the earlier [flight measurements](https://hexmap-next.lab.enjalot.org/hunt-lab/hexmap/motion/). Companion tour changes are in the tour repositories at 5dd55ab and a454972. |
 | affd77f | Preserved the split between the standalone grid and the Moonshine cluster morph. The old morph entry redirects to its article figure. |
 | e173b61, cca70fe | Measured placement and page sizes, built four CPU-only test patches, connected the opt-in reader, bounded the cache and tested direct fallback. See the pilot above. |
 | f2ac115, c456226 | Unified appearance, layout navigation and fit behavior. Fixed stale selection and book requests, validated exact source identity and both ends of native byte ranges, preserved fractional scale at phone sizes, and stopped redundant cell metadata fetches. |

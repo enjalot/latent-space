@@ -2,7 +2,7 @@
 const { chromium } = require('playwright-core')
 const assert = require('node:assert/strict')
 const base = 'https://hexmap.lab.enjalot.org'
-const atlas = base + '/hunt-lab/hexmap-next/'
+const atlas = base + '/hunt-lab/hexmap/'
 
 async function checkAtlas(browser, map) {
   const mobile = map === 'treeoflife'

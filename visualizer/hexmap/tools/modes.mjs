@@ -1,13 +1,13 @@
 // Screenshots of the served page in both modes (Deep field, Atlas) at given zooms, on the GPU (ANGLE on Vulkan), for
 // review sheets and quick looks. Prints one JSON line per shot (file, frame ms, errors).
-//   PLAYWRIGHT=<folder> node tools/modes.mjs --url http://127.0.0.1:8800/hunt-lab/hexmap-next/ --maps monet104,openalex,audioxl
+//   PLAYWRIGHT=<folder> node tools/modes.mjs --url http://127.0.0.1:5240/hunt-lab/hexmap/ --maps monet104,openalex,audioxl
 //     [--zooms 1,4,16,80] (hexagon width px; 0 = whole map) [--modes dark,light] [--dpr 2] [--size 1280x800] [--out dir]
 //     frame ms: main-thread script per frame (hexmap.cpu) while panning, and while zooming 1.5% a frame
 //     [--at x,y] (map point; default: the fullest region's label) [--hash 'extra=1'] [--panel 0|1] [--soft] (SwiftShader)
 import pw from '../../../tools/playwright.cjs';
 import { mkdirSync } from 'node:fs';
 const A = Object.fromEntries(process.argv.slice(2).reduce((a, x, i, v) => (x.startsWith('--') ? [...a, [x.slice(2), v[i + 1]?.startsWith('--') || v[i + 1] === undefined ? '1' : v[i + 1]]] : a), []));
-const URL0 = A.url || 'http://127.0.0.1:8800/hunt-lab/hexmap-next/', OUT = A.out || '/data2/hunt-lab/hexmap/viewer-v2/shots';
+const URL0 = A.url || 'http://127.0.0.1:5240/hunt-lab/hexmap/', OUT = A.out || '/data2/hunt-lab/hexmap/viewer-v2/shots';
 const maps = (A.maps || 'monet104').split(','), zooms = (A.zooms || '0,4,16,80').split(',').map(Number), modes = (A.modes || 'dark,light').split(','), dpr = +(A.dpr || 2);
 const [Wd, Hd] = (A.size || '1280x800').split('x').map(Number);
 mkdirSync(OUT, { recursive: true });

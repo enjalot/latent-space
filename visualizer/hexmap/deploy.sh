@@ -4,7 +4,7 @@
 # No build step. Scripts go into v/<stamp>/ and index.html points there, so a reload never mixes cached old modules
 # with new ones (phones especially); the last 3 stamps are kept. The config file (default ./config.js) is copied in as
 # config.js next to the scripts; themes/ (the design system) goes with the scripts, fonts/ beside style.css.
-# Never deploy over another session's page by mistake: the review copy is ~/.agent/hunt-lab/hexmap-next.
+# One local copy: ~/.agent/hunt-lab/hexmap (https://hexmap.lab.enjalot.org/). hexmap-next is a symlink to it, kept so old links work.
 set -euo pipefail
 cd "$(dirname "$0")"
 OUT=${1:?usage: deploy.sh <out dir> [config file]}; CONF=${2:-config.js}

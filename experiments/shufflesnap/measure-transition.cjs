@@ -12,7 +12,7 @@ const capture = process.argv.includes('--capture');
         {viewport:{width:1350,height:850}});
       const errors = [];
       p.on('pageerror', e=>errors.push(e.message));
-      await p.goto('https://hexmap.lab.enjalot.org/hunt-lab/hexmap-next/#map='+map);
+      await p.goto('https://hexmap.lab.enjalot.org/hunt-lab/hexmap/#map='+map);
       await p.waitForSelector('#snap-toggle:visible');
       const renderer = await p.evaluate(()=>{
         const gl = document.querySelector('#map').getContext('webgl2');
