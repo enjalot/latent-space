@@ -178,7 +178,12 @@ export function createList({ root, getB, describe, onClose, getFacet = () => nul
   const cellIds = (cell, n) => cellIdsOf(getB(), cell, n);
   function more() {
     if (!open?.recs) return;
-    const B = getB(), coll = B.collections[0], F = B.info?.collections?.[coll?.key]?.fields || [];
+    const B = getB(), F = [], seenF = new Set();
+    for (const c of (B.collections || [])) {
+      for (const f of (B.info?.collections?.[c?.key]?.fields || [])) {
+        if (!seenF.has(f.key)) { seenF.add(f.key); F.push(f); }
+      }
+    }
     const tf = F.find(f => f.key === 't') || F.find(f => !f.link) || { key: 't' }, end = Math.min(open.recs.length, made + STEP), frag = document.createDocumentFragment();
     const fa = getFacet();
     for (let i = made; i < end; i++) {

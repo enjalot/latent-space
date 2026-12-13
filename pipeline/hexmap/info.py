@@ -52,7 +52,7 @@ def write_info(cfg, bdir: Path, man: dict, local_of_ref, records: list, coll_inf
     todo = np.arange(nc)
     if reuse is not None:
         bb, nb, same = reuse; bm = json.loads((bb / 'manifest.json').read_text())['baked']['info']; bt = np.fromfile(bb / 'baked' / 'info' / 'cells.bin', TABLE)
-        files = [os.path.relpath(bb / 'baked' / 'info' / Path(f).name, bdir) if not f.startswith(('/', 'http')) else f for f in bm['files']]
+        files = [os.path.relpath((bb / f).resolve(), bdir.resolve()) if not f.startswith(('/', 'http')) else f for f in bm['files']]
         keep = np.flatnonzero(same); table[keep] = bt[keep]; todo = np.setdiff1d(todo, keep)
     nbase = len(files); cap = int(float(cfg.sec('info')['file_mib']) * 2 ** 20)
     _G.update(M=M, R=records, local_of_ref=local_of_ref, clean=clean_specs(cfg), keys=list(coll_info))

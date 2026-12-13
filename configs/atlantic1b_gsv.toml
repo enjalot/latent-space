@@ -1,0 +1,127 @@
+# Atlantic-CC v1.0 Full 1.065B (A1 + A2 + A3: 1,063.94M clean 2013-2026 + 1.35M eval-contaminated gold overlay)
+# Embedded with jinaai/jina-embeddings-v5-text-nano-clustering (256 tok, rope_theta=250000.0, 768d int8)
+# 2^21 (2,097,152) display hex cells, 2,400 clusters, 50 families — matching fineweb1b scale geometry!
+
+[map]
+name = "atlantic1b"
+title = "Atlantic-CC 1.06B web"
+out = "/data2/hunt-lab/hexmap"
+work = "/data2/hunt-lab/hexmap/build/atlantic1b"
+threads = 16
+device = "cpu"
+kind = "text"
+credits_contact = "Contact: https://github.com/enjalot"
+readme = "Atlantic-CC v1.0 Full Corpus (A1+A2+A3): 1,065,291,603 Common Crawl web documents across 2,510 shards (2013-2026) including all 1.35M eval-contaminated pages highlighted as a gold overlay, embedded with jinaai/jina-embeddings-v5-text-nano-clustering (256 tok, 768d int8, rope_theta=250k). Recipe v2 2D DREAMS-openTSNE layout (2^15->2^18->2^21 = 2.10M hex cells, 2,400 clusters, 50 families), full-corpus vectorized facets (Year, Domain, Curation Quality, Duplication, Eval Benchmark), top-64 medoid previews per cell."
+
+[recipe]
+basemap = "/home/enjalot/code/latent-basemap"
+mode = "existing"
+map_dir = "/data2/hunt-lab/hexmap/build/atlantic1b/map_v2_2d"
+levels = "15,18,21"
+top = "/data2/hunt-lab/hexmap/build/atlantic1b/map_v2_2d/top-2d-dreams.npy"
+center = false
+target_room_size = 450000
+scale = "auto"
+
+[layout]
+clusters = 2400
+families = 50
+members_shard_mib = 128
+
+[info]
+file_mib = 64
+
+[text]
+ramp = "ember"
+noun = ["document", "documents"]
+
+[naming]
+note = "Multi-tier registered-domain + Markdown H1 keyphrase names across 2.10M cells, districts, 2,400 clusters, and 50 families."
+subject = "web documents from Common Crawl Atlantic-CC v1.0 (1.065B full corpus)"
+order = ["districts"]
+
+[[facets]]
+key = "year"
+label = "Crawl Year"
+field = "y"
+kind = "number"
+bins = [2013, 2015, 2017, 2019, 2021, 2023, 2025]
+
+[[facets]]
+key = "domain"
+label = "Domain"
+field = "d"
+kind = "category"
+max_values = 48
+
+[[facets]]
+key = "quality"
+label = "Curation Quality"
+field = "q"
+kind = "category"
+max_values = 8
+
+[[facets]]
+key = "duplication"
+label = "Exact Copies"
+field = "dup"
+kind = "category"
+max_values = 8
+
+[[facets]]
+key = "eval_match"
+label = "Eval Benchmark"
+field = "ev"
+kind = "category"
+max_values = 32
+collections = ["atlantic_contam"]
+
+[[collections]]
+key = "atlantic_clean"
+name = "Atlantic-CC clean web (2013–2026)"
+short = "Clean Web"
+role = "base"
+rows = 1063942195
+colour = "#5fa2d8"
+description = "All 1,063,942,195 globally-deduplicated Atlantic-CC v1.0 clean web documents across 2,500 shards (2013-2026), embedded with jina-embeddings-v5-text-nano-clustering (256 tok, 768d int8)."
+home = "https://huggingface.co/datasets/commoncrawl/atlantic-cc-v1.0"
+licence = "CC-BY-NC-4.0 (embeddings) / Common Crawl ToU"
+licence_url = "https://commoncrawl.org/terms-of-use"
+licence_status = "clear"
+commercial_ok = false
+credit = "Common Crawl / Marin Atlantic-CC v1.0 & Jina Embeddings v5"
+send_to_api = false
+fields = [
+  {key = "t", label = "Headline", link = false},
+  {key = "s", label = "Snippet", link = false},
+  {key = "d", label = "Domain", link = false},
+  {key = "y", label = "Year", link = false},
+  {key = "q", label = "Quality", link = false},
+  {key = "dup", label = "Copies", link = false},
+  {key = "u", label = "URL", link = true},
+]
+
+[[collections]]
+key = "atlantic_contam"
+name = "Eval-contaminated web pages"
+short = "Eval Contam"
+role = "addition"
+rows = 1349408
+colour = "#f0b429"
+description = "All ~1.35M benchmark-contaminated web pages from Atlantic-CC v1.0 (with decon_matches eval benchmark tags) overlaid in gold on the full 1.065B clean web map."
+home = "https://huggingface.co/datasets/commoncrawl/atlantic-cc-v1.0"
+licence = "CC-BY-NC-4.0 (embeddings) / Common Crawl ToU"
+licence_url = "https://commoncrawl.org/terms-of-use"
+licence_status = "clear"
+commercial_ok = false
+credit = "Common Crawl / Marin Atlantic-CC v1.0 (contaminated split)"
+send_to_api = false
+fields = [
+  {key = "t", label = "Headline", link = false},
+  {key = "s", label = "Snippet", link = false},
+  {key = "d", label = "Domain", link = false},
+  {key = "y", label = "Year", link = false},
+  {key = "q", label = "Quality", link = false},
+  {key = "ev", label = "Eval Benchmark", link = false},
+  {key = "u", label = "URL", link = true},
+]

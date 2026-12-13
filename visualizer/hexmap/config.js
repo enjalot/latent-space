@@ -25,6 +25,7 @@ export default {
     // FineWeb as one map in three steps of one frame (the same cells; the first step has fewer): the toggle keeps the view
     { id: 'fineweb', label: 'FineWeb + OpenAlex 2.17B', bundle: 'fineweb2b-plus-openalex', noun: ['document', 'documents'],
       toggle: [{ bundle: 'fineweb1b', label: 'FineWeb 1.01B' }, { bundle: 'fineweb1b-plus-openalex', label: '+ OpenAlex 125M' }, { bundle: 'fineweb2b-plus-openalex', label: '+ FineWeb 1.03B more' }] },
+    { id: 'atlantic100m', label: 'Atlantic-CC 131M', note: 'Common Crawl + eval overlap', bundle: 'atlantic100m', noun: ['document', 'documents'] },
   ],
   defaultMap: 'monet104',
   /** the 3D site (its index.html), for the link to the same data in 3D; null hides the link */

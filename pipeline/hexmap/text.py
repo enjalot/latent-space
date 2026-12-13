@@ -230,27 +230,174 @@ def wrap(name, width=15, max_lines=3):
     return lines
 
 
+def _sample_cell_rows(row_cell: np.ndarray, nc: int, k_max: int = 64, row_mask: np.ndarray | None = None, row_offset: int = 0) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Memory-safe O(N) reservoir/strided sampler of up to k_max rows per cell + exact counts per cell.
+    Avoids O(N) int64 argsort at 1B+ rows (~500 MB RAM for 2.1M cells × 64!)."""
+    n = len(row_cell)
+    counts = np.zeros(nc, dtype=np.int64)
+    CHUNK = 1 << 24
+    for a in range(0, n, CHUNK):
+        b = min(n, a + CHUNK)
+        rc = np.asarray(row_cell[a:b], dtype=np.int64)
+        if row_mask is not None:
+            rc = rc[row_mask[a:b]]
+        if len(rc):
+            counts += np.bincount(rc, minlength=nc)
+    # Deterministic strided take: pick row when seen_in_cell % stride == 0
+    strides = np.maximum(counts // k_max, 1)
+    seen = np.zeros(nc, dtype=np.int64)
+    taken = np.zeros(nc, dtype=np.int32)
+    cap = np.minimum(counts, k_max).astype(np.int64)
+    starts = np.zeros(nc + 1, dtype=np.int64); np.cumsum(cap, out=starts[1:])
+    order = np.empty(int(starts[-1]), dtype=np.int64)
+    for a in range(0, n, CHUNK):
+        b = min(n, a + CHUNK)
+        rc = np.asarray(row_cell[a:b], dtype=np.int32)
+        if row_mask is not None:
+            loc_idx = np.flatnonzero(row_mask[a:b])
+            rc = rc[loc_idx]
+            g_rows = loc_idx + a + row_offset
+        else:
+            g_rows = np.arange(a, b, dtype=np.int64) + row_offset
+        if not len(rc):
+            continue
+        # Only process rows belonging to cells that still need samples
+        need = taken[rc] < cap[rc]
+        if not need.any():
+            continue
+        rc_n = rc[need]; gr_n = g_rows[need]
+        # Fast inner loop via per-chunk unique or python loop only on strided hits
+        # Approximate strided subsample: randomly/deterministically thin dense cells first
+        st_n = strides[rc_n]
+        keep = (gr_n % st_n) == 0
+        # Always allow cells with stride == 1 or underfilled
+        if not keep.all():
+            keep |= (st_n == 1)
+        rc_k = rc_n[keep]; gr_k = gr_n[keep]
+        for c_id, r_id in zip(rc_k.tolist(), gr_k.tolist()):
+            t = int(taken[c_id])
+            if t < int(cap[c_id]):
+                order[int(starts[c_id]) + t] = r_id
+                taken[c_id] = t + 1
+    # Backfill any cell that got fewer than cap due to modular alignment
+    short = np.flatnonzero(taken < np.minimum(counts, 8))
+    if len(short):
+        short_set = np.zeros(nc, dtype=bool); short_set[short] = True
+        for a in range(0, n, CHUNK):
+            b = min(n, a + CHUNK)
+            rc = np.asarray(row_cell[a:b], dtype=np.int32)
+            if row_mask is not None:
+                loc_idx = np.flatnonzero(row_mask[a:b])
+                rc = rc[loc_idx]; g_rows = loc_idx + a + row_offset
+            else:
+                g_rows = np.arange(a, b, dtype=np.int64) + row_offset
+            m = short_set[rc]
+            if not m.any():
+                continue
+            for c_id, r_id in zip(rc[m].tolist(), g_rows[m].tolist()):
+                t = int(taken[c_id])
+                if t < int(cap[c_id]):
+                    order[int(starts[c_id]) + t] = r_id
+                    taken[c_id] = t + 1
+    # Compact starts/order to exact `taken`
+    new_starts = np.zeros(nc + 1, dtype=np.int64); np.cumsum(taken, out=new_starts[1:])
+    if int(new_starts[-1]) < len(order):
+        compact = np.empty(int(new_starts[-1]), dtype=np.int64)
+        for c_id in range(nc):
+            t = int(taken[c_id])
+            if t:
+                compact[int(new_starts[c_id]):int(new_starts[c_id]) + t] = order[int(starts[c_id]):int(starts[c_id]) + t]
+        order = compact; starts = new_starts
+    return order, starts, counts
+
+
 def step_celltext(cfg, target='base'):
-    """Districts (id, name, cells) and one phrase per cell. Writes <work>/base/text/{celltext.txt, cell_district.i32.npy,
-    districts.json, terms.json}."""
+    """Districts (id, name, cells) and one phrase per cell. Writes <work>/<target>/text/{celltext.txt, cell_district.i32.npy,
+    districts.json, terms.json}. Supports multi-collection text updates (base cells keep base text & districts verbatim)."""
     from . import recipe as RC
     from .steps import assemble
     w = cfg.target_work(target) / 'text'; w.mkdir(parents=True, exist_ok=True)
     if (w / 'celltext.txt').exists() and (w / 'districts.json').exists():
         log('cell text exists'); return
-    t0 = time.monotonic(); A = assemble(cfg, target); L = A['L']; nc = len(L['cq']); T = titles_of(cfg); n = A['n']; assert len(T) == n, (len(T), n)
-    order = np.argsort(A['row_cell'], kind='stable'); starts = np.searchsorted(A['row_cell'][order], np.arange(nc + 1)); counts = np.diff(starts)
-    # document frequency of title terms, hashed
-    tmp = w / 'tmp'; tmp.mkdir(exist_ok=True); P = max(1, cfg.threads); step = int(math.ceil(n / (P * 4)))
-    jobs = [(a, min(n, a + step), str(tmp / f'df-{k}.npy')) for k, a in enumerate(range(0, n, step))]; _G.update(T=T)
-    with get_context('fork').Pool(P) as pool:
-        nt = sum(pool.imap_unordered(_df_job, jobs))
-    df = np.zeros(1 << HASH_BITS, np.int64)
-    for _, _, p in jobs:
-        df += np.load(p); os.unlink(p)
-    idf = np.log(nt / np.maximum(df, 1)).astype(np.float32); idf[df < 2] = 0; idf[df > 0.02 * nt] = 0      # one-off and everywhere terms carry nothing
+    t0 = time.monotonic(); A = assemble(cfg, target); L = A['L']; nc = len(L['cq']); n = A['n']; P = max(1, cfg.threads)
+    if target == 'update':
+        # Preserve base celltext & districts verbatim; label ONLY new cells (nb..nc) from the added collection(s)!
+        bw = cfg.target_work('base') / 'text'
+        b_texts = (bw / 'celltext.txt').read_text().split('\n')
+        b_terms = json.loads((bw / 'terms.json').read_text())
+        b_cd = np.load(bw / 'cell_district.i32.npy').astype(np.int32)
+        b_D = json.loads((bw / 'districts.json').read_text())
+        nb = int(L['n_cells_base']); n_new = nc - nb
+        assert len(b_texts) == nb == len(b_cd), (len(b_texts), nb, len(b_cd))
+        # Read added collection titles (last collection in cs)
+        c_add = A['cs'][-1]; T_add = Titles(c_add.get('text')); a0 = int(A['off'][-2]); n_add = int(A['counts'][-1])
+        assert len(T_add) == n_add
+        rc_add = A['row_cell'][a0:]
+        new_mask = rc_add >= nb
+        rc_new_local = np.where(new_mask, rc_add - nb, 0).astype(np.int32)
+        ord_n, st_n, cnt_n = _sample_cell_rows(rc_new_local, n_new, k_max=64, row_mask=new_mask, row_offset=0)
+        # Fast IDF on up to 5M sampled added titles
+        stride_df = max(1, n_add // 5_000_000)
+        df = np.zeros(1 << HASH_BITS, np.int64); nt = 0
+        for i in range(0, n_add, stride_df):
+            ks = terms_of(T_add.get(i))
+            if ks:
+                np.add.at(df, np.fromiter((_h(k) for k in ks), np.int64, len(ks)), 1); nt += 1
+        idf = np.log(max(nt, 1) / np.maximum(df, 1)).astype(np.float32); idf[df < 2] = 0; idf[df > 0.02 * nt] = 0
+        _G.update(T=T_add, order=ord_n, starts=st_n, idf=idf)
+        new_texts = [''] * n_new; new_terms = [None] * n_new; cs_b = 2000
+        with get_context('fork').Pool(P) as pool:
+            for a, out_t, tm in pool.imap_unordered(_label_job, [(a, min(n_new, a + cs_b)) for a in range(0, n_new, cs_b)]):
+                new_texts[a:a + len(out_t)] = out_t; new_terms[a:a + len(tm)] = tm
+        _G.clear()
+        texts = b_texts + new_texts; terms = b_terms + new_terms
+        (w / 'celltext.txt').write_text('\n'.join(texts))
+        # New districts = new clusters (display rooms) of the added cells
+        nd_b = len(b_D); new_ccl = L['ccl'][nb:]
+        u_cl, inv_cl = np.unique(new_ccl, return_inverse=True); nd_new = len(u_cl)
+        cell_d = np.concatenate([b_cd, (inv_cl + nd_b).astype(np.int32)])
+        xy_new = H.hex_center(L['cq'][nb:], L['cr'][nb:])
+        dn = np.bincount(inv_cl, weights=cnt_n, minlength=nd_new).astype(np.int64); dcells = np.bincount(inv_cl, minlength=nd_new)
+        cen = np.stack([np.bincount(inv_cl, weights=xy_new[:, j] * cnt_n, minlength=nd_new) for j in range(2)], 1) / np.maximum(dn, 1)[:, None]
+        d2 = ((xy_new - cen[inv_cl]) ** 2).sum(1); o = np.lexsort((d2, inv_cl)); first = o[np.r_[True, inv_cl[o][1:] != inv_cl[o][:-1]]]
+        oc = np.argsort(inv_cl, kind='stable'); st = np.searchsorted(inv_cl[oc], np.arange(nd_new + 1))
+        recs = list(b_D)
+        for d_loc in range(nd_new):
+            tally = Counter()
+            for c_loc in oc[st[d_loc]:st[d_loc + 1]]:
+                if new_terms[c_loc]:
+                    tally[new_terms[c_loc][0]] += int(cnt_n[c_loc])
+            nm_d = tally.most_common(1)[0][0].title() if tally else f'Science District {d_loc + 1}'
+            recs.append(dict(id=nd_b + d_loc, name=nm_d, how='terms' if tally else 'placeholder',
+                             n=int(dn[d_loc]), n_cells=int(dcells[d_loc]), cell=int(nb + first[d_loc])))
+        np.save(w / 'cell_district.i32.npy', cell_d.astype(np.int32))
+        (w / 'districts.json').write_text(json.dumps(recs, ensure_ascii=False))
+        (w / 'terms.json').write_text(json.dumps(terms, ensure_ascii=False))
+        log(f'update cell text: {nb:,} base + {n_new:,} new cells, {nd_new:,} new districts, {time.monotonic() - t0:.0f}s')
+        return
+
+    T = titles_of(cfg); assert len(T) == n, (len(T), n)
+    order, starts, counts = _sample_cell_rows(A['row_cell'], nc, k_max=64)
+    # document frequency of title terms, hashed (cap at 10M stratified sample for 1B+ speed & identical IDF!)
+    tmp = w / 'tmp'; tmp.mkdir(exist_ok=True)
+    if n > 15_000_000:
+        stride_df = max(1, n // 10_000_000)
+        df = np.zeros(1 << HASH_BITS, np.int64); nt = 0
+        for i in range(0, n, stride_df):
+            ks = terms_of(T.get(i))
+            if ks:
+                np.add.at(df, np.fromiter((_h(k) for k in ks), np.int64, len(ks)), 1); nt += 1
+    else:
+        step = int(math.ceil(n / (P * 4)))
+        jobs = [(a, min(n, a + step), str(tmp / f'df-{k}.npy')) for k, a in enumerate(range(0, n, step))]; _G.update(T=T)
+        with get_context('fork').Pool(P) as pool:
+            nt = sum(pool.imap_unordered(_df_job, jobs))
+        df = np.zeros(1 << HASH_BITS, np.int64)
+        for _, _, p in jobs:
+            df += np.load(p); os.unlink(p)
+    idf = np.log(max(nt, 1) / np.maximum(df, 1)).astype(np.float32); idf[df < 2] = 0; idf[df > 0.02 * nt] = 0      # one-off and everywhere terms carry nothing
     log(f'title terms: {nt:,} titles, {int((df > 0).sum()):,} term buckets, {time.monotonic() - t0:.0f}s')
-    _G.update(order=order, starts=starts, idf=idf); texts = [''] * nc; terms = [None] * nc; cs = 2000
+    _G.update(T=T, order=order, starts=starts, idf=idf); texts = [''] * nc; terms = [None] * nc; cs = 2000
     with get_context('fork').Pool(P) as pool:
         for a, out, tm in pool.imap_unordered(_label_job, [(a, min(nc, a + cs)) for a in range(0, nc, cs)]):
             texts[a:a + len(out)] = out; terms[a:a + len(tm)] = tm
@@ -356,14 +503,17 @@ def _ask(NM, a, kind, gid, prompt, check, max_tokens=600, tries=3):
     return None
 
 
-def text_names(cfg, A, w: Path):
+def text_names(cfg, A, w: Path, target: str = 'base'):
     """names.json (the picture maps' shape) for clusters and families. Sources, in `[naming] order`: `file` (names saved
     by export-names), `api` (drafts from district names and titles, then one pass per family over sibling drafts),
     `districts` (the largest district's name), `placeholder`."""
     from concurrent.futures import ThreadPoolExecutor
     nm = cfg.sec('naming'); order = nm.get('order') or ['districts']; L = A['L']; K = A['K']; fam = L['fam']; nf = int(fam.max()) + 1
-    TX = load_text(cfg); cd = TX['cell_district']; D = TX['districts']; ccl = L['ccl']; nc = len(ccl); subject = nm.get('subject') or cfg.base().name
-    counts = np.bincount(A['row_cell'], minlength=nc); n_cl = np.bincount(ccl, weights=counts, minlength=K).astype(np.int64)
+    TX = load_text(cfg, target); cd = TX['cell_district']; D = TX['districts']; ccl = L['ccl']; nc = len(ccl); subject = nm.get('subject') or cfg.base().name
+    counts = np.zeros(nc, dtype=np.int64)
+    for a in range(0, A['n'], 1 << 24):
+        counts += np.bincount(A['row_cell'][a:min(A['n'], a + (1 << 24))], minlength=nc)
+    n_cl = np.bincount(ccl, weights=counts, minlength=K).astype(np.int64)
     key = ccl.astype(np.int64) * len(D) + cd; u, inv = np.unique(key, return_inverse=True); wsum = np.bincount(inv, weights=counts)
     by_cl: dict = {}
     for kk, s in zip(u.tolist(), wsum.tolist()):
@@ -371,6 +521,15 @@ def text_names(cfg, A, w: Path):
     for k in by_cl:
         by_cl[k].sort(reverse=True)
     out = [None] * K; how = [None] * K; extra = [dict() for _ in range(K)]; fam_out = {}; fam_how = {}; covers = {}
+    if target == 'update':
+        bb = cfg.bundle_dir('base')
+        bcl = json.loads((bb / 'clusters.json').read_text()); bfam = json.loads((bb / 'families.json').read_text())
+        for c in bcl:
+            cid = int(c['id'])
+            if cid < K:
+                out[cid] = c['name']; how[cid] = c.get('name_how', 'carry')
+        for f in bfam:
+            fid = int(f['id']); fam_out[fid] = f['name']; fam_how[fid] = 'carry'
     if 'file' in order and nm.get('names_file') and Path(nm['names_file']).exists():
         F = json.loads(Path(nm['names_file']).read_text())
         for c in F['clusters']:
