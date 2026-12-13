@@ -134,6 +134,7 @@ export function createAudio(B, onDirty = () => {}, opts = {}) {
   let curError = '';
   let hoverTimer = null;
   let lastHoverCell = -1;
+  let hoverLoopCell = -1;          // the cell whose clip is looping because the pointer rests on it
   let crosshairTimer = null;
   let crosshairClearTimer = null;
   let lastCrosshairTarget = -1;
@@ -183,7 +184,7 @@ export function createAudio(B, onDirty = () => {}, opts = {}) {
 
   const btn = document.createElement('button');
   btn.type = 'button';
-  btn.title = phone ? 'Toggle audio playback' : 'Toggle instant 2s hover audio (shortcut: M)';
+  btn.title = phone ? 'Toggle audio playback' : 'Toggle hover audio: a clip loops while the pointer stays on its cell (shortcut: M)';
   btn.style.cssText = [
     'border:none', 'background:rgb(var(--accent-rgb, 240 194 90) / 0.18)', 'color:var(--accent, #f6d67a)',
     'border-radius:999px', 'padding:5px 10px', 'cursor:pointer', 'flex:none',
@@ -197,7 +198,7 @@ export function createAudio(B, onDirty = () => {}, opts = {}) {
     if (crosshairEnabled) return 'Pan to center a waveform hex';
     return phone
       ? 'Tap a hex or enable Crosshair loop'
-      : `${(cfg.cells_packed || 0).toLocaleString()} ${hoverDur.toFixed(0)}s hover previews`;
+      : `${(cfg.cells_packed || 0).toLocaleString()} hover previews`;
   };
 
   function emitState() {
@@ -258,7 +259,7 @@ export function createAudio(B, onDirty = () => {}, opts = {}) {
       updatePill('Zoom to a region & pan to loop center hex');
     } else {
       if (curLoop) fadeOutCurrent(0.08);
-      updatePill(hoverEnabled ? 'Hover any waveform hex for 2s audio' : defaultStatus());
+      updatePill(hoverEnabled ? 'Hover any waveform hex to loop its clip' : defaultStatus());
     }
     emitState();
     onDirty();
@@ -273,7 +274,7 @@ export function createAudio(B, onDirty = () => {}, opts = {}) {
     if (hoverEnabled) ensureCtx();
     else fadeOutCurrent(0.06);
     updatePill(hoverEnabled
-      ? (phone ? 'Tap any waveform hex or open details' : 'Hover any waveform hex for instant 2s audio')
+      ? (phone ? 'Tap any waveform hex or open details' : 'Hover any waveform hex to loop its clip')
       : 'Audio muted');
     emitState();
     onDirty();
@@ -946,9 +947,11 @@ export function createAudio(B, onDirty = () => {}, opts = {}) {
       lastHoverCell = cell;
       clearTimeout(hoverTimer);
       if (cell >= 0 && B.cells?.have?.[cell] && hoverG) { wanted = audioNear(hoverG, B.cells.x[cell], B.cells.y[cell], NEAR_RINGS, NEAR_MAX); pump(); }
-      if (cell < 0 || !hasWaveform(cell)) return;
-      if (audioCache.has(cell)) { playCell(cell, labelHint, { loop: false, maxDur: hoverDur }); return; }      // decoded ahead: no debounce
-      hoverTimer = setTimeout(() => playCell(cell, labelHint, { loop: false, maxDur: hoverDur }), HOVER_DEBOUNCE_MS);
+      // the clip loops for as long as the pointer stays on its cell (as under the crosshair) and fades when it leaves
+      if (cell < 0 || !hasWaveform(cell)) { if (hoverLoopCell >= 0 && curLoop && curCell === hoverLoopCell) fadeOutCurrent(0.12); hoverLoopCell = -1; return; }
+      const go = () => { hoverLoopCell = cell; playCell(cell, labelHint, { loop: true }); };
+      if (audioCache.has(cell)) { go(); return; }      // decoded ahead: no debounce
+      hoverTimer = setTimeout(go, HOVER_DEBOUNCE_MS);
     },
     click(cell, labelHint = '') {
       if (cell < 0 || !hasWaveform(cell)) return;

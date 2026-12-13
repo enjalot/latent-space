@@ -123,7 +123,7 @@ export function createList({ root, getB, describe, onClose, getFacet = () => nul
         ${!hasOwn && onJumpCell ? `<button type="button" class="l-aud-jump" title="Open the nearest cell that has audio">Nearest hex →</button>` : ''}
       </div>
       <canvas class="l-aud-wave" aria-label="Audio waveform"></canvas>
-      <div class="l-aud-meta">${hasOwn ? 'Stored preview · hover plays the first 2s' : 'Preview from a neighboring cell · not a sample of this group'}</div>`;
+      <div class="l-aud-meta">${hasOwn ? 'Stored preview · hovering its cell loops it' : 'Preview from a neighboring cell · not a sample of this group'}</div>`;
 
     audioPlayBtn = audioBox.querySelector('.l-aud-play');
     audioLoopBtn = audioBox.querySelector('.l-aud-loop');
