@@ -3,7 +3,7 @@
 export default {
   dataBase: '/hunt-lab/data/hexmap/shufflesnap/tiled',
   hexDataBase: '/hunt-lab/data/hexmap',
-  hexmapUrl: '/hunt-lab/hexmap-next/',
+  hexmapUrl: '/hunt-lab/hexmap/',
   articleUrl: 'https://shufflesnap.lab.enjalot.org/',
   defaultMap: 'monet104m',
   maps: [
@@ -16,6 +16,28 @@ export default {
       hexmapId: 'monet104',
       hexBundle: 'monet104-base',
       hexBundleParam: 'monet104-base',
+      noun: ['photo', 'photos'],
+    },
+    {
+      id: 'bl1m-all',
+      label: 'British Library 1.08M',
+      subtitle: '1.08M photos · full pyramid',
+      kind: 'items',
+      maxTilePx: 256,
+      hexmapId: 'bl1m',
+      hexBundle: 'bl1m',
+      hexBundleParam: 'bl1m',
+      noun: ['photo', 'photos'],
+    },
+    {
+      id: 'bl1m',
+      label: 'British Library (cells)',
+      subtitle: '16.4K representative cells',
+      kind: 'cells',
+      maxTilePx: 256,
+      hexmapId: 'bl1m',
+      hexBundle: 'bl1m',
+      hexBundleParam: 'bl1m',
       noun: ['photo', 'photos'],
     },
     {

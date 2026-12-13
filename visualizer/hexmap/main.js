@@ -678,7 +678,12 @@ function drawOverlay(v, w, vis, T, L) {
   // names straight from the baked table (labels.json): shown for z_min <= z < z_max, centred on the anchor, short fades
   // at the ends of a range; the phone set below 700 CSS px wide. Styled by the mode (familyLabel, regionLabel).
   const famW = rungW(RUNGS[1]), baked4 = !!B.baked?.labels4;
-  const wA = baked4 ? 1 : Math.min(1, Math.max(0, (w - famW * 0.75) / (famW * 0.25)));
+  // In ShuffleSnap grid mode, keep the overview completely unobscured until zoomed past the grid filling the screen.
+  const gridFillK = grid
+    ? Math.max((FA.x1 - FA.x0) / Math.max(1e-6, snap.bounds[2] - snap.bounds[0]), (FA.y1 - FA.y0) / Math.max(1e-6, snap.bounds[3] - snap.bounds[1]))
+    : 0;
+  const gridLabelA = grid ? smooth(gridFillK * 1.02, gridFillK * 1.35, cam.k) : 1;
+  const wA = gridLabelA * (baked4 ? 1 : Math.min(1, Math.max(0, (w - famW * 0.75) / (famW * 0.25))));
   const thumbA = baked4 ? 1 : 1 - Math.min(1, Math.max(0, (w - 14) / 4));
   const FL = L.familyLabel, RL = L.regionLabel;
   // Region names start at the regions rung (5.5 px hexagons: the baked z_min of all but the thinned ones) and fade in
@@ -1502,9 +1507,10 @@ async function switchTo(name) {
   const t0 = performance.now(); const wait = () => (M.idle() || performance.now() - t0 > 8000 ? releasePicture() : setTimeout(wait, 50)); setTimeout(wait, 80);
   Object.assign(cam, keep); clampCam(); changed();
 }
-if (config.dataRoot === '/hunt-lab/data/hexmap/') {
+const snapRoot = config.shuffleRoot || (config.dataRoot === '/hunt-lab/data/hexmap/' ? config.dataRoot : null);
+if (snapRoot) {
   snap = M.shuffle = createShuffle({
-    root: config.dataRoot, R, cam, fitBox, hexHome, phone,
+    root: snapRoot, R, cam, fitBox, hexHome, phone,
     view: () => {
       const A = freeArea();
       return {dx:(A.x0+A.x1-W)/2,dy:(A.y0+A.y1-H)/2};

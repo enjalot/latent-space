@@ -30,6 +30,7 @@ const hudScaleEl = $('hud-scale');
 const hudDimsEl = $('hud-dims');
 const mapListEl = $('map-list');
 const homeBtn = $('btn-home');
+const screensaverBtn = $('btn-screensaver');
 const copyBtn = $('btn-copy');
 const linkHexmap = $('link-hexmap');
 const linkArticle = $('link-article');
@@ -69,7 +70,15 @@ const lbInfo = $('lb-info');
 const lbHexmap = $('lb-hexmap');
 const lbOrig = $('lb-orig');
 
-const metadataClient = createMetadataClient(config.hexDataBase);
+const REWRITE = config.rewrite || [];
+function rewriteUrl(url) {
+  for (const [from, to] of REWRITE) {
+    if (url.startsWith(from)) return to + url.slice(from.length);
+  }
+  return url;
+}
+
+const metadataClient = createMetadataClient(config.hexDataBase, REWRITE);
 
 class LRU {
   constructor(max, onEvict = null) {
@@ -195,7 +204,7 @@ function clearPinnedPyr() {
 }
 
 function formatBlobUrl(tpl, shard) {
-  return tpl.replace('{shard:04d}', String(shard).padStart(4, '0'));
+  return rewriteUrl(tpl.replace('{shard:04d}', String(shard).padStart(4, '0')));
 }
 
 function showToast(msg) {
@@ -263,21 +272,27 @@ function initPanel() {
 function buildMapList() {
   mapListEl.replaceChildren();
   for (const m of config.maps) {
+    if (m.kind === 'cells') {
+      const a = document.createElement('a');
+      a.className = 'map-card';
+      a.dataset.map = m.id;
+      a.href = HEXMAP_BASE + '#' + new URLSearchParams({ map: m.hexmapId, bundle: m.hexBundle, layout: 'grid' });
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.title = 'Open this layout in HexMap (new tab)';
+      a.innerHTML = `<span class="mc-title">${m.label} ↗</span><span class="mc-sub">${m.subtitle}</span>`;
+      mapListEl.append(a);
+      continue;
+    }
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'map-card';
     btn.dataset.map = m.id;
-    if (m.kind === 'cells') btn.title = 'Open this layout in HexMap';
     btn.innerHTML = `<span class="mc-title">${m.label}</span><span class="mc-sub">${m.subtitle}</span>`;
     btn.addEventListener('click', () => {
-      if (m.kind === 'cells') {
-        location.assign(HEXMAP_BASE+'#'+new URLSearchParams({map:m.hexmapId,bundle:m.hexBundle,layout:'grid'}));
-        return;
-      }
       if (m.id !== state.mapId) loadMap(m.id);
       if (smallScreen) setPanelOpen(false);
     });
-    if (m.kind === 'cells') btn.querySelector('.mc-title').append(' ↗');
     mapListEl.append(btn);
   }
   if (config.articleUrl) linkArticle.href = config.articleUrl;
@@ -426,6 +441,7 @@ async function loadMap(mapId, initialView = null) {
   state.selected = null;
   state.selectedInfo = null;
   state.anim = null;
+  stopScreensaver(false);
   closeLightbox();
   closeCellBook();
   inspEl.hidden = true;
@@ -442,6 +458,7 @@ async function loadMap(mapId, initialView = null) {
   hudScaleEl.textContent = 'Loading…';
   hudDimsEl.textContent = '';
   linkHexmap.href = `${HEXMAP_BASE}#map=${encodeURIComponent(mapCfg.hexmapId)}${mapCfg.hexBundleParam ? `&bundle=${encodeURIComponent(mapCfg.hexBundleParam)}` : ''}`;
+  if (screensaverBtn) screensaverBtn.hidden = hosted || mapId !== 'monet104m';
 
   const cap = maxTilePx();
   document.querySelectorAll('#zoom-presets button').forEach(btn => {
@@ -558,6 +575,26 @@ async function readRange(url, start, end, signal) {
   return blob;
 }
 
+async function readRangeFile(fileSpec, baseUrl, start, end, signal) {
+  if (typeof fileSpec === 'string') {
+    const u = /^(\/|[a-z][a-z0-9+.-]*:)/i.test(fileSpec) ? rewriteUrl(fileSpec) : `${baseUrl}/${fileSpec}`;
+    return readRange(u, start, end, signal);
+  }
+  const parts = [];
+  let at = 0;
+  for (const s of fileSpec.shards) {
+    const a = Math.max(start, at);
+    const z = Math.min(end, at + s.bytes - 1);
+    if (a <= z) {
+      const u = /^(\/|[a-z][a-z0-9+.-]*:)/i.test(s.url) ? rewriteUrl(s.url) : `${baseUrl}/${s.url}`;
+      parts.push(await readRange(u, a - at, z - at, signal));
+    }
+    at += s.bytes;
+    if (at > end) break;
+  }
+  return parts.length === 1 ? parts[0] : new Blob(parts);
+}
+
 async function requestChunk(gy, chunkX, meta = false) {
   const key = `${state.mapId}:${gy}:${chunkX}`;
   const cache = meta ? metaChunkCache : thumbChunkCache;
@@ -570,8 +607,8 @@ async function requestChunk(gy, chunkX, meta = false) {
   const start = (gy * width + x) * stride;
   const end = start + Math.min(width - x, RANGE_CHUNK_COLS) * stride - 1;
   try {
-    const file = meta ? 'meta.bin' : 'thumbs.bin';
-    const blob = await readRange(`${DATA_BASE}/${state.mapId}/${file}`, start, end, ctrl.signal);
+    const fileSpec = meta ? (state.manifest.files?.meta || 'meta.bin') : (state.manifest.files?.thumbs || 'thumbs.bin');
+    const blob = await readRangeFile(fileSpec, `${DATA_BASE}/${state.mapId}`, start, end, ctrl.signal);
     const buf = await blob.arrayBuffer();
     if (ctrl.signal.aborted) return;
     cache.set(key, new DataView(buf));
@@ -636,7 +673,8 @@ async function ensureCellMeta(gx, gy, signal) {
   if (existing && existing !== 'pending') return existing;
   if (!state.manifest) return null;
   const off = (gy * state.manifest.gridW + gx) * 8;
-  const blob = await readRange(`${DATA_BASE}/${state.mapId}/meta.bin`, off, off + 7, signal);
+  const fileSpec = state.manifest.files?.meta || 'meta.bin';
+  const blob = await readRangeFile(fileSpec, `${DATA_BASE}/${state.mapId}`, off, off + 7, signal);
   const dv = new DataView(await blob.arrayBuffer());
   return {
     q: dv.getInt16(0, true),
@@ -837,7 +875,7 @@ async function fetchRichMetadata(gx, gy) {
       q: meta.q,
       r: meta.r,
       thumbRef: thumbRef || null,
-      isFullPhotos: state.mapId === 'monet104m',
+      isFullPhotos: !isCellMap(),
       signal: ctrl.signal,
     });
     if (ctrl.signal.aborted || state.metaEpoch !== myMetaEpoch) return;
@@ -896,7 +934,7 @@ function updateInspector(gx, gy) {
       const fid = state.names.clusterFamily[meta.cid] ?? 0;
       family = state.names.families[fid] || family;
     }
-    metaText = state.mapId === 'monet104m'
+    metaText = !isCellMap()
       ? `Source hex · ${meta.count.toLocaleString()} photos · grid (${gx}, ${gy})`
       : `${meta.count.toLocaleString()} ${state.manifest.noun} · grid (${gx}, ${gy})`;
     if (changed || !state.selectedInfo) fetchRichMetadata(gx, gy);
@@ -1582,10 +1620,240 @@ async function attachFlight() {
   flight.announce();
 }
 
+// ---------------- Screensaver Mode (MONET 104M Slow Family Tour) ----------------
+
+const SCREENSAVER_TILE_PX = 96;        // crisp individual photos under 128px cap
+const SCREENSAVER_SPEED_PX_S = 108;    // calm 1x pan speed (~1.1 photos/sec)
+let monetTourCache = null;
+
+function buildClosedSpline(stops, gridW, gridH) {
+  const n = stops.length;
+  const SAMPLES_PER_SEG = 36;
+  const pts = [];
+  const stopArc = new Float64Array(n);
+  const clampX = x => Math.max(24, Math.min(gridW - 24, x));
+  const clampY = y => Math.max(24, Math.min(gridH - 24, y));
+
+  function catmullPoint(p0, p1, p2, p3, u) {
+    const d01 = Math.max(1e-3, Math.hypot(p1.gx - p0.gx, p1.gy - p0.gy));
+    const d12 = Math.max(1e-3, Math.hypot(p2.gx - p1.gx, p2.gy - p1.gy));
+    const d23 = Math.max(1e-3, Math.hypot(p3.gx - p2.gx, p3.gy - p2.gy));
+    const t0 = 0;
+    const t1 = t0 + Math.sqrt(d01);
+    const t2 = t1 + Math.sqrt(d12);
+    const t3 = t2 + Math.sqrt(d23);
+    const t = t1 + (t2 - t1) * u;
+    const lerp = (a, b, ta, tb) => {
+      const f = (t - ta) / (tb - ta);
+      return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+    };
+    const A1 = lerp([p0.gx, p0.gy], [p1.gx, p1.gy], t0, t1);
+    const A2 = lerp([p1.gx, p1.gy], [p2.gx, p2.gy], t1, t2);
+    const A3 = lerp([p2.gx, p2.gy], [p3.gx, p3.gy], t2, t3);
+    const B1 = lerp(A1, A2, t0, t2);
+    const B2 = lerp(A2, A3, t1, t3);
+    const C = lerp(B1, B2, t1, t2);
+    return [clampX(C[0]), clampY(C[1])];
+  }
+
+  for (let i = 0; i < n; i++) {
+    const p0 = stops[(i - 1 + n) % n];
+    const p1 = stops[i];
+    const p2 = stops[(i + 1) % n];
+    const p3 = stops[(i + 2) % n];
+    for (let k = 0; k < SAMPLES_PER_SEG; k++) {
+      const [x, y] = catmullPoint(p0, p1, p2, p3, k / SAMPLES_PER_SEG);
+      pts.push({ x, y, stopIdx: k < SAMPLES_PER_SEG * 0.5 ? i : (i + 1) % n });
+    }
+  }
+
+  const m = pts.length;
+  const cum = new Float64Array(m + 1);
+  for (let i = 0; i < m; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % m];
+    cum[i + 1] = cum[i] + Math.hypot(b.x - a.x, b.y - a.y);
+  }
+  for (let i = 0; i < n; i++) stopArc[i] = cum[i * SAMPLES_PER_SEG];
+  return { pts, cum, totalLen: cum[m], stops, stopArc };
+}
+
+function sampleSpline(spline, dist) {
+  const { pts, cum, totalLen } = spline;
+  const m = pts.length;
+  let s = dist % totalLen;
+  if (s < 0) s += totalLen;
+  let lo = 0, hi = m;
+  while (lo + 1 < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (cum[mid] <= s) lo = mid;
+    else hi = mid;
+  }
+  const segLen = Math.max(1e-6, cum[lo + 1] - cum[lo]);
+  const f = (s - cum[lo]) / segLen;
+  const a = pts[lo];
+  const b = pts[(lo + 1) % m];
+  return {
+    x: a.x + (b.x - a.x) * f,
+    y: a.y + (b.y - a.y) * f,
+    stopIdx: a.stopIdx,
+  };
+}
+
+async function loadMonetTour() {
+  if (monetTourCache) return monetTourCache;
+  const url = new URL('./monet-families-tour.json', import.meta.url);
+  const data = await fetch(url).then(r => {
+    if (!r.ok) throw new Error(`tour HTTP ${r.status}`);
+    return r.json();
+  });
+  monetTourCache = buildClosedSpline(data.stops, data.gridW, data.gridH);
+  return monetTourCache;
+}
+
+function updateScreensaverHud(stopIdx, phase) {
+  const ss = state.screensaver;
+  if (!ss) return;
+  const st = ss.spline.stops[stopIdx];
+  const key = `${phase}:${stopIdx}`;
+  if (ss.lastHudKey === key) return;
+  ss.lastHudKey = key;
+  hudScaleEl.textContent = st ? st.name : 'MONET 104M';
+  hudDimsEl.textContent = phase === 'zoom'
+    ? `Zooming into ${st?.name || 'MONET'} · 1× family tour`
+    : `Family ${stopIdx + 1} of ${ss.spline.stops.length} · 1× screensaver · click or Esc to exit`;
+}
+
+async function startScreensaver() {
+  if (!state.manifest || state.mapId !== 'monet104m') return;
+  if (state.screensaver) { stopScreensaver(true); return; }
+  const myEpoch = state.epoch;
+  let spline;
+  try {
+    spline = await loadMonetTour();
+  } catch (err) {
+    showToast('Could not load family tour');
+    return;
+  }
+  if (state.epoch !== myEpoch || state.mapId !== 'monet104m') return;
+
+  // Hide all UI except the top bar
+  const wasPanelOpen = !document.body.classList.contains('panel-closed');
+  if (wasPanelOpen) setPanelOpen(false);
+  closeLightbox();
+  closeCellBook();
+  state.selected = null;
+  state.selectedInfo = null;
+  state.hover = null;
+  inspEl.hidden = true;
+  state.anim = null;
+
+  document.body.classList.add('screensaver');
+  if (screensaverBtn) {
+    screensaverBtn.classList.add('on');
+    screensaverBtn.textContent = 'Stop tour';
+  }
+  resizeCanvas();
+
+  // Start at the stop closest to the current view (or stop 0 near center when zoomed out)
+  const fitted = state.tilePx <= minTilePx() * 1.35;
+  let startStop = 0;
+  if (!fitted) {
+    let bestD = Infinity;
+    for (let i = 0; i < spline.stops.length; i++) {
+      const s = spline.stops[i];
+      const d = Math.hypot(s.gx - state.cx, s.gy - state.cy);
+      if (d < bestD) { bestD = d; startStop = i; }
+    }
+  }
+  const startArc = spline.stopArc[startStop];
+  const targetPt = sampleSpline(spline, startArc);
+  const targetTp = Math.min(maxTilePx(), SCREENSAVER_TILE_PX);
+  const zoomRatio = Math.abs(Math.log(targetTp / Math.max(0.01, state.tilePx)));
+  const zoomDur = Math.max(1600, Math.min(6000, zoomRatio * 820));
+
+  state.screensaver = {
+    spline,
+    phase: 'zoom',
+    t0: performance.now(),
+    lastNow: performance.now(),
+    zoomDur,
+    cx0: state.cx,
+    cy0: state.cy,
+    l0: Math.log(state.tilePx),
+    tx: targetPt.x,
+    ty: targetPt.y,
+    l1: Math.log(targetTp),
+    targetTp,
+    arc: startArc,
+    stopIdx: startStop,
+    wasPanelOpen,
+    lastHudKey: '',
+  };
+  updateScreensaverHud(startStop, 'zoom');
+  state.dirty = true;
+  if (state.idle) { state.idle = false; requestAnimationFrame(render); }
+}
+
+function stopScreensaver(restoreHud = true) {
+  const ss = state.screensaver;
+  if (!ss) return;
+  state.screensaver = null;
+  document.body.classList.remove('screensaver');
+  if (screensaverBtn) {
+    screensaverBtn.classList.remove('on');
+    screensaverBtn.textContent = 'Screensaver';
+  }
+  resizeCanvas();
+  if (restoreHud) {
+    state.hud = null;
+    state.dirty = true;
+    scheduleHashUpdate();
+  }
+}
+
+function stepScreensaver(now) {
+  const ss = state.screensaver;
+  if (!ss || !state.manifest) return;
+  const dt = Math.min(0.1, Math.max(0, (now - ss.lastNow) / 1000));
+  ss.lastNow = now;
+
+  if (ss.phase === 'zoom') {
+    const u = Math.max(0, Math.min(1, (now - ss.t0) / ss.zoomDur));
+    // Smooth cubic ease-in-out for a gentle zoom-in
+    const e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+    state.cx = ss.cx0 + (ss.tx - ss.cx0) * e;
+    state.cy = ss.cy0 + (ss.ty - ss.cy0) * e;
+    state.tilePx = Math.exp(ss.l0 + (ss.l1 - ss.l0) * e);
+    clampCamera();
+    state.dirty = true;
+    if (u >= 1) {
+      ss.phase = 'pan';
+      ss.lastNow = now;
+      updateScreensaverHud(ss.stopIdx, 'pan');
+    }
+    return;
+  }
+
+  // Continuous 1x slow pan along the closed ShuffleSnap family spline (no jumps)
+  const cellsPerSec = SCREENSAVER_SPEED_PX_S / ss.targetTp;
+  ss.arc = (ss.arc + cellsPerSec * dt) % ss.spline.totalLen;
+  const pt = sampleSpline(ss.spline, ss.arc);
+  state.cx = pt.x;
+  state.cy = pt.y;
+  state.tilePx = ss.targetTp;
+  ss.stopIdx = pt.stopIdx;
+  clampCamera();
+  updateScreensaverHud(pt.stopIdx, 'pan');
+  state.dirty = true;
+}
+
 function render(now) {
   if (flight) { flight.tick(now); flight.after(); }
   if (state.paused) { state.idle = true; return; }
-  if (state.anim) {
+  if (state.screensaver) {
+    stepScreensaver(now);
+  } else if (state.anim) {
     const a = state.anim;
     const t = Math.max(0, Math.min(1, (now - a.t0) / a.dur));
     const e = 1 - Math.pow(1 - t, 3);
@@ -1728,7 +1996,7 @@ function render(now) {
   }
 
   // Quiet top-bar scale readout (only updates when zoom actually changes, never chatters on tile loads)
-  if (state.hud !== tilePx) {
+  if (!state.screensaver && state.hud !== tilePx) {
     state.hud = tilePx;
     const effW = Math.round(manifest.gridW * tilePx);
     const effH = Math.round(manifest.gridH * tilePx);
@@ -1757,6 +2025,10 @@ let lastClick = { t: 0, x: 0, y: 0 };
 let pinchStart = null;
 
 canvas.addEventListener('pointerdown', e => {
+  if (state.screensaver) {
+    stopScreensaver(true);
+    return;
+  }
   canvas.setPointerCapture(e.pointerId);
   state.anim = null;
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1876,6 +2148,7 @@ canvas.addEventListener('pointercancel', finishPointer);
 canvas.addEventListener('wheel', e => {
   e.preventDefault();
   if (!state.manifest) return;
+  if (state.screensaver) stopScreensaver(true);
   const wheelTarget = state.anim?.wheel ? Math.exp(state.anim.l1) : state.tilePx;
   state.anim = null;
   const { wx, wy } = screenToWorld(e.clientX, e.clientY);
@@ -1932,6 +2205,13 @@ homeBtn.addEventListener('click', () => {
   if (state.manifest) animateTo(state.manifest.gridW / 2, state.manifest.gridH / 2, minTilePx());
 });
 
+if (screensaverBtn) {
+  screensaverBtn.addEventListener('click', () => {
+    if (state.screensaver) stopScreensaver(true);
+    else startScreensaver();
+  });
+}
+
 document.querySelectorAll('#zoom-presets button').forEach(btn => {
   btn.addEventListener('click', () => {
     if (!state.manifest) return;
@@ -1980,6 +2260,20 @@ window.addEventListener('keydown', e => {
     e.preventDefault();
     return;
   }
+  if (state.screensaver) {
+    if (e.key === 'Escape' || e.key === 's' || e.key === 'S' || e.key === ' ') {
+      stopScreensaver(true);
+      e.preventDefault();
+    }
+    return;
+  }
+  if (e.key === 's' || e.key === 'S') {
+    if (state.mapId === 'monet104m' && !hosted) {
+      startScreensaver();
+      e.preventDefault();
+    }
+    return;
+  }
   if (e.key === '+' || e.key === '=') animateTo(state.cx, state.cy, state.tilePx * 1.8, 200);
   else if (e.key === '-' || e.key === '_') animateTo(state.cx, state.cy, state.tilePx / 1.8, 200);
   else if (e.key === '0') animateTo(state.manifest.gridW / 2, state.manifest.gridH / 2, minTilePx());
@@ -2023,6 +2317,8 @@ window.shufflesnap = {
   },
   openLightbox,
   closeLightbox,
+  startScreensaver,
+  stopScreensaver: () => stopScreensaver(true),
   openCellBook,
   closeCellBook,
   openBookMember: idx => openBookMemberLightbox(idx),
@@ -2045,6 +2341,12 @@ window.shufflesnap = {
     bookHexHref: bookHexmap.getAttribute('href'),
     lightboxOpen: state.lightboxOpen,
     lightboxMode: state.lightboxMode,
+    screensaver: state.screensaver ? {
+      phase: state.screensaver.phase,
+      stopIdx: state.screensaver.stopIdx,
+      family: state.screensaver.spline.stops[state.screensaver.stopIdx]?.name,
+      arc: state.screensaver.arc,
+    } : null,
   }),
 };
 

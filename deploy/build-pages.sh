@@ -47,12 +47,16 @@ BIG_RELEASE=${BIG_RELEASE:-hexmap-20261207d}              # TreeOfLife, LAION-Au
 BIG_DATA=${BIG_DATA:-$ASSETS/hunt/$BIG_RELEASE/hexmap/}
 AUDIO_RELEASE=${AUDIO_RELEASE:-hexmap-20261213a}            # LAION-Audio-XL with the regenerated names and the previews rebuilt 2026-12-13 (bundle audioxl365m-names-v3)
 AUDIO_DATA=${AUDIO_DATA:-$ASSETS/hunt/$AUDIO_RELEASE/hexmap/}
+SNAP_RELEASE=${SNAP_RELEASE:-shufflesnap-20261213a}         # ShuffleSnap pyramids (bl1m, treeoflife233m, monet104-plus8, relaion514m, bl1m-all, monet104m)
+SNAP_ROOT=${SNAP_ROOT:-$ASSETS/hunt/$SNAP_RELEASE/}
+SNAP_DATA=${SNAP_DATA:-${SNAP_ROOT}shufflesnap/tiled}
 HEX_CONF=$(mktemp /data2/hunt-lab/cache/hexmap-config.XXXXXX.js)
 # hidden: true = not in the map chooser, live by its link (#map=<id>). To list a map, delete its "hidden: true".
 cat > "$HEX_CONF" <<JS
-/** Public build ($(git rev-parse --short HEAD), hexmap releases $HEX_RELEASE, $OA_RELEASE, $FW_RELEASE, $BIG_RELEASE, $AUDIO_RELEASE). Written by deploy/build-pages.sh. */
+/** Public build ($(git rev-parse --short HEAD), hexmap releases $HEX_RELEASE, $OA_RELEASE, $FW_RELEASE, $BIG_RELEASE, $AUDIO_RELEASE, shufflesnap $SNAP_RELEASE). Written by deploy/build-pages.sh. */
 export default {
   dataRoot: '$HEX_DATA',
+  shuffleRoot: '$SNAP_ROOT',
   maps: [
     { id: 'bl1m', label: 'British Library 1.08M', bundle: 'bl1m', world3d: 'world-v3-voronoi' },      // first in the chooser (owner, 2026-12-07); defaultMap still opens MONET
     { id: 'monet104', label: 'MONET + 8 collections', bundle: 'monet104-plus8', world3d: 'world-monet-104m-voronoi-flat',
@@ -72,6 +76,33 @@ export default {
 };
 JS
 bash visualizer/hexmap/deploy.sh "$OUT/hexmap" "$HEX_CONF" >/dev/null; rm -f "$HEX_CONF"
+# ShuffleSnap full-photo pyramid viewer at /shufflesnap/ (MONET 104M + British Library 1M)
+SNAP_CONF=$(mktemp /data2/hunt-lab/cache/shufflesnap-config.XXXXXX.js)
+cat > "$SNAP_CONF" <<JS
+/** Public build ($(git rev-parse --short HEAD), shufflesnap release $SNAP_RELEASE, hexmap release $HEX_RELEASE). Written by deploy/build-pages.sh. */
+export default {
+  dataBase: '$SNAP_DATA',
+  hexDataBase: '${HEX_DATA%/}',
+  hexmapUrl: '../hexmap/',
+  articleUrl: 'https://shufflesnap.lab.enjalot.org/',
+  defaultMap: 'monet104m',
+  rewrite: [
+    ['/hunt-lab/data/monet-thumbs128/', '$MONET_THUMBS'],
+    ['/hunt-lab/data/hexmap/', '$HEX_DATA'],
+  ],
+  maps: [
+    { id: 'monet104m', label: 'MONET 104M', subtitle: '103.5M photos · full pyramid', kind: 'items', maxTilePx: 128, hexmapId: 'monet104', hexBundle: 'monet104-base', hexBundleParam: 'monet104-base', noun: ['photo', 'photos'] },
+    { id: 'bl1m-all', label: 'British Library 1M', subtitle: '1.08M photos · full pyramid', kind: 'items', maxTilePx: 256, hexmapId: 'bl1m', hexBundle: 'bl1m', hexBundleParam: 'bl1m', noun: ['photo', 'photos'] },
+    { id: 'monet104-plus8', label: 'MONET + 8 collections', subtitle: '1.08M representative cells', kind: 'cells', maxTilePx: 256, hexmapId: 'monet104', hexBundle: 'monet104-plus8', hexBundleParam: 'monet104-plus8', noun: ['photo', 'photos'] },
+    { id: 'treeoflife233m', label: 'TreeOfLife 233M', subtitle: '903K cells with photos', kind: 'cells', maxTilePx: 256, hexmapId: 'treeoflife', hexBundle: 'treeoflife233m', hexBundleParam: 'treeoflife233m', noun: ['organism', 'organisms'] },
+    { id: 'relaion514m', label: 'Re-LAION 514M', subtitle: '1.98M cells with photos · 2,400 regions', kind: 'cells', maxTilePx: 256, hexmapId: 'relaion', hexBundle: 'relaion514m', hexBundleParam: 'relaion514m', noun: ['photo', 'photos'] },
+    { id: 'bl1m', label: 'British Library (cells)', subtitle: '16.4K representative cells', kind: 'cells', maxTilePx: 256, hexmapId: 'bl1m', hexBundle: 'bl1m', hexBundleParam: 'bl1m', noun: ['photo', 'photos'] },
+  ],
+};
+JS
+bash visualizer/shufflesnap/deploy.sh "$OUT/shufflesnap" "$SNAP_CONF" >/dev/null; rm -f "$SNAP_CONF"
+# Point HexMap's "Explore all 103.5M MONET photos" link at ../shufflesnap/ in the public build
+sed -i -E "s#https://hexmap\.lab\.enjalot\.org/shufflesnap/#../shufflesnap/#g" "$OUT/hexmap/index.html"
 # Google Analytics (GA4, gated to the public enjalot.github.io host so local/LAN builds are never counted)
 GA_ID=${GA_ID:-G-W8EM95KSJZ}
 GA_SNIPPET="<script>if(location.hostname==='enjalot.github.io'){var s=document.createElement('script');s.async=true;s.src='https://www.googletagmanager.com/gtag/js?id=${GA_ID}';document.head.appendChild(s);window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${GA_ID}');}</script>"
@@ -80,6 +111,6 @@ for p in sys.argv[1:]:
   s = open(p).read()
   if 'googletagmanager.com/gtag/js' not in s:
     open(p, 'w').write(s.replace('</head>', os.environ['GA_SNIPPET'] + '\n</head>', 1))
-" "$OUT/index.html" "$OUT/hexmap/index.html"
+" "$OUT/index.html" "$OUT/hexmap/index.html" "$OUT/shufflesnap/index.html"
 touch "$OUT/.nojekyll"
 echo "built $OUT ($(du -sh "$OUT" | cut -f1), $(find "$OUT" -type f | wc -l) files), data from $DATA"

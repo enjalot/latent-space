@@ -198,6 +198,8 @@ body.panel-closed #bar {
 .map-card {
   width: 100%;
   text-align: left;
+  text-decoration: none;
+  color: inherit;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -205,6 +207,7 @@ body.panel-closed #bar {
   border-radius: 8px;
   background: rgb(var(--fg-rgb) / 0.04);
   border: 1px solid var(--line);
+  cursor: pointer;
 }
 .map-card:hover { background: rgb(var(--fg-rgb) / 0.09); }
 .map-card.on {
@@ -693,6 +696,23 @@ body:not(.panel-closed) .inspector { left: calc(var(--side) + 14px); }
 }
 .lb-footer a { color: #9fe8f5; text-decoration: none; }
 .lb-footer a:hover { text-decoration: underline; }
+
+#btn-screensaver.on {
+  background: rgb(var(--accent-rgb) / 0.22);
+  border-color: rgb(var(--accent-rgb) / 0.65);
+  color: var(--on-text);
+  font-weight: 600;
+}
+body.screensaver #bar,
+body.screensaver #inspector,
+body.screensaver #book,
+body.screensaver #lightbox,
+body.screensaver #panel-btn,
+body.screensaver #btn-home,
+body.screensaver #btn-copy {
+  display: none !important;
+}
+body.screensaver #stage { cursor: default; }
 
 #toast {
   position: fixed;

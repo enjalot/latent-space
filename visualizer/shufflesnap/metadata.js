@@ -45,12 +45,23 @@ export function imgUrlCandidates(rec, mode = 'viewer') {
 
 const u64 = (dv, i) => dv.getUint32(i * 8 + 4, true) * 4294967296 + dv.getUint32(i * 8, true);
 
-function resolveUrl(u, base) {
+function resolveUrl(u, base, rewrite = []) {
+  for (const [from, to] of rewrite) {
+    if (u.startsWith(from)) {
+      u = to + u.slice(from.length);
+      break;
+    }
+  }
   if (/^(\/|[a-z][a-z0-9+.-]*:)/i.test(u)) return u;
   // Normalize relative segments like ../stores/... against base URL path without encoding {tpl} placeholders
   try {
     const resolved = new URL(u, new URL(base.endsWith('/') ? base : base + '/', location.origin));
-    return (resolved.pathname + resolved.search).replace(/%7B/gi, '{').replace(/%7D/gi, '}');
+    const raw = resolved.origin === location.origin ? (resolved.pathname + resolved.search) : resolved.href;
+    const out = raw.replace(/%7B/gi, '{').replace(/%7D/gi, '}');
+    for (const [from, to] of rewrite) {
+      if (out.startsWith(from)) return to + out.slice(from.length);
+    }
+    return out;
   } catch {
     return `${base}/${u}`;
   }
@@ -76,9 +87,9 @@ async function fetchRangeBuf(url, start, end, signal) {
   return buf;
 }
 
-async function fetchShardedRange(file, base, start, end, signal) {
+async function fetchShardedRange(file, base, start, end, signal, rewrite = []) {
   if (typeof file === 'string') {
-    return fetchRangeBuf(resolveUrl(file, base), start, end, signal);
+    return fetchRangeBuf(resolveUrl(file, base, rewrite), start, end, signal);
   }
   const parts = [];
   let at = 0;
@@ -86,7 +97,7 @@ async function fetchShardedRange(file, base, start, end, signal) {
     const a = Math.max(start, at);
     const z = Math.min(end, at + s.bytes);
     if (a < z) {
-      const p = await fetchRangeBuf(resolveUrl(s.url, base), a - at, z - at, signal);
+      const p = await fetchRangeBuf(resolveUrl(s.url, base, rewrite), a - at, z - at, signal);
       if (!p) return null;
       parts.push(new Uint8Array(p));
     }
@@ -100,16 +111,18 @@ async function fetchShardedRange(file, base, start, end, signal) {
   return out.buffer;
 }
 
-export function createMetadataClient(hexDataBase) {
+export function createMetadataClient(hexDataBase, rewrite = []) {
   const bundles = new Map();
   const blockCache = new Map();
   const shardOffsetsCache = new Map();
   const cellInfoCache = new Map();
 
-  async function openBundleMeta(bundleName) {
-    if (bundles.has(bundleName)) return bundles.get(bundleName);
+  async function openBundleMeta(bundleName, customHexBase = null) {
+    const root = customHexBase || hexDataBase;
+    const cacheKey = `${root}/${bundleName}`;
+    if (bundles.has(cacheKey)) return bundles.get(cacheKey);
     const p = (async () => {
-      const base = `${hexDataBase}/${bundleName}`;
+      const base = `${root.replace(/\/$/, '')}/${bundleName}`;
       const [manifest, blocksJson] = await Promise.all([
         fetch(`${base}/manifest.json`).then(r => { if (!r.ok) throw new Error(`manifest ${r.status}`); return r.json(); }),
         fetch(`${base}/baked/blocks.json`).then(r => { if (!r.ok) throw new Error(`blocks ${r.status}`); return r.json(); }),
@@ -123,14 +136,14 @@ export function createMetadataClient(hexDataBase) {
       for (const s of manifest.thumb_stores?.stores || []) {
         stores.set(s.id, {
           ...s,
-          blob: typeof s.blob === 'string' ? resolveUrl(s.blob, base) : s.blob,
-          offsets: typeof s.offsets === 'string' ? resolveUrl(s.offsets, base) : s.offsets,
+          blob: typeof s.blob === 'string' ? resolveUrl(s.blob, base, rewrite) : s.blob,
+          offsets: typeof s.offsets === 'string' ? resolveUrl(s.offsets, base, rewrite) : s.offsets,
         });
       }
       return { base, manifest, blockSize, byKey, stores };
     })();
-    p.catch(() => bundles.delete(bundleName));
-    bundles.set(bundleName, p);
+    p.catch(() => bundles.delete(cacheKey));
+    bundles.set(cacheKey, p);
     return p;
   }
 
@@ -244,7 +257,7 @@ export function createMetadataClient(hexDataBase) {
     const mHi = u64(dv, 1);
     if (!(mHi > mLo)) return { n: 0, ref: new Uint32Array(0), coll: new Uint8Array(0), slot: new Uint8Array(0) };
     const membersFile = bundle.manifest.files?.members || 'members.bin';
-    const mbuf = await fetchShardedRange(membersFile, bundle.base, mLo, mHi, signal);
+    const mbuf = await fetchShardedRange(membersFile, bundle.base, mLo, mHi, signal, rewrite);
     if (!mbuf) return { n: 0, ref: new Uint32Array(0), coll: new Uint8Array(0), slot: new Uint8Array(0) };
     const mdv = new DataView(mbuf);
     const n = mbuf.byteLength / 8;
@@ -271,7 +284,7 @@ export function createMetadataClient(hexDataBase) {
     const len = dv.getUint32(4, true);
     const at = u64(dv, 1);
     if (!len || !I.files?.[fileIdx]) return [];
-    const gz = await fetchShardedRange(I.files[fileIdx], bundle.base, at, at + len, signal);
+    const gz = await fetchShardedRange(I.files[fileIdx], bundle.base, at, at + len, signal, rewrite);
     if (!gz) return null;
     const plain = await gunzipBuf(gz);
     const lines = new TextDecoder().decode(plain).trimEnd().split('\n').map(l => {
@@ -301,12 +314,20 @@ export function createMetadataClient(hexDataBase) {
     let targetRef = loc.repRef;
     if (isFullPhotos && !thumbRef?.store?.blob) return null;
     if (isFullPhotos) {
-      const offsetsUrl = thumbRef.store.blob
-        .replace('{shard:04d}', String(thumbRef.shard).padStart(4, '0'))
-        .replace(/\.blob$/, '.offsets.u64');
+      const storeMeta = bundle.stores.get(thumbRef.store.id);
+      const isSingle = storeMeta?.kind === 'single';
+      const offsetsUrl = resolveUrl(
+        thumbRef.store.blob
+          .replace('{shard:04d}', String(thumbRef.shard).padStart(4, '0'))
+          .replace(/\.blob$/, '.offsets.u64'),
+        bundle.base,
+        rewrite,
+      );
       const row = await resolveRowInShard(offsetsUrl, thumbRef.byteOffset, thumbRef.byteLength, signal);
-      if (row < 0 || row >= 16384) return null;
-      targetRef = ((thumbRef.store.id << 28) | (thumbRef.shard << 14) | row) >>> 0;
+      if (row < 0 || (!isSingle && row >= 16384)) return null;
+      targetRef = isSingle
+        ? (((thumbRef.store.id << 28) | (row & 0x0FFFFFFF)) >>> 0)
+        : (((thumbRef.store.id << 28) | (thumbRef.shard << 14) | row) >>> 0);
     }
 
     const [members, lines] = await Promise.all([

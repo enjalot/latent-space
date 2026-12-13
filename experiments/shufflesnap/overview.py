@@ -140,6 +140,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--root', type=Path, default=Path('/data2/hunt-lab/hexmap'))
     parser.add_argument('--audit-relaion',action='store_true')
+    parser.add_argument('--maps', nargs='*', default=['monet104-plus8','treeoflife233m','relaion514m','bl1m'])
     args = parser.parse_args()
-    for name in ['monet104-plus8','treeoflife233m','relaion514m']:
+    for name in args.maps:
         print(json.dumps(build(args.root,name,args.audit_relaion and name=='relaion514m')),flush=True)
