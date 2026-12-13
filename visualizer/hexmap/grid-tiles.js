@@ -93,10 +93,16 @@ export function createGridTiles(R, B, layout, base, repaint, mobile) {
     pending = new Map(),
     failed = new Map(),
     decoded = []
-  const budget = (mobile ? 36 : 88) * 1024 * 1024
+  const budget = (mobile ? 36 : 128) * 1024 * 1024
   const parallel = mobile ? 6 : 12
-  // Keep room for the current and parent levels when native pictures arrive.
-  const maxCells = Math.floor((budget * 0.62) / ((layout.manifest.maxNativePx ** 2 * 16) / 3))
+  // Keep room for the current and parent levels when native pictures arrive. Originals are shown only while every
+  // cell in view fits the budget; otherwise the view falls back to the 32 px pyramid, which is blurry at 128 px cells.
+  // The cost of a cell is measured from the originals seen so far (a map of mostly 128 px pictures is not charged as
+  // if all were maxNativePx), starting from the manifest's largest size.
+  let nativeBytes = 0,
+    nativeCount = 0
+  const nativeCost = () => (nativeCount >= 8 ? nativeBytes / nativeCount : (layout.manifest.maxNativePx ** 2 * 16) / 3)
+  const maxCells = () => Math.floor((budget * 0.62) / nativeCost())
   let bytes = 0,
     dead = false,
     tick = 0
@@ -126,6 +132,10 @@ export function createGridTiles(R, B, layout, base, repaint, mobile) {
     const cost = (bm.width * bm.height * 16) / 3
     cache.set(key, { tex: R.tileTex(bm, false), width: bm.width, height: bm.height, cost, used: tick, at: now })
     bytes += cost
+    if (key.startsWith('ref/')) {
+      nativeBytes += cost
+      nativeCount++
+    }
     bm.close()
   }
   const getTile = async (z, x, y, signal) => {
@@ -230,7 +240,7 @@ export function createGridTiles(R, B, layout, base, repaint, mobile) {
         }
       }
     }
-    if (dev > 42 && (Math.ceil(x1) - Math.floor(x0)) * (Math.ceil(y1) - Math.floor(y0)) <= maxCells) {
+    if (dev > 42 && (Math.ceil(x1) - Math.floor(x0)) * (Math.ceil(y1) - Math.floor(y0)) <= maxCells()) {
       for (let y = Math.floor(y0); y < Math.ceil(y1); y++)
         for (let x = Math.floor(x0); x < Math.ceil(x1); x++) {
           const i = y * gridW + x
