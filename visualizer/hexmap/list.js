@@ -5,6 +5,7 @@
  *  Back (it adds one history entry). */
 
 import { centroidColor } from './audio.js';
+import { createSourcePlayer } from './audio-source.js';
 
 /** the source ids of a cell's works (manifest.baked.ids: 5-byte unsigned integers in members order, sharded), or null */
 export async function cellIdsOf(B, cell, n) {
@@ -26,9 +27,12 @@ export function createList({ root, getB, describe, onClose, getFacet = () => nul
   root.innerHTML = `<div class="l-sheet" role="dialog" aria-label="Items in this cell">
     <header><div class="l-where"><div class="l-title"></div><div class="l-path"></div><div class="l-count"></div><button class="l-only small" hidden>Only these</button></div>
       <button class="l-x icon" aria-label="Close">×</button></header>
-    <div class="l-audio" hidden></div>
-    <ol class="l-rows"></ol></div>`;
+    <div class="l-body"><section class="l-source" hidden></section><div class="l-audio" hidden></div><div class="l-group" hidden></div>
+    <ol class="l-rows"></ol></div></div>`;
   const $ = s => root.querySelector(s), rows = $('.l-rows'), audioBox = $('.l-audio');
+  const sourceBox = $('.l-source');
+  const sourcePlayer = createSourcePlayer(sourceBox, () => getAudio()?.stop());
+  let sourceChosen = false;
   $('.l-x').onclick = () => close();
   $('.l-only').onclick = () => { only = !only; if (open) head(open.cell); };
   addEventListener('keydown', e => { if (open && e.key === 'Escape') { close(); e.preventDefault(); } });
@@ -54,7 +58,7 @@ export function createList({ root, getB, describe, onClose, getFacet = () => nul
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cw, ch);
     const bins = wfd.bins, n = bins.length;
-    const step = cw / n, bw = Math.max(2, step * 0.68);
+    const step = cw / n, bw = Math.max(1, step * 0.68);
     const midY = ch / 2, maxH = ch * 0.84;
     for (let i = 0; i < n; i++) {
       const h = Math.max(3, (bins[i] / 255) * maxH);
@@ -101,20 +105,21 @@ export function createList({ root, getB, describe, onClose, getFacet = () => nul
     const target = hasOwn ? cell : (near ? near.cell : -1);
 
     if (target < 0) {
-      audioBox.innerHTML = `<div class="l-aud-empty">No open-licensed audio preview near this cell.</div>`;
+      audioBox.innerHTML = `<div class="l-aud-empty">No stored preview near this cell. Inspect a recording below to open its source.</div>`;
       return;
     }
 
     audioCell = target;
     const label = hasOwn ? (describe(cell).title || '') : `Nearest preview (hex #${target})`;
     audioBox.innerHTML = `
+      <div class="l-source-title">${hasOwn ? "Cell’s browsing preview" : "Neighboring cell’s preview"}</div>
       <div class="l-aud-row">
         <button type="button" class="l-aud-play">▶ Play preview</button>
         <button type="button" class="l-aud-loop" aria-pressed="false" title="Loop this audio preview">🔁 Loop</button>
         ${!hasOwn && onJumpCell ? `<button type="button" class="l-aud-jump" title="Open the nearest cell that has audio">Nearest hex →</button>` : ''}
       </div>
       <canvas class="l-aud-wave" aria-label="Audio waveform"></canvas>
-      <div class="l-aud-meta">${hasOwn ? 'Open-licensed 3s Opus preview' : 'This cell has no open audio — playing nearest preview'}</div>`;
+      <div class="l-aud-meta">${hasOwn ? 'Stored preview · hover plays the first 2s' : 'Preview from a neighboring cell · not a sample of this group'}</div>`;
 
     audioPlayBtn = audioBox.querySelector('.l-aud-play');
     audioLoopBtn = audioBox.querySelector('.l-aud-loop');
@@ -123,6 +128,7 @@ export function createList({ root, getB, describe, onClose, getFacet = () => nul
     const jumpBtn = audioBox.querySelector('.l-aud-jump');
 
     const triggerPlay = (loop) => {
+      sourcePlayer.stop();
       AUD.unlock();
       const st = AUD.getState();
       if (st.playing && st.cell === target && (!loop || st.loop)) {
@@ -141,12 +147,13 @@ export function createList({ root, getB, describe, onClose, getFacet = () => nul
 
     // Lazily enrich with exact clip caption + license + attribution + clickable source link from opus_meta.json.gz
     const gNow = gen;
-    AUD.loadMetaMap().then(mm => {
-      if (!mm || gNow !== gen || !open || !audioMetaEl) return;
-      const m = mm[String(target)];
+    AUD.loadMeta(target).then(m => {
+      if (gNow !== gen || !open || !audioMetaEl) return;
       if (!m) return;
+      if (!sourceChosen) { sourceBox.hidden = false; sourcePlayer.show(m, hasOwn ? 'Preview recording' : 'Preview from a neighboring cell'); }
       const parts = [];
       if (!hasOwn) parts.push('Nearest playable clip:');
+      if (m.preview_duration_s) parts.push(`${m.preview_duration_s}s stored preview`);
       if (m.cap) parts.push(m.cap);
       else if (m.l1) parts.push(m.l1);
       if (m.lic) parts.push(m.lic);
@@ -214,17 +221,26 @@ export function createList({ root, getB, describe, onClose, getFacet = () => nul
         for (const k of LK) { const a = document.createElement('a'); a.href = k.url.replace('{id}', id); a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = `${k.label} ↗`; if (k.title) a.title = k.title; ln.append(a); }
         li.append(ln);
       }
+      if (getAudio()) {
+        const inspect = document.createElement('button'); inspect.type = 'button'; inspect.className = 'l-inspect'; inspect.textContent = 'Inspect recording';
+        inspect.onclick = () => {
+          sourceChosen = true; getAudio().stop(); sourceBox.hidden = false;
+          sourcePlayer.show(r, 'Recording in this cell');
+          rows.querySelectorAll('.l-selected').forEach(el => el.classList.remove('l-selected')); li.classList.add('l-selected');
+          sourceBox.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        }; li.append(inspect);
+      }
       frag.append(li);
     }
     rows.append(frag); made = end;
   }
-  rows.addEventListener('scroll', () => { if (open && made < (open.recs?.length || 0) && rows.scrollTop + rows.clientHeight > rows.scrollHeight - 800) more(); }, { passive: true });
+  $('.l-body').addEventListener('scroll', () => { if (open && made < (open.recs?.length || 0) && $('.l-body').scrollTop + $('.l-body').clientHeight > $('.l-body').scrollHeight - 800) more(); }, { passive: true });
 
   /** with a filter on: how many of the cell's works are inside it, and a switch to list only those */
   let only = false;
   function head(cell) {
     const d = describe(cell), fa = getFacet(), hits = fa && open?.recs ? open.recs.filter(r => fa.inRange(r)).length : null;
-    $('.l-title').textContent = d.title; $('.l-path').replaceChildren(...d.path);
+    $('.l-title').textContent = d.title; $('.l-title').title = getAudio() ? 'Group label derived from taxonomy, languages and representative captions; not the title of the preview.' : ''; $('.l-path').replaceChildren(...d.path);
     $('.l-count').textContent = fa && hits !== null ? `${hits.toLocaleString('en-US')} of ${d.count} in ${fa.text}` : d.count;
     $('.l-only').hidden = !fa || hits === null; $('.l-only').classList.toggle('on', only); root.classList.toggle('only', only && !!fa);
     window.hexmap && (window.hexmap.listFacet = fa && hits !== null ? { n: hits, total: open.recs.length } : null);
@@ -236,6 +252,7 @@ export function createList({ root, getB, describe, onClose, getFacet = () => nul
     const note = document.createElement('li'); note.className = 'l-note'; note.textContent = 'Loading…'; rows.append(note);
     if (!open) { root.classList.add('open'); root.setAttribute('aria-hidden', 'false'); history.pushState({ hex: 'list' }, '', location.hash); }
     open = { cell, recs: null };
+    sourceChosen = false; sourcePlayer.clear(); sourceBox.hidden = true; $('.l-group').hidden = true; $('.l-body').scrollTop = 0;
     renderAudioCard(cell);
     let recs;
     const recsP = getB().cellInfo(cell);
@@ -256,6 +273,15 @@ export function createList({ root, getB, describe, onClose, getFacet = () => nul
       };
       recs = recs.map((r, i) => [rankRow(r), i, r]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
     }
+    const group = $('.l-group'); group.hidden = !getAudio();
+    if (getAudio()) {
+      const counts = new Map(); for (const r of recs) { const k = String(r.l3 || r.l1 || '').split('/').pop().trim(); if (k) counts.set(k, (counts.get(k) || 0) + 1); }
+      const evidence = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => `${k} (${n})`).join(' · ');
+      const basis = getB().manifest?.naming_v3
+        ? 'Group labels describe sounds repeated across representative captions and supported language tags. Earlier labels remain where evidence is insufficient.'
+        : 'Group label: taxonomy, language and representative caption phrases.';
+      group.textContent = basis + ' Region names are generated summaries. A preview is one recording, not a description of the whole cell.' + (evidence ? ` Frequent classes in these records: ${evidence}.` : '');
+    }
     open.recs = recs; open.ids = ids; rows.replaceChildren(); more(); head(cell);        // the header again: the cell's text may have arrived meanwhile
     const k = focus?.wid && ids ? ids.indexOf(focus.wid) : -1;
     if (k >= 0) {
@@ -270,6 +296,7 @@ export function createList({ root, getB, describe, onClose, getFacet = () => nul
   function close(fromHistory = false) {
     if (!open) return; const was = open.cell; open = null; gen++;
     cancelAnimationFrame(audioRaf); audioRaf = 0; audioCell = -1;
+    sourcePlayer.clear(); getAudio()?.stop();
     root.classList.remove('open'); root.setAttribute('aria-hidden', 'true'); window.hexmap && (window.hexmap.listShown = null);
     if (!fromHistory) { ours++; history.back(); }
     onClose?.(was);

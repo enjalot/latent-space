@@ -1,8 +1,8 @@
 /** text: what a text map (manifest.kind = "text", docs/hexmap-format.md "Text maps") draws instead of pictures.
  *  - District names (baked/districts.json): at their baked anchors from z_min, styled by the mode (themes/), handing
  *    over to the cells' own words where the design system says (44 px hexagons). The bake thinned them name against name.
- *  - Cell text (baked/celltext.gzm, one gzip member per block, read by range for the blocks in view): the cell's key
- *    words from 44 px, its whole label wrapped to the hexagon from 72 px, at a fixed reading size once it fits; a count
+ *  - Cell text (baked/celltext.gzm, one gzip member per block, read by range for the blocks in view): a stable label prefix
+ *    from 44 px, wrapped to the hexagon at a fixed reading size; a count
  *    pill at the foot from 120 px. Nothing is listed inside a cell: a click opens the list. Never hyphenated; a label
  *    that cannot fit at the minimum size is cut with an ellipsis. One type colour per mode (its ramp is capped for it).
  *  Layouts are cached per cell and 1% zoom step, so panning only issues fillText calls, grouped by font. */
@@ -91,7 +91,7 @@ export function createText(B, G, opts = {}) {
   // ---- a cell's words and count (the design system: themes/system.js cellLabel and cellTag) ---------------------------
   // Layouts are made per 1% zoom step (bucket) from that step's hexagon size, so a zoom meets the same layout at the same
   // zoom whatever path led there (the picture while zooming is the picture when you stop), and a pan lays out nothing.
-  // Type size: the largest of the reading size down to the minimum that fits the whole label (marks.js layoutLabel).
+  // Themes use one reading size; overflow is truncated. Layouts never depend on the path taken to this zoom.
   const LOG_B = Math.log(1.01);
   /** write every visible cell's label and count pill on its hexagon. o = { CL, CT, stack, tagStack, at(wb) -> { Ri, up },
    *  keyA (0..1: weight of the key words against the whole label), litOf: null | (block, i) -> 0..1, area } */
@@ -116,10 +116,10 @@ export function createText(B, G, opts = {}) {
         const lit = o.litOf ? o.litOf(b, i) : 1, quiet = lit < 0.3 ? 0.55 : 1;
         if (contents.length) {
           let L = e.lay.get(i);
-          if (!L || L.b !== bucket || L.up !== A.up) { const prev = L; L = { b: bucket, up: A.up, z: prev?.z || {}, mv: prev ? 0.25 * Math.max(2, Math.abs(bucket - prev.b)) : undefined }; e.lay.set(i, L); }
+          if (!L || L.b !== bucket || L.up !== A.up) { L = { b: bucket, up: A.up, z: {} }; e.lay.set(i, L); }
           for (const [c, ca] of contents) {
             let lay = L[c];
-            if (lay === undefined) { lay = L[c] = layoutLabel(ctx, CL, o.stack, e.t[i], Rb, c, { up: A.up, from: L.z[c], maxMove: L.z[c] !== undefined ? L.mv : undefined, kw: e.kw[i] ??= [keyWords(e.t[i], 2), keyWords(e.t[i], 1)], words: e.wd[i] ??= String(e.t[i] || '').split(/\s+/).filter(Boolean) }) || null; if (lay) { L.z[c] = lay.size; lay.ft = `${CL.weight || 600} ${lay.size}px ${o.stack}`; } }
+            if (lay === undefined) { lay = L[c] = layoutLabel(ctx, CL, o.stack, e.t[i], Rb, c, { up: A.up, kw: e.kw[i] ??= [keyWords(e.t[i], 2), keyWords(e.t[i], 1)], words: e.wd[i] ??= String(e.t[i] || '').split(/\s+/).filter(Boolean) }) || null; if (lay) { L.z[c] = lay.size; lay.ft = `${CL.weight || 600} ${lay.size}px ${o.stack}`; } }
             if (!lay) continue;
             const a = Math.round(la * ca * quiet * 40) / 40;
             for (const ln of lay.lines) put(lay.ft, a, ln[0], cx, cy + ln[1] * sc);

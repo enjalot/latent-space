@@ -43,7 +43,7 @@ export default system({
     readout: 0.9, readoutSize: 9, readoutColor: CYAN },
   regionLabel: { size: 11, weight: 600, upper: true, tracking: 0.06, color: ICE, halo: 0, plate: 0.86, plateColor: '#03080ce6', plateRadius: 1, plateRule: 2, plateLineColor: CYAN, padX: 7, padY: 3 },
   districtLabel: { size: 9.5, weight: 600, upper: true, tracking: 0.05, color: '#cfeff6', halo: 0, plate: 0.8, plateColor: '#03080cdd', plateRadius: 1, plateRule: 1.5, plateLineColor: '#3d97a8', padX: 5, padY: 2 },
-  cellLabel: { readingSize: 13, minSize: 10.5, sizeStep: 0.5, weight: 600, color: ICE, lineHeight: 1.18 },
+  cellLabel: { readingSize: 13, minSize: 13, sizeStep: 0.5, weight: 600, color: ICE, lineHeight: 1.18 },
   pill: { color: ICE, plateColor: '#03080c', plateLine: 0.7, plateLineColor: '#3d97a8', weight: 600 },
   clip: { color: ICE },
   playing: { color: SIGNAL, ring: 2, cross: ICE, backing: '#000000' },

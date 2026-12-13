@@ -133,8 +133,7 @@ export function layoutLabel(ctx, CL, stack, text, Ri, content, opts = {}) {
     if (content === 'key') lay = keyed();
     else {
       lay = layoutWords(ctx, words, Ri, pad, yc, lh, maxL, size * 2.4, wf);
-      // a label cut inside its first words reads worse than its key words: fall back to them
-      if (lay?.cut && lay.lines.length <= 2 && lay.lines[lay.lines.length - 1][0].replace('…', '').trim().split(/\s+/).pop().length < 5) { lay = keyed(); if (lay) lay.fb = true; }
+
     }
     return lay && { ...lay, size, lh };
   };

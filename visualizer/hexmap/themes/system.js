@@ -87,8 +87,8 @@ export function system(M) {
     kinds: {
       text: {
         'layers.districtLabel': { opacity: [['districts*0.85', 0], ['districts', 1], ['label*0.85', 1], ['label', 0]], ...M.districtLabel },
-        'layers.cellLabel': { opacity: [['label', 0], ['label*1.15', 1]], content: 'key', keyUntil: 'wrap', ...M.cellLabel,
-          rule: 'Key words from 44 px, the whole label wrapped to the hexagon from 72 px. Size: the largest of 13 ... 10.5 px at which the whole label fits uncut, then fixed at 13 px; below 10.5 px the label is cut with an ellipsis.' },
+        'layers.cellLabel': { opacity: [['label', 0], ['label*1.15', 1]], content: 'full', keyUntil: 'wrap', ...M.cellLabel,
+          rule: 'A stable label prefix from 44 px, wrapped at a fixed 13 px reading size. More text is revealed as the hexagon grows; overflow uses an ellipsis.' },
         'layers.cellTag.opacity': [['tagText*0.8', 0], ['tagText', 1]],
         'layers.thumb.opacity': 0,
         'layers.fill.source': 'density',
@@ -97,7 +97,7 @@ export function system(M) {
         'layers.districtLabel': { opacity: [['districts*0.85', 0], ['districts', 1], ['label*0.85', 1], ['label', 0]], ...M.districtLabel },
         'layers.cellLabel': { opacity: [['wrap*0.85', 0], ['wrap', 1]], content: 'full', position: 'upper', ...M.cellLabel },
         'layers.clip': { opacity: 1, content: [[0.5, 'dot'], ['label', 'mini']], dotFrom: 5, ...M.clip,
-          rule: 'Cells holding a playable clip: a dot from 5 px, a small 6-bar waveform from 44 px, and no larger.' },
+          rule: 'Cells holding a playable clip: a dot from 5 px, a peak-preserving waveform from 44 px: 8, 16 and 32 bins as cells grow.' },
         'layers.playing': { opacity: [[5, 0], [8, 1]], ...M.playing },
         'layers.cellTag.opacity': [['tagText*0.8', 0], ['tagText', 1]],
         'layers.thumb.opacity': 0,

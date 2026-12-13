@@ -197,7 +197,7 @@ export function createAudio(B, onDirty = () => {}, opts = {}) {
     if (crosshairEnabled) return 'Pan to center a waveform hex';
     return phone
       ? 'Tap a hex or enable Crosshair loop'
-      : `${(cfg.cells_packed || 0).toLocaleString()} open-licensed ${hoverDur.toFixed(0)}s previews`;
+      : `${(cfg.cells_packed || 0).toLocaleString()} ${hoverDur.toFixed(0)}s hover previews`;
   };
 
   function emitState() {
@@ -359,6 +359,22 @@ export function createAudio(B, onDirty = () => {}, opts = {}) {
         .catch(() => null);
     }
     return metaPromise;
+  }
+
+  const metaTiles = new Map();
+  async function loadMeta(cell) {
+    if (!cfg.meta_tile_pattern || !B.cells.have[cell]) return (await loadMetaMap())?.[String(cell)] || null;
+    const tq = Math.floor(B.cells.q[cell] / 16), tr = Math.floor(B.cells.r[cell] / 16), key = `${tq}_${tr}`;
+    let promise = metaTiles.get(key);
+    if (!promise) {
+      const url = base + cfg.meta_tile_pattern.replace('{tq}', tq).replace('{tr}', tr);
+      promise = fetch(url).then(r => { if (!r.ok) throw new Error(`metadata: ${r.status}`); return r.arrayBuffer(); })
+        .then(gunzipBuf).then(buf => JSON.parse(new TextDecoder().decode(buf)))
+        .catch(() => { metaTiles.delete(key); return null; });
+      metaTiles.set(key, promise);
+      if (metaTiles.size > 24) metaTiles.delete(metaTiles.keys().next().value);
+    }
+    return (await promise)?.[String(cell)] || null;
   }
 
   function fadeOutCurrent(fadeSec = 0.085) {
@@ -640,7 +656,7 @@ export function createAudio(B, onDirty = () => {}, opts = {}) {
       startVoice(cell, abuf, ctx, loop, maxDur, labelHint);
       return true;
     } catch (err) {
-      if (err?.name !== 'AbortError') {
+      if (seq === playSeq && err?.name !== 'AbortError') {
         curLoading = false;
         curError = err?.message || 'Decode error';
         updatePill(`⚠ Audio error: ${curError}`);
@@ -654,14 +670,26 @@ export function createAudio(B, onDirty = () => {}, opts = {}) {
     if (!wf || cell < 0) return false;
     const o = cell * stride;
     if (o + stride > wf.length) return false;
-    for (let i = 0; i < nBins; i += 4) if (wf[o + i] > 0) return true;
+    for (let i = 0; i < nBins; i++) if (wf[o + i] > 0) return true;
     return false;
   }
 
+  const detailWaves = new WeakMap();
   function getWaveform(cell) {
     if (!hasWaveform(cell)) return null;
     const o = cell * stride;
-    const bins = wf.subarray(o, o + nBins);
+    let bins = wf.subarray(o, o + nBins);
+    const buffer = audioCache.get(cell);
+    if (buffer) {
+      let detail = detailWaves.get(buffer);
+      if (!detail) {
+        const pcm = buffer.getChannelData(0), n = 192; detail = new Uint8Array(n); const peaks = new Float32Array(n); let max = 0;
+        for (let b = 0; b < n; b++) { let peak = 0; for (let i = Math.floor(b * pcm.length / n); i < Math.floor((b + 1) * pcm.length / n); i++) peak = Math.max(peak, Math.abs(pcm[i])); peaks[b] = peak; max = Math.max(max, peak); }
+        for (let b = 0; b < n; b++) detail[b] = Math.round(peaks[b] / (max || 1) * 255);
+        detailWaves.set(buffer, detail);
+      }
+      bins = detail;
+    }
     const centroid = wf[o + nBins];
     return { bins, centroid, color: centroidColor(centroid, 0.92) };
   }
@@ -678,7 +706,7 @@ export function createAudio(B, onDirty = () => {}, opts = {}) {
         const cid = orig[i];
         const off = cid * stride;
         if (off + stride > wf.length) continue;
-        if (wf[off + 4] === 0 && wf[off + 12] === 0 && wf[off + 20] === 0 && wf[off + 28] === 0) continue;
+        if (!hasWaveform(cid)) continue;
         const q = qr[i * 2], r = qr[i * 2 + 1];
         const cx = SQ3 * (q + r / 2), cy = 1.5 * r;
         const dx = cx - mx, dy = cy - my;
@@ -820,12 +848,13 @@ export function createAudio(B, onDirty = () => {}, opts = {}) {
     hasWaveform,
     getWaveform,
     loadMetaMap,
+    loadMeta,
     findNearestAudio(cell, G) {
       if (!B.cells?.have?.[cell]) return null;
       return findNearestAudioAt(G, B.cells.x[cell], B.cells.y[cell], 12 * SQ3);
     },
     playCell,
-    stop: () => fadeOutCurrent(0.06),
+    stop: () => { ++playSeq; clearTimeout(hoverTimer); clearTimeout(switchTimer); clearTimeout(crosshairTimer); clearTimeout(crosshairClearTimer); fadeOutCurrent(0.06); },
     setCrosshair,
     toggleCrosshair: () => setCrosshair(!crosshairEnabled),
     isCrosshair: () => crosshairEnabled,
@@ -851,8 +880,8 @@ export function createAudio(B, onDirty = () => {}, opts = {}) {
         timing: { ...T, cached: audioCache.size, decoding: decodeInflight.size, tilesCached: tileCache.size },
       };
     },
-    /** Draw each clip cell's mark in the mode's style (themes/: clip, playing): a dot from 5 px, a small 6-bar waveform
-     *  from 44 px (above the label's foot, under it when the label sits high) and no larger, the full waveform and the
+    /** Draw each clip cell's mark in the mode's style (themes/: clip, playing): a dot from 5 px, an 8/16/32-bar waveform
+     *  from 44 px under the label, with a detailed waveform and the
      *  clip list being in the panel a click opens; the clip that plays fills its bars to the playhead and gets a ring in
      *  the accent. Prefetch spatial tiles; draw the crosshair when Crosshair mode is on. th = { CP, PL, upper, Ri } */
     draw(ctx, G, cam, W, H, O, th = {}) {
@@ -870,8 +899,8 @@ export function createAudio(B, onDirty = () => {}, opts = {}) {
         let playFrac = -1;
         if (curCell >= 0 && playDur > 0) { const elapsed = (performance.now() - playStartT) / 1000; playFrac = curLoop ? ((elapsed % playDur) / playDur) : Math.min(1, elapsed / playDur); }
         const ink = CP.color || '#e6fbff', hot = PL.color || '#ffb547';
-        const rad = Math.max(1.2, Math.min(4.5, wHex * 0.13)), miniN = 6, span = wHex * 0.54, step = span / miniN, bw = Math.max(1, step * 0.62);
-        const maxH = Math.min(wHex * 0.2, 12), yShift = th.upper ? Ri * 0.16 : Ri * 0.05;
+        const rad = Math.max(1.2, Math.min(4.5, wHex * 0.13)), miniN = wHex < 80 ? 8 : wHex < 140 ? 16 : nBins, span = wHex * 0.66, step = span / miniN, bw = Math.max(1, step * 0.62);
+        const maxH = Math.min(wHex * 0.26, 46), yShift = th.upper ? Ri * 0.22 : Ri * 0.05;
         ctx.save(); ctx.globalAlpha = CP.opacity; ctx.fillStyle = ink;
         let playing = null;
         if (!mini) ctx.beginPath();
@@ -880,13 +909,13 @@ export function createAudio(B, onDirty = () => {}, opts = {}) {
           const n = blk.n, qr = blk.qr, orig = blk.orig;
           for (let i = 0; i < n; i++) {
             const cid = orig[i], off = cid * stride;
-            if (off + stride > wf.length || (wf[off + 4] === 0 && wf[off + 12] === 0 && wf[off + 20] === 0 && wf[off + 28] === 0)) continue;
+            if (off + stride > wf.length || !hasWaveform(cid)) continue;
             const q = qr[i * 2], r = qr[i * 2 + 1], sx = (SQ3 * (q + r / 2) - cam.cx) * cam.k + cx0, sy = (1.5 * r - cam.cy) * cam.k + cy0;
             if (sx < -wHex || sx > W + wHex || sy < -wHex || sy > H + wHex) continue;
             if (cid === curCell) { playing = [sx, sy, off]; continue; }
             if (!mini) { ctx.moveTo(sx + rad, sy); ctx.arc(sx, sy, rad, 0, 6.2832); continue; }
             for (let m = 0; m < miniN; m++) {
-              const amp = wf[off + Math.min(nBins - 1, Math.floor((m + 0.5) * nBins / miniN))] / 255, h = Math.max(1.5, amp * maxH);
+              const amp = wavePeak(wf, off, nBins, m, miniN) / 255, h = Math.max(1.5, amp * maxH);
               ctx.fillRect(sx - span / 2 + m * step + (step - bw) / 2, sy + yShift - h / 2, bw, h);
             }
           }
@@ -896,7 +925,7 @@ export function createAudio(B, onDirty = () => {}, opts = {}) {
           const [sx, sy, off] = playing;
           if (!mini) { ctx.fillStyle = hot; ctx.beginPath(); ctx.arc(sx, sy, rad * 1.25, 0, 6.2832); ctx.fill(); }
           else for (let m = 0; m < miniN; m++) {
-            const amp = wf[off + Math.min(nBins - 1, Math.floor((m + 0.5) * nBins / miniN))] / 255, h = Math.max(1.5, amp * maxH);
+            const amp = wavePeak(wf, off, nBins, m, miniN) / 255, h = Math.max(1.5, amp * maxH);
             ctx.globalAlpha = CP.opacity * (playFrac < 0 || m / miniN <= playFrac ? 1 : 0.4); ctx.fillStyle = hot;
             ctx.fillRect(sx - span / 2 + m * step + (step - bw) / 2, sy + yShift - h / 2, bw, h);
           }
@@ -950,4 +979,11 @@ export function createAudio(B, onDirty = () => {}, opts = {}) {
     },
   };
   return A;
+}
+
+/** Peak aggregation retains short transients at each display resolution. */
+export function wavePeak(wf, off, n, bar, bars) {
+  let peak = 0;
+  for (let i = Math.floor(bar * n / bars); i < Math.floor((bar + 1) * n / bars); i++) peak = Math.max(peak, wf[off + i]);
+  return peak;
 }

@@ -105,6 +105,10 @@ def main() -> None:
         conn.close()
     del extra_shards
 
+    from preview_metadata import enrich, write_tiles
+    enrich(meta_out)
+    meta_pattern = write_tiles(meta_out)
+
     # 3. Repack spatially into 16x16 (tq, tr) tiles (audio-opus-2)
     TS = 16
     SHIFT = 4
@@ -181,6 +185,7 @@ def main() -> None:
         "tile_shard_pattern": "baked/opus/opus_tile_{shard:04d}.atiles",
         "n_shards": shard_id,
         "meta": "baked/opus/opus_meta.json.gz",
+        "meta_tile_pattern": meta_pattern,
         "cells_packed": n_packed,
         "total_cells": nc,
         "hover_duration_s": 2.0,

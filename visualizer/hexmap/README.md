@@ -65,10 +65,10 @@ The look is one design system in two modes, **Deep field** (dark) and **Atlas** 
 - **Cells near in** (cell shader, `gl.js`): space between cells from 6 px in the mode's space colour; Deep field's cyan frame whose brightness is the count; Atlas's
   rounded tiles with a hairline; pictures fade in 15-18 px on a mat (Deep field) with a darker edge on pale pictures.
   A count pill at the foot from 64 px (pictures) or 120 px (text, audio), abbreviated, left out when it does not fit.
-- **Text and audio cells**: key words from 44 px, the whole label wrapped to the hexagon from 72 px, at the largest of
-  13 ... 10.5 px that fits uncut (fixed at 13 px once it fits; cut with an ellipsis below 10.5); one type colour per
-  mode; nothing listed inside a cell (a click opens the list). The size changes at most 0.25 px per 1% of zoom. Audio:
-  a dot from 5 px, a 6-bar waveform from 44 px, the clip that plays in the accent with a ring.
+- **Text and audio cells**: labels stay at 13 px, revealing more of the same prefix as cells grow; overflow uses an
+  ellipsis. Layouts depend only on the zoom bucket, with no font-size history or keyword/full-label crossfade. Audio:
+  a dot from 5 px, 8 waveform bars from 44 px, 16 from 80 px and all 32 from 140 px. Peak aggregation preserves transients.
+  The detail waveform refines to 192 peaks from already-decoded audio, without another download.
 - **Names**: the baked label table as before, styled per mode (Deep field: monospaced capitals on plates with a cyan
   rule; Atlas: tracked capitals for families, regions on a halo, then on white pills from 18 px).
 - **Coast** (`design.coast`): contours at fixed map distances (24, 12, 6 ... map units), each shown while 5 to 44 px from
@@ -357,3 +357,15 @@ bundle's design data (coast field, set pyramids and counts) · `sets.js` colour 
 reads) · `blocks.js` + `block-worker.js` cells and borders by block · `far.js` far tile pyramids · `near.js` sheets and
 `preview.js` optional continent previews · `book.js` the book and the large picture · `text.js` a text map's district names, district borders and cell text · `list.js` its list of works · `facets.js` + `facet-worker.js` filters (a year range, a set of values) · `gl.js` drawing ·
 `polyline.js` baked border decoding · `fonts/` Source Sans 3 and Source Code Pro (OFL) · `tools/` synthetic data and screenshots · `test/` the smoke test and the gesture check.
+
+## Audio source investigation
+
+The drawer separates the cell's browsing preview, a selected source recording, and group-name evidence. Providers load
+on request: YouTube (at the source start), Freesound, Internet Archive, SoundCloud, Jamendo, and native audio/video for
+direct media files. Unsupported dataset/archive pages remain links. Closing/switching the source stops the old player;
+starting a local preview removes the external player. Source segment bounds and stored preview bounds are distinct;
+older previews explicitly have unknown extraction offsets. Details and records share one scroll surface on phones.
+
+`audio_opus.meta_tile_pattern` optionally names gzip JSON records keyed by cell, partitioned on the audio 16×16 grid
+(`{tq}`, `{tr}`); the drawer caches at most 24 tiles. Older bundles retain the bulk metadata fallback.
+See `docs/audio-map-review-20261212.md` for source counts, naming findings, sampler changes and validation.

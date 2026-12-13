@@ -40,7 +40,7 @@ export default system({
   regionLabel: { size: [[5, 14], [14, 15.5]], weight: 600, color: TEXT, halo: [['pills*0.85', 3], ['pills', 0]], haloColor: '#ffffffeb',
     plate: [['pills*0.85', 0], ['pills', 0.95]], plateColor: '#ffffff', plateRadius: 11, padX: 9, padY: 3 },
   districtLabel: { size: 11.5, weight: 600, color: '#4a4f55', halo: 2.5, haloColor: '#ffffffd9', plate: 0, padX: 4, padY: 1 },
-  cellLabel: { readingSize: 13, minSize: 10.5, sizeStep: 0.5, weight: 600, color: TEXT, lineHeight: 1.18 },
+  cellLabel: { readingSize: 13, minSize: 13, sizeStep: 0.5, weight: 600, color: TEXT, lineHeight: 1.18 },
   pill: { color: '#3c4043', plateColor: '#ffffff', plateLine: 0.6, plateLineColor: '#c9c2b5', weight: 600 },
   clip: { color: '#3c4043' },
   playing: { color: ACCENT, ring: 2, cross: '#1a73e8', backing: '#ffffff' },

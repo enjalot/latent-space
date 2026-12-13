@@ -7,7 +7,7 @@ set -euo pipefail
 LOCK=/data2/hunt-lab/hexmap/build/audioxl365m/fetch_quilt/yt_drip.lock
 LOG=/data2/hunt-lab/hexmap/build/audioxl365m/fetch_quilt/yt_drip.log
 PY=/data2/hunt-lab/hexmap/build/audioxl365m/fetch-env/bin/python
-FETCH_DIR=/home/enjalot/code/latent-hunt-lab-text2d/pipeline/scale/colab_audioxl365m/fetch
+FETCH_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
 MAX_VIDEOS=${MAX_VIDEOS:-100}
 SLEEP_MIN=${SLEEP_MIN:-6.0}
@@ -21,13 +21,19 @@ fi
 
 {
   echo "=== [$(date -u +%FT%TZ)] Starting YouTube drip (max_videos=$MAX_VIDEOS sleep=${SLEEP_MIN}-${SLEEP_MAX}s) ==="
+  before=$("$PY" -c 'import sqlite3; c=sqlite3.connect("file:/data2/hunt-lab/hexmap/build/audioxl365m/fetch_quilt/state.db?mode=ro", uri=True); print(c.execute("SELECT count(*) FROM clips").fetchone()[0])')
   "$PY" "$FETCH_DIR/fetch_s5_youtube_pilot.py" \
-    --mode quilt_shared \
+    --mode "${FETCH_MODE:-coverage}" \
     --max-videos "$MAX_VIDEOS" \
     --sleep-min "$SLEEP_MIN" \
     --sleep-max "$SLEEP_MAX" \
     --shard-base 1000
-  echo "--- [$(date -u +%FT%TZ)] Rebaking audio-opus-2 spatial tiles ---"
-  "$PY" "$FETCH_DIR/merge_and_rebake.py"
+  after=$("$PY" -c 'import sqlite3; c=sqlite3.connect("file:/data2/hunt-lab/hexmap/build/audioxl365m/fetch_quilt/state.db?mode=ro", uri=True); print(c.execute("SELECT count(*) FROM clips").fetchone()[0])')
+  if [ "$after" -gt "$before" ]; then
+    echo "--- [$(date -u +%FT%TZ)] Rebaking audio-opus-2 spatial tiles ($((after-before)) new clips) ---"
+    "$PY" "$FETCH_DIR/merge_and_rebake.py"
+  else
+    echo "No new previews; keeping current audio tiles."
+  fi
   echo "=== [$(date -u +%FT%TZ)] Drip batch complete ==="
 } 2>&1 | tee -a "$LOG"

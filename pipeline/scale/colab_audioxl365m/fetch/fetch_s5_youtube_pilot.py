@@ -61,6 +61,9 @@ def classify_yt_error(stderr: str) -> tuple[str, bool]:
 
 
 def select_pilot_targets(mode: str, n_cells: int, seed: int, store: QuiltStore) -> pd.DataFrame:
+    if mode == "coverage":
+        from coverage_queue import coverage_targets
+        return coverage_targets(store)
     cand = pd.read_parquet(SP_ROOT / "candidates.parquet")
     yt = cand[cand["fetch_class"] == "youtube"].copy()
     if mode == "pilot_a":
@@ -108,6 +111,26 @@ def select_pilot_targets(mode: str, n_cells: int, seed: int, store: QuiltStore) 
         raise ValueError(f"Unknown mode: {mode}")
 
 
+def source_window(row) -> float:
+    start = float(row.start_s) if pd.notna(row.start_s) and float(row.start_s) >= 0 else 0.0
+    end = float(row.end_s) if pd.notna(row.end_s) else start + 8.0
+    return min(8.0, end - start) if end > start else 8.0
+
+
+def use_full_download(rows, mode: str = 'auto') -> bool:
+    """Late timestamps need range downloads, not the first 160 MiB of a long stream.
+
+    Retain shared-stream reuse for six or more samples in the first 30 minutes.
+    The explicit shared mode is retained for controlled comparisons.
+    """
+    if mode == 'sections' or len(rows) < 6:
+        return False
+    if mode == 'shared':
+        return True
+    return all((float(r.start_s) if pd.notna(r.start_s) and float(r.start_s) >= 0 else 0.0)
+               + source_window(r) <= 1800 for r in rows)
+
+
 def fetch_video_sections(vid: str, rows: list, td: Path) -> tuple[dict[int, tuple[Path, int]], str]:
     """Download one or more short time sections from a single YouTube video in one yt-dlp call."""
     # Deduplicate/prepare sections (each section is 8s window starting at start_s)
@@ -115,10 +138,8 @@ def fetch_video_sections(vid: str, rows: list, td: Path) -> tuple[dict[int, tupl
     sec_ranges = []
     for i, r in enumerate(rows):
         s0 = float(r.start_s) if pd.notna(r.start_s) and float(r.start_s) >= 0 else 0.0
-        e_raw = float(r.end_s) if pd.notna(r.end_s) and float(r.end_s) > s0 + 1.0 else s0 + 8.0
+        e_raw = float(r.end_s) if pd.notna(r.end_s) and float(r.end_s) > s0 else s0 + 8.0
         s1 = min(s0 + 8.0, e_raw)
-        if s1 < s0 + 3.0:
-            s1 = s0 + 5.0
         sec_args.extend(["--download-sections", f"*{s0:.1f}-{s1:.1f}"])
         sec_ranges.append((int(r.cell), s0, s1))
 
@@ -201,13 +222,16 @@ def fetch_video_full_audio(vid: str, td: Path) -> tuple[Path | None, int, str]:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", choices=["pilot_a", "quilt_shared"], default="pilot_a")
+    ap.add_argument("--mode", choices=["pilot_a", "quilt_shared", "coverage"], default="pilot_a")
     ap.add_argument("--n-cells", type=int, default=3000, help="Target cells for pilot_a")
     ap.add_argument("--max-videos", type=int, default=200, help="Hard cap on distinct videos in this run")
     ap.add_argument("--sleep-min", type=float, default=3.0, help="Min jittered sleep (s) between videos")
     ap.add_argument("--sleep-max", type=float, default=5.0, help="Max jittered sleep (s) between videos")
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--shard-base", type=int, default=1000)
+    ap.add_argument("--download-mode", choices=['auto', 'shared', 'sections'], default='auto',
+                    help='Auto seeks requested sections for timestamps beyond the first 30 minutes')
+    ap.add_argument("--dry-run", action="store_true", help="Report the bounded queue without downloading")
     a = ap.parse_args()
 
     store = QuiltStore(target_k=6, shard_base=a.shard_base)
@@ -234,6 +258,14 @@ def main() -> None:
         flush=True,
     )
 
+    if a.dry_run:
+        print(json.dumps({"videos": len(vid_groups), "cells": tot_target_cells,
+                          "max_cells_per_video": max((len(r) for _, r in vid_groups), default=0),
+                          "download_mode": a.download_mode,
+                          "full_stream_videos": sum(use_full_download(rows, a.download_mode) for _, rows in vid_groups)}))
+        store.close()
+        return
+
     stats = Counter()
     consec_rl = 0
     recent_rl: deque[int] = deque(maxlen=40)
@@ -257,7 +289,8 @@ def main() -> None:
 
             tv = time.monotonic()
             url = f"https://www.youtube.com/watch?v={vid}"
-            use_full = len(rows) >= 6
+            use_full = use_full_download(rows, a.download_mode)
+            stats['full_stream_videos' if use_full else 'section_videos'] += 1
             full_fp: Path | None = None
             full_sz = 0
             file_map: dict[int, tuple[Path, int]] = {}
@@ -291,7 +324,8 @@ def main() -> None:
                     (r, dec_pool.submit(
                         decode_audio_to_opus,
                         full_fp,
-                        start_s=float(r.start_s) if pd.notna(r.start_s) else 0.0,
+                        start_s=float(r.start_s) if pd.notna(r.start_s) else 0.0, return_start=True,
+                        window_s=source_window(r),
                     ))
                     for r in rows
                 ]
@@ -307,11 +341,11 @@ def main() -> None:
                             url=url, status="decode_fail", bytes_read=per_cell_raw, elapsed_ms=int(dt_v * 1000),
                         )
                         continue
-                    wf, opus, sc_u8, dur_s = res
+                    wf, opus, sc_u8, dur_s, preview_start = res
                     saved = store.save_clip(
                         cell_id=cid, tier=f"S5_{a.mode}", row_id=int(r.row), audio_id=None,
                         source=str(r.source), licence=str(r.licence), caption=str(r.caption or ""),
-                        tax_l1=str(r.tax_l1 or ""), wf=wf, opus=opus, sc_u8=sc_u8, duration_s=dur_s,
+                        tax_l1=str(r.tax_l1 or ""), wf=wf, opus=opus, sc_u8=sc_u8, duration_s=dur_s, preview_start_s=preview_start,
                     )
                     if saved:
                         v_ok += 1
@@ -341,7 +375,8 @@ def main() -> None:
                         )
                         continue
                     fp, raw_sz = pair
-                    res = decode_audio_to_opus(fp)
+                    res = decode_audio_to_opus(fp, return_start=True)
+                    section_start = float(r.start_s) if pd.notna(r.start_s) and float(r.start_s) >= 0 else 0.0
                     fp.unlink(missing_ok=True)
                     if res is None:
                         stats["cells_decode_fail"] += 1
@@ -350,11 +385,12 @@ def main() -> None:
                             url=url, status="decode_fail", bytes_read=raw_sz, elapsed_ms=int(dt_v * 1000),
                         )
                         continue
-                    wf, opus, sc_u8, dur_s = res
+                    wf, opus, sc_u8, dur_s, preview_start = res
+                    preview_start += section_start
                     saved = store.save_clip(
                         cell_id=cid, tier=f"S5_{a.mode}", row_id=int(r.row), audio_id=None,
                         source=str(r.source), licence=str(r.licence), caption=str(r.caption or ""),
-                        tax_l1=str(r.tax_l1 or ""), wf=wf, opus=opus, sc_u8=sc_u8, duration_s=dur_s,
+                        tax_l1=str(r.tax_l1 or ""), wf=wf, opus=opus, sc_u8=sc_u8, duration_s=dur_s, preview_start_s=preview_start,
                     )
                     if saved:
                         v_ok += 1
@@ -403,6 +439,7 @@ def main() -> None:
     v_done = stats["vids_ok"] + stats["vids_failed"]
     report = {
         "mode": a.mode,
+        "download_mode": a.download_mode,
         "videos_attempted": v_done,
         "videos_ok": stats["vids_ok"],
         "videos_failed": stats["vids_failed"],

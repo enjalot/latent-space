@@ -95,9 +95,13 @@ def decode_audio_to_opus(
     n_bins: int = 32,
     spectral_centroid_hz: float | None = None,
     ext_hint: str = ".bin",
-) -> tuple[bytes, bytes, int, float] | None:
+    return_start: bool = False,
+    window_s: float = 8.0,
+) -> tuple[bytes, bytes, int, float] | tuple[bytes, bytes, int, float, float] | None:
     """Decode audio bytes or a local file into (wf_32u8, opus_ogg_bytes, sc_u8, actual_dur_s).
 
+    With return_start, append the chosen start time in the input file. window_s bounds
+    decoding to the source segment, even when it is shorter than the requested preview.
     Always uses a RAM-backed temp file in /dev/shm when given raw bytes so container formats
     with trailing moov atoms (m4a, mp4, mov, 3gp) remain seekable by ffmpeg.
     """
@@ -114,15 +118,18 @@ def decode_audio_to_opus(
         else:
             in_path = str(src)
 
+        decoded_start = float(start_s) if start_s is not None and np.isfinite(start_s) and start_s > 0 else 0.0
         cmd = [FFMPEG, "-hide_banner", "-loglevel", "error"]
-        if start_s is not None and np.isfinite(start_s) and start_s > 0.25:
-            cmd += ["-ss", f"{float(start_s):.2f}"]
-        cmd += ["-i", in_path, "-t", "8", "-ac", "1", "-ar", "16000", "-f", "f32le", "pipe:1"]
+        if start_s is not None and np.isfinite(start_s) and start_s > 0:
+            cmd += ["-ss", f"{float(start_s):.6f}"]
+        cmd += ["-i", in_path, "-t", str(max(0.01, min(8.0, window_s))), "-ac", "1", "-ar", "16000", "-f", "f32le", "pipe:1"]
         p_dec = subprocess.run(cmd, capture_output=True, timeout=20)
         # If seeking past EOF (e.g. truncated stream), retry from start of file
-        if (p_dec.returncode != 0 or len(p_dec.stdout) < 4000) and start_s and start_s > 0.25:
+        if (p_dec.returncode != 0 or len(p_dec.stdout) < 4000) and start_s and start_s > 0:
+            if return_start: return None  # do not misidentify a different moment as the requested source segment
             cmd2 = [FFMPEG, "-hide_banner", "-loglevel", "error", "-i", in_path,
                     "-t", "8", "-ac", "1", "-ar", "16000", "-f", "f32le", "pipe:1"]
+            decoded_start = 0.0
             p_dec = subprocess.run(cmd2, capture_output=True, timeout=20)
         if p_dec.returncode != 0 or len(p_dec.stdout) < 4000:
             return None
@@ -132,6 +139,7 @@ def decode_audio_to_opus(
             pcm = np.nan_to_num(pcm, nan=0.0, posinf=0.0, neginf=0.0)
         sr = 16000
         win = int(duration_s * sr)
+        best_s = 0
         if len(pcm) > win:
             step = sr // 2
             best_e, best_s = -1.0, 0
@@ -174,7 +182,8 @@ def decode_audio_to_opus(
         )
         if p_enc.returncode != 0 or len(p_enc.stdout) < 200:
             return None
-        return wf_u8, p_enc.stdout, sc_u8, dur_actual
+        result = (wf_u8, p_enc.stdout, sc_u8, dur_actual)
+        return (*result, decoded_start + best_s / sr) if return_start else result
     except Exception:
         return None
     finally:
@@ -240,6 +249,11 @@ class QuiltStore:
             );
         """)
         self.conn.commit()
+
+        columns = {r[1] for r in self.conn.execute("PRAGMA table_info(clips)")}
+        if "preview_start_s" not in columns:
+            self.conn.execute("ALTER TABLE clips ADD COLUMN preview_start_s REAL")
+            self.conn.commit()
 
         # Load base map district + already-packed cells
         self.dist = np.load(BUILD_ROOT / "base/text/cell_district.i32.npy")
@@ -313,6 +327,7 @@ class QuiltStore:
         opus: bytes,
         sc_u8: int,
         duration_s: float,
+        preview_start_s: float | None = None,
     ) -> bool:
         with self._lock:
             if self.has_cell(cell_id):
@@ -341,6 +356,8 @@ class QuiltStore:
                     self.shard_id, off, len(opus), wf, int(sc_u8), float(duration_s), time.time(),
                 ),
             )
+            if preview_start_s is not None:
+                self.conn.execute("UPDATE clips SET preview_start_s=? WHERE cell_id=?", (float(preview_start_s), cell_id))
             self.fetched_cells.add(cell_id)
             self.district_counts[d] += 1
             self.conn.commit()
