@@ -137,7 +137,6 @@ export function createGridTiles(R, B, layout, base, repaint, mobile) {
   function setHi(P, hi) {
     const u = P.u
     gl.uniform1i(u.hiOn, hi ? 1 : 0)
-    if (!hi) return
     if (!qrTex) {
       qrTex = gl.createTexture()
       gl.bindTexture(gl.TEXTURE_2D, qrTex)
@@ -150,6 +149,14 @@ export function createGridTiles(R, B, layout, base, repaint, mobile) {
     gl.activeTexture(gl.TEXTURE1)
     gl.bindTexture(gl.TEXTURE_2D, qrTex)
     gl.uniform1i(u.qrTex, 1)
+    // The samplers keep their own units even with nothing highlighted: an integer sampler left on unit 0 with the
+    // picture's float sampler makes every draw call fail, and the grid vanishes.
+    gl.uniform1i(u.litTex, 2)
+    gl.uniform1i(u.tintTex, 3)
+    if (!hi) {
+      gl.activeTexture(gl.TEXTURE0)
+      return
+    }
     gl.activeTexture(gl.TEXTURE2)
     gl.bindTexture(gl.TEXTURE_2D, hi.lit)
     gl.uniform1i(u.litTex, 2)
