@@ -117,7 +117,8 @@ function indexLayout(B, manifest, raw) {
 
 export function createShuffle({ root, R, cam, view, prepare, repaint, changed, toast, fitBox, hexHome, phone }) {
   let B, layout, tiles, op, motion, hexPose, entry, previousHome
-  let active = false
+  let active = false,
+    hi = null // the highlights to draw (main.js litPicture), or null
   const toggle = $('snap-toggle'),
     hex = $('snap-hex'),
     grid = $('snap-grid')
@@ -145,11 +146,10 @@ export function createShuffle({ root, R, cam, view, prepare, repaint, changed, t
         ? 'Loading cell positions…'
         : active
           ? layout.manifest.nCells.toLocaleString('en-US') +
-            ' cells with photos. Select a square to inspect its pictures. Filters and region previews resume in hex view.'
+            ' cells with photos. Select a square to inspect its pictures. Filters, collections and colors light the squares; set outlines and region previews show in the hex view.'
           : 'ShuffleSnap arranges one photo per available cell in a continuous grid.'
-    for (const id of ['g-facets', 'g-previews', 'set-ui']) $(id).inert = active
-    for (const el of document.querySelectorAll('#show, #g-show .colls-head, #colls input, #colls label'))
-      el.inert = active
+    // filters, collections and colors stay live in the grid (main.js draws their highlights there); region previews are hex only
+    $('g-previews').inert = active
   }
   function reset(bundle) {
     if (B === bundle) return
@@ -277,7 +277,7 @@ export function createShuffle({ root, R, cam, view, prepare, repaint, changed, t
   function drawMotion(W, H) {
     if (!motion) return
     const { from, to, t, alpha } = motion
-    if (alpha > 0) tiles.morph(from, to, t, alpha, W, H)
+    if (alpha > 0) tiles.morph(from, to, t, alpha, W, H, hi)
     repaint()
   }
   function write(p) {
@@ -322,7 +322,13 @@ export function createShuffle({ root, R, cam, view, prepare, repaint, changed, t
     point: (id) => layout.point(id),
     region: (cl) => layout.regions.get(cl.id),
     family: (f) => layout.families.get(f.id),
-    draw: (v, W, H, now) => tiles.draw(v, W, H, now),
+    draw: (v, W, H, now) => tiles.draw(v, W, H, now, hi),
+    setHighlights(h) {
+      hi = h
+    },
+    get layoutReady() {
+      return !!tiles
+    },
     pending: () => tiles?.pending() || 0,
     stats: () => tiles?.stats(),
     resize() {

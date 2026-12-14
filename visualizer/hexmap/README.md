@@ -216,6 +216,24 @@ a frame each (a whole 1536 px sheet in one call held the main thread long enough
 96 px on MONET) in its cells; there is no separate 256 px picture per cell on the map, so at 200 px hexagons the
 pictures are the 96 px sheets, magnified.
 
+## ShuffleSnap grid: highlights
+
+The grid (`shuffle.js`, `grid-tiles.js`) shows the same cells at other places, so it shows the hex view's highlights by
+looking them up. When anything is highlighted (a filter, "Highlight additions", a collection switched off, a set's
+isolated groups or its fill), `main.js` `litPicture` draws the hex view of the whole land once, offscreen
+(4096 px on its longer side, `R.renderTarget`), with every selection in force but writing how lit each place is (`gl.js`
+`uOut` 1: far tiles, set tiles for isolation multiplied in, and real cells where the map fits its cell budget) and, with
+a set's fill, its set colors (`uOut` 2). Each grid square reads both at its cell's hex position (an RG16I texture of
+the layout's `(q, r)`): photos of unlit cells are dimmed as the hex view dims them, a fill draws a frame in the group's
+color, and the points of the hex ⇄ grid transition carry the same light and color. The picture is redrawn only when the
+selection changes or while data it needs arrives; nothing is done when nothing is highlighted. Set outlines and region
+previews are hex-only.
+
+**Precision.** The lit picture has about 1.5 px per hexagon on MONET + 8 and TreeOfLife, about 1.1 on Re-LAION, and 14
+on British Library (whose filters draw real cells): on the large maps a square can take its light from a neighbouring
+cell (or, far out, from the far tiles' texels, which are coarser still), so isolated single cells can bleed; places the
+land barely covers read the coverage-weighted texels around them.
+
 ## URL hash
 
 `#map=<id>&bundle=<name>&x=<map x>&y=<map y>&z=<log2 px per map unit>&show=<0 everything | 1 light the additions>

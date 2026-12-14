@@ -11,6 +11,30 @@ uniform vec3 fromCam, toCam;
 uniform vec2 size;
 uniform float t, ratio;
 out vec3 color;
+// highlights: each square's hex position (qrTex) looks up the hex view's own lit picture (litTex: grey, premultiplied by
+// coverage) and its set colours (tintTex), both rendered offscreen over the whole land by main.js (litPicture)
+uniform int hiOn, hasTint, hlStyle;
+uniform highp isampler2D qrTex;
+uniform sampler2D litTex, tintTex;
+uniform vec4 litBox;
+uniform float hlDim;
+uniform vec3 wash;
+float lumOf(vec3 c){ return dot(c, vec3(.2126, .7152, .0722)); }
+vec2 litUv(vec2 hp){ vec2 u = (hp - litBox.xy) * litBox.zw; return vec2(u.x, 1. - u.y); }      // the offscreen picture is drawn y-up
+vec3 qrPos(ivec2 gi){ ivec2 q = texelFetch(qrTex, clamp(gi, ivec2(0), textureSize(qrTex, 0) - 1), 0).xy; return vec3(1.7320508 * (float(q.x) + .5 * float(q.y)), 1.5 * float(q.y), 0.); }
+// a cell's place can fall on a texel the land barely covers (an island one hexagon wide, a coast): the 3 x 3 texels
+// around it, weighted by coverage
+vec4 around(sampler2D tx, vec2 hp){ vec2 u = litUv(hp), d = 1. / vec2(textureSize(tx, 0)); vec4 a = vec4(0.);
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) a += texture(tx, u + vec2(i, j) * d) * (i == 0 && j == 0 ? 4. : 1.);
+  if (a.a < .06) for (int j = -3; j <= 3; j += 2) for (int i = -3; i <= 3; i += 2) a += texture(tx, u + vec2(i, j) * d);      // then a wider ring
+  return a / 12.; }
+float litAt(vec2 hp){ vec4 L = texture(litTex, litUv(hp)); if (L.a < .5) L = around(litTex, hp); return L.a > .01 ? clamp(L.r / L.a, 0., 1.) : 1.; }
+vec4 tintAt(vec2 hp){ if (hasTint == 0) return vec4(0.); vec4 c = texture(tintTex, litUv(hp)); if (c.a < .5) c = around(tintTex, hp); return c.a > .02 ? vec4(c.rgb / c.a, c.a) : vec4(0.); }
+vec3 dimmed(vec3 c, float lit){      // the hex view's lighting (gl.js LOOK): a dark grey of its own colour, or washed into the land
+  if (hlStyle == 0) { float g = min(lumOf(c), .8) * hlDim * 1.25; return mix(vec3(g), c, lit); }
+  vec3 grey = mix(vec3(lumOf(c)), c, .25); return mix(mix(wash, grey, hlDim), c, lit);
+}
+
 void main() {
   vec2 src = vec2(1.7320508*(qr.x+0.5*qr.y), 1.5*qr.y);
   vec2 dst = 1.7320508*(vec2(gl_VertexID % cols, gl_VertexID / cols)+0.5);
@@ -18,6 +42,9 @@ void main() {
   gl_Position = vec4(p*vec2(2.,-2.)/size,0.,1.);
   gl_PointSize = max(1.,ratio*mix(2.*fromCam.z,1.7320508*toCam.z,t));
   color = rgb;
+  if (hiOn == 1) {      // a moving point carries its cell's light and set colour from the hex view
+    vec4 tn = tintAt(src); color = mix(color, tn.rgb, .85 * tn.a); color = dimmed(color, litAt(src));
+  }
 }`
 const fragment = `#version 300 es
 precision highp float;
@@ -33,19 +60,57 @@ void main() {
 const tileVertex = `#version 300 es
 uniform vec4 rect;
 uniform vec4 crop;
+uniform vec4 grect;
 out vec2 uv;
+out vec2 g;
 void main() {
   vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
   uv = crop.xy + corner*crop.zw;
+  g = grect.xy + corner*grect.zw;
   gl_Position=vec4(mix(rect.xy,rect.zw,corner),0.,1.);
 }`
 const tileFragment = `#version 300 es
 precision highp float;
 uniform sampler2D picture;
-uniform float opacity;
+uniform float opacity, sqPx;
 in vec2 uv;
+in vec2 g;
 out vec4 pixel;
-void main() { pixel=vec4(texture(picture,uv).rgb,opacity); }`
+// highlights: each square's hex position (qrTex) looks up the hex view's own lit picture (litTex: grey, premultiplied by
+// coverage) and its set colours (tintTex), both rendered offscreen over the whole land by main.js (litPicture)
+uniform int hiOn, hasTint, hlStyle;
+uniform highp isampler2D qrTex;
+uniform sampler2D litTex, tintTex;
+uniform vec4 litBox;
+uniform float hlDim;
+uniform vec3 wash;
+float lumOf(vec3 c){ return dot(c, vec3(.2126, .7152, .0722)); }
+vec2 litUv(vec2 hp){ vec2 u = (hp - litBox.xy) * litBox.zw; return vec2(u.x, 1. - u.y); }      // the offscreen picture is drawn y-up
+vec3 qrPos(ivec2 gi){ ivec2 q = texelFetch(qrTex, clamp(gi, ivec2(0), textureSize(qrTex, 0) - 1), 0).xy; return vec3(1.7320508 * (float(q.x) + .5 * float(q.y)), 1.5 * float(q.y), 0.); }
+// a cell's place can fall on a texel the land barely covers (an island one hexagon wide, a coast): the 3 x 3 texels
+// around it, weighted by coverage
+vec4 around(sampler2D tx, vec2 hp){ vec2 u = litUv(hp), d = 1. / vec2(textureSize(tx, 0)); vec4 a = vec4(0.);
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) a += texture(tx, u + vec2(i, j) * d) * (i == 0 && j == 0 ? 4. : 1.);
+  if (a.a < .06) for (int j = -3; j <= 3; j += 2) for (int i = -3; i <= 3; i += 2) a += texture(tx, u + vec2(i, j) * d);      // then a wider ring
+  return a / 12.; }
+float litAt(vec2 hp){ vec4 L = texture(litTex, litUv(hp)); if (L.a < .5) L = around(litTex, hp); return L.a > .01 ? clamp(L.r / L.a, 0., 1.) : 1.; }
+vec4 tintAt(vec2 hp){ if (hasTint == 0) return vec4(0.); vec4 c = texture(tintTex, litUv(hp)); if (c.a < .5) c = around(tintTex, hp); return c.a > .02 ? vec4(c.rgb / c.a, c.a) : vec4(0.); }
+vec3 dimmed(vec3 c, float lit){      // the hex view's lighting (gl.js LOOK): a dark grey of its own colour, or washed into the land
+  if (hlStyle == 0) { float g = min(lumOf(c), .8) * hlDim * 1.25; return mix(vec3(g), c, lit); }
+  vec3 grey = mix(vec3(lumOf(c)), c, .25); return mix(mix(wash, grey, hlDim), c, lit);
+}
+void main() {
+  vec3 c = texture(picture,uv).rgb;
+  if (hiOn == 1) {
+    vec2 hp = qrPos(ivec2(floor(g))).xy; vec4 tn = tintAt(hp);
+    if (tn.a > 0.) {      // a set's fill: a frame in the group's colour, as the hex cells keep around their pictures; small squares wholly
+      vec2 f = fract(g); float e = min(min(f.x, 1. - f.x), min(f.y, 1. - f.y)) * sqPx, b = max(1.5, sqPx * .09);
+      c = mix(c, tn.rgb, (sqPx < 8. ? .7 : 1. - smoothstep(b - .5, b + .5, e)) * tn.a);
+    }
+    c = dimmed(c, litAt(hp));
+  }
+  pixel=vec4(c,opacity);
+}`
 
 export function createGridTiles(R, B, layout, base, repaint, mobile) {
   const { gl } = R,
@@ -67,9 +132,41 @@ export function createGridTiles(R, B, layout, base, repaint, mobile) {
   attribute(0, layout.qr, 2, gl.SHORT)
   attribute(1, layout.colors, 3, gl.UNSIGNED_BYTE)
   gl.bindVertexArray(null)
-  function morph(from, to, t, opacity, W, H) {
+  // each square's hex position (q, r), for the highlight lookups; made on first use
+  let qrTex = null
+  function setHi(P, hi) {
+    const u = P.u
+    gl.uniform1i(u.hiOn, hi ? 1 : 0)
+    if (!hi) return
+    if (!qrTex) {
+      qrTex = gl.createTexture()
+      gl.bindTexture(gl.TEXTURE_2D, qrTex)
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG16I, gridW, gridH, 0, gl.RG_INTEGER, gl.SHORT, layout.qr)
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+    }
+    gl.activeTexture(gl.TEXTURE1)
+    gl.bindTexture(gl.TEXTURE_2D, qrTex)
+    gl.uniform1i(u.qrTex, 1)
+    gl.activeTexture(gl.TEXTURE2)
+    gl.bindTexture(gl.TEXTURE_2D, hi.lit)
+    gl.uniform1i(u.litTex, 2)
+    gl.activeTexture(gl.TEXTURE3)
+    gl.bindTexture(gl.TEXTURE_2D, hi.tint || hi.lit)
+    gl.uniform1i(u.tintTex, 3)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.uniform1i(u.hasTint, hi.tint ? 1 : 0)
+    gl.uniform4f(u.litBox, hi.box[0], hi.box[1], 1 / (hi.box[2] - hi.box[0]), 1 / (hi.box[3] - hi.box[1]))
+    gl.uniform1i(u.hlStyle, hi.style)
+    gl.uniform1f(u.hlDim, hi.dim)
+    gl.uniform3f(u.wash, ...hi.wash)
+  }
+  function morph(from, to, t, opacity, W, H, hi) {
     const { u, p } = points
     gl.useProgram(p)
+    setHi(points, hi)
     gl.bindVertexArray(vao)
     gl.uniform2f(u.size, W, H)
     gl.uniform1f(u.ratio, gl.drawingBufferWidth / W)
@@ -158,7 +255,7 @@ export function createGridTiles(R, B, layout, base, repaint, mobile) {
     for (const { bm } of decoded) bm.close()
     decoded.length = 0
   }
-  function draw(v, W, H, now) {
+  function draw(v, W, H, now, hi) {
     tick++
     const tp = v.k * SQ3,
       dev = (tp * gl.drawingBufferWidth) / W
@@ -179,6 +276,8 @@ export function createGridTiles(R, B, layout, base, repaint, mobile) {
       upload(key, bm, now)
     }
     gl.useProgram(tile.p)
+    setHi(tile, hi)
+    gl.uniform1f(tile.u.sqPx, dev)
     gl.bindVertexArray(null)
     gl.activeTexture(gl.TEXTURE0)
     gl.uniform1i(tile.u.picture, 0)
@@ -204,6 +303,7 @@ export function createGridTiles(R, B, layout, base, repaint, mobile) {
       const px = (g) => ((g * SQ3 - v.cx) * v.k * 2) / W,
         py = (g) => ((v.cy - g * SQ3) * v.k * 2) / H
       gl.uniform4f(tile.u.rect, px(x), py(y), px(x2), py(y2))
+      gl.uniform4f(tile.u.grect, x, y, x2 - x, y2 - y)
       if (scale === null) {
         // Keep the native and pyramid crops registered for non-square originals.
         const side = Math.min(item.width, item.height),
@@ -284,6 +384,7 @@ export function createGridTiles(R, B, layout, base, repaint, mobile) {
     dead = true
     cancel()
     for (const item of cache.values()) R.dropTex(item.tex)
+    if (qrTex) gl.deleteTexture(qrTex)
     for (const b of buffers) gl.deleteBuffer(b)
     gl.deleteVertexArray(vao)
     gl.deleteProgram(points.p)

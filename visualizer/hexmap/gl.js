@@ -29,6 +29,9 @@ const LOOK = `
 uniform int uKind; uniform float uSat, uFloor, uCeil, uTintMix, uFade, uLight; uniform vec3 uTint, uLandC;
 uniform vec4 uRamp[6]; uniform int uNRamp; uniform vec3 uCwS;
 uniform int uHlStyle; uniform float uHlDim, uGlow; uniform vec3 uWash, uLit;
+// what a fragment writes: 0 its colour; 1 how lit it is (grey, 1 = not dimmed by any selection); 2 its set colour (a set's
+// fill, alpha 0 where none): the grid view (shuffle.js) looks both up through each square's hex position
+uniform int uOut;
 float lum(vec3 c){ return dot(c, vec3(.3, .59, .11)); }
 // count on the map's shared scale from the log count byte (255 log1p(count) / log1p(count_p995), as far-meta and block-worker)
 float cwOf(float g){ float c = exp(g * uCwS.x) - 1.; return clamp((log(max(c, 1.)) - uCwS.y) * uCwS.z, 0., 1.); }
@@ -171,6 +174,8 @@ void main(){
   if (uEdgeW > 0.) col = mix(col, uEdgeC, smoothstep(-uEdgeW - .5, -uEdgeW + .5, di) * uEdgeA * (uEdgeByD > .5 ? .25 + .75 * cw : 1.));
   if (lighted && uHlEdge > 0. && sel >= .5 && (uMode != 0 || uFacet != 0 || uSetIso == 1)) col = mix(col, ig >= 0 ? uPal[ig] : uLit, smoothstep(-uHlEdge - .5, -uHlEdge + .5, di));      // an isolated group's cells: its colour
   float t = gap > .05 ? clamp(.5 - di, 0., 1.) : 1.;
+  if (uOut == 1) { o = vec4(vec3(lighted ? sel : 1.), 1.); return; }
+  if (uOut == 2) { o = setOn ? vec4(setCol, 1.) : vec4(0.); return; }
   o = vec4(mix(ring, col, t), uAlpha * tlA);
 }`;
 const LINE_VS = `#version 300 es
@@ -258,6 +263,7 @@ void main(){
       if (idAt(ivec2(floor(p + off)), ts) != g) { edge = true; break; } }
     if (edge) c = vec4(uPal[g], 1.);
   }
+  if (uOut == 1) { if (uIso == 0u || t.a < .3) discard; bool on = (g >= 0 && ((uIso >> uint(g)) & 1u) != 0u) || pg >= 0; o = vec4(vec3(on ? (g >= 0 && ((uIso >> uint(g)) & 1u) != 0u ? strength(pur) : .55) : 0.), 1.); return; }      // isolated groups, multiplied in
   if (c.a <= 0.) discard;
   o = vec4(c.rgb, c.a * uAlpha);
 }`;
@@ -366,6 +372,7 @@ void main(){
     else if (uTLm == uTLlast) col = mix(col, uTLacc, .9 * smoothstep(uTLR2.x, uTLR2.y, m.r));
   }
   col = mix(c0, col, tg);
+  if (uOut == 1) { o = vec4(vec3(uMode != 0 || uFacet != 0 || lit < 1. ? clamp((lit - uDim) / (1. - uDim), 0., 1.) : 1.), uAlpha * cov * tlA); return; }
   o = vec4(col, uAlpha * cov * tlA);
 }`;
 
@@ -395,7 +402,9 @@ export function createRenderer(canvas) {
   gl.enableVertexAttribArray(waterP.a('a')); gl.vertexAttribPointer(waterP.a('a'), 2, gl.FLOAT, false, 0, 0);
   gl.bindVertexArray(null);
 
-  let W = 1, H = 1, cam = { cx: 0, cy: 0, k: 1 }, O = [0, 0];
+  let W = 1, H = 1, cam = { cx: 0, cy: 0, k: 1 }, O = [0, 0], outMode = 0;
+  // alpha blending; in the offscreen passes (outMode) the target keeps colour premultiplied and alpha as coverage
+  const blendOver = () => { gl.enable(gl.BLEND); if (outMode) gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); };
   const R = { gl };
   R.resize = (w, h, ratio) => { W = w; H = h; canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio); canvas.style.width = w + 'px'; canvas.style.height = h + 'px'; };
   R.setOrigin = o => { O = o; };
@@ -543,15 +552,34 @@ export function createRenderer(canvas) {
   };
   /** a set's far tile at map rect r: o = { fill, line, lineW (CSS px), dpr, alpha } */
   R.setTile = (tex, r, o) => {
-    gl.useProgram(setP.p); gl.bindVertexArray(setVao); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.useProgram(setP.p); gl.bindVertexArray(setVao); blendOver();
     const u = setP.u; gl.uniform4f(u.uRect, ...R.rel(...r)); gl.uniform2f(u.uView, W, H);
     gl.uniform1i(u.uFill, o.fill ? 1 : 0); gl.uniform1i(u.uLine, o.line ? 1 : 0); gl.uniform1f(u.uLineW, o.lineW); gl.uniform1f(u.uDpr, o.dpr); gl.uniform1f(u.uAlpha, o.alpha ?? 1);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(u.uSet, 0);
     gl.uniform1i(u.uHasPres, o.pres ? 1 : 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, o.pres || tex); gl.uniform1i(u.uPres, 1);
+    if (o.multiply) gl.blendFunc(gl.DST_COLOR, gl.ZERO);      // the lit picture: an isolation multiplies what the filters left
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   };
+  /** what the hex, far and set programs write (uOut, see LOOK) */
+  R.setOut = n => { outMode = n; for (const P of [hexP, farP, setP]) { gl.useProgram(P.p); gl.uniform1i(P.u.uOut, n); } };
+  /** draw into a framebuffer of w x h px (CSS px = device px) instead of the canvas; null: back to the canvas */
+  let saved = null;
+  R.target = t => {
+    if (t && !saved) { saved = { W, H }; W = t.w; H = t.h; gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo); gl.viewport(0, 0, t.w, t.h); }
+    else if (!t && saved) { W = saved.W; H = saved.H; saved = null; gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height); }
+  };
+  /** an RGBA8 render target (texture + framebuffer), linear filtered */
+  R.renderTarget = (w, h) => {
+    const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const fbo = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return { tex, fbo, w, h };
+  };
+  R.dropTarget = t => { if (!t) return; gl.deleteFramebuffer(t.fbo); gl.deleteTexture(t.tex); };
+  R.clear = (r, g, b, a) => { gl.clearColor(r, g, b, a); gl.clear(gl.COLOR_BUFFER_BIT); };
   R.begin = (c, L) => {
-    cam = c; gl.viewport(0, 0, canvas.width, canvas.height);
+    cam = c; if (saved) gl.viewport(0, 0, W, H); else gl.viewport(0, 0, canvas.width, canvas.height);
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
     if (L) R.setLook(L);
     const wl = look || { water: [0.075, 0.105, 0.13], grid: [0, 0, 0, 0], gridU: [1, 0], ticks: 0 };
@@ -564,7 +592,7 @@ export function createRenderer(canvas) {
   /** draw a hex set; runs = null (all) or [[first, count], ...]; o = { land, mode, on, dim, inset, thumb, t32, t96 } */
   const beginHexes = o => {
     gl.useProgram(hexP.p);
-    if ((o.alpha ?? 1) < 1 || o.blend) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); } else gl.disable(gl.BLEND);
+    if (((o.alpha ?? 1) < 1 || o.blend) && !outMode) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); } else gl.disable(gl.BLEND);
     const u = hexP.u;
     gl.uniform3f(u.uCam, cam.cx - O[0], cam.cy - O[1], cam.k); gl.uniform2f(u.uView, W, H);
     gl.uniform1i(u.uLand, o.land ? 1 : 0); gl.uniform1i(u.uMode, o.mode | 0); gl.uniform1i(u.uFacet, o.facet ? 1 : 0); gl.uniform2f(u.uFacRamp, o.facRamp?.[0] ?? .2, o.facRamp?.[1] ?? .35); gl.uniform1ui(u.uOn, (o.on ?? 0xFFFFFFFF) >>> 0);
@@ -624,7 +652,7 @@ export function createRenderer(canvas) {
   };
   /** a far tile over map rect r = [x0, y0, x1, y1] (absolute map units; made camera-relative here in doubles) */
   R.farTile = (tex, add, r, o, flag) => {
-    gl.useProgram(farP.p); gl.bindVertexArray(farVao); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.useProgram(farP.p); gl.bindVertexArray(farVao); blendOver();
     const u = farP.u; gl.uniform4f(u.uRect, ...R.rel(...r)); gl.uniform2f(u.uView, W, H);
     gl.uniform1i(u.uMode, o.mode | 0); gl.uniform1ui(u.uOn, (o.on ?? 0xFFFFFFFF) >>> 0); gl.uniform1f(u.uDim, o.dim ?? .25);
     gl.uniform1f(u.uAlpha, o.alpha ?? 1); gl.uniform1i(u.uHasAdd, add ? 1 : 0); gl.uniform1i(u.uHasFlag, flag ? 1 : 0); gl.uniform1i(u.uTuned, o.tuned ? 1 : 0); gl.uniform1i(u.uSubsetF, o.subset ? 1 : 0); gl.uniform1i(u.uHasTLt, o.tlt ? 1 : 0); if (o.tlt) { gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, o.tlt); gl.uniform1i(u.uTLt, 4); } gl.uniform3f(u.uAddR, ...(o.addRamp || [0.02, 0.2, 0.55])); gl.uniform1i(u.uAddFmt, o.addFormat | 0);

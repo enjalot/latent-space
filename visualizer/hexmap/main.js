@@ -508,6 +508,63 @@ function lookOf(T, L, w) {
   };
 }
 
+// ---- the grid's highlights -------------------------------------------------------------------------------------------
+/** ShuffleSnap's grid (shuffle.js) shows the same cells at other places, so it shows the hex view's highlights by looking
+ *  them up: the hex view's own drawing of the whole land, rendered offscreen with every selection in force but writing how
+ *  lit each place is (gl.js uOut 1) and, with a set's fill, its set colour (uOut 2). Each grid square reads both at its
+ *  cell's hex position. Only when something is highlighted, and only on change (or while the data it needs arrives). */
+const LIT = { key: '', pending: false, hi: null, lit: null, tint: null, shareGen: 0 };
+function highlightKey() {
+  const k = [];
+  if (facetOn()) k.push(`f${FC.version}:${LIT.shareGen}`);
+  if (state.off.size || (B.hasArrivals && state.mode === 1)) k.push(`a${state.mode}:${[...state.off].join()}`);
+  if (SETS?.key && (SETS.iso || state.setFill)) k.push(`s${SETS.key}:${SETS.version}:${state.setFill}:${[...(SETS.iso || [])].join()}`);
+  return k.join('|');
+}
+function litPicture(T, look) {
+  const key = highlightKey();
+  if (!key) { LIT.key = ''; return null; }
+  if (key === LIT.key && !LIT.pending) return LIT.hi;
+  const L0 = B.cells.land, S = Math.min(4096, R.maxTex), bw = L0[2] - L0[0], bh = L0[3] - L0[1], k = S / Math.max(bw, bh);
+  const tw = Math.max(1, Math.ceil(bw * k)), th = Math.max(1, Math.ceil(bh * k)), tint = !!SETS?.key && state.setFill;
+  if (LIT.lit?.w !== tw || LIT.lit?.h !== th) { R.dropTarget(LIT.lit); R.dropTarget(LIT.tint); LIT.lit = R.renderTarget(tw, th); LIT.tint = null; }
+  if (tint && !LIT.tint) LIT.tint = R.renderTarget(tw, th);
+  const camL = { cx: L0[0] + tw / k / 2, cy: L0[1] + th / k / 2, k }, vL = { x0: L0[0], y0: L0[1], x1: L0[0] + tw / k, y1: L0[1] + th / k, cx: camL.cx, cy: camL.cy, k, dpr: 1 }, wL = SQ3 * k;
+  // the data the whole land needs: real cells when the map fits its cell budget and a filter asks for them, else far tiles
+  const fOn = facetOn(), fAll = facetAll(); let want = 0;
+  if (fAll) {
+    want += G.update(vL, true);
+    for (const b of G.visible) { if (fOn && FC.active.joint && b.facV !== FC.version) facetToBlock(b); if (b.facExact === false) want++; }
+    if (!TL) want += addUpdate(G.visible); if (SETS?.key) { SETS.setFill(state.setFill); want += SETS.update(G.visible, false); }
+  }
+  const farOn = !fAll || G.missing > 0;
+  want += FAR.update(vL, farOn); if (DS) want += DS.update(vL, false, SETS?.key && farOn ? SETS.key : null);
+  const presAdd = farOn && B.hasArrivals && state.mode === 1 && subsetOn() ? DS?.presTiles('collection') : null, presIso = farOn && SETS?.key && SETS.iso ? DS?.presTiles(SETS.key) : null;
+  if (DS) want += DS.updateExtra(vL, [presAdd, presIso !== presAdd ? presIso : null]);
+  const LL = lookOf(T, resolve(T, wL), wL), mode = B.hasArrivals ? state.mode : 0, on = onMask(), subset = state.mode === 1 && subsetOn();
+  const cells = o => R.hexBlocks(G.visible, { subset, blend: false, mode, on, facet: fOn, facRamp: null, addRamp: additionsRamp(), minPx: 0, dim: DIM, inset: 1, thumb: 0, t32: N.tex().small, t96: N.tex().big, alpha: 1, ...o });
+  // how lit: the filters, the additions and switched-off collections (far tiles or cells), then the isolated groups multiplied in
+  R.target(LIT.lit); R.begin(camL, LL); R.clear(0, 0, 0, 0); syncSetUniforms(T); R.setOut(1);
+  if (farOn) FAR.draw(vL, { mode, on, dim: DIM, addRamp: additionsRamp(), subset, share: fOn && !fAll ? shareTex : null, facRamp: null, presMask: addSelMask(), extra: presAdd ? (z, x, y) => ({ pres: presAdd.texAt(z, x, y) || null, str: null }) : null });
+  if (farOn && SETS?.key && SETS.iso) DS.setTiles(SETS.key)?.draw(vL, (tex, r, z, x, y) => R.setTile(tex, r, { fill: true, line: false, lineW: 1, dpr: 1, pres: presIso?.texAt(z, x, y) || null, multiply: true }));
+  if (fAll) cells();
+  R.target(null);
+  // a set's fill: its colours
+  if (tint) {
+    R.target(LIT.tint); R.begin(camL, LL); R.clear(0, 0, 0, 0); R.setOut(2);
+    if (farOn) DS.setTiles(SETS.key)?.draw(vL, (tex, r, z, x, y) => R.setTile(tex, r, { fill: true, line: false, lineW: 1, dpr: 1, pres: presIso?.texAt(z, x, y) || null }));
+    if (fAll) cells();
+    R.target(null);
+  }
+  R.setOut(0);
+  LIT.key = key; LIT.pending = want > 0; if (LIT.pending) dirty = true;
+  LIT.hi = { lit: LIT.lit.tex, tint: tint ? LIT.tint.tex : null, box: [vL.x0, vL.y0, vL.x1, vL.y1], style: look.hlStyle, dim: look.hlDim, wash: look.wash };
+  M.litStats = (which = 'lit') => { const t = LIT[which]; if (!t) return null; const gl = R.gl; gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo); const px = new Uint8Array(t.w * t.h * 4); gl.readPixels(0, 0, t.w, t.h, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    let cov = 0, lit = 0, dark = 0; for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 5) { cov++; const l = px[i] / px[i + 3]; lit += l; if (l < .3) dark++; } return { w: t.w, h: t.h, covered: +(cov / (t.w * t.h)).toFixed(3), meanLit: +(lit / Math.max(1, cov)).toFixed(3), dark: +(dark / Math.max(1, cov)).toFixed(3) }; };
+  M.lit = { key, pending: LIT.pending, size: [tw, th], perHex: +(wL).toFixed(2), fAll, farOn };
+  return LIT.hi;
+}
+
 // ---- frame ----------------------------------------------------------------------------------------------------------------
 let lastFrame = performance.now();
 function frameNow() { dirty = true; frame(performance.now(), true); }
@@ -522,8 +579,9 @@ function frame(now, once) {
   const v = { x0: cam.cx - W / 2 / cam.k, x1: cam.cx + W / 2 / cam.k, y0: cam.cy - H / 2 / cam.k, y1: cam.cy + H / 2 / cam.k, cx: cam.cx, cy: cam.cy, k: cam.k };
   const w = hexW();
   if (snap?.active || snap?.opaque) {
-    const T = theme(), L = resolve(T,w);
-    R.begin(cam,lookOf(T,L,w));
+    const T = theme(), L = resolve(T,w), look = lookOf(T,L,w);
+    snap.setHighlights(snap.layoutReady ? litPicture(T, look) : null);      // filters, collections and colors in the grid
+    R.begin(cam,look);
     if (!snap.opaque) snap.draw(v,W,H,now);
     snap.drawMotion(W,H);
     drawOverlay(v,w,[],T,L);
@@ -625,6 +683,7 @@ function frame(now, once) {
       for (const b of blks) R.setLines(SETS.lines(b), lw + 2, lw / 2, cas, drawA);
       for (const b of blks) R.setLines(SETS.lines(b), lw, lw / 2, null, drawA); }
   }
+  if (snap?.moving) snap.setHighlights(litPicture(T, lookOf(T, L, w)));      // the moving points carry the highlights
   snap?.drawMotion(W,H);
   drawOverlay(v, w, vis, T, L);
   if (!EMBED && !snap?.moving) hud(v, w);
@@ -1463,7 +1522,7 @@ async function load(name) {
   FC.onProgress = () => { const n = $('fx-note'); if (n) n.textContent = facetNote(); M.facetLoad = FC.joint ? { ...FC.joint } : null; };
   { const nb = B; FC.onBlock = id => { if (B !== nb) return; const blk = G.ready().find(b => b.id === id); if (blk && facetOn()) facetToBlock(blk); hudKey = ''; dirty = true; }; }
   FC.onChange = () => {
-    R.dropTex(shareTex?.tex); const fr = FC.active?.far; shareTex = fr ? { tex: R.shareTex(fr.data, fr.size), box: fr.box } : null; if (fr) fr.data = null;
+    R.dropTex(shareTex?.tex); const fr = FC.active?.far; shareTex = fr ? { tex: R.shareTex(fr.data, fr.size), box: fr.box } : null; if (fr) fr.data = null; LIT.shareGen++;
     if (!FC.active?.joint) for (const blk of G.ready()) facetToBlock(blk);      // counted together: blocks take their exact counts as they are drawn (frame)
     syncFilterIso(); decorateRows();
     hudKey = ''; dirty = true; book.refreshLit(); list.refresh(true); tip.hide(); syncFacets();
