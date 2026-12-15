@@ -2,7 +2,7 @@
  *  alike). State lives in the URL hash (only values that differ from the defaults), so a setting can be shared
  *  as a link. Does not own what a knob does: main.js subscribes. */
 import { BUNDLES } from './world.js';
-import { DEFAULT_WORLD, MAP2D_URL, MAP2D } from './config.js';
+import { DEFAULT_WORLD, MAP2D_URL, MAP2D, HOME_URL } from './config.js';
 
 export const SCHEMA = [
   { section: 'World' },
@@ -133,6 +133,15 @@ export function createKnobs({ panel, toggle, startOpen }) {
   if (MAP2D_URL && MAP2D[state.world]) {                  /* the same data as a flat map; a world change reloads the page, so once is enough */
     const to2d = Object.assign(document.createElement('a'), { className: 'to2d', href: `${MAP2D_URL}#map=${MAP2D[state.world]}`, textContent: '\u2192 2D version' });
     body.append(to2d);
+  }
+  {                                                       /* the site's own links: the index of maps (public build), the two repositories, latent.estate */
+    const box = Object.assign(document.createElement('div'), { className: 'site-links' });
+    const add = (href, text, ext) => { const a = Object.assign(document.createElement('a'), { href, textContent: text }); if (ext) { a.target = '_blank'; a.rel = 'noopener'; } box.append(a); };
+    if (HOME_URL) add(HOME_URL, '\u2190 All maps');
+    add('https://github.com/enjalot/latent-space', 'latent-space on GitHub \u2197', true);
+    add('https://github.com/enjalot/latent-basemap', 'latent-basemap on GitHub \u2197', true);
+    add('https://latent.estate', 'latent.estate \u2197', true);
+    body.append(box);
   }
   panel.append(body);
   for (const it of ITEMS) sync(it.key);

@@ -755,3 +755,17 @@ body.screensaver #stage { cursor: default; }
 /* The parent atlas owns navigation and appearance in the integrated layout. */
 .in-atlas #top, .in-atlas #bar { display:none }
 .in-atlas { --top:0px; --side:0px }
+
+/* Sources and credits: the hexmap's panel (visualizer/hexmap/style.css #credits) */
+.credits-btn { font: inherit; font-size: 13px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--text); cursor: pointer; }
+.credits-btn:hover { border-color: var(--link); }
+#credits { font-size: 12px; color: var(--dim); margin-top: 8px; display: flex; flex-direction: column; gap: 10px; } #credits[hidden] { display: none; }
+#credits .cr-item { margin: 0; line-height: 1.42; overflow-wrap: anywhere; }
+#credits .cr-item > div { margin-top: 2px; }
+#credits .cr-links { margin-top: 3px; }
+#credits .cr-contact { padding-top: 6px; border-top: 1px solid var(--line); }
+#credits b { color: var(--text); font-weight: 600; display: block; }
+#credits a { color: var(--link); text-decoration: none; }
+#credits a:hover { text-decoration: underline; text-underline-offset: 2px; }
+
+.link-stack a[hidden] { display: none; }

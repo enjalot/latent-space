@@ -18,10 +18,13 @@ OUT=${OUT:-/data2/hunt-lab/pages-dist}
 PAGES=${PAGES:-index.html}                     # space-separated; the explanation pages are in experiments/explainers, not in the site
 
 rm -rf "$OUT"; mkdir -p "$OUT"
+# Layout of the site: / is the index of maps (visualizer/home), /world3d/ the 3D map (it was at / until 2026-12-15; the
+# index forwards old links that carry the 3D map's hash), /hexmap/ the hexagon maps, /shufflesnap/ the photo grids.
+W="$OUT/world3d"; mkdir -p "$W"
 rsync -aL --exclude '*.mjs' --exclude '*.cjs' --exclude '*.py' --exclude '*.sh' --exclude '*.md' --exclude '*.html' \
-  --exclude __pycache__ --exclude node_modules --exclude measurements.json --exclude tools visualizer/world3d/ "$OUT/"
-for p in $PAGES; do cp "visualizer/world3d/$p" "$OUT/"; done
-cat > "$OUT/config.js" <<JS
+  --exclude __pycache__ --exclude node_modules --exclude measurements.json --exclude tools visualizer/world3d/ "$W/"
+for p in $PAGES; do cp "visualizer/world3d/$p" "$W/"; done
+cat > "$W/config.js" <<JS
 /** Public build ($(git rev-parse --short HEAD), release $RELEASE): data on R2, no search service. Written by deploy/build-pages.sh. */
 export const DATA = '$DATA';
 export const MONET_THUMBS = '$MONET_THUMBS';
@@ -29,12 +32,13 @@ export const MONET_REFS = 'refs128';
 export const SEARCH = null;
 export const DEFAULT_WORLD = '${DEFAULT_WORLD:-world-monet-104m-voronoi-flat}';
 export const HAS_EXPERIMENT = name => name.startsWith('surgery-');
-export const MAP2D_URL = './hexmap/';
+export const MAP2D_URL = '../hexmap/';
+export const HOME_URL = '../';
 export const MAP2D = { 'world-monet-104m-voronoi-flat': 'monet104', 'world-v3-voronoi': 'bl1m' };
 JS
-STAMP=$(date -u +%Y%m%d%H%M%S); V="$OUT/v/$STAMP"; mkdir -p "$V"
-mv "$OUT"/*.js "$OUT/shared" "$V/"; cp -r "$OUT/assets" "$V/assets"
-sed -i -E "s#\"\./shared/#\"./v/$STAMP/shared/#g; s#src=\"\./([a-z0-9]+\.js)\"#src=\"./v/$STAMP/\1\"#; s#href=\"\./([a-z]+)\.css\"#href=\"./\1.css?v=$STAMP\"#; s#href=\"/hunt-lab/\"#href=\"./\"#" "$OUT"/*.html
+STAMP=$(date -u +%Y%m%d%H%M%S); V="$W/v/$STAMP"; mkdir -p "$V"
+mv "$W"/*.js "$W/shared" "$V/"; cp -r "$W/assets" "$V/assets"
+sed -i -E "s#\"\./shared/#\"./v/$STAMP/shared/#g; s#src=\"\./([a-z0-9]+\.js)\"#src=\"./v/$STAMP/\1\"#; s#href=\"\./([a-z]+)\.css\"#href=\"./\1.css?v=$STAMP\"#; s#href=\"/hunt-lab/\"#href=\"../\"#" "$W"/*.html
 # the hexagon map at /hexmap/: visualizer/hexmap with a public config.js (bundles and stores on the R2 hexmap release,
 # MONET thumbnails rewritten to the store already in the bucket)
 HEX_RELEASE=${HEX_RELEASE:-hexmap-20261207a}            # MONET (base, plus 8) and the British Library, with their stores
@@ -64,19 +68,20 @@ export default {
     { id: 'openalex', label: 'OpenAlex', note: 'updated monthly', bundle: '2026-11', noun: ['work', 'works'], dataRoot: '$OA_DATA' },      // OpenAlex Live, month by month (listed, owner 2026-12-07)
     { id: 'treeoflife', label: 'TreeOfLife 233M', bundle: 'treeoflife233m', noun: ['organism', 'organisms'], dataRoot: '$BIG_DATA' },      // listed (owner, 2026-12-10)
     { id: 'audioxl', label: 'LAION-Audio-XL 365M', bundle: 'audioxl365m-names-v3', noun: ['clip', 'clips'], dataRoot: '$AUDIO_DATA' },      // listed (owner, 2026-12-10)
-    { id: 'relaion', label: 'ReLAION-Natural 514M', bundle: 'relaion514m', noun: ['photo', 'photos'], dataRoot: '$BIG_DATA',
-      hidden: true },      // Re-LAION: hidden until the owner says to list them
+    { id: 'relaion', label: 'ReLAION-Natural 514M', bundle: 'relaion514m', noun: ['photo', 'photos'], dataRoot: '$BIG_DATA' },      // listed (owner, 2026-12-15)
     { id: 'fineweb', label: 'FineWeb + OpenAlex 2.17B', bundle: 'fineweb2b-plus-openalex', noun: ['document', 'documents'], dataRoot: '$FW_DATA',
       toggle: [{ bundle: 'fineweb1b', label: 'FineWeb 1.01B' }, { bundle: 'fineweb1b-plus-openalex', label: '+ OpenAlex 125M' }, { bundle: 'fineweb2b-plus-openalex', label: '+ FineWeb 1.03B more' }],
       hidden: true },      // FineWeb 1.01B / 1.14B / 2.17B: hidden from the index, live by link (owner, 2026-12-06)
   ],
   defaultMap: 'monet104',
-  world3dUrl: '../',
+  world3dUrl: '../world3d/',
+  homeUrl: '../',
   rewrite: [['/hunt-lab/data/monet-thumbs128/', '$MONET_THUMBS']],
 };
 JS
 bash visualizer/hexmap/deploy.sh "$OUT/hexmap" "$HEX_CONF" >/dev/null; rm -f "$HEX_CONF"
-# ShuffleSnap full-photo pyramid viewer at /shufflesnap/ (MONET 104M + British Library 1M)
+# ShuffleSnap photo grids at /shufflesnap/: MONET 104M and British Library 1M (every photo), TreeOfLife and Re-LAION (one photo per cell).
+# The cell grids of MONET + 8 and the British Library are not listed here (owner, 2026-12-15); they stay in the hexmap's Grid button.
 SNAP_CONF=$(mktemp /data2/hunt-lab/cache/shufflesnap-config.XXXXXX.js)
 cat > "$SNAP_CONF" <<JS
 /** Public build ($(git rev-parse --short HEAD), shufflesnap release $SNAP_RELEASE, hexmap release $HEX_RELEASE). Written by deploy/build-pages.sh. */
@@ -84,6 +89,7 @@ export default {
   dataBase: '$SNAP_DATA',
   hexDataBase: '${HEX_DATA%/}',
   hexmapUrl: '../hexmap/',
+  homeUrl: '../',
   articleUrl: 'https://shufflesnap.lab.enjalot.org/',
   defaultMap: 'monet104m',
   rewrite: [
@@ -93,16 +99,41 @@ export default {
   maps: [
     { id: 'monet104m', label: 'MONET 104M', subtitle: '103.5M photos · full pyramid', kind: 'items', maxTilePx: 128, hexmapId: 'monet104', hexBundle: 'monet104-base', hexBundleParam: 'monet104-base', noun: ['photo', 'photos'] },
     { id: 'bl1m-all', label: 'British Library 1M', subtitle: '1.08M photos · full pyramid', kind: 'items', maxTilePx: 256, hexmapId: 'bl1m', hexBundle: 'bl1m', hexBundleParam: 'bl1m', noun: ['photo', 'photos'] },
-    { id: 'monet104-plus8', label: 'MONET + 8 collections', subtitle: '1.08M representative cells', kind: 'cells', maxTilePx: 256, hexmapId: 'monet104', hexBundle: 'monet104-plus8', hexBundleParam: 'monet104-plus8', noun: ['photo', 'photos'] },
     { id: 'treeoflife233m', label: 'TreeOfLife 233M', subtitle: '903K cells with photos', kind: 'cells', maxTilePx: 256, hexmapId: 'treeoflife', hexBundle: 'treeoflife233m', hexBundleParam: 'treeoflife233m', noun: ['organism', 'organisms'] },
     { id: 'relaion514m', label: 'Re-LAION 514M', subtitle: '1.98M cells with photos · 2,400 regions', kind: 'cells', maxTilePx: 256, hexmapId: 'relaion', hexBundle: 'relaion514m', hexBundleParam: 'relaion514m', noun: ['photo', 'photos'] },
-    { id: 'bl1m', label: 'British Library (cells)', subtitle: '16.4K representative cells', kind: 'cells', maxTilePx: 256, hexmapId: 'bl1m', hexBundle: 'bl1m', hexBundleParam: 'bl1m', noun: ['photo', 'photos'] },
   ],
 };
 JS
 bash visualizer/shufflesnap/deploy.sh "$OUT/shufflesnap" "$SNAP_CONF" >/dev/null; rm -f "$SNAP_CONF"
 # Point HexMap's "Explore all 103.5M MONET photos" link at ../shufflesnap/ in the public build
 sed -i -E "s#https://hexmap\.lab\.enjalot\.org/shufflesnap/#../shufflesnap/#g" "$OUT/hexmap/index.html"
+# the home page at /: an index of the maps, one card each (visualizer/home; the list is written here, next to the configs it mirrors)
+cp visualizer/home/index.html visualizer/home/home.css visualizer/home/home.js "$OUT/"; cp -r visualizer/home/assets "$OUT/assets"
+sed -i -E "s#\./home\.css#./home.css?v=$STAMP#; s#\./home\.js#./home.js?v=$STAMP#" "$OUT/index.html"; sed -i -E "s#'\./sections\.js'#'./sections.js?v=$STAMP'#" "$OUT/home.js"
+T=baked/design/thumb-dark.webp
+cat > "$OUT/sections.js" <<JS
+/** Public build ($(git rev-parse --short HEAD)). Written by deploy/build-pages.sh: keep in step with the map lists above. */
+export default [
+  { title: 'Hexagon maps', note: 'One hexagon per small group of similar items, in named regions. Filter, color by collection, and open any hexagon to see what is inside.', maps: [
+    { name: 'British Library', note: 'Book illustrations', count: '1.08M', href: './hexmap/#map=bl1m', thumb: '${HEX_DATA}bl1m/$T' },
+    { name: 'MONET + 8 collections', note: 'Web images, plus science and archive collections', count: '106M', href: './hexmap/#map=monet104', thumb: '${HEX_DATA}monet104-plus8/$T' },
+    { name: 'OpenAlex', note: 'Scholarly works, updated monthly', count: '126M', href: './hexmap/#map=openalex', thumb: '${OA_DATA}2026-11/$T' },
+    { name: 'TreeOfLife', note: 'Photos of organisms', count: '233M', href: './hexmap/#map=treeoflife', thumb: '${BIG_DATA}treeoflife233m/$T' },
+    { name: 'LAION-Audio-XL', note: 'Sound clips you can listen to', count: '365M', href: './hexmap/#map=audioxl', thumb: '${AUDIO_DATA}audioxl365m-names-v3/$T' },
+    { name: 'ReLAION-Natural', note: 'Natural photographs from the web', count: '514M', href: './hexmap/#map=relaion', thumb: '${BIG_DATA}relaion514m/$T' },
+  ] },
+  { title: 'Photo grids', note: 'ShuffleSnap: the same maps rearranged into a gap-free grid of pictures, with neighbors kept close.', maps: [
+    { name: 'MONET', note: 'Every photo', count: '104M', href: './shufflesnap/#map=monet104m', thumb: '$SNAP_DATA/monet104m/tiles/0/0/0.webp', cover: true },
+    { name: 'British Library', note: 'Every illustration', count: '1.08M', href: './shufflesnap/#map=bl1m-all', thumb: '$SNAP_DATA/bl1m-all/tiles/0/0/0.webp', cover: true },
+    { name: 'TreeOfLife', note: 'One photo per cell, 903K cells', count: '233M', href: './shufflesnap/#map=treeoflife233m', thumb: '$SNAP_DATA/treeoflife233m/tiles/0/0_0.jpg', cover: true },
+    { name: 'ReLAION-Natural', note: 'One photo per cell, 1.98M cells', count: '514M', href: './shufflesnap/#map=relaion514m', thumb: '$SNAP_DATA/relaion514m/tiles/0/0_0.jpg', cover: true },
+  ] },
+  { title: '3D worlds', note: 'Fly a ship through the same data laid out in three dimensions.', maps: [
+    { name: 'MONET', note: 'Web images in 1,821 rooms', count: '104M', href: './world3d/#world=world-monet-104m-voronoi-flat', thumb: './assets/world3d-monet104.jpg', cover: true },
+    { name: 'British Library', note: 'Book illustrations', count: '1.08M', href: './world3d/#world=world-v3-voronoi', thumb: './assets/world3d-bl1m.jpg', cover: true },
+  ] },
+];
+JS
 # Google Analytics (GA4, gated to the public enjalot.github.io host so local/LAN builds are never counted)
 GA_ID=${GA_ID:-G-W8EM95KSJZ}
 GA_SNIPPET="<script>if(location.hostname==='enjalot.github.io'){var s=document.createElement('script');s.async=true;s.src='https://www.googletagmanager.com/gtag/js?id=${GA_ID}';document.head.appendChild(s);window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${GA_ID}');}</script>"
@@ -111,6 +142,6 @@ for p in sys.argv[1:]:
   s = open(p).read()
   if 'googletagmanager.com/gtag/js' not in s:
     open(p, 'w').write(s.replace('</head>', os.environ['GA_SNIPPET'] + '\n</head>', 1))
-" "$OUT/index.html" "$OUT/hexmap/index.html" "$OUT/shufflesnap/index.html"
+" "$OUT/index.html" "$W/index.html" "$OUT/hexmap/index.html" "$OUT/shufflesnap/index.html"
 touch "$OUT/.nojekyll"
 echo "built $OUT ($(du -sh "$OUT" | cut -f1), $(find "$OUT" -type f | wc -l) files), data from $DATA"

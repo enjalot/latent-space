@@ -1,6 +1,7 @@
 // ShuffleSnap companion viewer: gigapixel image pyramid + native Range reads + HexMap cell book & lightbox.
 import { createPages } from './pages.js';
 import config from './config.js';
+import { renderCredits } from './credits.js';      // the hexmap's own module (a symlink here; deploy.sh copies the file)
 import { createMetadataClient, hexWorldPos, imgUrlCandidates, labelOf, shortUrl } from './metadata.js';
 
 const hosted = window.parent !== window && new URLSearchParams(location.search).get('atlas') === '1';
@@ -477,6 +478,16 @@ async function loadMap(mapId, initialView = null) {
     btn.classList.toggle('on', active);
     btn.setAttribute('aria-pressed', active ? 'true' : 'false');
   });
+
+  // Sources and credits: the same panel as the hexmap, from the hex bundle's own manifest (collections, licenses, links)
+  const creditsEl = $('credits');
+  if (creditsEl) {
+    creditsEl.replaceChildren();
+    fetch(`${String(config.hexDataBase).replace(/\/$/, '')}/${mapCfg.hexBundle}/manifest.json`).then(r => (r.ok ? r.json() : null)).then(hm => {
+      if (!hm || state.epoch !== myEpoch) return;
+      renderCredits(creditsEl, { collections: hm.collections || [], manifest: hm, info: { collections: hm.baked?.info?.collections || {} } });
+    }).catch(() => {});
+  }
 
   const base = `${DATA_BASE}/${mapId}`;
   const manifest = await fetch(`${base}/manifest.json`, { cache: 'no-cache' }).then(r => {
@@ -2365,3 +2376,10 @@ if (hosted && new URLSearchParams(location.search).get('flight') === '1') {
   }, '*'));
 }
 requestAnimationFrame(render);
+
+{ // Sources and credits toggle
+  const btn = $('credits-btn'), box = $('credits');
+  if (btn && box) btn.addEventListener('click', () => { box.hidden = !box.hidden; btn.setAttribute('aria-expanded', String(!box.hidden)); btn.textContent = box.hidden ? 'Sources and credits' : 'Hide sources and credits'; });
+}
+
+if (config.homeUrl) { const h = $('home-link'); if (h) { h.href = config.homeUrl; h.hidden = false; } }      // the site's index of maps (public build)

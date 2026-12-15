@@ -47,7 +47,7 @@ for (const world of (process.env.WORLDS || 'world-v3-voronoi,world-monet-104m-vo
     for (let i = 0; i < px.length; i += 4) if (Math.abs(px[i] - bg[0]) + Math.abs(px[i + 1] - bg[1]) + Math.abs(px[i + 2] - bg[2]) > 24) lit++;
     s.start(); return { drawn: +(lit / (w * h)).toFixed(4), frames: s.stats.frames };
   }).catch(e => ({ error: String(e).slice(0, 120) }));
-  await page.goto(`${SITE}#world=${world}`, { waitUntil: 'load' });
+  await page.goto(`${SITE}world3d/#world=${world}`, { waitUntil: 'load' });
   const t0 = Date.now();
   const ready = await page.waitForFunction(() => window.proto?.top?.items?.length > 0, null, { timeout: 120000 }).then(() => true, () => false);
   await page.waitForTimeout(15000); const top = ready ? await frame() : null; const shots = { top: await shot('top') };

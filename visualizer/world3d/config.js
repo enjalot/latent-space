@@ -24,3 +24,6 @@ export const HAS_EXPERIMENT = name => name.startsWith('surgery-');
  *  (null: no link) and which of its maps shows each world */
 export const MAP2D_URL = (useLocal || location.pathname.includes('/cluster-proto/')) ? '../hexmap/' : null;
 export const MAP2D = { 'world-monet-104m-voronoi-flat': 'monet104', 'world-v3-voronoi': 'bl1m' };
+
+/** the site's index of maps, linked from the settings panel; null when this page is not part of the public site */
+export const HOME_URL = null;

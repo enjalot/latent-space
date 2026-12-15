@@ -1,5 +1,14 @@
 # deploy: public static site + R2 data
 
+**Site layout since 2026-12-15:** `/` is an index of the maps with one card each (`visualizer/home`, its list written by
+`build-pages.sh` as `sections.js`), `/world3d/` the 3D map (it was at `/`; the index forwards old links that carry
+`#world=`, `#view=` or `#layout=`), `/hexmap/` the hexagon maps, `/shufflesnap/` the photo grids. Every side panel links
+the index, the `latent-space` and `latent-basemap` repositories and latent.estate. Listed in the hexmap chooser: British
+Library, MONET + 8, OpenAlex, TreeOfLife, LAION-Audio-XL (release `hexmap-20261213a`, bundle `audioxl365m-names-v3`) and,
+from 2026-12-15, ReLAION-Natural; FineWeb stays hidden. The ShuffleSnap page lists MONET 104M, British Library 1M,
+TreeOfLife and Re-LAION (release `shufflesnap-20261213a`); the cell grids of MONET + 8 and the British Library are not
+listed there. The notes below predate this and describe the 3D map at `/`.
+
 Live (2026-12-07, `gh-pages` c55e5fd, built from `main` 984e9e9): https://enjalot.github.io/latent-space/ (3D map,
 unchanged: MONET 104M by default, British Library by `#world=world-v3-voronoi`, release `20261130a`) and
 https://enjalot.github.io/latent-space/hexmap/ (hexagon maps; dark by default, owner 2026-12-07). The map chooser lists, in

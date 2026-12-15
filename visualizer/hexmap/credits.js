@@ -30,6 +30,20 @@ const NAMED_LINKS = [
   ['ScienceMadeReadable', SMR_HOME],
 ];
 
+/** The Hugging Face repository each collection's pictures or vectors were read from, when its record (home, credit,
+ *  licence) does not already link one. `mirror: true` marks a community copy of data whose home is elsewhere. */
+export const HF_SOURCES = {
+  bl: [{ repo: 'biglam/british-library-book-images' }],
+  rxrx3: [{ repo: 'recursionpharma/rxrx3-core' }],
+  gz2: [{ repo: 'mwalmsley/gz2' }],
+  nct_crc: [{ repo: 'DykeF/NCTCRCHE100K', mirror: true }],
+  nih_cxr: [{ repo: 'BahaaEldin0/NIH-Chest-Xray-14', mirror: true }],
+  monet: [{ repo: 'jasperai/monet' }],
+  treeoflife: [{ repo: 'imageomics/TreeOfLife-200M-Embeddings' }],
+  relaion: [{ repo: 'andropar/relaion2b-natural-embeddings' }],
+  audioxl: [{ repo: 'laion/laion-audio-xl-embeddings' }, { repo: 'laion/laion-audio-xl' }],
+};
+
 const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const NAMED_MAP = new Map(NAMED_LINKS);
 const LINK_RE = new RegExp([
@@ -226,6 +240,7 @@ function entryFromCollection(B, c) {
   if (m.licence_url && m.licence_url !== m.home && /huggingface\.co\/datasets\//i.test(m.licence_url)) {
     addLink(m.licence_url, `${m.licence_url.replace(/^https?:\/\/huggingface\.co\/datasets\//i, '').replace(/\/$/, '')} (Hugging Face)`);
   }
+  for (const h of HF_SOURCES[c.key] || []) addLink(`https://huggingface.co/datasets/${h.repo}`, `${h.repo} (Hugging Face${h.mirror ? ' copy' : ''})`);
   return {
     name: m.name || c.name || c.key,
     description: m.description || '',

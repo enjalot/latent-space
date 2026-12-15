@@ -1344,6 +1344,7 @@ function buildCredits() {
   const n = document.querySelector('#names-note');
   if (n) { n.textContent = ''; n.hidden = true; }      // region naming now lives inside Sources and credits
 }
+if (config.homeUrl) { const h = $('home-link'); h.href = config.homeUrl; h.hidden = false; }      // the site's index of maps (public build)
 $('credits-btn').addEventListener('click', () => { const c = $('credits'); c.hidden = !c.hidden; $('credits-btn').textContent = c.hidden ? 'Sources and credits' : 'Hide sources'; });
 function buildControls() {
   snap?.reset(B);

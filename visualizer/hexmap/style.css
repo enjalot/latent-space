@@ -584,3 +584,8 @@ body.panel-closed .tb-setui { left: max(0px, calc(204px - max(0px, (100vw - 1064
 .l-aud-wave { height: 64px; }
 .l-group { padding: 12px 16px; font-size: 11px; line-height: 1.6; color: var(--dim); border-bottom: 1px solid var(--line); }
 .l-audio > .l-source-title { margin-bottom: 9px; }
+
+/* the site's own links at the foot of the panel: the index of maps, the two repositories, latent.estate */
+.site-links { display: flex; flex-direction: column; gap: 5px; padding-top: 10px; border-top: 1px solid var(--line); }
+.site-links a { color: var(--link); font-size: 13px; text-decoration: none; } .site-links a:hover { text-decoration: underline; text-underline-offset: 2px; }
+.site-links a[hidden] { display: none; }
