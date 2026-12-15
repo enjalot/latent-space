@@ -231,3 +231,4 @@ img { -webkit-user-drag: none; }
 #knobs .site-links { display: flex; flex-direction: column; gap: 6px; margin: 4px 0; padding: 10px 0 4px; border-top: 1px solid #ffffff1f; }
 #knobs .site-links a { color: var(--amber); text-decoration: none; font-size: 13px; letter-spacing: .04em; }
 #knobs .site-links a:hover { text-decoration: underline; }
+#home-icon { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; color: inherit; } #home-icon[hidden] { display: none; }

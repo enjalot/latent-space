@@ -2238,7 +2238,7 @@ document.querySelectorAll('#zoom-presets button').forEach(btn => {
   });
 });
 
-copyBtn.addEventListener('click', async () => {
+copyBtn?.addEventListener('click', async () => {
   scheduleHashUpdate();
   const h = `#map=${encodeURIComponent(state.mapId)}&cx=${state.cx.toFixed(2)}&cy=${state.cy.toFixed(2)}&tp=${state.tilePx.toFixed(5)}`;
   const url = `${location.origin}${location.pathname}${location.search}${h}`;
@@ -2382,4 +2382,4 @@ requestAnimationFrame(render);
   if (btn && box) btn.addEventListener('click', () => { box.hidden = !box.hidden; btn.setAttribute('aria-expanded', String(!box.hidden)); btn.textContent = box.hidden ? 'Sources and credits' : 'Hide sources and credits'; });
 }
 
-if (config.homeUrl) { const h = $('home-link'); if (h) { h.href = config.homeUrl; h.hidden = false; } }      // the site's index of maps (public build)
+if (config.homeUrl) for (const id of ['home-link', 'home-icon']) { const h = $(id); if (h) { h.href = config.homeUrl; h.hidden = false; } }      // the site's index of maps (public build)

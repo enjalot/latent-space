@@ -769,3 +769,5 @@ body.screensaver #stage { cursor: default; }
 #credits a:hover { text-decoration: underline; text-underline-offset: 2px; }
 
 .link-stack a[hidden] { display: none; }
+
+#home-icon { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; color: inherit; } #home-icon[hidden] { display: none; }

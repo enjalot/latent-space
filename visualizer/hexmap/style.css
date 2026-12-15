@@ -589,3 +589,6 @@ body.panel-closed .tb-setui { left: max(0px, calc(204px - max(0px, (100vw - 1064
 .site-links { display: flex; flex-direction: column; gap: 5px; padding-top: 10px; border-top: 1px solid var(--line); }
 .site-links a { color: var(--link); font-size: 13px; text-decoration: none; } .site-links a:hover { text-decoration: underline; text-underline-offset: 2px; }
 .site-links a[hidden] { display: none; }
+
+/* the header's way back to the site's index of maps */
+#home-icon { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; color: inherit; } #home-icon[hidden] { display: none; }

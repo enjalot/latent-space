@@ -1069,7 +1069,7 @@ $('panel-btn').addEventListener('click', () => {
 function applyGuide() { snap?.resize(); $('ladder-box').hidden = !state.guide; dirty = true; }
 $('zoomguide').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { state.guide = b.dataset.zg === '1'; applyGuide(); sync(); changed(); } });
 $('home').addEventListener('click', () => flyTo(homeView()));
-$('copy').addEventListener('click', () => {
+$('copy')?.addEventListener('click', () => {
   clearTimeout(hashTimer); hashNow(); const url = location.href; let ok = false;
   try { if (navigator.clipboard && isSecureContext) { navigator.clipboard.writeText(url); ok = true; } } catch {}
   if (!ok) { const ta = document.createElement('textarea'); ta.value = url; document.body.append(ta); ta.select(); try { ok = document.execCommand('copy'); } catch {} ta.remove(); }
@@ -1344,7 +1344,7 @@ function buildCredits() {
   const n = document.querySelector('#names-note');
   if (n) { n.textContent = ''; n.hidden = true; }      // region naming now lives inside Sources and credits
 }
-if (config.homeUrl) { const h = $('home-link'); h.href = config.homeUrl; h.hidden = false; }      // the site's index of maps (public build)
+if (config.homeUrl) for (const id of ['home-link', 'home-icon']) { const h = $(id); if (h) { h.href = config.homeUrl; h.hidden = false; } }      // the site's index of maps (public build)
 $('credits-btn').addEventListener('click', () => { const c = $('credits'); c.hidden = !c.hidden; $('credits-btn').textContent = c.hidden ? 'Sources and credits' : 'Hide sources'; });
 function buildControls() {
   snap?.reset(B);

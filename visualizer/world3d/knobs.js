@@ -138,6 +138,7 @@ export function createKnobs({ panel, toggle, startOpen }) {
     const box = Object.assign(document.createElement('div'), { className: 'site-links' });
     const add = (href, text, ext) => { const a = Object.assign(document.createElement('a'), { href, textContent: text }); if (ext) { a.target = '_blank'; a.rel = 'noopener'; } box.append(a); };
     if (HOME_URL) add(HOME_URL, '\u2190 All maps');
+    const hi = document.getElementById('home-icon'); if (HOME_URL && hi) { hi.href = HOME_URL; hi.hidden = false; }
     add('https://github.com/enjalot/latent-space', 'latent-space on GitHub \u2197', true);
     add('https://github.com/enjalot/latent-basemap', 'latent-basemap on GitHub \u2197', true);
     add('https://latent.estate', 'latent.estate \u2197', true);

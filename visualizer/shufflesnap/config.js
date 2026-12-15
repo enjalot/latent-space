@@ -6,6 +6,7 @@ export default {
   hexmapUrl: '/hunt-lab/hexmap/',
   articleUrl: 'https://shufflesnap.lab.enjalot.org/',
   defaultMap: 'monet104m',
+  homeUrl: 'https://enjalot.github.io/latent-space/',
   maps: [
     {
       id: 'monet104m',
