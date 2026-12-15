@@ -111,26 +111,27 @@ sed -i -E "s#https://hexmap\.lab\.enjalot\.org/shufflesnap/#../shufflesnap/#g" "
 cp visualizer/home/index.html visualizer/home/home.css visualizer/home/home.js "$OUT/"; cp -r visualizer/home/assets "$OUT/assets"
 sed -i -E "s#\./home\.css#./home.css?v=$STAMP#; s#\./home\.js#./home.js?v=$STAMP#" "$OUT/index.html"; sed -i -E "s#'\./sections\.js'#'./sections.js?v=$STAMP'#" "$OUT/home.js"
 T=baked/design/thumb-dark.webp
+P=./assets/previews      # animated previews (visualizer/home/tools/previews.mjs): <name>.mp4 loop, <name>.webp first frame
 cat > "$OUT/sections.js" <<JS
-/** Public build ($(git rev-parse --short HEAD)). Written by deploy/build-pages.sh: keep in step with the map lists above. */
+/** Public build ($(git rev-parse --short HEAD)). Written by deploy/build-pages.sh: keep in step with the map lists above.
+ *  kind: hex | grid | world. featured: the hexagon map shown large. preview / poster: the card's loop and still. */
 export default [
-  { title: 'Hexagon maps', note: 'One hexagon per small group of similar items, in named regions. Filter, color by collection, and open any hexagon to see what is inside.', maps: [
-    { name: 'British Library', note: 'Book illustrations', count: '1.08M', href: './hexmap/#map=bl1m', thumb: '${HEX_DATA}bl1m/$T' },
-    { name: 'MONET + 8 collections', note: 'Web images, plus science and archive collections', count: '106M', href: './hexmap/#map=monet104', thumb: '${HEX_DATA}monet104-plus8/$T' },
-    { name: 'OpenAlex', note: 'Scholarly works, updated monthly', count: '126M', href: './hexmap/#map=openalex', thumb: '${OA_DATA}2026-11/$T' },
-    { name: 'TreeOfLife', note: 'Photos of organisms', count: '233M', href: './hexmap/#map=treeoflife', thumb: '${BIG_DATA}treeoflife233m/$T' },
-    { name: 'LAION-Audio-XL', note: 'Sound clips you can listen to', count: '365M', href: './hexmap/#map=audioxl', thumb: '${AUDIO_DATA}audioxl365m-names-v3/$T' },
-    { name: 'ReLAION-Natural', note: 'Natural photographs from the web', count: '514M', href: './hexmap/#map=relaion', thumb: '${BIG_DATA}relaion514m/$T' },
+  { kind: 'hex', title: 'Hexagon maps', note: 'One hexagon per small group of similar items, in named regions. Filter, color by collection, and open any hexagon to see what is inside.', maps: [
+    { name: 'British Library', note: 'Book illustrations', count: '1.08M', href: './hexmap/#map=bl1m', thumb: '${HEX_DATA}bl1m/$T', preview: '$P/hex-bl1m.mp4', poster: '$P/hex-bl1m.webp' },
+    { name: 'MONET + 8 collections', note: 'Web images, plus science and archive collections', count: '106M', href: './hexmap/#map=monet104', thumb: '${HEX_DATA}monet104-plus8/$T', preview: '$P/hex-monet104.mp4', poster: '$P/hex-monet104.webp', featured: true },
+    { name: 'OpenAlex', note: 'Scholarly works, updated monthly', count: '126M', href: './hexmap/#map=openalex', thumb: '${OA_DATA}2026-11/$T', preview: '$P/hex-openalex.mp4', poster: '$P/hex-openalex.webp' },
+    { name: 'TreeOfLife', note: 'Photos of organisms', count: '233M', href: './hexmap/#map=treeoflife', thumb: '${BIG_DATA}treeoflife233m/$T', preview: '$P/hex-treeoflife.mp4', poster: '$P/hex-treeoflife.webp' },
+    { name: 'LAION-Audio-XL', note: 'Sound clips you can listen to', count: '365M', href: './hexmap/#map=audioxl', thumb: '${AUDIO_DATA}audioxl365m-names-v3/$T', preview: '$P/hex-audioxl.mp4', poster: '$P/hex-audioxl.webp' },
+    { name: 'ReLAION-Natural', note: 'Natural photographs from the web', count: '514M', href: './hexmap/#map=relaion', thumb: '${BIG_DATA}relaion514m/$T', preview: '$P/hex-relaion.mp4', poster: '$P/hex-relaion.webp' },
   ] },
-  { title: 'Photo grids', note: 'ShuffleSnap: the same maps rearranged into a gap-free grid of pictures, with neighbors kept close.', maps: [
-    { name: 'MONET', note: 'Every photo', count: '104M', href: './shufflesnap/#map=monet104m', thumb: '$SNAP_DATA/monet104m/tiles/0/0/0.webp', cover: true },
-    { name: 'British Library', note: 'Every illustration', count: '1.08M', href: './shufflesnap/#map=bl1m-all', thumb: '$SNAP_DATA/bl1m-all/tiles/0/0/0.webp', cover: true },
-    { name: 'TreeOfLife', note: 'One photo per cell, 903K cells', count: '233M', href: './shufflesnap/#map=treeoflife233m', thumb: '$SNAP_DATA/treeoflife233m/tiles/0/0_0.jpg', cover: true },
-    { name: 'ReLAION-Natural', note: 'One photo per cell, 1.98M cells', count: '514M', href: './shufflesnap/#map=relaion514m', thumb: '$SNAP_DATA/relaion514m/tiles/0/0_0.jpg', cover: true },
+  // TreeOfLife and Re-LAION photo grids are reached from their hexagon maps (the Grid toggle), not listed here (owner, 2026-12-15)
+  { kind: 'grid', title: 'Photo grids', note: 'ShuffleSnap: the same maps rearranged into a gap-free grid of pictures, with neighbors kept close.', maps: [
+    { name: 'MONET', note: 'Every photo', count: '104M', href: './shufflesnap/#map=monet104m', thumb: '$SNAP_DATA/monet104m/tiles/0/0/0.webp', preview: '$P/grid-monet104m.mp4', poster: '$P/grid-monet104m.webp' },
+    { name: 'British Library', note: 'Every illustration', count: '1.08M', href: './shufflesnap/#map=bl1m-all', thumb: '$SNAP_DATA/bl1m-all/tiles/0/0/0.webp', preview: '$P/grid-bl1m-all.mp4', poster: '$P/grid-bl1m-all.webp' },
   ] },
-  { title: '3D worlds', note: 'Fly a ship through the same data laid out in three dimensions.', maps: [
-    { name: 'MONET', note: 'Web images in 1,821 rooms', count: '104M', href: './world3d/#world=world-monet-104m-voronoi-flat', thumb: './assets/world3d-monet104.jpg', cover: true },
-    { name: 'British Library', note: 'Book illustrations', count: '1.08M', href: './world3d/#world=world-v3-voronoi', thumb: './assets/world3d-bl1m.jpg', cover: true },
+  { kind: 'world', title: '3D worlds', note: 'Fly a ship through the same data laid out in three dimensions.', maps: [
+    { name: 'MONET', note: 'Web images in 1,821 rooms', count: '104M', href: './world3d/#world=world-monet-104m-voronoi-flat', thumb: './assets/world3d-monet104.jpg', preview: '$P/world-monet.mp4', poster: '$P/world-monet.webp' },
+    { name: 'British Library', note: 'Book illustrations', count: '1.08M', href: './world3d/#world=world-v3-voronoi', thumb: './assets/world3d-bl1m.jpg', preview: '$P/world-bl1m.mp4', poster: '$P/world-bl1m.webp' },
   ] },
 ];
 JS
