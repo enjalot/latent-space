@@ -1,0 +1,60 @@
+{
+  "_": "Animated previews for the home page (visualizer/home/tools/previews.mjs). One entry per card. hex: the hexagon map embed, camera {x, y} in map units, w = hexagon width in CSS px; grid: ShuffleSnap, cx/cy in grid cells, tp = px per cell; world: the 3D map, an orbit around the world's centre. Destinations: see the 'why' of each.",
+  "bases": {
+    "hex": "http://127.0.0.1:5240/hunt-lab/hexmap/",
+    "grid": "http://127.0.0.1:5240/site-preview/shufflesnap/",
+    "world": "http://127.0.0.1:5240/site-preview/world3d/"
+  },
+  "previews": {
+    "hex-monet104": {
+      "kind": "hex", "map": "monet104", "size": 480,
+      "dest": { "x": 104, "y": 40, "w": 40 },
+      "why": "The science-collection coast: histology slides (tour stop 'Histopathology meets fluorescence microscopy beside the star') beside planetary and space photographs."
+    },
+    "hex-bl1m": {
+      "kind": "hex", "map": "bl1m", "size": 480,
+      "dest": { "x": -144.6, "y": -4.5, "w": 40 },
+      "why": "Red and brown book covers (tour stop 'The 50,000-Cover Gravity Well'): the most colorful part of a mostly cream map."
+    },
+    "hex-openalex": {
+      "kind": "hex", "map": "openalex", "size": 480, "crf": 33,
+      "dest": { "x": 1010.7, "y": -1351.5, "w": 10 },
+      "why": "Perovskite Solar Cells (tour stop of the same name): a named island with its coast, density in amber and teal. No pictures on a text map."
+    },
+    "hex-treeoflife": {
+      "kind": "hex", "map": "treeoflife", "size": 480,
+      "dest": { "x": -115.2, "y": -1597.5, "w": 40 },
+      "why": "Deep-sea gelatinous plankton (tour stop 'the FathomNet hotspot'): a blue island whose whole coast fits the frame."
+    },
+    "hex-audioxl": {
+      "kind": "hex", "map": "audioxl", "size": 480,
+      "dest": { "x": 849.6, "y": 1555.5, "w": 50 },
+      "why": "Overlapping bird chirps and songs (tour stop 'Woodland Birdsong and Frog Duets') at the waveform level: each hexagon draws its clip's waveform, with sub-region names."
+    },
+    "hex-relaion": {
+      "kind": "hex", "map": "relaion", "size": 480,
+      "dest": { "x": 752.6, "y": -2020.5, "w": 40 },
+      "why": "Secondhand tops on wood (tour stop 'Poshmark Closets on Hardwood Floors'): colorful and readable at card size."
+    },
+    "grid-monet104m": {
+      "kind": "grid", "map": "monet104m", "size": 480,
+      "dest": { "cx": 5000, "cy": 5000, "tp": 48 },
+      "why": "The middle of the grid (where the photo grid's motion study pans, docs/map-motion.md), down to single photos: a patch of balloons."
+    },
+    "grid-bl1m-all": {
+      "kind": "grid", "map": "bl1m-all", "size": 480,
+      "dest": { "cx": 520, "cy": 520, "tp": 48 },
+      "why": "By eye, down to single illustrations: natural-history engravings of animals."
+    },
+    "world-monet": {
+      "kind": "world", "world": "world-monet-104m-voronoi-flat", "width": 640, "height": 400,
+      "orbit": { "distance": 1.6, "elevation": 0.32, "sway": 0.55, "seconds": 8 },
+      "why": "The whole world, swaying around its center."
+    },
+    "world-bl1m": {
+      "kind": "world", "world": "world-v3-voronoi", "width": 640, "height": 400,
+      "orbit": { "distance": 0.95, "elevation": 0.32, "sway": 0.55, "seconds": 8 },
+      "why": "The whole world, swaying around its center."
+    }
+  }
+}
