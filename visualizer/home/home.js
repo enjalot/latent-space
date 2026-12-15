@@ -75,14 +75,27 @@ function card(m, cls) {
   return a;
 }
 
+/** text with [label](https://…) links, set as nodes (never as HTML) */
+function linked(node, text) {
+  let at = 0;
+  for (const m of String(text).matchAll(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g)) {
+    node.append(text.slice(at, m.index)); const a = el('a', null, m[1]); a.href = m[2]; a.target = '_blank'; a.rel = 'noopener'; node.append(a); at = m.index + m[0].length;
+  }
+  node.append(text.slice(at)); return node;
+}
+
 // ---- section headings -----------------------------------------------------------------------------------------------
 function head(s) {
   const h = el('div', 'kind-head');
   const total = s.maps.reduce((t, m) => t + value(m.count), 0);
   h.append(el('h2', null, s.title));
-  const tally = el('p', 'tally', `${s.maps.length} ${s.maps.length === 1 ? 'map' : 'maps'}${total ? ` · ${short(total)} items` : ''}`);
-  h.append(tally);
-  if (s.note) h.append(el('p', 'kind-note', s.note));
+  // the line beside the heading: the hexagon maps say their range (smallest to largest map, so it grows with the list),
+  // the photo grids say nothing about counts (owner, 2026-12-15), the 3D worlds keep the plain tally
+  const sizes = s.maps.map(m => value(m.count)).filter(Boolean);
+  const line = s.kind === 'hex' ? (sizes.length ? `from ${short(Math.min(...sizes))} to ${short(Math.max(...sizes))}` : '')
+    : s.kind === 'grid' ? '' : `${s.maps.length} ${s.maps.length === 1 ? 'map' : 'maps'}${total ? ` · ${short(total)} items` : ''}`;
+  if (line) h.append(el('p', 'tally', line));
+  if (s.note) h.append(linked(el('p', 'kind-note'), s.note));
   return h;
 }
 

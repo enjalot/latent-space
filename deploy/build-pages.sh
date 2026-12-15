@@ -116,7 +116,7 @@ cat > "$OUT/sections.js" <<JS
 /** Public build ($(git rev-parse --short HEAD)). Written by deploy/build-pages.sh: keep in step with the map lists above.
  *  kind: hex | grid | world. featured: the hexagon map shown large. preview / poster: the card's loop and still. */
 export default [
-  { kind: 'hex', title: 'Hexagon maps', note: 'One hexagon per small group of similar items, in named regions. Filter, color by collection, and open any hexagon to see what is inside.', maps: [
+  { kind: 'hex', title: '2D Hex maps', note: 'Each map renders one hexagon per small group of similar items, in named regions. Filter, color by collection, and open any hexagon to see what is inside.', maps: [
     { name: 'British Library', note: 'Book illustrations', count: '1.08M', href: './hexmap/#map=bl1m', thumb: '${HEX_DATA}bl1m/$T', preview: '$P/hex-bl1m.mp4', poster: '$P/hex-bl1m.webp' },
     { name: 'MONET + 8 collections', note: 'Web images, plus science and archive collections', count: '106M', href: './hexmap/#map=monet104', thumb: '${HEX_DATA}monet104-plus8/$T', preview: '$P/hex-monet104.mp4', poster: '$P/hex-monet104.webp', featured: true },
     { name: 'OpenAlex', note: 'Scholarly works, updated monthly', count: '126M', href: './hexmap/#map=openalex', thumb: '${OA_DATA}2026-11/$T', preview: '$P/hex-openalex.mp4', poster: '$P/hex-openalex.webp' },
@@ -125,7 +125,7 @@ export default [
     { name: 'ReLAION-Natural', note: 'Natural photographs from the web', count: '514M', href: './hexmap/#map=relaion', thumb: '${BIG_DATA}relaion514m/$T', preview: '$P/hex-relaion.mp4', poster: '$P/hex-relaion.webp' },
   ] },
   // TreeOfLife and Re-LAION photo grids are reached from their hexagon maps (the Grid toggle), not listed here (owner, 2026-12-15)
-  { kind: 'grid', title: 'Photo grids', note: 'ShuffleSnap: the same maps rearranged into a gap-free grid of pictures, with neighbors kept close.', maps: [
+  { kind: 'grid', title: 'Photo grids', note: 'Maps can be rearranged into a gap-free grid of pictures, with neighbors kept close using [shufflesnap](https://github.com/kylemcdonald/shufflesnap).', maps: [
     { name: 'MONET', note: 'Every photo', count: '104M', href: './shufflesnap/#map=monet104m', thumb: '$SNAP_DATA/monet104m/tiles/0/0/0.webp', preview: '$P/grid-monet104m.mp4', poster: '$P/grid-monet104m.webp' },
     { name: 'British Library', note: 'Every illustration', count: '1.08M', href: './shufflesnap/#map=bl1m-all', thumb: '$SNAP_DATA/bl1m-all/tiles/0/0/0.webp', preview: '$P/grid-bl1m-all.mp4', poster: '$P/grid-bl1m-all.webp' },
   ] },
