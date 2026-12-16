@@ -197,6 +197,7 @@ def clean_label(s: str, max_words: int = 4, max_chars: int = 30) -> str:
     if len(res) > max_chars:
         cut = res[:max_chars].rsplit(" ", 1)[0]
         res = cut if len(cut) >= 6 else res[:max_chars]
+    res = re.sub(r"(?:\s+(?:and|or|of|in|on|for|to|by|with|vs|&|the|a|an))+$", "", res, flags=re.I)
     return res.rstrip(" ,;:-&")
 
 
