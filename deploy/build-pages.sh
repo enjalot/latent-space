@@ -51,13 +51,15 @@ BIG_RELEASE=${BIG_RELEASE:-hexmap-20261207d}              # TreeOfLife, LAION-Au
 BIG_DATA=${BIG_DATA:-$ASSETS/hunt/$BIG_RELEASE/hexmap/}
 AUDIO_RELEASE=${AUDIO_RELEASE:-hexmap-20261213a}            # LAION-Audio-XL with the regenerated names and the previews rebuilt 2026-12-13 (bundle audioxl365m-names-v3)
 AUDIO_DATA=${AUDIO_DATA:-$ASSETS/hunt/$AUDIO_RELEASE/hexmap/}
+ATL_RELEASE=${ATL_RELEASE:-hexmap-20261216a}              # Atlantic-CC 1.06B (bundle atlantic1b)
+ATL_DATA=${ATL_DATA:-$ASSETS/hunt/$ATL_RELEASE/hexmap/}
 SNAP_RELEASE=${SNAP_RELEASE:-shufflesnap-20261213a}         # ShuffleSnap pyramids (bl1m, treeoflife233m, monet104-plus8, relaion514m, bl1m-all, monet104m)
 SNAP_ROOT=${SNAP_ROOT:-$ASSETS/hunt/$SNAP_RELEASE/}
 SNAP_DATA=${SNAP_DATA:-${SNAP_ROOT}shufflesnap/tiled}
 HEX_CONF=$(mktemp /data2/hunt-lab/cache/hexmap-config.XXXXXX.js)
 # hidden: true = not in the map chooser, live by its link (#map=<id>). To list a map, delete its "hidden: true".
 cat > "$HEX_CONF" <<JS
-/** Public build ($(git rev-parse --short HEAD), hexmap releases $HEX_RELEASE, $OA_RELEASE, $FW_RELEASE, $BIG_RELEASE, $AUDIO_RELEASE, shufflesnap $SNAP_RELEASE). Written by deploy/build-pages.sh. */
+/** Public build ($(git rev-parse --short HEAD), hexmap releases $HEX_RELEASE, $OA_RELEASE, $FW_RELEASE, $BIG_RELEASE, $AUDIO_RELEASE, $ATL_RELEASE, shufflesnap $SNAP_RELEASE). Written by deploy/build-pages.sh. */
 export default {
   dataRoot: '$HEX_DATA',
   shuffleRoot: '$SNAP_ROOT',
@@ -69,9 +71,8 @@ export default {
     { id: 'treeoflife', label: 'TreeOfLife 233M', bundle: 'treeoflife233m', noun: ['organism', 'organisms'], dataRoot: '$BIG_DATA' },      // listed (owner, 2026-12-10)
     { id: 'audioxl', label: 'LAION-Audio-XL 365M', bundle: 'audioxl365m-names-v3', noun: ['clip', 'clips'], dataRoot: '$AUDIO_DATA' },      // listed (owner, 2026-12-10)
     { id: 'relaion', label: 'ReLAION-Natural 514M', bundle: 'relaion514m', noun: ['photo', 'photos'], dataRoot: '$BIG_DATA' },      // listed (owner, 2026-12-15)
-    { id: 'fineweb', label: 'FineWeb + OpenAlex 2.17B', bundle: 'fineweb2b-plus-openalex', noun: ['document', 'documents'], dataRoot: '$FW_DATA',
-      toggle: [{ bundle: 'fineweb1b', label: 'FineWeb 1.01B' }, { bundle: 'fineweb1b-plus-openalex', label: '+ OpenAlex 125M' }, { bundle: 'fineweb2b-plus-openalex', label: '+ FineWeb 1.03B more' }],
-      hidden: true },      // FineWeb 1.01B / 1.14B / 2.17B: hidden from the index, live by link (owner, 2026-12-06)
+    { id: 'atlantic1b', label: 'Atlantic-CC 1.06B', note: 'Common Crawl 2013–2026 + eval overlap', bundle: 'atlantic1b', noun: ['document', 'documents'], dataRoot: '$ATL_DATA' },      // listed (owner, 2026-12-16)
+    { id: 'fineweb', label: 'FineWeb + OpenAlex 2.17B', bundle: 'fineweb2b-plus-openalex', noun: ['document', 'documents'], dataRoot: '$FW_DATA' },      // listed whole, no steps toggle (owner, 2026-12-16)
   ],
   defaultMap: 'monet104',
   world3dUrl: '../world3d/',
@@ -123,6 +124,8 @@ export default [
     { name: 'TreeOfLife', note: 'Photos of organisms', count: '233M', href: './hexmap/#map=treeoflife', thumb: '${BIG_DATA}treeoflife233m/$T', preview: '$P/hex-treeoflife.mp4', poster: '$P/hex-treeoflife.webp' },
     { name: 'LAION-Audio-XL', note: 'Sound clips you can listen to', count: '365M', href: './hexmap/#map=audioxl', thumb: '${AUDIO_DATA}audioxl365m-names-v3/$T', preview: '$P/hex-audioxl.mp4', poster: '$P/hex-audioxl.webp' },
     { name: 'ReLAION-Natural', note: 'Natural photographs from the web', count: '514M', href: './hexmap/#map=relaion', thumb: '${BIG_DATA}relaion514m/$T', preview: '$P/hex-relaion.mp4', poster: '$P/hex-relaion.webp' },
+    { name: 'Atlantic-CC', note: 'Web pages from Common Crawl, 2013 to 2026', count: '1.06B', href: './hexmap/#map=atlantic1b', thumb: '${ATL_DATA}atlantic1b/$T', preview: '$P/hex-atlantic1b.mp4', poster: '$P/hex-atlantic1b.webp' },
+    { name: 'FineWeb + OpenAlex', note: 'Web documents and scholarly works', count: '2.17B', href: './hexmap/#map=fineweb', thumb: '${FW_DATA}fineweb2b-plus-openalex/$T', preview: '$P/hex-fineweb.mp4', poster: '$P/hex-fineweb.webp' },
   ] },
   // TreeOfLife and Re-LAION photo grids are reached from their hexagon maps (the Grid toggle), not listed here (owner, 2026-12-15)
   { kind: 'grid', title: 'Photo grids', note: 'Maps can be rearranged into a gap-free grid of pictures, with neighbors kept close using [shufflesnap](https://github.com/kylemcdonald/shufflesnap).', maps: [

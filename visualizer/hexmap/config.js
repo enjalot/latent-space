@@ -12,7 +12,7 @@ export default {
    *  the count), optional search ({ workLocate: URL of a work-locate-1 index } when the bundle has none of its own).
    *  Labels default to manifest titles. */
   maps: [
-    // British Library first in the chooser (owner, 2026-12-07); the map opened without a #map= link is still defaultMap
+    // smallest to largest (owner, 2026-12-16); the map opened without a #map= link is still defaultMap
     { id: 'bl1m', label: 'British Library 1.08M', bundle: 'bl1m', world3d: 'world-v3-voronoi' },
     { id: 'monet104', label: 'MONET + 8 collections', bundle: 'monet104-plus8',      // the card counts what opens: 106M (103.6M + 2.4M added); the toggle offers MONET 103.6M alone
       world3d: 'world-monet-104m-voronoi-flat',
@@ -22,10 +22,12 @@ export default {
     { id: 'treeoflife', label: 'TreeOfLife 233M', bundle: 'treeoflife233m', noun: ['organism', 'organisms'] },
     { id: 'audioxl', label: 'LAION-Audio-XL 365M', bundle: 'audioxl365m-names-v3', noun: ['clip', 'clips'] },
     { id: 'relaion', label: 'ReLAION-Natural 514M', bundle: 'relaion514m', noun: ['photo', 'photos'] },
-    // FineWeb as one map in three steps of one frame (the same cells; the first step has fewer): the toggle keeps the view
-    { id: 'fineweb', label: 'FineWeb + OpenAlex 2.17B', bundle: 'fineweb2b-plus-openalex', noun: ['document', 'documents'],
-      toggle: [{ bundle: 'fineweb1b', label: 'FineWeb 1.01B' }, { bundle: 'fineweb1b-plus-openalex', label: '+ OpenAlex 125M' }, { bundle: 'fineweb2b-plus-openalex', label: '+ FineWeb 1.03B more' }] },
-    { id: 'atlantic100m', label: 'Atlantic-CC 131M', note: 'Common Crawl + eval overlap', bundle: 'atlantic100m', noun: ['document', 'documents'] },
+    // the two billion-scale text maps, after the others: the chooser runs from the smallest map to the largest (owner, 2026-12-16)
+    { id: 'atlantic1b', label: 'Atlantic-CC 1.06B', note: 'Common Crawl 2013–2026 + eval overlap', bundle: 'atlantic1b', noun: ['document', 'documents'] },
+    // FineWeb is offered whole only: its earlier steps (fineweb1b, fineweb1b-plus-openalex) are no longer a toggle (owner, 2026-12-16)
+    { id: 'fineweb', label: 'FineWeb + OpenAlex 2.17B', bundle: 'fineweb2b-plus-openalex', noun: ['document', 'documents'] },
+    // the 131M first rung of Atlantic-CC: superseded by the 1.06B map, kept reachable by its link
+    { id: 'atlantic100m', label: 'Atlantic-CC 131M', note: 'Common Crawl + eval overlap', bundle: 'atlantic100m', noun: ['document', 'documents'], hidden: true },
   ],
   defaultMap: 'monet104',
   /** the site's index of maps (the header's home icon and the panel's "All maps" link); null hides both */
