@@ -25,7 +25,7 @@ export default {
     // the two billion-scale text maps, after the others: the chooser runs from the smallest map to the largest (owner, 2026-12-16)
     { id: 'atlantic1b', label: 'Atlantic-CC 1.06B', note: 'Common Crawl 2013–2026 + eval overlap', bundle: 'atlantic1b', noun: ['document', 'documents'] },
     // FineWeb is offered whole only: its earlier steps (fineweb1b, fineweb1b-plus-openalex) are no longer a toggle (owner, 2026-12-16)
-    { id: 'fineweb', label: 'FineWeb + OpenAlex 2.17B', bundle: 'fineweb2b-plus-openalex', noun: ['document', 'documents'] },
+    { id: 'fineweb', label: 'FineWeb 2.17B', bundle: 'fineweb2b-plus-openalex', noun: ['document', 'documents'] },
     // the 131M first rung of Atlantic-CC: superseded by the 1.06B map, kept reachable by its link
     { id: 'atlantic100m', label: 'Atlantic-CC 131M', note: 'Common Crawl + eval overlap', bundle: 'atlantic100m', noun: ['document', 'documents'], hidden: true },
   ],
