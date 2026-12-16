@@ -31,7 +31,7 @@ from pathlib import Path
 import numpy as np
 import pyarrow.parquet as pq
 
-REPO = Path("/home/enjalot/code/latent-hunt-lab-text2d")
+REPO = Path(__file__).resolve().parents[3]
 BASEMAP = Path("/home/enjalot/code/latent-basemap")
 WORK = Path("/data2/hunt-lab/hexmap/build/fineweb1b")
 WORK2B = Path("/data2/hunt-lab/hexmap/build/fineweb2b")
@@ -62,7 +62,7 @@ rclone_cmd = _tol_mod.rclone_cmd
 def select_top_medoids_wave(cell_mm: np.ndarray, cos1_mm: np.ndarray, coc: np.ndarray, nc: int, k_cap: int = 120,
                             cell_offset: int = 0) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Select top `k_cap` highest-cosine medoid local row IDs per display hex cell in ONE chunked pass over a wave.
-    Returns (med_rows int32 (M,), med_cos float32 (M,), med_starts int64 (nc+1,), exact_counts int64 (nc,))."""
+    Returns (med_rows int64 (M,), med_cos float32 (M,), med_starts int64 (nc+1,), exact_counts int64 (nc,))."""
     t0 = time.monotonic()
     N = len(cell_mm)
     counts = np.zeros(nc, dtype=np.int64)
@@ -79,20 +79,14 @@ def select_top_medoids_wave(cell_mm: np.ndarray, cos1_mm: np.ndarray, coc: np.nd
     starts = np.zeros(nc + 1, dtype=np.int64)
     np.cumsum(cap_per, out=starts[1:])
     tot_m = int(starts[-1])
-    out_rows = np.empty(tot_m, dtype=np.int32)
+    out_rows = np.empty(tot_m, dtype=np.int64)
     out_cos = np.empty(tot_m, dtype=np.float32)
 
-    # Process cells in 8 bands (~262K cells/band) so intermediate top-k buffers stay tiny (~2 GB!)
-    # Even simpler & faster: 1 pass over wave storing only rows above per-cell dynamic threshold?
-    # Better: band-free single pass with 100%-exact reservoir when counts <= k_cap, and 2-pass exact top-k for cells > k_cap!
-    # Wait: how many rows total across ALL shards? ~1.015B. In 8 bands of ~262K cells, each band has ~127M rows ->
-    # scanning cell_mm 8 times takes 8 × 1.5s = 12s, and each band fits comfortably in ~2 GB RAM!
     BAND = 300_000
     for c0 in range(0, nc, BAND):
         c1 = min(nc, c0 + BAND)
         nb = c1 - c0
-        # Keep running top-k_cap per cell in this band (nb × k_cap: 300K × 120 = 36M × 4 B = 144 MB!!)
-        best_r = np.full((nb, k_cap), -1, dtype=np.int32)
+        best_r = np.full((nb, k_cap), -1, dtype=np.int64)
         best_c = np.full((nb, k_cap), -2.0, dtype=np.float32)
         filled = np.zeros(nb, dtype=np.int16)
         min_c = np.full(nb, -2.0, dtype=np.float32)
@@ -108,7 +102,7 @@ def select_top_medoids_wave(cell_mm: np.ndarray, cos1_mm: np.ndarray, coc: np.nd
             loc_idx = np.flatnonzero(m)
             cs_b = (c_hex[loc_idx] - c0).astype(np.int32)
             cos_b = np.asarray(cos1_mm[a:b], dtype=np.float32)[loc_idx]
-            rows_b = (loc_idx + a).astype(np.int32)
+            rows_b = loc_idx.astype(np.int64) + np.int64(a)
             # Filter early: keep only rows that either fill an open slot OR beat current cell min_c!
             keep = (filled[cs_b] < k_cap) | (cos_b > min_c[cs_b])
             if not keep.any():
@@ -152,7 +146,7 @@ def merge_balanced_medoids(wave_meds: list[tuple[int, np.ndarray, np.ndarray, np
                            cap_pure: int = 120, cap_mixed: int = 150, quota_each: int = 75):
     """Merge per-wave top medoids with balanced Web + Science quotas in mixed cells!
     wave_meds: list of (coll_id, med_rows, med_cos, med_starts).
-    Returns (sel_coll uint8, sel_ref uint32, sel_starts int64 (nc+1,), cell_sig bytes-hash (nc,))."""
+    Returns (sel_coll uint8, sel_ref int64, sel_starts int64 (nc+1,), cell_sig bytes-hash (nc,))."""
     t0 = time.monotonic()
     n_w = len(wave_meds)
     # Count exact output size per cell
@@ -175,7 +169,7 @@ def merge_balanced_medoids(wave_meds: list[tuple[int, np.ndarray, np.ndarray, np
             cid, mr, _, st = wave_meds[w_i]
             take = min(cnt, cap_pure)
             s0 = int(st[c])
-            rr = mr[s0:s0 + take].astype(np.uint32)
+            rr = mr[s0:s0 + take].astype(np.int64)
             cc = np.full(take, cid, dtype=np.uint8)
         else:
             # Mixed cell (e.g., FineWeb + OpenAlex, or FineWeb W0 + OpenAlex + FineWeb W2!):
@@ -194,12 +188,12 @@ def merge_balanced_medoids(wave_meds: list[tuple[int, np.ndarray, np.ndarray, np
                 wr = np.concatenate(web_r); wc = np.concatenate(web_c); ws = np.concatenate(web_cos)
                 wo = np.argsort(-ws); wr = wr[wo]; wc = wc[wo]
             else:
-                wr = np.zeros(0, np.int32); wc = np.zeros(0, np.uint8)
+                wr = np.zeros(0, np.int64); wc = np.zeros(0, np.uint8)
             if sci_r:
                 sr = np.concatenate(sci_r); sc = np.concatenate(sci_c); ss = np.concatenate(sci_cos)
                 so = np.argsort(-ss); sr = sr[so]; sc = sc[so]
             else:
-                sr = np.zeros(0, np.int32); sc = np.zeros(0, np.uint8)
+                sr = np.zeros(0, np.int64); sc = np.zeros(0, np.uint8)
 
             # Balanced quota: up to quota_each from Web & Science, backfilling remaining slots up to cap_mixed!
             if len(wr) and len(sr):
@@ -211,14 +205,14 @@ def merge_balanced_medoids(wave_meds: list[tuple[int, np.ndarray, np.ndarray, np
                 if rem > 0 and len(sr) > n_sci:
                     add_s = min(rem, len(sr) - n_sci); n_sci += add_s; rem -= add_s
                 # Put Web first (preserving base-first order!), then Science!
-                rr = np.concatenate([wr[:n_web], sr[:n_sci]]).astype(np.uint32)
+                rr = np.concatenate([wr[:n_web], sr[:n_sci]]).astype(np.int64)
                 cc = np.concatenate([wc[:n_web], sc[:n_sci]]).astype(np.uint8)
             elif len(wr):
                 take = min(len(wr), cap_pure)
-                rr = wr[:take].astype(np.uint32); cc = wc[:take].astype(np.uint8)
+                rr = wr[:take].astype(np.int64); cc = wc[:take].astype(np.uint8)
             else:
                 take = min(len(sr), cap_pure)
-                rr = sr[:take].astype(np.uint32); cc = sc[:take].astype(np.uint8)
+                rr = sr[:take].astype(np.int64); cc = sc[:take].astype(np.uint8)
 
         lens[c] = len(rr)
         sel_coll_chunks.append(cc)
@@ -230,7 +224,7 @@ def merge_balanced_medoids(wave_meds: list[tuple[int, np.ndarray, np.ndarray, np
     sel_starts = np.zeros(nc + 1, dtype=np.int64)
     np.cumsum(lens, out=sel_starts[1:])
     sel_coll = np.concatenate(sel_coll_chunks) if sel_coll_chunks else np.zeros(0, np.uint8)
-    sel_ref = np.concatenate(sel_ref_chunks) if sel_ref_chunks else np.zeros(0, np.uint32)
+    sel_ref = np.concatenate(sel_ref_chunks) if sel_ref_chunks else np.zeros(0, np.int64)
     print(f"Merged balanced medoids: {len(sel_ref):,} reps across {nc:,} cells (avg {len(sel_ref)/max(nc,1):.1f}/cell, {time.monotonic()-t0:.1f}s)", flush=True)
     return sel_coll, sel_ref, sel_starts, sigs
 
@@ -992,7 +986,7 @@ def write_medoid_text_bundle(
     rname = cfg.sec("text").get("ramp") or "ember"
     pos01, ramp = TX.density(counts_full, rname)
     rgb = TX.ramp_rgb(pos01, TX.RAMPS[rname]["stops"])
-    rep_ref = np.array([int(sel_ref[sel_starts[c]]) if sel_starts[c + 1] > sel_starts[c] else 0 for c in range(nc)], dtype=np.uint32)
+    rep_ref = np.array([(int(sel_ref[sel_starts[c]]) & 0xFFFFFFFF) if sel_starts[c + 1] > sel_starts[c] else 0 for c in range(nc)], dtype=np.uint32)
     packing = np.full(nc, 128, dtype=np.uint8)
     if rep_from is not None:
         k0, rr0, rgb0, pk0 = rep_from
@@ -1018,7 +1012,7 @@ def write_medoid_text_bundle(
     # Write compact medoid members shards (100% aligned with baked/info/!)
     n_med = len(sel_ref)
     mm = np.zeros(n_med, WR.MEM)
-    mm["ref"] = sel_ref
+    mm["ref"] = (sel_ref.astype(np.int64) & 0xFFFFFFFF).astype(np.uint32)
     mm["coll"] = sel_coll
     med_lens = np.diff(sel_starts)
     mm["slot"] = np.minimum(np.arange(n_med, dtype=np.int64) - np.repeat(sel_starts[:-1], med_lens), 255).astype(np.uint8)

@@ -37,8 +37,9 @@ LOG_GSV = WORK_DIR / "logs/gsv_worker.log"
 LOG_COLAB = WORK_DIR / "logs/colab_a100.log"
 SVC_GSV = "atlantic-a1-embed.service"
 SVC_COLAB = "atlantic-a1-colab.service"
-COLAB_DRIVER = Path("/home/enjalot/code/latent-hunt-lab-text2d/pipeline/scale/atlantic_cc/rung_a1_colab.py")
-HF_EXPORTER = Path("/home/enjalot/code/latent-hunt-lab-text2d/pipeline/scale/atlantic_cc/rung_export_hf.py")
+_HERE = Path(__file__).resolve().parent
+COLAB_DRIVER = _HERE / "rung_a1_colab.py"
+HF_EXPORTER = _HERE / "rung_export_hf.py"
 VENV_PY = Path("/home/enjalot/code/latent-basemap/.venv/bin/python")
 
 

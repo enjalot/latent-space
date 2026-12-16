@@ -44,7 +44,7 @@ from pathlib import Path
 import numpy as np
 import pyarrow.parquet as pq
 
-REPO = Path("/home/enjalot/code/latent-hunt-lab-text2d")
+REPO = Path(__file__).resolve().parents[3]
 BASEMAP = Path("/home/enjalot/code/latent-basemap")
 SHARDS_ROOT = Path("/data/atlantic-cc/rung_a1/shards")  # A1 local + A2/A3 symlinked from /archive
 WORK_ROOT = Path("/data2/hunt-lab/hexmap/build/atlantic1b")
@@ -88,11 +88,13 @@ def dequant_i8_to_f16(v_i8: np.ndarray, s_f16: np.ndarray) -> np.ndarray:
 
 def load_shard_f16(shard_dir: Path, rows: int, dim: int = DIM, pick: np.ndarray | None = None) -> np.ndarray:
     """Read int8 + fp16 scale from shard_dir and return normalized float16."""
-    v_mm = np.memmap(shard_dir / "vec_i8.bin", dtype=np.int8, mode="r", shape=(rows, dim))
-    s_mm = np.memmap(shard_dir / "vec_scale.f16", dtype=np.float16, mode="r", shape=(rows,))
     if pick is not None:
+        v_mm = np.memmap(shard_dir / "vec_i8.bin", dtype=np.int8, mode="r", shape=(rows, dim))
+        s_mm = np.memmap(shard_dir / "vec_scale.f16", dtype=np.float16, mode="r", shape=(rows,))
         return dequant_i8_to_f16(v_mm[pick], s_mm[pick])
-    return dequant_i8_to_f16(v_mm, s_mm)
+    v = np.fromfile(shard_dir / "vec_i8.bin", dtype=np.int8).reshape(rows, dim)
+    s = np.fromfile(shard_dir / "vec_scale.f16", dtype=np.float16)
+    return dequant_i8_to_f16(v, s)
 
 
 def load_shard_i8_sample(shard_dir: Path, rows: int, pick: np.ndarray, dim: int = DIM) -> tuple[np.ndarray, np.ndarray]:
@@ -100,6 +102,27 @@ def load_shard_i8_sample(shard_dir: Path, rows: int, pick: np.ndarray, dim: int 
     v_mm = np.memmap(shard_dir / "vec_i8.bin", dtype=np.int8, mode="r", shape=(rows, dim))
     s_mm = np.memmap(shard_dir / "vec_scale.f16", dtype=np.float16, mode="r", shape=(rows,))
     return np.array(v_mm[pick], dtype=np.int8, copy=True), np.array(s_mm[pick], dtype=np.float16, copy=True)
+
+
+def load_shard_i8_blocks(shard_dir: Path, rows: int, spans: list[tuple[int, int]], dim: int = DIM) -> tuple[np.ndarray, np.ndarray]:
+    """HDD-friendly stratified block reader: issues `len(spans)` sequential preads instead of 12,750 4KB mmap seeks."""
+    total = sum(ln for _, ln in spans)
+    v_out = np.empty((total, dim), dtype=np.int8)
+    s_out = np.empty(total, dtype=np.float16)
+    fd_v = os.open(shard_dir / "vec_i8.bin", os.O_RDONLY)
+    fd_s = os.open(shard_dir / "vec_scale.f16", os.O_RDONLY)
+    try:
+        pos = 0
+        for st, ln in spans:
+            vb = os.pread(fd_v, ln * dim, st * dim)
+            sb = os.pread(fd_s, ln * 2, st * 2)
+            v_out[pos:pos + ln] = np.frombuffer(vb, dtype=np.int8).reshape(ln, dim)
+            s_out[pos:pos + ln] = np.frombuffer(sb, dtype=np.float16)
+            pos += ln
+    finally:
+        os.close(fd_v)
+        os.close(fd_s)
+    return v_out, s_out
 
 
 def build_1b_index(verify_files: bool = False) -> dict:
@@ -148,7 +171,7 @@ def build_1b_index(verify_files: bool = False) -> dict:
     first_clean = next(i for i, s in enumerate(shards) if not s["is_contaminated"])
     assert all(s["is_contaminated"] for s in shards[:first_clean]), "Non-contiguous contaminated shards!"
     assert all(not s["is_contaminated"] for s in shards[first_clean:]), "Contaminated shard after clean shards!"
-    assert offset < (1 << 31), f"Row count {offset:,} exceeds signed int32; widen sel_ref/med_rows!"
+    assert offset > 0, f"Invalid row count {offset:,}"
 
     idx = {
         "n_shards": len(shards),
@@ -219,28 +242,63 @@ def phase_gpu(sample_rows: int = 32_000_000) -> None:
             flush=True,
         )
         rng = np.random.default_rng(20261212)
-        picks = []
-        for sh in idx["shards"]:
+        n_blocks = 8
+        nvme_tasks = []
+        hdd_tasks = []
+        sample_offset = 0
+        for si, sh in enumerate(idx["shards"]):
             rows = sh["rows"]
-            take = max(256, int(round(sample_rows * rows / N)))
-            take = min(take, rows)
-            picks.append((sh["shard_id"], rows, np.sort(rng.choice(rows, size=take, replace=False))))
+            take = min(max(256, int(round(sample_rows * rows / N))), rows)
+            sd = SHARDS_ROOT / f"shard_{sh['shard_id']:06d}"
+            spans: list[tuple[int, int]] = []
+            base_b = take // n_blocks
+            rem_b = take % n_blocks
+            seg = rows // n_blocks
+            if seg >= base_b + 2:
+                for bi in range(n_blocks):
+                    ln = base_b + (1 if bi < rem_b else 0)
+                    lo = bi * seg
+                    hi = (rows if bi == n_blocks - 1 else (bi + 1) * seg) - ln
+                    st = int(rng.integers(lo, max(lo + 1, hi + 1)))
+                    spans.append((st, ln))
+            else:
+                st = int(rng.integers(0, max(1, rows - take + 1)))
+                spans.append((st, take))
+            actual_take = sum(ln for _, ln in spans)
+            item = (sample_offset, actual_take, sd, rows, spans)
+            sample_offset += actual_take
+            if sd.is_symlink():
+                hdd_tasks.append(item)
+            else:
+                nvme_tasks.append(item)
 
-        def _read_one(item):
-            sid, rows, pick = item
-            return load_shard_i8_sample(SHARDS_ROOT / f"shard_{sid:06d}", rows, pick)
+        X_i8 = np.empty((sample_offset, DIM), dtype=np.int8)
+        X_sc = np.empty((sample_offset,), dtype=np.float16)
+        done_samp = 0
 
-        i8_parts = []
-        sc_parts = []
-        with ThreadPoolExecutor(max_workers=4) as ex:
-            for si, (vi8, sf16) in enumerate(ex.map(_read_one, picks)):
-                i8_parts.append(vi8)
-                sc_parts.append(sf16)
-                if (si + 1) % 500 == 0 or si == len(picks) - 1:
-                    print(f"  sampled {si+1}/{len(picks)} shards ({time.monotonic()-t0:.1f}s)", flush=True)
-        X_i8 = np.concatenate(i8_parts, axis=0)
-        X_sc = np.concatenate(sc_parts, axis=0)
-        del i8_parts, sc_parts, picks
+        def _read_block_item(item):
+            s_off, a_take, sd, rows, spans = item
+            vi8, sf16 = load_shard_i8_blocks(sd, rows, spans)
+            return s_off, a_take, vi8, sf16
+
+        if nvme_tasks:
+            with ThreadPoolExecutor(max_workers=8) as ex:
+                for s_off, a_take, vi8, sf16 in ex.map(_read_block_item, nvme_tasks):
+                    X_i8[s_off:s_off + a_take] = vi8
+                    X_sc[s_off:s_off + a_take] = sf16
+                    done_samp += 1
+            print(f"  sampled {done_samp}/{len(idx['shards'])} NVMe shards ({time.monotonic()-t0:.1f}s)", flush=True)
+
+        # Strictly single-threaded sequential reads on /archive spinning HDD to prevent multi-thread seek thrashing!
+        for item in hdd_tasks:
+            s_off, a_take, vi8, sf16 = _read_block_item(item)
+            X_i8[s_off:s_off + a_take] = vi8
+            X_sc[s_off:s_off + a_take] = sf16
+            done_samp += 1
+            if done_samp % 500 == 0 or done_samp == len(idx["shards"]):
+                print(f"  sampled {done_samp}/{len(idx['shards'])} shards ({time.monotonic()-t0:.1f}s)", flush=True)
+
+        del nvme_tasks, hdd_tasks
         ns = len(X_i8)
         print(f"  Sample ready: {ns:,} x {DIM} int8 ({X_i8.nbytes/1e9:.2f} GB RAM) in {time.monotonic()-t0:.1f}s", flush=True)
 
@@ -531,6 +589,16 @@ def phase_cpu(register_viewer: bool = False) -> None:
     from hexmap import text as TX
     from hexmap.bake import index_bundle
     from hexmap.config import load as load_config
+    from scale.atlantic_cc.decon_taxonomy import (
+        LEAK_TIER_VOCAB,
+        build_priority_ev_vocab,
+        resolve_decon_match,
+    )
+    from scale.atlantic_cc.metadata_clean import (
+        SECTOR_VOCAB,
+        classify_domain,
+        clean_h1_and_snippet,
+    )
 
     os.nice(10)
     t0 = time.monotonic()
@@ -569,14 +637,16 @@ def phase_cpu(register_viewer: bool = False) -> None:
     cl_r, cl_c, cl_s, cl_cnt = fw_p4.select_top_medoids_wave(
         cell_mm[n_contam:], cos1_mm[n_contam:], coc, nc, k_cap=64
     )
-    cl_r = (cl_r.astype(np.int64) + n_contam).astype(np.int32)
+    cl_r = cl_r.astype(np.int64) + np.int64(n_contam)
     co_r, co_c, co_s, co_cnt = fw_p4.select_top_medoids_wave(
         cell_mm[:n_contam], cos1_mm[:n_contam], coc, nc, k_cap=32
     )
+    co_r = co_r.astype(np.int64)
     sel_coll, sel_ref, sel_starts, _ = fw_p4.merge_balanced_medoids(
         [(0, cl_r, cl_c, cl_s), (1, co_r, co_c, co_s)],
         nc=nc, cap_pure=64, cap_mixed=64, quota_each=32,
     )
+    sel_ref = sel_ref.astype(np.int64, copy=False)
     counts_full = (cl_cnt + co_cnt).astype(np.int64)
     coll_counts_cell = np.stack([cl_cnt, co_cnt], axis=1).astype(np.int64)
     n_med = len(sel_ref)
@@ -589,7 +659,7 @@ def phase_cpu(register_viewer: bool = False) -> None:
     med_cell = np.repeat(np.arange(nc, dtype=np.int32), np.diff(sel_starts))
     med_slot = np.arange(n_med, dtype=np.int64) - np.repeat(sel_starts[:-1], np.diff(sel_starts))
     ord_ref = np.argsort(sel_ref, kind="stable")
-    sorted_refs = sel_ref[ord_ref]
+    sorted_refs = sel_ref[ord_ref].astype(np.int64, copy=False)
 
     # 3. Prefetched streaming over all 2,510 meta.parquet shards: vocab pass + facets/medoids pass
     print(f"=== [CPU 3/6] Streaming all {idx['n_shards']:,} meta.parquet shards (vocab + medoids + 1.065B facets) ===", flush=True)
@@ -597,15 +667,20 @@ def phase_cpu(register_viewer: bool = False) -> None:
     ev_tot = Counter()
 
     def _read_vocab_cols(sh):
-        pp = SHARDS_ROOT / f"shard_{sh['shard_id']:06d}/meta.parquet"
+        sd = SHARDS_ROOT / f"shard_{sh['shard_id']:06d}"
+        pp = sd / "meta.parquet"
         cols = ["domain", "decon_matches"] if sh["is_contaminated"] else ["domain"]
-        t_d = pq.read_table(pp, columns=cols)
+        t_d = pq.read_table(pp, columns=cols, use_threads=not sd.is_symlink())
         d_vc = t_d["domain"].value_counts().to_pylist()
         e_vc = t_d["decon_matches"].value_counts().to_pylist() if sh["is_contaminated"] else None
         return d_vc, e_vc
 
-    with ThreadPoolExecutor(max_workers=4) as ex:
-        for si, (d_vc, e_vc) in enumerate(ex.map(_read_vocab_cols, idx["shards"])):
+    # Top-48 domains from 131.18M stratified NVMe shards (shards 0..258 span all 2013-2026 crawls + 100% of contam!)
+    vocab_shards = [sh for sh in idx["shards"] if not (SHARDS_ROOT / f"shard_{sh['shard_id']:06d}").is_symlink() or sh["is_contaminated"]]
+    if len(vocab_shards) < 100:
+        vocab_shards = idx["shards"]
+    with ThreadPoolExecutor(max_workers=8 if len(vocab_shards) < 500 else 1) as ex:
+        for si, (d_vc, e_vc) in enumerate(ex.map(_read_vocab_cols, vocab_shards)):
             for item in d_vc:
                 v = item["values"]
                 if v:
@@ -614,28 +689,33 @@ def phase_cpu(register_viewer: bool = False) -> None:
                 for item in e_vc:
                     v = item["values"]
                     if v:
-                        ev_tot[v.split("|")[0]] += int(item["counts"])
-            if (si + 1) % 500 == 0 or si == idx["n_shards"] - 1:
-                print(f"  vocab scanned {si+1}/{idx['n_shards']} shards ({time.monotonic()-t0:.1f}s)", flush=True)
+                        ev_tot[resolve_decon_match(v)[0]] += int(item["counts"])
+            if (si + 1) % 250 == 0 or si == len(vocab_shards) - 1:
+                print(f"  vocab scanned {si+1}/{len(vocab_shards)} stratified NVMe shards ({time.monotonic()-t0:.1f}s)", flush=True)
 
     dom_vocab = [k for k, _ in dom_tot.most_common(48)]
     dom_to_id = {d: i for i, d in enumerate(dom_vocab)}
-    ev_vocab = [k for k, _ in ev_tot.most_common(32)]
+    ev_vocab = build_priority_ev_vocab(dict(ev_tot), max_values=32, min_tier12_slots=24)
     ev_to_id = {e: i for i, e in enumerate(ev_vocab)}
-    print(f"  Vocab ready ({time.monotonic()-t0:.1f}s): top domains={dom_vocab[:6]} | top evals={ev_vocab[:6]}", flush=True)
+    dom_to_sec = {d: s for d in dom_tot for s in (classify_domain(d)[0],) if s >= 0}
+    print(f"  Vocab ready ({time.monotonic()-t0:.1f}s): top domains={dom_vocab[:6]} | top evals={ev_vocab[:6]} | sec_mapped={len(dom_to_sec):,}", flush=True)
 
     Y_EDGES = [2013.0, 2015.0, 2017.0, 2019.0, 2021.0, 2023.0, 2025.0]
     Y_ARR = np.array(Y_EDGES, dtype=np.float32)
     NY = len(Y_EDGES) + 1
+    NS = len(SECTOR_VOCAB)
     ND = len(dom_vocab)
     NQ = len(QUALITY_VOCAB)
     NDUP = len(DUP_VOCAB)
+    NLT = len(LEAK_TIER_VOCAB)
     NEV = len(ev_vocab)
 
     cnt_y = np.zeros((nc, NY + 1), dtype=np.int64)
+    cnt_sec = np.zeros((nc, NS + 1), dtype=np.int64)
     cnt_d = np.zeros((nc, ND + 1), dtype=np.int64)
     cnt_q = np.zeros((nc, NQ + 1), dtype=np.int64)
     cnt_dup = np.zeros((nc, NDUP + 1), dtype=np.int64)
+    cnt_lt = np.zeros((nc, NLT + 1), dtype=np.int64)
     cnt_ev = np.zeros((nc, NEV + 1), dtype=np.int64)
 
     bk_dir = WORK_ROOT / "medoid_buckets"
@@ -653,15 +733,21 @@ def phase_cpu(register_viewer: bool = False) -> None:
         bk_files = [open(bk_dir / f"b_{bi:03d}.bin", "wb") for bi in range(n_bk)]
 
     def _read_meta_shard(sh):
-        pp = SHARDS_ROOT / f"shard_{sh['shard_id']:06d}/meta.parquet"
+        sd = SHARDS_ROOT / f"shard_{sh['shard_id']:06d}"
+        pp = sd / "meta.parquet"
         if reuse_medoids_and_names:
             cols = ["domain", "year", "pooled_prob", "exact_copies"] + (["decon_matches"] if sh["is_contaminated"] else [])
         else:
             cols = ["url", "domain", "year", "h1", "snippet", "pooled_prob", "exact_copies", "decon_matches"]
-        return pq.read_table(pp, columns=cols)
+        return pq.read_table(pp, columns=cols, use_threads=not sd.is_symlink())
 
-    with ThreadPoolExecutor(max_workers=4) as ex:
-        for si, (sh, tbl) in enumerate(zip(idx["shards"], ex.map(_read_meta_shard, idx["shards"]))):
+    # Single-worker 1-ahead prefetch so /archive HDD reads sequentially while main thread aggregates facets & medoids!
+    with ThreadPoolExecutor(max_workers=1) as io_ex:
+        fut_m = io_ex.submit(_read_meta_shard, idx["shards"][0])
+        for si, sh in enumerate(idx["shards"]):
+            tbl = fut_m.result()
+            if si + 1 < len(idx["shards"]):
+                fut_m = io_ex.submit(_read_meta_shard, idx["shards"][si + 1])
             a_b = sh["offset"]
             n_b = sh["rows"]
             is_c = sh["is_contaminated"]
@@ -698,12 +784,17 @@ def phase_cpu(register_viewer: bool = False) -> None:
             dom_list = tbl["domain"].to_pylist()
             db = np.fromiter((dom_to_id.get(x, ND) for x in dom_list), dtype=np.uint8, count=n_b)
             np.add.at(cnt_d, (ch_sh, db), 1)
+            secb = np.fromiter((dom_to_sec.get(x, NS) for x in dom_list), dtype=np.uint8, count=n_b)
+            np.add.at(cnt_sec, (ch_sh, secb), 1)
 
             dm_list = None
             if is_c:
                 dm_list = tbl["decon_matches"].to_pylist()
-                evb = np.fromiter((ev_to_id.get((x or "").split("|")[0], NEV) for x in dm_list), dtype=np.uint8, count=n_b)
+                ev_res = [resolve_decon_match(x) for x in dm_list]
+                evb = np.fromiter((ev_to_id.get(r[0], NEV) for r in ev_res), dtype=np.uint8, count=n_b)
+                ltb = np.fromiter((r[2] for r in ev_res), dtype=np.uint8, count=n_b)
                 np.add.at(cnt_ev, (ch_sh, evb), 1)
+                np.add.at(cnt_lt, (ch_sh, ltb), 1)
 
             if not reuse_medoids_and_names:
                 lo_m = int(np.searchsorted(sorted_refs, a_b, side="left"))
@@ -718,22 +809,27 @@ def phase_cpu(register_viewer: bool = False) -> None:
                         loc = g_row - a_b
                         c_i = int(med_cell[m_idx])
                         sl_i = int(med_slot[m_idx])
-                        h1_s = (h1_list[loc] or "").strip()[:140]
                         dom_s = (dom_list[loc] or "").strip()[:80]
+                        u_s = (u_list[loc] or "")[:360]
+                        h1_c, sn_c = clean_h1_and_snippet(h1_list[loc], sn_list[loc], u_s, dom_s)
+                        sec_idx, sec_lbl, brand_lbl = classify_domain(dom_s)
                         if sl_i < 6:
-                            label_samples[c_i].append((h1_s, dom_s, ""))
+                            label_samples[c_i].append((h1_c, brand_lbl or dom_s, ""))
                         q_idx = int(qb[loc])
                         q_str = QUALITY_VOCAB[q_idx] if q_idx < NQ else "Unknown"
                         rec_d = {
-                            "t": h1_s or dom_s or "Untitled",
-                            "s": (sn_list[loc] or "").strip()[:220],
+                            "t": h1_c or brand_lbl or dom_s or "Untitled",
+                            "s": sn_c,
                             "d": dom_s,
+                            "sec": sec_lbl if sec_idx >= 0 else "Other",
                             "y": int(yrs[loc]),
                             "q": q_str,
-                            "u": (u_list[loc] or "")[:360],
+                            "u": u_s,
                         }
                         if is_c:
-                            rec_d["ev"] = ((dm_list[loc] or "unknown").split("|")[0])[:64]
+                            _, disp_ev, _, lt_lbl = resolve_decon_match(dm_list[loc])
+                            rec_d["ev"] = disp_ev
+                            rec_d["lt"] = lt_lbl
                         else:
                             rec_d["dup"] = DUP_VOCAB[int(dupb[loc])]
                         jb = json.dumps(rec_d, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
@@ -867,6 +963,11 @@ def phase_cpu(register_viewer: bool = False) -> None:
         "coverage": 1.0, "collections": all_col_keys,
         "layout": f"cells x {NY+1}: {NY} bins, then no-value; saturates at 65535",
     })
+    save_facet_bin("sector", cnt_sec, {
+        "label": "Web Sector", "kind": "category", "field": "sec", "value_field": "sec",
+        "values": SECTOR_VOCAB, "collections": all_col_keys,
+        "layout": f"cells x {NS+1}: 12 Web Sectors, then other/unregistered; saturates at 65535",
+    })
     save_facet_bin("domain", cnt_d, {
         "label": "Domain", "kind": "category", "field": "d", "value_field": "d",
         "values": dom_vocab, "collections": all_col_keys,
@@ -882,10 +983,15 @@ def phase_cpu(register_viewer: bool = False) -> None:
         "values": DUP_VOCAB, "collections": all_col_keys,
         "layout": f"cells x {NDUP+1}: exact_copies tiers, then none; saturates at 65535",
     })
+    save_facet_bin("leak_tier", cnt_lt, {
+        "label": "Contamination Tier", "kind": "category", "field": "lt", "value_field": "lt",
+        "values": LEAK_TIER_VOCAB, "collections": ["atlantic_contam"],
+        "layout": f"cells x {NLT+1}: Tier 1..4 contamination severity, then none; saturates at 65535",
+    })
     save_facet_bin("eval_match", cnt_ev, {
         "label": "Eval Benchmark", "kind": "category", "field": "ev", "value_field": "ev",
         "values": ev_vocab, "collections": ["atlantic_contam"],
-        "layout": f"cells x {NEV+1}: contaminated decon_matches benchmark labels, then other; saturates at 65535",
+        "layout": f"cells x {NEV+1}: Tier-prioritized decon_matches benchmark labels, then other; saturates at 65535",
     })
 
     man["baked"]["facets"] = facets_meta
@@ -901,26 +1007,29 @@ def phase_cpu(register_viewer: bool = False) -> None:
         assert isinstance(rec0, dict) and "t" in rec0, f"Bad info read_back at cell {ci}: {rec0}"
 
     if register_viewer:
-        link_p = SERVE_DATA / "atlantic1b"
-        if not link_p.exists() and not link_p.is_symlink():
-            link_p.symlink_to(BUNDLE_DIR)
-        js_txt = VIEWER_CONFIG_JS.read_text()
-        if "'atlantic1b'" not in js_txt:
-            anchor = "{ id: 'atlantic100m', label: 'Atlantic-CC 131M Web', bundle: 'atlantic100m', noun: ['document', 'documents'] },"
-            add = (
-                anchor + "\n"
-                "    { id: 'atlantic1b', label: 'Atlantic-CC 1.06B Web', bundle: 'atlantic1b', noun: ['document', 'documents'] },"
-            )
-            if anchor in js_txt:
-                VIEWER_CONFIG_JS.write_text(js_txt.replace(anchor, add, 1))
-                print(f"  Registered atlantic1b in {VIEWER_CONFIG_JS}!", flush=True)
+        if not SERVE_DATA.exists() or not VIEWER_CONFIG_JS.exists():
+            print(f"  [WARN] Viewer directory/config missing ({SERVE_DATA} / {VIEWER_CONFIG_JS}); skipping --register-viewer.", flush=True)
+        else:
+            link_p = SERVE_DATA / "atlantic1b"
+            if not link_p.exists() and not link_p.is_symlink():
+                link_p.symlink_to(BUNDLE_DIR)
+            js_txt = VIEWER_CONFIG_JS.read_text()
+            if "'atlantic1b'" not in js_txt:
+                anchor = "{ id: 'atlantic100m', label: 'Atlantic-CC 131M Web', bundle: 'atlantic100m', noun: ['document', 'documents'] },"
+                add = (
+                    anchor + "\n"
+                    "    { id: 'atlantic1b', label: 'Atlantic-CC 1.06B Web', bundle: 'atlantic1b', noun: ['document', 'documents'] },"
+                )
+                if anchor in js_txt:
+                    VIEWER_CONFIG_JS.write_text(js_txt.replace(anchor, add, 1))
+                    print(f"  Registered atlantic1b in {VIEWER_CONFIG_JS}!", flush=True)
 
     tot_gb = sum(p.stat().st_size for p in BUNDLE_DIR.rglob("*") if p.is_file()) / 1e9
     print(
         f"=== ATLANTIC-1B HEXMAP BUNDLE COMPLETE & VERIFIED in {(time.monotonic()-t0)/60:.1f}m! ===\n"
         f"  Bundle : {BUNDLE_DIR} ({tot_gb:.2f} GB, {len(info_files_meta)} info files, 0 files >256MiB)\n"
         f"  Docs   : {N:,} total ({n_clean:,} clean + {n_contam:,} eval-contaminated gold overlay)\n"
-        f"  Cells  : {nc:,} hexes | {int(ccl.max())+1:,} clusters | {int(fam.max())+1} families | 5 full-corpus facets!",
+        f"  Cells  : {nc:,} hexes | {int(ccl.max())+1:,} clusters | {int(fam.max())+1} families | 7 full-corpus facets!",
         flush=True,
     )
 

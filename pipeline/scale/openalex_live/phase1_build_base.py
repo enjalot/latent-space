@@ -29,7 +29,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-REPO = Path("/home/enjalot/code/latent-hunt-lab-text2d")
+REPO = Path(__file__).resolve().parents[3]
 BASEMAP = Path("/home/enjalot/code/latent-basemap")
 LIVE_ROOT = Path("/data2/hunt-lab/hexmap/live/openalex")
 BASE_DIR = LIVE_ROOT / "base"

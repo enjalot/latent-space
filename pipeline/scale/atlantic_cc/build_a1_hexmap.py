@@ -37,7 +37,7 @@ import numpy as np
 import pyarrow.parquet as pq
 import torch
 
-REPO = Path("/home/enjalot/code/latent-hunt-lab-text2d")
+REPO = Path(__file__).resolve().parents[3]
 BASEMAP = Path("/home/enjalot/code/latent-basemap")
 A1_SHARDS = Path("/data/atlantic-cc/rung_a1/shards")
 WORK_ROOT = Path("/data2/hunt-lab/hexmap/build/atlantic100m")
@@ -399,6 +399,16 @@ def phase_cpu() -> None:
     from hexmap import text as TX
     from hexmap.bake import index_bundle
     from hexmap.config import load as load_config
+    from scale.atlantic_cc.decon_taxonomy import (
+        LEAK_TIER_VOCAB,
+        build_priority_ev_vocab,
+        resolve_decon_match,
+    )
+    from scale.atlantic_cc.metadata_clean import (
+        SECTOR_VOCAB,
+        classify_domain,
+        clean_h1_and_snippet,
+    )
 
     os.nice(10)
     t0 = time.monotonic()
@@ -439,15 +449,17 @@ def phase_cpu() -> None:
     cl_r, cl_c, cl_s, cl_cnt = fw_p4.select_top_medoids_wave(
         cell_mm[n_contam:], cos1_mm[n_contam:], coc, nc, k_cap=64
     )
-    cl_r = (cl_r.astype(np.int64) + n_contam).astype(np.int32)
+    cl_r = cl_r.astype(np.int64) + np.int64(n_contam)
     co_r, co_c, co_s, co_cnt = fw_p4.select_top_medoids_wave(
         cell_mm[:n_contam], cos1_mm[:n_contam], coc, nc, k_cap=32
     )
+    co_r = co_r.astype(np.int64)
     # Merge: up to 64 medoids per cell; mixed cells get up to 32 contaminated medoids + 32 clean!
     sel_coll, sel_ref, sel_starts, _ = fw_p4.merge_balanced_medoids(
         [(0, cl_r, cl_c, cl_s), (1, co_r, co_c, co_s)],
         nc=nc, cap_pure=64, cap_mixed=64, quota_each=32,
     )
+    sel_ref = sel_ref.astype(np.int64, copy=False)
     counts_full = (cl_cnt + co_cnt).astype(np.int64)
     coll_counts_cell = np.stack([cl_cnt, co_cnt], axis=1).astype(np.int64)
     n_med = len(sel_ref)
@@ -462,7 +474,7 @@ def phase_cpu() -> None:
     med_slot = np.arange(n_med, dtype=np.int64) - np.repeat(sel_starts[:-1], np.diff(sel_starts))
     # Sort selected global row_ids so each shard can find its medoids with fast binary search!
     ord_ref = np.argsort(sel_ref, kind="stable")
-    sorted_refs = sel_ref[ord_ref]
+    sorted_refs = sel_ref[ord_ref].astype(np.int64, copy=False)
 
     # 3. Pass 1 over 259 meta.parquet files: find top-48 domains + top-32 eval_match vocab, AND collect medoid records + label_samples!
     print("=== [CPU 3/6] Streaming all 259 meta.parquet shards (medoids + label samples + full-corpus vocab/facets) ===", flush=True)
@@ -483,27 +495,31 @@ def phase_cpu() -> None:
             for item in vc_e.to_pylist():
                 v = item["values"]
                 if v:
-                    # Take primary benchmark tag
-                    ev_tot[v.split("|")[0]] += int(item["counts"])
+                    ev_tot[resolve_decon_match(v)[0]] += int(item["counts"])
     dom_vocab = [k for k, _ in dom_tot.most_common(48)]
     dom_to_id = {d: i for i, d in enumerate(dom_vocab)}
-    ev_vocab = [k for k, _ in ev_tot.most_common(32)]
+    ev_vocab = build_priority_ev_vocab(dict(ev_tot), max_values=32, min_tier12_slots=24)
     ev_to_id = {e: i for i, e in enumerate(ev_vocab)}
-    print(f"  Vocab ready ({time.monotonic()-t0:.1f}s): top domains={dom_vocab[:6]} | top evals={ev_vocab[:6]}", flush=True)
+    dom_to_sec = {d: s for d in dom_tot for s in (classify_domain(d)[0],) if s >= 0}
+    print(f"  Vocab ready ({time.monotonic()-t0:.1f}s): top domains={dom_vocab[:6]} | top evals={ev_vocab[:6]} | sec_mapped={len(dom_to_sec):,}", flush=True)
 
     # Full-corpus facet count tables (exact across all 131.18M docs!)
     Y_EDGES = [2013.0, 2015.0, 2017.0, 2019.0, 2021.0, 2023.0, 2025.0]
     Y_ARR = np.array(Y_EDGES, dtype=np.float32)
     NY = len(Y_EDGES) + 1  # 8 bins + 1 no-value
+    NS = len(SECTOR_VOCAB)
     ND = len(dom_vocab)
     NQ = len(QUALITY_VOCAB)
     NDUP = len(DUP_VOCAB)
+    NLT = len(LEAK_TIER_VOCAB)
     NEV = len(ev_vocab)
 
     cnt_y = np.zeros((nc, NY + 1), dtype=np.int64)
+    cnt_sec = np.zeros((nc, NS + 1), dtype=np.int64)
     cnt_d = np.zeros((nc, ND + 1), dtype=np.int64)
     cnt_q = np.zeros((nc, NQ + 1), dtype=np.int64)
     cnt_dup = np.zeros((nc, NDUP + 1), dtype=np.int64)
+    cnt_lt = np.zeros((nc, NLT + 1), dtype=np.int64)
     cnt_ev = np.zeros((nc, NEV + 1), dtype=np.int64)
 
     # Lightweight per-cell top-6 label samples for $0 domain + H1 keyphrase naming
@@ -567,11 +583,16 @@ def phase_cpu() -> None:
         dom_list = tbl["domain"].to_pylist()
         db = np.fromiter((dom_to_id.get(x, ND) for x in dom_list), dtype=np.uint8, count=n_b)
         np.add.at(cnt_d, (ch_sh, db), 1)
+        secb = np.fromiter((dom_to_sec.get(x, NS) for x in dom_list), dtype=np.uint8, count=n_b)
+        np.add.at(cnt_sec, (ch_sh, secb), 1)
 
         if is_c:
             dm_list = tbl["decon_matches"].to_pylist()
-            evb = np.fromiter((ev_to_id.get((x or "").split("|")[0], NEV) for x in dm_list), dtype=np.uint8, count=n_b)
+            ev_res = [resolve_decon_match(x) for x in dm_list]
+            evb = np.fromiter((ev_to_id.get(r[0], NEV) for r in ev_res), dtype=np.uint8, count=n_b)
+            ltb = np.fromiter((r[2] for r in ev_res), dtype=np.uint8, count=n_b)
             np.add.at(cnt_ev, (ch_sh, evb), 1)
+            np.add.at(cnt_lt, (ch_sh, ltb), 1)
 
         if not reuse_medoids_and_names:
             lo_m = int(np.searchsorted(sorted_refs, a_b, side="left"))
@@ -588,22 +609,27 @@ def phase_cpu() -> None:
                     loc = g_row - a_b
                     c_i = int(med_cell[m_idx])
                     sl_i = int(med_slot[m_idx])
-                    h1_s = (h1_list[loc] or "").strip()[:140]
                     dom_s = (dom_list[loc] or "").strip()[:80]
+                    u_s = (u_list[loc] or "")[:360]
+                    h1_c, sn_c = clean_h1_and_snippet(h1_list[loc], sn_list[loc], u_s, dom_s)
+                    sec_idx, sec_lbl, brand_lbl = classify_domain(dom_s)
                     if sl_i < 6:
-                        label_samples[c_i].append((h1_s, dom_s, ""))
+                        label_samples[c_i].append((h1_c, brand_lbl or dom_s, ""))
                     q_idx = int(qb[loc])
                     q_str = QUALITY_VOCAB[q_idx] if q_idx < NQ else "Unknown"
                     rec_d = {
-                        "t": h1_s or dom_s or "Untitled",
-                        "s": (sn_list[loc] or "").strip()[:220],
+                        "t": h1_c or brand_lbl or dom_s or "Untitled",
+                        "s": sn_c,
                         "d": dom_s,
+                        "sec": sec_lbl if sec_idx >= 0 else "Other",
                         "y": int(yrs[loc]),
                         "q": q_str,
-                        "u": (u_list[loc] or "")[:360],
+                        "u": u_s,
                     }
                     if is_c:
-                        rec_d["ev"] = ((dm_list_m[loc] or "unknown").split("|")[0])[:64]
+                        _, disp_ev, _, lt_lbl = resolve_decon_match(dm_list_m[loc])
+                        rec_d["ev"] = disp_ev
+                        rec_d["lt"] = lt_lbl
                     else:
                         rec_d["dup"] = DUP_VOCAB[int(dupb[loc])]
                     jb = json.dumps(rec_d, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
@@ -739,6 +765,11 @@ def phase_cpu() -> None:
         "coverage": 1.0, "collections": all_col_keys,
         "layout": f"cells x {NY+1}: {NY} bins, then no-value; saturates at 65535",
     })
+    save_facet_bin("sector", cnt_sec, {
+        "label": "Web Sector", "kind": "category", "field": "sec", "value_field": "sec",
+        "values": SECTOR_VOCAB, "collections": all_col_keys,
+        "layout": f"cells x {NS+1}: 12 Web Sectors, then other/unregistered; saturates at 65535",
+    })
     save_facet_bin("domain", cnt_d, {
         "label": "Domain", "kind": "category", "field": "d", "value_field": "d",
         "values": dom_vocab, "collections": all_col_keys,
@@ -754,10 +785,15 @@ def phase_cpu() -> None:
         "values": DUP_VOCAB, "collections": all_col_keys,
         "layout": f"cells x {NDUP+1}: exact_copies tiers, then none; saturates at 65535",
     })
+    save_facet_bin("leak_tier", cnt_lt, {
+        "label": "Contamination Tier", "kind": "category", "field": "lt", "value_field": "lt",
+        "values": LEAK_TIER_VOCAB, "collections": ["atlantic_contam"],
+        "layout": f"cells x {NLT+1}: Tier 1..4 contamination severity, then none; saturates at 65535",
+    })
     save_facet_bin("eval_match", cnt_ev, {
         "label": "Eval Benchmark", "kind": "category", "field": "ev", "value_field": "ev",
         "values": ev_vocab, "collections": ["atlantic_contam"],
-        "layout": f"cells x {NEV+1}: contaminated decon_matches benchmark labels, then other; saturates at 65535",
+        "layout": f"cells x {NEV+1}: Tier-prioritized decon_matches benchmark labels, then other; saturates at 65535",
     })
 
     man["baked"]["facets"] = facets_meta
@@ -778,7 +814,7 @@ def phase_cpu() -> None:
         f"=== ATLANTIC-100M HEXMAP BUNDLE COMPLETE & VERIFIED in {(time.monotonic()-t0)/60:.1f}m! ===\n"
         f"  Bundle : {BUNDLE_DIR} ({tot_gb:.2f} GB, {len(info_files_meta)} info files, 0 files >256MiB)\n"
         f"  Docs   : {N:,} total ({n_clean:,} clean + {n_contam:,} eval-contaminated gold overlay)\n"
-        f"  Cells  : {nc:,} hexes | 1,800 clusters | 45 families | 5 full-corpus facets!",
+        f"  Cells  : {nc:,} hexes | 1,800 clusters | 45 families | 7 full-corpus facets!",
         flush=True,
     )
 

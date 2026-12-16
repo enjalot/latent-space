@@ -21,7 +21,7 @@ from pathlib import Path
 import numpy as np
 import pyarrow.parquet as pq
 
-REPO = Path('/home/enjalot/code/latent-hunt-lab-text2d')
+REPO = Path(__file__).resolve().parents[3]
 BASEMAP = Path('/home/enjalot/code/latent-basemap-worktrees/recipe-v2-20261129')
 WORK = Path('/data2/hunt-lab/hexmap/build/treeoflife233m')
 OUT = Path('/data2/hunt-lab/hexmap')

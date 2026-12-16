@@ -31,7 +31,7 @@ import pyarrow.parquet as pq
 import torch
 from scipy.stats import spearmanr
 
-REPO = Path("/home/enjalot/code/latent-hunt-lab-text2d")
+REPO = Path(__file__).resolve().parents[3]
 BASEMAP = Path("/home/enjalot/code/latent-basemap")
 if str(BASEMAP) not in sys.path:
     sys.path.insert(0, str(BASEMAP))

@@ -11,7 +11,7 @@ threads = 16
 device = "cpu"
 kind = "text"
 credits_contact = "Contact: https://github.com/enjalot"
-readme = "Atlantic-CC v1.0 Full Corpus (A1+A2+A3): 1,065,291,603 Common Crawl web documents across 2,510 shards (2013-2026) including all 1.35M eval-contaminated pages highlighted as a gold overlay, embedded with jinaai/jina-embeddings-v5-text-nano-clustering (256 tok, 768d int8, rope_theta=250k). Recipe v2 2D DREAMS-openTSNE layout (2^15->2^18->2^21 = 2.10M hex cells, 2,400 clusters, 50 families), full-corpus vectorized facets (Year, Domain, Curation Quality, Duplication, Eval Benchmark), top-64 medoid previews per cell."
+readme = "Atlantic-CC v1.0 Full Corpus (A1+A2+A3): 1,065,291,603 Common Crawl web documents across 2,510 shards (2013-2026) including all 1.35M eval-contaminated pages highlighted as a gold overlay, embedded with jinaai/jina-embeddings-v5-text-nano-clustering (256 tok, 768d int8, rope_theta=250k). Recipe v2 2D DREAMS-openTSNE layout (2^15->2^18->2^21 = 2.10M hex cells, 2,400 clusters, 50 families), 7 full-corpus vectorized facets (Year, Web Sector, Domain, Curation Quality, Duplication, Contamination Tier, Eval Benchmark), clean medoid headlines, top-64 medoid previews per cell."
 
 [recipe]
 basemap = "/home/enjalot/code/latent-basemap"
@@ -48,6 +48,13 @@ kind = "number"
 bins = [2013, 2015, 2017, 2019, 2021, 2023, 2025]
 
 [[facets]]
+key = "sector"
+label = "Web Sector"
+field = "sec"
+kind = "category"
+max_values = 12
+
+[[facets]]
 key = "domain"
 label = "Domain"
 field = "d"
@@ -67,6 +74,14 @@ label = "Exact Copies"
 field = "dup"
 kind = "category"
 max_values = 8
+
+[[facets]]
+key = "leak_tier"
+label = "Contamination Tier"
+field = "lt"
+kind = "category"
+max_values = 4
+collections = ["atlantic_contam"]
 
 [[facets]]
 key = "eval_match"
@@ -95,6 +110,7 @@ fields = [
   {key = "t", label = "Headline", link = false},
   {key = "s", label = "Snippet", link = false},
   {key = "d", label = "Domain", link = false},
+  {key = "sec", label = "Web Sector", link = false},
   {key = "y", label = "Year", link = false},
   {key = "q", label = "Quality", link = false},
   {key = "dup", label = "Copies", link = false},
@@ -120,7 +136,9 @@ fields = [
   {key = "t", label = "Headline", link = false},
   {key = "s", label = "Snippet", link = false},
   {key = "d", label = "Domain", link = false},
+  {key = "sec", label = "Web Sector", link = false},
   {key = "y", label = "Year", link = false},
+  {key = "lt", label = "Leak Tier", link = false},
   {key = "q", label = "Quality", link = false},
   {key = "ev", label = "Eval Benchmark", link = false},
   {key = "u", label = "URL", link = true},
