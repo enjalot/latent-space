@@ -1614,7 +1614,10 @@ M.totalBytes = totalBytes;
 M.farTexelsPerDevicePx = () => { const f = B?.baked?.farGeom; if (!f || FAR?.zt === undefined) return null; return (f.tile_px * 2 ** FAR.zt / f.side) / (cam.k * DPR); };
 
 (async () => {
-  const h = readHash(), name = h.bundle || (MAPS.find(m => m.id === h.map) || MAPS.find(m => m.id === config.defaultMap) || MAPS[0]).bundle;
+  // a link may name a bundle its map no longer offers (FineWeb's earlier steps, dropped 2026-12-16): open the map's own
+  // bundle then, instead of failing; a bare #bundle= with no known map is left alone (maps under development)
+  const h = readHash(), hm = MAPS.find(m => m.id === h.map), known = b => MAPS.some(m => m.bundle === b || (m.toggle || []).some(t => t.bundle === b));
+  const name = (h.bundle && (known(h.bundle) || !hm) ? h.bundle : null) || (hm || MAPS.find(m => m.id === config.defaultMap) || MAPS[0]).bundle;
   await Promise.race([fontsReady, new Promise(r => setTimeout(r, 2500))]);      // the faces first (at most 2.5 s), so the first names drawn are the right ones
   if (EMBED) {
     if (h.mode === 'dark' || h.mode === 'light') APP.set(h.mode, false);
