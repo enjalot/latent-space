@@ -114,12 +114,18 @@ function hive(s) {
     const CW = field.clientWidth; if (!CW) return;
     const g = CW < 560 ? 6 : 10, n = cells.length;
     if (CW < 700) {
-      const W = (CW - g) / 2.5, H = W * SQ, FW = Math.min(CW, 460), FH = FW * SQ, fx = (CW - FW) / 2;
-      Object.assign(big.style, { left: fx + 'px', top: '0px', width: FW + 'px', height: FH + 'px' });
-      const y0 = FH * 0.78 + g;
-      cells.forEach((c, i) => { const r = Math.floor(i / 2), col = i % 2;
-        Object.assign(c.style, { left: (col * (W + g) + (r % 2) * (W + g) / 2) + 'px', top: (y0 + r * (0.75 * H + g * 0.866)) + 'px', width: W + 'px', height: H + 'px' }); });
-      const rows = Math.ceil(n / 2); field.style.height = (y0 + (rows - 1) * (0.75 * H + g * 0.866) + H) + 'px';
+      // Narrow screens: one tessellation, nothing overlapping. The featured hexagon is exactly two small hexagons wide,
+      // so the first row of two nests flush under its lower edges; then rows of one (centered) and two alternate.
+      const BW = Math.min(CW, 460), x0 = (CW - BW) / 2, W = (BW - g) / 2, H = W * SQ, FW = BW, FH = FW * SQ;
+      Object.assign(big.style, { left: x0 + 'px', top: '0px', width: FW + 'px', height: FH + 'px' });
+      const step = 0.75 * H + g * 0.866, y0 = 0.875 * FH + g * 0.866;
+      let i = 0, r = 0, bottom = FH;
+      while (i < n) {
+        const two = r % 2 === 0, k = Math.min(two ? 2 : 1, n - i), top = y0 + r * step;
+        for (let j = 0; j < k; j++, i++) Object.assign(cells[i].style, { left: (x0 + (two ? j * (W + g) : (W + g) / 2)) + 'px', top: top + 'px', width: W + 'px', height: H + 'px' });
+        bottom = top + H; r++;
+      }
+      field.style.height = bottom + 'px';
       return;
     }
     // featured: three rows tall, so its width is 2.5 W + 1.5 g; then the columns, the middle row offset by half
