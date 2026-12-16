@@ -462,7 +462,10 @@ const cwScale = () => {      // the shared density scale: (log count - log lo) /
 function additionsRamp() {
   const key = selectedColls().map(c => c.key).join(); if (B.addRamp && B.addRampKey === key) return B.addRamp; B.addRampKey = key;
   const tot = B.manifest.n_rows || 1, add = selectedColls().reduce((a, c) => a + (c.n || 0), 0), A = add / tot;
-  return (B.addRamp = A > 0.15 ? [A * 0.8, Math.min(0.97, A + (1 - A) * 0.6), 0] : [0.02, 0.2, 0.55]);
+  // additions that are a large part of the map (FineWeb 2.17B: half of every cell) are fully lit from their map-wide share up:
+  // a cell holding its usual share looks exactly as with Everything; only cells with fewer of them dim (it was lit fully only
+  // past 81%, so every cell of FineWeb dimmed by about half)
+  return (B.addRamp = A > 0.15 ? [A * 0.35, A, 0] : [0.02, 0.2, 0.55]);
 }
 M.additionsRamp = () => additionsRamp();
 /** a set's outline width (CSS px): 2 px, thinner far out (the colour study's rule) */
@@ -491,6 +494,17 @@ function syncSetUniforms(T) {
   R.setSets({ ...p, ownGround: T.kind === 'pictures', ground: SETS.groundMask(), iso: SETS.isoMask(), fill: state.setFill, dimTo: rgb1(T.sets.dimTo), dimMix: T.sets.dimMix });
   buildSetLegend();
 }
+/** how rare the lit selection is, as a factor for the accents that make it findable (the lit cells' glow toward the
+ *  accent far out, their outline near in): 1 for a selection of 5% of the items or less (MONET's additions, 2%; Atlantic's
+ *  contaminated documents, 0.1%), fading to 0 at 25% and above. A selection that is a large part of the map (FineWeb's
+ *  additions, half of it) needs no accent to be found, and with one every lit cell changed colour: the whole map shifted. */
+function rareLit() {
+  const n = B?.manifest?.n_rows || 1; let s = 1;
+  if (B?.hasArrivals && state.mode === 1) s = Math.min(s, selectedColls().reduce((a, c) => a + (c.n || 0), 0) / n);
+  if (facetOn() && FC.active?.total >= 0) s = Math.min(s, FC.active.total / n);
+  if (SETS?.iso?.size && SETS.set) s = Math.min(s, [...SETS.iso].reduce((a, g) => a + (SETS.set.groups[g]?.n || 0), 0) / n);
+  return Math.min(1, Math.max(0, (0.25 - s) / 0.2));
+}
 function lookOf(T, L, w) {
   const P = T.palette, F = L.fill, D = L.density, H = L.highlight, E = L.edge || {}, Th = L.thumb || {}, Wt = L.water, k = w / SQ3;
   const ramp = []; for (const [p, c] of T.density.stops.slice(0, 6)) ramp.push(...rgb1(c), p);
@@ -499,7 +513,7 @@ function lookOf(T, L, w) {
     kind: F.source === 'density' ? 1 : F.source === 'mean' ? 0 : 2,
     sat: F.saturation ?? 1, floor: F.lumFloor || 0, ceil: F.lumCeil || 0, tint: rgb1(F.tint || P.land), tintMix: F.tintMix || 0,
     fade: (D.fade || 0) * D.opacity, light: (D.light || 0) * D.opacity, land: rgb1(P.land), ramp, cwS: cwScale(),
-    hlStyle: H.style === 'wash' ? 1 : 0, hlDim: H.dim ?? 0.24, glow: (H.glow || 0) * H.opacity, wash: rgb1(H.washColor || P.land), lit: rgb1(H.litColor || P.accent), hlEdge: (H.edge || 0) * H.opacity,
+    hlStyle: H.style === 'wash' ? 1 : 0, hlDim: H.dim ?? 0.24, glow: (H.glow || 0) * H.opacity * rareLit(), wash: rgb1(H.washColor || P.land), lit: rgb1(H.litColor || P.accent), hlEdge: (H.edge || 0) * H.opacity * rareLit(),
     water: rgb1(Wt.color), grid: Wt.texture === 'grid' && Wt.textureStrength > 0.001 ? [...rgb1(Wt.textureColor), Wt.textureStrength] : [0, 0, 0, 0], gridU: [2 ** (n0 + 1), 1 - (l2 - n0)], ticks: Wt.ticks ? 1 : 0,
     gap: Math.max(0, L.gap.width || 0), rad: F.radius || 0, gapC: rgb1(L.land.color?.[0] === '#' ? L.land.color : P.space),
     edgeW: ed ? E.width : 0, edgeA: ed ? E.opacity : 0, edgeByD: !!E.byDensity, edgeC: rgb1(E.color || '#ffffff'),
