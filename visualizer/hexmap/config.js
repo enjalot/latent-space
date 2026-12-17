@@ -14,6 +14,7 @@ export default {
   maps: [
     // smallest to largest (owner, 2026-12-16); the map opened without a #map= link is still defaultMap
     { id: 'bl1m', label: 'British Library 1.08M', bundle: 'bl1m', world3d: 'world-v3-voronoi' },
+    { id: 'newspapers1m', label: 'Newspaper Photos 1.21M', note: 'Europeana & Digital Commonwealth 1890–1969', bundle: 'newspapers1m', noun: ['photo', 'photos'] },
     { id: 'monet104', label: 'MONET + 8 collections', bundle: 'monet104-plus8',      // the card counts what opens: 106M (103.6M + 2.4M added); the toggle offers MONET 103.6M alone
       world3d: 'world-monet-104m-voronoi-flat',
       toggle: [{ bundle: 'monet104-base', label: 'MONET 103.6M' }, { bundle: 'monet104-plus8', label: 'plus 8 collections' }] },

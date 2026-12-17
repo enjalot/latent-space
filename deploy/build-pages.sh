@@ -53,18 +53,24 @@ AUDIO_RELEASE=${AUDIO_RELEASE:-hexmap-20261213a}            # LAION-Audio-XL wit
 AUDIO_DATA=${AUDIO_DATA:-$ASSETS/hunt/$AUDIO_RELEASE/hexmap/}
 ATL_RELEASE=${ATL_RELEASE:-hexmap-20261216b}              # Atlantic-CC 1.06B (bundle atlantic1b), names of 2026-12-16
 ATL_DATA=${ATL_DATA:-$ASSETS/hunt/$ATL_RELEASE/hexmap/}
+NEWS_RELEASE=${NEWS_RELEASE:-hexmap-20261217a}            # Historical Newspaper Photographs 1.21M (bundle newspapers1m + 256px store)
+NEWS_DATA=${NEWS_DATA:-$ASSETS/hunt/$NEWS_RELEASE/hexmap/}
 SNAP_RELEASE=${SNAP_RELEASE:-shufflesnap-20261213a}         # ShuffleSnap pyramids (bl1m, treeoflife233m, monet104-plus8, relaion514m, bl1m-all, monet104m)
 SNAP_ROOT=${SNAP_ROOT:-$ASSETS/hunt/$SNAP_RELEASE/}
 SNAP_DATA=${SNAP_DATA:-${SNAP_ROOT}shufflesnap/tiled}
+NEWS_SNAP_RELEASE=${NEWS_SNAP_RELEASE:-shufflesnap-20261217a}  # ShuffleSnap pyramids for newspapers1m (cell grid + 1.21M full pyramid)
+NEWS_SNAP_ROOT=${NEWS_SNAP_ROOT:-$ASSETS/hunt/$NEWS_SNAP_RELEASE/}
+NEWS_SNAP_DATA=${NEWS_SNAP_DATA:-${NEWS_SNAP_ROOT}shufflesnap/tiled}
 HEX_CONF=$(mktemp /data2/hunt-lab/cache/hexmap-config.XXXXXX.js)
 # hidden: true = not in the map chooser, live by its link (#map=<id>). To list a map, delete its "hidden: true".
 cat > "$HEX_CONF" <<JS
-/** Public build ($(git rev-parse --short HEAD), hexmap releases $HEX_RELEASE, $OA_RELEASE, $FW_RELEASE, $BIG_RELEASE, $AUDIO_RELEASE, $ATL_RELEASE, shufflesnap $SNAP_RELEASE). Written by deploy/build-pages.sh. */
+/** Public build ($(git rev-parse --short HEAD), hexmap releases $HEX_RELEASE, $NEWS_RELEASE, $OA_RELEASE, $FW_RELEASE, $BIG_RELEASE, $AUDIO_RELEASE, $ATL_RELEASE, shufflesnap $SNAP_RELEASE, $NEWS_SNAP_RELEASE). Written by deploy/build-pages.sh. */
 export default {
   dataRoot: '$HEX_DATA',
   shuffleRoot: '$SNAP_ROOT',
   maps: [
     { id: 'bl1m', label: 'British Library 1.08M', bundle: 'bl1m', world3d: 'world-v3-voronoi' },      // first in the chooser (owner, 2026-12-07); defaultMap still opens MONET
+    { id: 'newspapers1m', label: 'Newspaper Photos 1.21M', note: 'Europeana & Digital Commonwealth 1890–1969', bundle: 'newspapers1m', noun: ['photo', 'photos'], dataRoot: '$NEWS_DATA', shuffleRoot: '$NEWS_SNAP_ROOT' },      // second in the chooser by size (owner, 2026-12-17)
     { id: 'monet104', label: 'MONET + 8 collections', bundle: 'monet104-plus8', world3d: 'world-monet-104m-voronoi-flat',
       toggle: [{ bundle: 'monet104-base', label: 'MONET 103.6M' }, { bundle: 'monet104-plus8', label: 'plus 8 collections' }] },
     { id: 'openalex', label: 'OpenAlex', note: 'updated monthly', bundle: '2026-11', noun: ['work', 'works'], dataRoot: '$OA_DATA' },      // OpenAlex Live, month by month (listed, owner 2026-12-07)
@@ -95,10 +101,12 @@ export default {
   defaultMap: 'monet104m',
   rewrite: [
     ['/hunt-lab/data/monet-thumbs128/', '$MONET_THUMBS'],
+    ['/hunt-lab/data/hexmap/stores/shared/newspapers1m-256/', '${NEWS_DATA}stores/shared/newspapers1m-256/'],
     ['/hunt-lab/data/hexmap/', '$HEX_DATA'],
   ],
   maps: [
     { id: 'monet104m', label: 'MONET 104M', subtitle: '103.5M photos · full pyramid', kind: 'items', maxTilePx: 128, hexmapId: 'monet104', hexBundle: 'monet104-base', hexBundleParam: 'monet104-base', noun: ['photo', 'photos'] },
+    { id: 'newspapers1m-all', label: 'Newspaper Photos 1.21M', subtitle: '1.21M photos · full pyramid', kind: 'items', maxTilePx: 256, dataBase: '$NEWS_SNAP_DATA', hexDataBase: '${NEWS_DATA%/}', hexmapId: 'newspapers1m', hexBundle: 'newspapers1m', hexBundleParam: 'newspapers1m', noun: ['photo', 'photos'] },
     { id: 'bl1m-all', label: 'British Library 1M', subtitle: '1.08M photos · full pyramid', kind: 'items', maxTilePx: 256, hexmapId: 'bl1m', hexBundle: 'bl1m', hexBundleParam: 'bl1m', noun: ['photo', 'photos'] },
     { id: 'treeoflife233m', label: 'TreeOfLife 233M', subtitle: '903K cells with photos', kind: 'cells', maxTilePx: 256, hexmapId: 'treeoflife', hexBundle: 'treeoflife233m', hexBundleParam: 'treeoflife233m', noun: ['organism', 'organisms'] },
     { id: 'relaion514m', label: 'Re-LAION 514M', subtitle: '1.98M cells with photos · 2,400 regions', kind: 'cells', maxTilePx: 256, hexmapId: 'relaion', hexBundle: 'relaion514m', hexBundleParam: 'relaion514m', noun: ['photo', 'photos'] },
@@ -119,6 +127,7 @@ cat > "$OUT/sections.js" <<JS
 export default [
   { kind: 'hex', title: '2D Hex maps', note: 'Each map renders one hexagon per small group of similar items, in named regions. Filter, color by collection, and open any hexagon to see what is inside.', maps: [
     { name: 'British Library', note: 'Book illustrations', count: '1.08M', href: './hexmap/#map=bl1m', thumb: '${HEX_DATA}bl1m/$T', preview: '$P/hex-bl1m.mp4', poster: '$P/hex-bl1m.webp' },
+    { name: 'Newspaper Photos', note: 'Historical press photographs, 1890 to 1969', count: '1.21M', href: './hexmap/#map=newspapers1m', thumb: '${NEWS_DATA}newspapers1m/$T', preview: '$P/hex-newspapers1m.mp4', poster: '$P/hex-newspapers1m.webp' },
     { name: 'MONET + 8 collections', note: 'Web images, plus science and archive collections', count: '106M', href: './hexmap/#map=monet104', thumb: '${HEX_DATA}monet104-plus8/$T', preview: '$P/hex-monet104.mp4', poster: '$P/hex-monet104.webp', featured: true },
     { name: 'OpenAlex', note: 'Scholarly works, updated monthly', count: '126M', href: './hexmap/#map=openalex', thumb: '${OA_DATA}2026-11/$T', preview: '$P/hex-openalex.mp4', poster: '$P/hex-openalex.webp' },
     { name: 'TreeOfLife', note: 'Photos of organisms', count: '233M', href: './hexmap/#map=treeoflife', thumb: '${BIG_DATA}treeoflife233m/$T', preview: '$P/hex-treeoflife.mp4', poster: '$P/hex-treeoflife.webp' },
@@ -130,6 +139,7 @@ export default [
   // TreeOfLife and Re-LAION photo grids are reached from their hexagon maps (the Grid toggle), not listed here (owner, 2026-12-15)
   { kind: 'grid', title: 'Photo grids', note: 'Maps can be rearranged into a gap-free grid of pictures, with neighbors kept close using [shufflesnap](https://github.com/kylemcdonald/shufflesnap).', maps: [
     { name: 'MONET', note: 'Every photo', count: '104M', href: './shufflesnap/#map=monet104m', thumb: '$SNAP_DATA/monet104m/tiles/0/0/0.webp', preview: '$P/grid-monet104m.mp4', poster: '$P/grid-monet104m.webp' },
+    { name: 'Newspaper Photos', note: 'Every photograph', count: '1.21M', href: './shufflesnap/#map=newspapers1m-all', thumb: '$NEWS_SNAP_DATA/newspapers1m-all/tiles/0/0/0.webp', preview: '$P/grid-newspapers1m-all.mp4', poster: '$P/grid-newspapers1m-all.webp' },
     { name: 'British Library', note: 'Every illustration', count: '1.08M', href: './shufflesnap/#map=bl1m-all', thumb: '$SNAP_DATA/bl1m-all/tiles/0/0/0.webp', preview: '$P/grid-bl1m-all.mp4', poster: '$P/grid-bl1m-all.webp' },
   ] },
   { kind: 'world', title: '3D worlds', note: 'Fly a ship through the same data laid out in three dimensions.', maps: [

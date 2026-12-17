@@ -180,16 +180,16 @@ def sheet(reader, refs, cols=4, px=128):
 CLUSTER_PROMPT = """These pictures are a sample from one group on a picture map{hint}.
 Neighbouring groups on the map are called: {nbrs}.
 Give the group a short name (two to four words) that is true of most of these pictures and tells it apart from its neighbours.
-Plain words, no "photos of", no brands. Reply with JSON only: {{"name": "..."}}"""
+Plain words, no "photos of", no brands.{avoid} Reply with JSON only: {{"name": "..."}}"""
 FAMILY_PROMPT = """These 16 pictures are a sample from one region of a large picture map. The region holds {k} groups; their names, largest first:
 {members}
-Name the whole region for a map seen from far away: two or three plain words, true of most of the region, no proper nouns.
+Name the whole region for a map seen from far away: two or three plain words, true of most of the region, no proper nouns.{avoid}
 Reply with JSON only: {{"name": "...", "covers": "one short line: what most of the region is"}}"""
 SIBLING_PROMPT = """Below are the {n} regions of one picture map, each with a draft name, what it covers, and its largest groups. Make the final
 list of region names, read together like the countries on an atlas:
 - every name distinct, and no two that a reader would confuse;
 - all at the same level of generality (broad, plain, true of most of the region), two or three words, no proper nouns;
-- keep a draft that already does this; change only what needs changing.
+- keep a draft that already does this; change only what needs changing.{avoid}
 {rows}
 Reply with JSON only: [{{"id": 0, "name": "..."}}, ...] covering every id."""
 
@@ -240,13 +240,15 @@ def api_families(nm, ctx, names, reader, work, skip=()):
     ok_coll = np.array([bool(c.get('send_to_api', False)) for c in ctx['collections']]); fam = ctx['fam']; n = ctx['n_per_cluster']
     ids = [f for f in range(int(fam.max()) + 1) if f not in skip]; drafts = {}
 
+    avoid_txt = f"\n{a['avoid'].strip()}" if a.get('avoid') else ''
+
     def one(f):
         mem = sorted(np.flatnonzero(fam == f).tolist(), key=lambda k: -n[k])
         refs = [r for k in mem for r in ctx['rep_refs'][k][:4] if ok_coll[int(r) >> 28]]
         rng = np.random.default_rng(f); refs = list(rng.choice(refs, min(16, len(refs)), replace=False)) if refs else []
         members = '\n'.join(f'- {names[k]} ({int(n[k]):,})' for k in mem[:40])
         for _ in range(3):
-            r = parse(api_call(a, 'family', f, FAMILY_PROMPT.format(k=len(mem), members=members), sheet(reader, refs) if refs else None))
+            r = parse(api_call(a, 'family', f, FAMILY_PROMPT.format(k=len(mem), members=members, avoid=avoid_txt), sheet(reader, refs) if refs else None))
             if r and r.get('name'):
                 with _lock:
                     drafts[f] = dict(name=r['name'].strip()[:1].upper() + r['name'].strip()[1:], covers=r.get('covers', ''), groups='; '.join(names[k] for k in mem[:6]))
@@ -256,7 +258,7 @@ def api_families(nm, ctx, names, reader, work, skip=()):
     rows = '\n'.join(f"- id {f}: draft \"{d['name']}\"; covers: {d['covers']}; largest groups: {d['groups']}" for f, d in sorted(drafts.items()))
     final = None
     for _ in range(3):
-        final = parse(api_call(a, 'family-siblings', -1, SIBLING_PROMPT.format(n=len(drafts), rows=rows), max_tokens=4000))
+        final = parse(api_call(a, 'family-siblings', -1, SIBLING_PROMPT.format(n=len(drafts), rows=rows, avoid=avoid_txt), max_tokens=4000))
         if isinstance(final, list) and {int(x['id']) for x in final} >= set(drafts):
             break
     out = {f: d['name'] for f, d in drafts.items()}
@@ -324,6 +326,7 @@ def name_all(cfg, ctx, reader, work: Path):
             a = dict(nm['api']); a.setdefault('ledger', str(work / 'naming-ledger.jsonl')); a.setdefault('cap_usd', 0.0)
             ok_coll = np.array([bool(c.get('send_to_api', False)) for c in ctx['collections']])
             from concurrent.futures import ThreadPoolExecutor
+            avoid_txt = f" {a['avoid'].strip()}" if a.get('avoid') else ''
             def one(k):
                 cells = ctx['cells_of_cluster'][k]; sel = [r for r in ctx['rep_refs'][k] if ok_coll[int(r) >> 28]]
                 if len(sel) < 4:
@@ -331,7 +334,7 @@ def name_all(cfg, ctx, reader, work: Path):
                 hint = f' (its current name, which may be wrong: "{out[k]}")' if out[k] else ''
                 nbrs = ', '.join(x for x in (out[j] or '' for j in ctx['neighbours'][k][:6]) if x) or 'unknown'
                 for _ in range(3):
-                    r = parse(api_call(a, 'cluster', k, CLUSTER_PROMPT.format(hint=hint, nbrs=nbrs), sheet(reader, sel[:12])))
+                    r = parse(api_call(a, 'cluster', k, CLUSTER_PROMPT.format(hint=hint, nbrs=nbrs, avoid=avoid_txt), sheet(reader, sel[:12])))
                     if r and r.get('name'):
                         with _lock:
                             out[k] = r['name'].strip()[:1].upper() + r['name'].strip()[1:]; how[k] = 'api'; extra[k].update(name_overlap=1.0, name_from=a['model'])

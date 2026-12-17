@@ -2,7 +2,7 @@ import { SQ3, hexX, hexY } from './bundle.js'
 import { createGridTiles } from './grid-tiles.js'
 
 const $ = (id) => document.getElementById(id)
-const supported = new Set(['monet104-plus8', 'treeoflife233m', 'relaion514m', 'bl1m'])
+const supported = new Set(['monet104-plus8', 'treeoflife233m', 'relaion514m', 'bl1m', 'newspapers1m'])
 const smooth = (u) => {
   const t = Math.min(1, Math.max(0, u))
   return t * t * (3 - 2 * t)
@@ -164,7 +164,8 @@ export function createShuffle({ root, R, cam, view, prepare, repaint, changed, t
     sync()
   }
   async function load(signal) {
-    const base = root + 'shufflesnap/tiled/' + B.name + '/'
+    const r0 = typeof root === 'function' ? root(B) : root
+    const base = r0 + 'shufflesnap/tiled/' + B.name + '/'
     const get = async (file) => {
       const res = await fetch(base + file, { signal })
       if (!res.ok) throw Error('Grid inaccessible: ' + file)

@@ -31,6 +31,17 @@ export default {
       noun: ['photo', 'photos'],
     },
     {
+      id: 'newspapers1m-all',
+      label: 'Newspaper Photos 1.21M',
+      subtitle: '1.21M photos · full pyramid',
+      kind: 'items',
+      maxTilePx: 256,
+      hexmapId: 'newspapers1m',
+      hexBundle: 'newspapers1m',
+      hexBundleParam: 'newspapers1m',
+      noun: ['photo', 'photos'],
+    },
+    {
       id: 'treeoflife233m',
       label: 'TreeOfLife 233M',
       subtitle: '903K cells with photos',

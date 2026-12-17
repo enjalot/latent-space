@@ -22,10 +22,13 @@ const NAMED_LINKS = [
   ['HuggingFaceFW FineWeb', 'https://huggingface.co/datasets/HuggingFaceFW/fineweb'],
   ['jasperai/monet', 'https://huggingface.co/datasets/jasperai/monet'],
   ['mwalmsley/gz2', 'https://huggingface.co/datasets/mwalmsley/gz2'],
+  ['biglam/historical-newspaper-photographs', 'https://huggingface.co/datasets/biglam/historical-newspaper-photographs'],
+  ['biglam/press-cuttings', 'https://huggingface.co/buckets/biglam/press-cuttings'],
   // HuggingFace models
   ['Alibaba-NLP/gte-multilingual-base', 'https://huggingface.co/Alibaba-NLP/gte-multilingual-base'],
   ['lightonai/DenseOn', 'https://huggingface.co/lightonai/DenseOn'],
   ['BioCLIP 2', 'https://huggingface.co/imageomics/bioclip-2'],
+  ['google/embeddinggemma-2', 'https://huggingface.co/google/embeddinggemma-2'],
   // Projects
   ['ScienceMadeReadable', SMR_HOME],
 ];
@@ -42,6 +45,7 @@ export const HF_SOURCES = {
   treeoflife: [{ repo: 'imageomics/TreeOfLife-200M-Embeddings' }],
   relaion: [{ repo: 'andropar/relaion2b-natural-embeddings' }],
   audioxl: [{ repo: 'laion/laion-audio-xl-embeddings' }, { repo: 'laion/laion-audio-xl' }],
+  newspapers: [{ repo: 'biglam/historical-newspaper-photographs' }],
 };
 
 const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

@@ -10,6 +10,8 @@ const DATA_BASE = config.dataBase;
 const HEXMAP_BASE = config.hexmapUrl;
 const MAPS_BY_ID = new Map(config.maps.map(m => [m.id, m]));
 const DEFAULT_MAP = config.defaultMap || config.maps[0].id;
+const mapDataBase = (cfg = MAPS_BY_ID.get(state.mapId)) => cfg?.dataBase || DATA_BASE;
+const mapHexBase = (cfg = MAPS_BY_ID.get(state.mapId)) => cfg?.hexDataBase || config.hexDataBase;
 
 const DEFAULT_MAX_TILE_PX = 256;
 const DEFAULT_NATIVE_THRESHOLD_PX = 42;
@@ -483,13 +485,13 @@ async function loadMap(mapId, initialView = null) {
   const creditsEl = $('credits');
   if (creditsEl) {
     creditsEl.replaceChildren();
-    fetch(`${String(config.hexDataBase).replace(/\/$/, '')}/${mapCfg.hexBundle}/manifest.json`).then(r => (r.ok ? r.json() : null)).then(hm => {
+    fetch(`${String(mapHexBase(mapCfg)).replace(/\/$/, '')}/${mapCfg.hexBundle}/manifest.json`).then(r => (r.ok ? r.json() : null)).then(hm => {
       if (!hm || state.epoch !== myEpoch) return;
       renderCredits(creditsEl, { collections: hm.collections || [], manifest: hm, info: { collections: hm.baked?.info?.collections || {} } });
     }).catch(() => {});
   }
 
-  const base = `${DATA_BASE}/${mapId}`;
+  const base = `${mapDataBase(mapCfg)}/${mapId}`;
   const manifest = await fetch(`${base}/manifest.json`, { cache: 'no-cache' }).then(r => {
     if (!r.ok) throw new Error(`manifest HTTP ${r.status}`);
     return r.json();
@@ -550,7 +552,7 @@ function requestPyrTile(z, tx, ty) {
 
   const pattern = state.manifest?.pyramid?.tile_pattern || 'tiles/{z}/{tx}_{ty}.jpg';
   const rel = pattern.replace('{z}', z).replace('{tx}', tx).replace('{ty}', ty);
-  const url = `${DATA_BASE}/${state.mapId}/${rel}`;
+  const url = `${mapDataBase()}/${state.mapId}/${rel}`;
   fetch(url, { signal: ctrl.signal })
     .then(r => {
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -619,7 +621,7 @@ async function requestChunk(gy, chunkX, meta = false) {
   const end = start + Math.min(width - x, RANGE_CHUNK_COLS) * stride - 1;
   try {
     const fileSpec = meta ? (state.manifest.files?.meta || 'meta.bin') : (state.manifest.files?.thumbs || 'thumbs.bin');
-    const blob = await readRangeFile(fileSpec, `${DATA_BASE}/${state.mapId}`, start, end, ctrl.signal);
+    const blob = await readRangeFile(fileSpec, `${mapDataBase()}/${state.mapId}`, start, end, ctrl.signal);
     const buf = await blob.arrayBuffer();
     if (ctrl.signal.aborted) return;
     cache.set(key, new DataView(buf));
@@ -685,7 +687,7 @@ async function ensureCellMeta(gx, gy, signal) {
   if (!state.manifest) return null;
   const off = (gy * state.manifest.gridW + gx) * 8;
   const fileSpec = state.manifest.files?.meta || 'meta.bin';
-  const blob = await readRangeFile(fileSpec, `${DATA_BASE}/${state.mapId}`, off, off + 7, signal);
+  const blob = await readRangeFile(fileSpec, `${mapDataBase()}/${state.mapId}`, off, off + 7, signal);
   const dv = new DataView(await blob.arrayBuffer());
   return {
     q: dv.getInt16(0, true),
@@ -883,6 +885,7 @@ async function fetchRichMetadata(gx, gy) {
   try {
     const infoRes = await metadataClient.lookup({
       bundleName: mapCfg.hexBundle,
+      hexDataBase: mapHexBase(mapCfg),
       q: meta.q,
       r: meta.r,
       thumbRef: thumbRef || null,
@@ -1290,6 +1293,7 @@ async function openCellBook(gx, gy) {
 
     const data = await metadataClient.openCellBook({
       bundleName: mapCfg.hexBundle,
+      hexDataBase: mapHexBase(mapCfg),
       q: meta.q,
       r: meta.r,
       signal: ctrl.signal,

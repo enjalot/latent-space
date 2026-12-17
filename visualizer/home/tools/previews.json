@@ -28,6 +28,17 @@
       },
       "why": "Red and brown book covers (tour stop 'The 50,000-Cover Gravity Well'): the most colorful part of a mostly cream map."
     },
+    "hex-newspapers1m": {
+      "kind": "hex",
+      "map": "newspapers1m",
+      "size": 480,
+      "dest": {
+        "x": 213.0,
+        "y": -61.5,
+        "w": 44
+      },
+      "why": "Cluster 91 on the eastern portrait coast (tour stops 1 & 2): Dr. Coleman's syndicated mugshot peninsula right beside Dr. Martin Luther King Jr. and Boston's Black press."
+    },
     "hex-openalex": {
       "kind": "hex",
       "map": "openalex",
@@ -118,6 +129,17 @@
         "tp": 48
       },
       "why": "By eye, down to single illustrations: natural-history engravings of animals."
+    },
+    "grid-newspapers1m-all": {
+      "kind": "grid",
+      "map": "newspapers1m-all",
+      "size": 480,
+      "dest": {
+        "cx": 550,
+        "cy": 550,
+        "tp": 48
+      },
+      "why": "Center of the 1,100x1,100 newspaper photograph grid, zooming down to crisp 256px press photographs."
     },
     "world-monet": {
       "kind": "world",

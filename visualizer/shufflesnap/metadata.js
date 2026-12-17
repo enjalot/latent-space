@@ -305,9 +305,9 @@ export function createMetadataClient(hexDataBase, rewrite = []) {
   /**
    * Resolve exact HexMap info-1 metadata for a single photo (MONET 104M full pyramid).
    */
-  async function lookup({ bundleName, q, r, thumbRef, isFullPhotos, signal }) {
+  async function lookup({ bundleName, hexDataBase: customHexBase = null, q, r, thumbRef, isFullPhotos, signal }) {
     if (!bundleName) return null;
-    const bundle = await openBundleMeta(bundleName);
+    const bundle = await openBundleMeta(bundleName, customHexBase);
     const loc = await locateHexCell(bundle, q, r, signal);
     if (!loc) return null;
 
@@ -353,9 +353,9 @@ export function createMetadataClient(hexDataBase, rewrite = []) {
    * Returns all cell members (local thumbnails pinned first, then external URLs)
    * plus a non-blocking promise for the cell's info-1 records and a member thumbnail fetcher.
    */
-  async function openCellBook({ bundleName, q, r, signal }) {
+  async function openCellBook({ bundleName, hexDataBase: customHexBase = null, q, r, signal }) {
     if (!bundleName) return null;
-    const bundle = await openBundleMeta(bundleName);
+    const bundle = await openBundleMeta(bundleName, customHexBase);
     const loc = await locateHexCell(bundle, q, r, signal);
     if (!loc) return null;
 

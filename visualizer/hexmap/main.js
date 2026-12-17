@@ -1581,10 +1581,11 @@ async function switchTo(name) {
   const t0 = performance.now(); const wait = () => (M.idle() || performance.now() - t0 > 8000 ? releasePicture() : setTimeout(wait, 50)); setTimeout(wait, 80);
   Object.assign(cam, keep); clampCam(); changed();
 }
-const snapRoot = config.shuffleRoot || (config.dataRoot === '/hunt-lab/data/hexmap/' ? config.dataRoot : null);
-if (snapRoot) {
+const hasSnap = !!(config.shuffleRoot || MAPS.some(m => m.shuffleRoot) || config.dataRoot === '/hunt-lab/data/hexmap/');
+const snapRootFor = b => (MAPS.find(m => m.bundle === b?.name || (m.toggle || []).some(t => t.bundle === b?.name))?.shuffleRoot) || config.shuffleRoot || (config.dataRoot === '/hunt-lab/data/hexmap/' ? config.dataRoot : null);
+if (hasSnap) {
   snap = M.shuffle = createShuffle({
-    root: snapRoot, R, cam, fitBox, hexHome, phone,
+    root: snapRootFor, R, cam, fitBox, hexHome, phone,
     view: () => {
       const A = freeArea();
       return {dx:(A.x0+A.x1-W)/2,dy:(A.y0+A.y1-H)/2};
