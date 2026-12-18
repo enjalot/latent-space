@@ -82,7 +82,7 @@ function rewriteUrl(url) {
   return url;
 }
 
-const borders = createBorders();
+const borders = createBorders({ onChange: () => { state.dirty = true; } });
 const metadataClient = createMetadataClient(config.hexDataBase, REWRITE);
 
 class LRU {
@@ -2035,8 +2035,8 @@ function render(now) {
     }
   }
 
-  // region borders over the pictures, zoomed out only (fades away as single pictures come into view)
-  if (state.borderStyle !== 'off') borders.draw(ctx, state.borderStyle, isLight, f => { const o = worldToScreen(0, 0); return { x: o.sx, y: o.sy, s: tilePx * f }; });
+  // region borders over the pictures: vector paths at a steady weight at every zoom (a raster stand-in far out)
+  if (state.borderStyle !== 'off') { const o = worldToScreen(0, 0); borders.draw(ctx, state.borderStyle, isLight, { ox: o.sx, oy: o.sy, tp: tilePx, x0: vx0, y0: vy0, x1: vx1, y1: vy1 }); }
 
   const sel = state.selected;
   for (const [key, ctrl] of hiResInFlight) {

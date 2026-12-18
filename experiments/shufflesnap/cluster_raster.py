@@ -17,5 +17,22 @@ f = max(1, -(-max(W, H) // a.max))
 sub = meta[f // 2::f, f // 2::f]
 cid = np.where(sub['count'] > 0, sub['cid'], 65535).astype('<u2')
 (d / 'cluster-raster.u16').write_bytes(cid.tobytes())
-(d / 'cluster-raster.json').write_text(json.dumps({'w': int(cid.shape[1]), 'h': int(cid.shape[0]), 'f': f}))
+info = {'w': int(cid.shape[1]), 'h': int(cid.shape[0]), 'f': f}
+if f > 1:
+    # every square's cluster, for exact borders close in: tiles of T x T squares with one extra row and column (the
+    # neighbours across the tile's right and lower edge), gzip of little-endian uint16
+    import gzip
+    T = 1024; nx, ny = -(-W // T), -(-H // T); out = d / 'cluster-tiles'; out.mkdir(exist_ok=True); total = 0
+    full = np.where(meta['count'] > 0, meta['cid'], 65535).astype('<u2')
+    for ty in range(ny):
+        for tx in range(nx):
+            t = np.full((T + 1, T + 1), 65535, '<u2'); blk = full[ty * T:ty * T + T + 1, tx * T:tx * T + T + 1]
+            t[:blk.shape[0], :blk.shape[1]] = blk
+            # past the grid's edge repeat the last row / column, so no border is drawn there
+            if blk.shape[0] < T + 1: t[blk.shape[0]:, :] = t[blk.shape[0] - 1, :]
+            if blk.shape[1] < T + 1: t[:, blk.shape[1]:] = t[:, blk.shape[1] - 1:blk.shape[1]]
+            b = gzip.compress(t.tobytes(), 6); (out / f'{ty}_{tx}.u16.gz').write_bytes(b); total += len(b)
+    info['tiles'] = {'size': T, 'nx': nx, 'ny': ny, 'pattern': 'cluster-tiles/{ty}_{tx}.u16.gz'}
+    print('  tiles', nx * ny, f'{total / 1e6:.1f} MB')
+(d / 'cluster-raster.json').write_text(json.dumps(info))
 print(d.name, cid.shape, 'f', f, 'clusters', len(np.unique(cid)), 'empty', int((cid == 65535).sum()))
