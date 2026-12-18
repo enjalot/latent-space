@@ -57,8 +57,9 @@ export function createBorders({ onChange = () => {} } = {}) {
     const g = c.getContext('2d'), img = g.createImageData(w, h), px = img.data;
     const put = (i, R_, G, B, A) => { const o = i * 4, a = A / 255, ia = 1 - a; px[o] = px[o] * ia + R_ * a; px[o + 1] = px[o + 1] * ia + G * a; px[o + 2] = px[o + 2] * ia + B * a; px[o + 3] = Math.min(255, px[o + 3] + A * (1 - px[o + 3] / 255)); };
     if (style === 'lines') {
-      const fCase = dilate(ef, w, h, r + 1), fLine = dilate(ef, w, h, r), show = r <= 1, cCase = show ? dilate(ec, w, h, r) : null, cLine = show ? dilate(ec, w, h, Math.max(0, r - 1)) : null;
-      for (let i = 0; i < n; i++) { if (show && cCase[i]) put(i, 0, 0, 0, 90); if (show && cLine[i]) put(i, 255, 255, 255, 120); if (fCase[i]) put(i, 0, 0, 0, 170); if (fLine[i]) put(i, 255, 255, 255, 240); }
+      const fLine = dilate(ef, w, h, r), show = r <= 1, cLine = show ? dilate(ec, w, h, Math.max(0, r - 1)) : null;
+      // far out the lines are light only: a dark casing around every line there darkened the whole picture and swallowed the white
+      for (let i = 0; i < n; i++) { if (show && cLine[i]) put(i, 255, 255, 255, 235); if (fLine[i]) put(i, 255, 255, 255, 240); }
     } else {      // tint: one hue per family
       const rgb = HUES(nFam).map(hd => { const a = hd * Math.PI / 180, L = 0.72, C = 0.19, A = C * Math.cos(a), B = C * Math.sin(a);      // OKLCH to sRGB
         const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3, m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3, s = (L - 0.0894841775 * A - 1.2914855480 * B) ** 3;
@@ -135,8 +136,11 @@ export function createBorders({ onChange = () => {} } = {}) {
       ctx.translate(ox, oy); ctx.scale(tp, tp); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
       const stroke = (which, px, color, alpha, dx = 0) => { ctx.lineWidth = px / tp; ctx.strokeStyle = color; ctx.globalAlpha = alpha * vecA; if (dx) ctx.translate(dx / tp, dx / tp); for (const b of got) ctx.stroke(b[which]); if (dx) ctx.translate(-dx / tp, -dx / tp); };
       const soft = style === 'color' ? 0.7 : 1;
-      if (cluA > 0.01) { stroke('clu', 3.4, '#000', 0.45 * cluA * soft); stroke('clu', 1.5, '#fff', 0.85 * cluA * soft); }
-      stroke('fam', 5.6, '#000', 0.6 * soft); stroke('fam', 2.8, '#fff', 0.97 * soft);
+      // the dark casing comes in with zoom (none while the whole grid is in view, full by ~4 px per overview texel);
+      // cluster lines get it later and lighter than family lines
+      const cas = Math.min(1, Math.max(0, (s0 - 1.6) / 2.4)), casC = Math.min(1, Math.max(0, (s0 - 2.5) / 3.5));
+      if (cluA > 0.01) { if (casC > 0.01) stroke('clu', 3.4, '#000', 0.4 * cluA * soft * casC); stroke('clu', 1.5, '#fff', 0.85 * cluA * soft); }
+      if (cas > 0.01) stroke('fam', 5.6, '#000', 0.6 * soft * cas); stroke('fam', 2.8, '#fff', 0.97 * soft);
     }
     ctx.restore(); return true;
   }
