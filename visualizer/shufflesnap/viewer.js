@@ -2102,7 +2102,7 @@ canvas.addEventListener('pointerdown', e => {
 
   if (pointers.size === 1) {
     canvas.classList.add('dragging');
-    dragStart = { x: e.clientX, y: e.clientY, cx: state.cx, cy: state.cy, moved: false, trail: [[performance.now(), e.clientX, e.clientY]] };
+    dragStart = { x: e.clientX, y: e.clientY, cx: state.cx, cy: state.cy, moved: false, trail: [[e.timeStamp || performance.now(), e.clientX, e.clientY]] };
     pinchStart = null;
   } else if (pointers.size === 2) {
     const pts = [...pointers.values()];
@@ -2139,7 +2139,7 @@ canvas.addEventListener('pointermove', e => {
     const dx = e.clientX - dragStart.x;
     const dy = e.clientY - dragStart.y;
     if (Math.abs(dx) > 4 || Math.abs(dy) > 4) dragStart.moved = true;
-    if (dragStart.trail) { const tr = dragStart.trail, t = performance.now(); tr.push([t, e.clientX, e.clientY]); while (tr.length > 2 && t - tr[0][0] > 120) tr.shift(); }
+    if (dragStart.trail) { const tr = dragStart.trail, t = e.timeStamp || performance.now(); tr.push([t, e.clientX, e.clientY]); while (tr.length > 2 && t - tr[0][0] > 160) tr.shift(); }
     state.cx = dragStart.cx - dx / state.tilePx;
     state.cy = dragStart.cy - dy / state.tilePx;
     clampCamera();
@@ -2176,14 +2176,18 @@ function finishPointer(e) {
   }
   if (pointers.size === 0) {
     canvas.classList.remove('dragging');
-    // inertia: the speed of the last 120 ms of the drag carries on (not after a pinch, a click, or a pause before letting go)
+    // Inertia: the speed over the last 100 ms of the drag carries on. Times are the events' own (when the pointer
+    // moved, not when the page got round to hearing of it, which bunches up on a busy frame). A short stillness before
+    // letting go (a trackpad click, a careful hand) keeps most of the speed; a real stop (140 ms) keeps none. It also
+    // runs when the system asks for reduced motion: like scrolling momentum, which systems keep under that setting, it
+    // only continues a movement the hand started. Not after a pinch or a click.
     const tr = e.type === 'pointerup' && dragStart?.moved ? dragStart.trail : null;
-    if (tr && tr.length >= 2 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      const a = tr[0], b = tr[tr.length - 1], dt = b[0] - a[0];
-      if (dt > 16 && performance.now() - b[0] < 60) {
-        const vx = (b[1] - a[1]) / dt * 1000, vy = (b[2] - a[2]) / dt * 1000, sp = Math.hypot(vx, vy), cap = 6000;
-        if (sp > 140) { const g = Math.min(1, cap / sp); state.fling = { vx: vx * g, vy: vy * g }; state.dirty = true; if (state.idle) { state.idle = false; requestAnimationFrame(render); } }
-      }
+    if (tr && tr.length >= 2) {
+      const b = tr[tr.length - 1]; let i = tr.length - 2; while (i > 0 && b[0] - tr[i - 1][0] <= 100) i--;
+      const a = tr[i], n = tr.length - i, dt = Math.max(b[0] - a[0], (n - 1) * 4, 8);      // a floor: clocks some browsers round coarsely must not make an infinite speed
+      const gap = Math.max(0, (e.timeStamp || performance.now()) - b[0]), keep = gap <= 40 ? 1 : gap >= 140 ? 0 : 1 - (gap - 40) / 100;
+      const vx = (b[1] - a[1]) / dt * 1000 * keep, vy = (b[2] - a[2]) / dt * 1000 * keep, sp = Math.hypot(vx, vy), cap = 5000;
+      if (sp > 120) { const g = Math.min(1, cap / sp); state.fling = { vx: vx * g, vy: vy * g }; state.dirty = true; if (state.idle) { state.idle = false; requestAnimationFrame(render); } }
     }
     dragStart = null;
     pinchStart = null;
