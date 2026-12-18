@@ -2,7 +2,7 @@
 import { createPages } from './pages.js';
 import config from './config.js';
 import { renderCredits } from './credits.js';
-import { createBorders } from './borders.js';      // region borders over the pictures when zoomed out (experiment, off by default)      // the hexmap's own module (a symlink here; deploy.sh copies the file)
+import { createBorders } from './borders.js';      // region borders over the pictures (a setting, off by default)      // the hexmap's own module (a symlink here; deploy.sh copies the file)
 import { createMetadataClient, hexWorldPos, imgUrlCandidates, labelOf, shortUrl } from './metadata.js';
 
 const hosted = window.parent !== window && new URLSearchParams(location.search).get('atlas') === '1';
@@ -542,8 +542,8 @@ async function loadMap(mapId, initialView = null) {
     .catch(() => {});
 }
 
-// ---------------- Region borders (experiment) ----------------
-state.borderStyle = (() => { try { return localStorage.getItem('ss-borders') || 'off'; } catch { return 'off'; } })();
+// ---------------- Region borders ----------------
+state.borderStyle = (() => { try { const v = localStorage.getItem('ss-borders'); return v === 'lines' || v === 'color' ? v : 'off'; } catch { return 'off'; } })();
 function loadBorders() {
   if (state.borderStyle === 'off' || !state.manifest || !state.names) return;
   borders.load(`${mapDataBase()}/${state.mapId}`, state.names).then(ok => { if (ok) state.dirty = true; else if (ok === false) showToast('No region borders for this grid yet'); });
