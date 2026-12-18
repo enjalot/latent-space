@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "about": "Per-cell colour tuning of picture maps, one entry per mode. Read by the page (gl.js uniforms) and by the bake (pipeline/hexmap/design_far.py, which applies it per cell before averaging into baked/design/far-{mode}/). Colours are 0..1 (cells.bin r, g, b / 255). Rule, in order: l = dot(c, lum); c = mix(vec3(l), c, saturation); if lumFloor > 0 and lum(c) < lumFloor: c = min(1, c * lumFloor / max(lum(c), floorMinLum)); if lumCeil > 0 and lum(c) > lumCeil: c = c * lumCeil / lum(c); c = mix(c, tint, tintMix). Count is not in the fill. Change a value here and re-run `python -m hexmap.design far <bundle>`; manifest.design.far_tuned.tuning records the values a bundle was baked with.",
+  "lum": [0.3, 0.59, 0.11],
+  "floorMinLum": 0.023529411764705882,
+  "modes": {
+    "dark": { "saturation": 0.92, "lumFloor": 0.3, "lumCeil": 0, "tint": "#0b171e", "tintMix": 0 },
+    "light": { "saturation": 0.8, "lumFloor": 0, "lumCeil": 0.72, "tint": "#f3f0e9", "tintMix": 0.1 }
+  }
+}

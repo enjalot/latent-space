@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Exploring Latent Space</title>
+  <meta name="description" content="Maps of large embedding datasets: hexagon atlases, photo grids and 3D worlds of up to hundreds of millions of images, sounds and papers." />
+  <meta name="theme-color" content="#04070b" />
+  <script>
+    // Old links to the 3D map lived at this address with its settings in the hash: send them on.
+    if (/(^|[#&])(world|view|layout)=/.test(location.hash)) location.replace('./world3d/' + location.hash);
+  </script>
+  <link rel="stylesheet" href="./home.css?v=20261218222703" />
+<script>if(location.hostname==='enjalot.github.io'){var s=document.createElement('script');s.async=true;s.src='https://www.googletagmanager.com/gtag/js?id=G-W8EM95KSJZ';document.head.appendChild(s);window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-W8EM95KSJZ');}</script>
+</head>
+<body>
+  <div class="page">
+    <header class="top">
+      <h1>Exploring Latent Space</h1>
+      <p class="lede">Mapping large datasets with <a href="https://github.com/enjalot/latent-basemap" target="_blank" rel="noopener">latent-basemap</a> and rendering them with <a href="https://github.com/enjalot/latent-space" target="_blank" rel="noopener">latent-space</a>. Read explanations at <a href="https://latent.estate" target="_blank" rel="noopener">latent.estate</a>.</p>
+    </header>
+    <main id="sections"></main>
+    <noscript><p class="lede"><a href="./hexmap/">2D Hex maps</a> · <a href="./shufflesnap/">Photo grids</a> · <a href="./world3d/">3D worlds</a></p></noscript>
+    <footer class="foot">
+      <a href="https://enjalot.github.io/" target="_blank" rel="noopener">enjalot.github.io</a>
+    </footer>
+  </div>
+  <script type="module" src="./home.js?v=20261218222703"></script>
+</body>
+</html>
