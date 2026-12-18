@@ -1873,6 +1873,21 @@ function render(now) {
   if (state.paused) { state.idle = true; return; }
   if (state.screensaver) {
     stepScreensaver(now);
+  } else if (state.anim?.wheel) {
+    // A wheel zoom chases its target by the time since the last frame, never by the time since the last wheel event.
+    // A browser delivers wheel events in step with frames, just before this callback, and the event's clock
+    // (performance.now) is then later than this frame's timestamp: an animation restarted by every event stood at
+    // t = 0 for the whole gesture and only moved once the fingers stopped (seen on a trackpad; opening the dev tools
+    // changed the timing and hid it).
+    const a = state.anim, dt = Math.max(1, Math.min(50, now - (state.lastFrameAt || now - 16.7)));
+    const l = Math.log(state.tilePx), k = 1 - Math.exp(-dt / 35), next = l + (a.l1 - l) * k;
+    const done = Math.abs(a.l1 - next) < 0.0005;
+    state.tilePx = Math.exp(done ? a.l1 : next);
+    state.cx = a.wheel.wx - a.wheel.x / state.tilePx;
+    state.cy = a.wheel.wy - a.wheel.y / state.tilePx;
+    clampCamera();
+    state.dirty = true;
+    if (done) { state.anim = null; scheduleHashUpdate(); }
   } else if (state.anim) {
     const a = state.anim;
     const t = Math.max(0, Math.min(1, (now - a.t0) / a.dur));
@@ -1880,10 +1895,6 @@ function render(now) {
     state.cx = a.cx0 + (a.cx1 - a.cx0) * e;
     state.cy = a.cy0 + (a.cy1 - a.cy0) * e;
     state.tilePx = Math.exp(a.l0 + (a.l1 - a.l0) * e);
-    if (a.wheel) {
-      state.cx = a.wheel.wx - a.wheel.x / state.tilePx;
-      state.cy = a.wheel.wy - a.wheel.y / state.tilePx;
-    }
     clampCamera();
     state.dirty = true;
     if (t >= 1) {
@@ -1891,6 +1902,7 @@ function render(now) {
       scheduleHashUpdate();
     }
   }
+  state.lastFrameAt = now;
 
   if (!state.dirty || !state.manifest) {
     requestAnimationFrame(render);
