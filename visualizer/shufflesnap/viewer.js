@@ -558,8 +558,12 @@ function requestPyrTile(z, tx, ty) {
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       return r.blob();
     })
-    .then(blob => createImageBitmap(blob))
+    .then(blob => {
+      if (ctrl.signal.aborted || state.epoch !== myEpoch) return null;      // no longer wanted: do not decode it
+      return createImageBitmap(blob);
+    })
     .then(bmp => {
+      if (!bmp) return;
       if (ctrl.signal.aborted || state.epoch !== myEpoch) { bmp.close?.(); return; }
       setPyrTile(z, key, bmp);
       state.dirty = true;
@@ -1597,7 +1601,8 @@ function drawPyramidLevel(level, vx0, vy0, vx1, vy1, dx, dy) {
     }
     const jSpan = size / levels[job.z].tile_px;
     const jx0 = job.tx * jSpan, jy0 = job.ty * jSpan;
-    if (jx0 + jSpan < vx0 || jx0 > vx1 || jy0 + jSpan < vy0 || jy0 > vy1) {
+    // a tile within one tile of the view is left to finish (it is about to be needed, or just was): only far ones stop
+    if (jx0 + 2 * jSpan < vx0 || jx0 - jSpan > vx1 || jy0 + 2 * jSpan < vy0 || jy0 - jSpan > vy1) {
       job.ctrl.abort();
     }
   }
@@ -1924,7 +1929,11 @@ function render(now) {
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'low';
   const targetLevel = pickPyramidLevel(tilePx * dpr);
-  drawPyramidLevel(targetLevel, vx0, vy0, vx1, vy1, dx, dy);
+  // The leading-edge prefetch is for pans only. A zoom about a point off-center also moves the center a little every
+  // frame, in a direction that keeps changing: prefetching then asked for a row or column outside the view, dropped it on
+  // the next frame, and asked again, decoding the same 1024 px tiles dozens of times a second.
+  const zooming = !!prev && Math.abs(Math.log(tilePx / prev.tilePx)) > 0.001;
+  drawPyramidLevel(targetLevel, vx0, vy0, vx1, vy1, zooming ? 0 : dx, zooming ? 0 : dy);
 
   // Native 128px/256px Range-fetched layer with smooth zoom-out fade band
   const gx0 = Math.max(0, Math.floor(vx0));
