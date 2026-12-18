@@ -14,6 +14,11 @@
 
 const BLOCK = 128;                 // squares per side of one cached path block (in the level's own texels)
 const HUES = n => Array.from({ length: n }, (_, i) => (i * 137.508 + 18) % 360);
+/** one sRGB color per family, from OKLCH (lightness L, chroma C) at golden-angle hues */
+const PALETTE = (n, L, C) => HUES(n).map(hd => { const a = hd * Math.PI / 180, A = C * Math.cos(a), B = C * Math.sin(a);
+  const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3, m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3, s = (L - 0.0894841775 * A - 1.2914855480 * B) ** 3;
+  const lin = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s];
+  return lin.map(v => Math.round(255 * Math.min(1, Math.max(0, v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055)))); });
 
 export function createBorders({ onChange = () => {} } = {}) {
   let R = null, key = '', loading = null;
@@ -43,7 +48,8 @@ export function createBorders({ onChange = () => {} } = {}) {
         const i = o + x, c = cid[i], r = x + 1 < j.w ? cid[i + 1] : c, d = y + 1 < j.h ? cid[i + j.w] : c;
         if (c !== r || c !== d) { ec[i] = 1; if (fam[i] !== famOf(r) || fam[i] !== famOf(d)) ef[i] = 1; }
       }
-      R = { ...j, base, cid, fam, famOf, ec, ef, nFam: Math.max(1, ...cf) + 1, nClu: new Set(cid).size };
+      const nFam = Math.max(1, ...cf) + 1;
+      R = { ...j, base, cid, fam, famOf, ec, ef, nFam, nClu: new Set(cid).size, css: PALETTE(nFam, 0.8, 0.17).map(c => `rgb(${c[0]} ${c[1]} ${c[2]})`) };
       return true;
     })();
     return loading;
@@ -61,10 +67,7 @@ export function createBorders({ onChange = () => {} } = {}) {
       // far out the lines are light only: a dark casing around every line there darkened the whole picture and swallowed the white
       for (let i = 0; i < n; i++) { if (show && cLine[i]) put(i, 255, 255, 255, 235); if (fLine[i]) put(i, 255, 255, 255, 240); }
     } else {      // tint: one hue per family
-      const rgb = HUES(nFam).map(hd => { const a = hd * Math.PI / 180, L = 0.72, C = 0.19, A = C * Math.cos(a), B = C * Math.sin(a);      // OKLCH to sRGB
-        const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3, m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3, s = (L - 0.0894841775 * A - 1.2914855480 * B) ** 3;
-        const lin = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s];
-        return lin.map(v => Math.round(255 * Math.min(1, Math.max(0, v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055)))); });
+      const rgb = PALETTE(nFam, 0.72, 0.19);
       for (let i = 0; i < n; i++) { if (fam[i] === 65535) continue; const [R_, G, B] = rgb[fam[i] % rgb.length], o = i * 4; px[o] = R_; px[o + 1] = G; px[o + 2] = B; px[o + 3] = 255; }
     }
     g.putImageData(img, 0, 0); layers.set(id, c); return c;
@@ -90,21 +93,34 @@ export function createBorders({ onChange = () => {} } = {}) {
     const S = source(lvl, bx, by); if (!S) return null;
     const { arr, stride, x0, y0, w, h, f } = S, famOf = R.famOf;
     const X = x => (lvl ? S.wx + x : x) * f, Y = y => (lvl ? S.wy + y : y) * f;      // texel -> grid units
-    const fam = new Path2D(), clu = new Path2D(); let nf = 0, nc = 0;
+    const fam = new Path2D(), clu = new Path2D();
+    // for the color treatment: by family, its cluster borders (in) and the family's own side of each family border,
+    // by which way that side lies (xn = the family is to the left of the edge, xp right, yn above, yp below)
+    const col = new Map(), of = f => { let c = col.get(f); if (!c) col.set(f, c = { in: new Path2D(), xn: new Path2D(), xp: new Path2D(), yn: new Path2D(), yp: new Path2D() }); return c; };
     const x1 = Math.min(x0 + BLOCK, w - 1), y1 = Math.min(y0 + BLOCK, h - 1);      // the last row and column have no neighbour to compare
+    const seg = (p, ax, ay, bx2, by2) => { p.moveTo(ax, ay); p.lineTo(bx2, by2); };
+    // a run of edge is cut where the pair of families changes; key: 0 none, else 1 + fa * 65536 + fb (fa = fb: a cluster border)
+    const keyOf = (a, b2) => (a === b2 ? 0 : 1 + famOf(a) * 65536 + famOf(b2));
+    const emit = (k, vertical, c, from, to) => {
+      const fa = Math.floor((k - 1) / 65536), fb = (k - 1) % 65536, ax = vertical ? X(c) : X(from), ay = vertical ? Y(from) : Y(c), bx2 = vertical ? X(c) : X(to), by2 = vertical ? Y(to) : Y(c);
+      if (fa === fb) { seg(clu, ax, ay, bx2, by2); if (fa !== 65535) seg(of(fa).in, ax, ay, bx2, by2); return; }
+      seg(fam, ax, ay, bx2, by2);
+      if (fa !== 65535) seg(of(fa)[vertical ? 'xn' : 'yn'], ax, ay, bx2, by2);
+      if (fb !== 65535) seg(of(fb)[vertical ? 'xp' : 'yp'], ax, ay, bx2, by2);
+    };
     // vertical edges (between a square and its right neighbour), runs merged down each column
-    for (let x = x0; x < x1; x++) { let run = -1, kind = 0;
-      for (let y = y0; y <= Math.min(y0 + BLOCK, h); y++) {
-        let k = 0; if (y < Math.min(y0 + BLOCK, h)) { const a = arr[y * stride + x], b2 = arr[y * stride + x + 1]; if (a !== b2) k = famOf(a) !== famOf(b2) ? 2 : 1; }
-        if (k !== kind) { if (kind) { const p = kind === 2 ? fam : clu; p.moveTo(X(x + 1), Y(run)); p.lineTo(X(x + 1), Y(y)); kind === 2 ? nf++ : nc++; } run = y; kind = k; }
+    for (let x = x0; x < x1; x++) { let run = -1, kind = 0; const yEnd = Math.min(y0 + BLOCK, h);
+      for (let y = y0; y <= yEnd; y++) {
+        const k = y < yEnd ? keyOf(arr[y * stride + x], arr[y * stride + x + 1]) : 0;
+        if (k !== kind) { if (kind) emit(kind, true, x + 1, run, y); run = y; kind = k; }
       } }
     // horizontal edges (between a square and the one below), runs merged along each row
-    for (let y = y0; y < y1; y++) { let run = -1, kind = 0;
-      for (let x = x0; x <= Math.min(x0 + BLOCK, w); x++) {
-        let k = 0; if (x < Math.min(x0 + BLOCK, w)) { const a = arr[y * stride + x], b2 = arr[(y + 1) * stride + x]; if (a !== b2) k = famOf(a) !== famOf(b2) ? 2 : 1; }
-        if (k !== kind) { if (kind) { const p = kind === 2 ? fam : clu; p.moveTo(X(run), Y(y + 1)); p.lineTo(X(x), Y(y + 1)); kind === 2 ? nf++ : nc++; } run = x; kind = k; }
+    for (let y = y0; y < y1; y++) { let run = -1, kind = 0; const xEnd = Math.min(x0 + BLOCK, w);
+      for (let x = x0; x <= xEnd; x++) {
+        const k = x < xEnd ? keyOf(arr[y * stride + x], arr[(y + 1) * stride + x]) : 0;
+        if (k !== kind) { if (kind) emit(kind, false, y + 1, run, x); run = x; kind = k; }
       } }
-    b = { fam, clu, nf, nc }; blocks.set(id, b);
+    b = { fam, clu, col }; blocks.set(id, b);
     if (blocks.size > 900) blocks.delete(blocks.keys().next().value);
     return b;
   }
@@ -116,8 +132,10 @@ export function createBorders({ onChange = () => {} } = {}) {
     const vecA = Math.min(1, Math.max(0, (s0 - 1.0) / 0.6)), rasA = 1 - vecA;      // raster far out, paths from about a pixel per texel
     ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     const W = R.w * s0, H = R.h * s0;
-    if (style === 'color') {      // the tint under the lines, at every zoom (exact squares close in)
-      ctx.globalCompositeOperation = 'color'; ctx.globalAlpha = 0.5; if (s0 > 2) ctx.imageSmoothingEnabled = false;
+    // color: zoomed out, the families are tinted; zooming in, the tint lifts off the pictures and the lines take the colors
+    const lift = style === 'color' ? Math.min(1, Math.max(0, (s0 - 1.5) / 3.5)) : 0;
+    if (style === 'color' && lift < 0.99) {
+      ctx.globalCompositeOperation = 'color'; ctx.globalAlpha = 0.5 * (1 - lift); if (s0 > 2) ctx.imageSmoothingEnabled = false;
       ctx.drawImage(layer('tint', 0), ox, oy, W, H); ctx.globalCompositeOperation = 'source-over'; ctx.imageSmoothingEnabled = true;
     }
     if (rasA > 0.01) { const r = s0 >= 0.65 ? 1 : s0 >= 0.33 ? 2 : 4; ctx.globalAlpha = (style === 'color' ? 0.6 : 0.9) * rasA; ctx.drawImage(layer('lines', r), ox, oy, W, H); }
@@ -135,12 +153,25 @@ export function createBorders({ onChange = () => {} } = {}) {
       const cluPx = Math.sqrt(R.w * R.h * R.f * R.f / Math.max(1, R.nClu)) * tp, cluA = Math.min(1, Math.max(0, (cluPx - 18) / 22));
       ctx.translate(ox, oy); ctx.scale(tp, tp); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
       const stroke = (which, px, color, alpha, dx = 0) => { ctx.lineWidth = px / tp; ctx.strokeStyle = color; ctx.globalAlpha = alpha * vecA; if (dx) ctx.translate(dx / tp, dx / tp); for (const b of got) ctx.stroke(b[which]); if (dx) ctx.translate(-dx / tp, -dx / tp); };
-      const soft = style === 'color' ? 0.7 : 1;
+      const soft = style === 'color' ? 0.7 : 1, white = 1 - lift;
       // the dark casing comes in with zoom (none while the whole grid is in view, full by ~4 px per overview texel);
       // cluster lines get it later and lighter than family lines
       const cas = Math.min(1, Math.max(0, (s0 - 1.6) / 2.4)), casC = Math.min(1, Math.max(0, (s0 - 2.5) / 3.5));
-      if (cluA > 0.01) { if (casC > 0.01) stroke('clu', 3.4, '#000', 0.4 * cluA * soft * casC); stroke('clu', 1.5, '#fff', 0.85 * cluA * soft); }
-      if (cas > 0.01) stroke('fam', 5.6, '#000', 0.6 * soft * cas); stroke('fam', 2.8, '#fff', 0.97 * soft);
+      if (cluA > 0.01) { if (casC > 0.01) stroke('clu', lift > 0.5 ? 4.2 : 3.4, '#000', 0.4 * cluA * (lift > 0 ? 1 : soft) * casC); if (white > 0.01) stroke('clu', 1.5, '#fff', 0.85 * cluA * soft * white); }
+      if (cas > 0.01) stroke('fam', lift > 0.5 ? 7.4 : 5.6, '#000', 0.6 * (lift > 0 ? 1 : soft) * cas); if (white > 0.01) stroke('fam', 2.8, '#fff', 0.97 * soft * white);
+      if (lift > 0.01) {
+        // colored lines: a cluster border in its family's color; a family border as two half-lines, each family's color
+        // on its own side
+        const half = 2.5, off = half / 2 / tp;
+        const side = (f, which, px, alpha, dx, dy) => { ctx.lineWidth = px / tp; ctx.strokeStyle = R.css[f % R.css.length]; ctx.globalAlpha = alpha * vecA * lift; if (dx || dy) ctx.translate(dx, dy);
+          for (const b of got) { const c = b.col.get(f); if (c) ctx.stroke(c[which]); } if (dx || dy) ctx.translate(-dx, -dy); };
+        const fams = new Set(); for (const b of got) for (const f of b.col.keys()) fams.add(f);
+        ctx.lineCap = 'butt';
+        for (const f of fams) {
+          if (cluA > 0.01) side(f, 'in', 2.2, 0.95 * cluA, 0, 0);
+          side(f, 'xn', half, 1, -off, 0); side(f, 'xp', half, 1, off, 0); side(f, 'yn', half, 1, 0, -off); side(f, 'yp', half, 1, 0, off);
+        }
+      }
     }
     ctx.restore(); return true;
   }
