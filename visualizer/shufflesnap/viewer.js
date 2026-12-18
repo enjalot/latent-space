@@ -1,7 +1,8 @@
 // ShuffleSnap companion viewer: gigapixel image pyramid + native Range reads + HexMap cell book & lightbox.
 import { createPages } from './pages.js';
 import config from './config.js';
-import { renderCredits } from './credits.js';      // the hexmap's own module (a symlink here; deploy.sh copies the file)
+import { renderCredits } from './credits.js';
+import { createBorders } from './borders.js';      // region borders over the pictures when zoomed out (experiment, off by default)      // the hexmap's own module (a symlink here; deploy.sh copies the file)
 import { createMetadataClient, hexWorldPos, imgUrlCandidates, labelOf, shortUrl } from './metadata.js';
 
 const hosted = window.parent !== window && new URLSearchParams(location.search).get('atlas') === '1';
@@ -81,6 +82,7 @@ function rewriteUrl(url) {
   return url;
 }
 
+const borders = createBorders();
 const metadataClient = createMetadataClient(config.hexDataBase, REWRITE);
 
 class LRU {
@@ -534,9 +536,22 @@ async function loadMap(mapId, initialView = null) {
     .then(names => {
       if (state.epoch !== myEpoch || !names) return;
       state.names = names;
+      loadBorders();
       if (state.selected && !isCellMap() && !state.bookOpen) updateInspector(state.selected.gx, state.selected.gy);
     })
     .catch(() => {});
+}
+
+// ---------------- Region borders (experiment) ----------------
+state.borderStyle = (() => { try { return localStorage.getItem('ss-borders') || 'off'; } catch { return 'off'; } })();
+function loadBorders() {
+  if (state.borderStyle === 'off' || !state.manifest || !state.names) return;
+  borders.load(`${mapDataBase()}/${state.mapId}`, state.names).then(ok => { if (ok) state.dirty = true; else if (ok === false) showToast('No region borders for this grid yet'); });
+}
+function setBorderStyle(v) {
+  state.borderStyle = v; try { localStorage.setItem('ss-borders', v); } catch {}
+  document.querySelectorAll('#borders button').forEach(b => { const on = b.dataset.rb === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+  loadBorders(); state.dirty = true;
 }
 
 // ---------------- Pyramid Tile Fetching ----------------
@@ -1888,6 +1903,18 @@ function render(now) {
     clampCamera();
     state.dirty = true;
     if (done) { state.anim = null; scheduleHashUpdate(); }
+  } else if (state.fling) {
+    // After a drag is let go the grid keeps sliding and slows down, like a heavy board that was pushed: the speed decays
+    // with a time constant of 0.42 s, by the time between frames.
+    const f = state.fling, dt = Math.max(1, Math.min(50, now - (state.lastFrameAt || now - 16.7)));
+    const bx = state.cx, by = state.cy;
+    state.cx -= f.vx * dt / 1000 / state.tilePx; state.cy -= f.vy * dt / 1000 / state.tilePx;
+    clampCamera();
+    if (Math.abs(state.cx - bx) < 1e-9) f.vx = 0;      // stopped by an edge
+    if (Math.abs(state.cy - by) < 1e-9) f.vy = 0;
+    const k = Math.exp(-dt / 420); f.vx *= k; f.vy *= k;
+    state.dirty = true;
+    if (Math.hypot(f.vx, f.vy) < 14) { state.fling = null; scheduleHashUpdate(); }
   } else if (state.anim) {
     const a = state.anim;
     const t = Math.max(0, Math.min(1, (now - a.t0) / a.dur));
@@ -2008,6 +2035,9 @@ function render(now) {
     }
   }
 
+  // region borders over the pictures, zoomed out only (fades away as single pictures come into view)
+  if (state.borderStyle !== 'off') borders.draw(ctx, state.borderStyle, isLight, f => { const o = worldToScreen(0, 0); return { x: o.sx, y: o.sy, s: tilePx * f }; });
+
   const sel = state.selected;
   for (const [key, ctrl] of hiResInFlight) {
     const [, x, y] = key.split(':').map(Number);
@@ -2067,11 +2097,12 @@ canvas.addEventListener('pointerdown', e => {
   }
   canvas.setPointerCapture(e.pointerId);
   state.anim = null;
+  state.fling = null;      // a hand on the board stops it
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
   if (pointers.size === 1) {
     canvas.classList.add('dragging');
-    dragStart = { x: e.clientX, y: e.clientY, cx: state.cx, cy: state.cy, moved: false };
+    dragStart = { x: e.clientX, y: e.clientY, cx: state.cx, cy: state.cy, moved: false, trail: [[performance.now(), e.clientX, e.clientY]] };
     pinchStart = null;
   } else if (pointers.size === 2) {
     const pts = [...pointers.values()];
@@ -2108,6 +2139,7 @@ canvas.addEventListener('pointermove', e => {
     const dx = e.clientX - dragStart.x;
     const dy = e.clientY - dragStart.y;
     if (Math.abs(dx) > 4 || Math.abs(dy) > 4) dragStart.moved = true;
+    if (dragStart.trail) { const tr = dragStart.trail, t = performance.now(); tr.push([t, e.clientX, e.clientY]); while (tr.length > 2 && t - tr[0][0] > 120) tr.shift(); }
     state.cx = dragStart.cx - dx / state.tilePx;
     state.cy = dragStart.cy - dy / state.tilePx;
     clampCamera();
@@ -2144,6 +2176,15 @@ function finishPointer(e) {
   }
   if (pointers.size === 0) {
     canvas.classList.remove('dragging');
+    // inertia: the speed of the last 120 ms of the drag carries on (not after a pinch, a click, or a pause before letting go)
+    const tr = e.type === 'pointerup' && dragStart?.moved ? dragStart.trail : null;
+    if (tr && tr.length >= 2 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const a = tr[0], b = tr[tr.length - 1], dt = b[0] - a[0];
+      if (dt > 16 && performance.now() - b[0] < 60) {
+        const vx = (b[1] - a[1]) / dt * 1000, vy = (b[2] - a[2]) / dt * 1000, sp = Math.hypot(vx, vy), cap = 6000;
+        if (sp > 140) { const g = Math.min(1, cap / sp); state.fling = { vx: vx * g, vy: vy * g }; state.dirty = true; if (state.idle) { state.idle = false; requestAnimationFrame(render); } }
+      }
+    }
     dragStart = null;
     pinchStart = null;
     scheduleHashUpdate();
@@ -2187,6 +2228,7 @@ canvas.addEventListener('wheel', e => {
   if (state.screensaver) stopScreensaver(true);
   const wheelTarget = state.anim?.wheel ? Math.exp(state.anim.l1) : state.tilePx;
   state.anim = null;
+  state.fling = null;
   const { wx, wy } = screenToWorld(e.clientX, e.clientY);
   const delta = e.deltaMode === 1 ? e.deltaY * 18 : e.deltaY;
   const factor = Math.exp(-delta * (e.ctrlKey ? 0.008 : 0.0022));
@@ -2408,3 +2450,8 @@ requestAnimationFrame(render);
 }
 
 if (config.homeUrl) for (const id of ['home-link', 'home-icon']) { const h = $(id); if (h) { h.href = config.homeUrl; h.hidden = false; } }      // the site's index of maps (public build)
+
+{ // Region borders setting
+  document.querySelectorAll('#borders button').forEach(b => b.addEventListener('click', () => setBorderStyle(b.dataset.rb)));
+  setBorderStyle(state.borderStyle);
+}
